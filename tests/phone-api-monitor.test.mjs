@@ -127,6 +127,15 @@ test('mobile monitor supports switch, drag, copy, clear, and close', async () =>
             contentType: 'text/html',
             body: '<meta name="viewport" content="width=device-width, initial-scale=1"><label>显示系统监控悬浮球<input id="phone-api-monitor-toggle" role="switch" type="checkbox"></label>'
         }));
+        await page.addInitScript(() => {
+            window.monitorFormatterCalls = 0;
+            Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
+                construct(target, args, newTarget) {
+                    if (args[0] === 'zh-CN' && args[1]?.second === '2-digit') window.monitorFormatterCalls++;
+                    return Reflect.construct(target, args, newTarget);
+                },
+            });
+        });
         await page.goto('https://monitor.test/');
         await page.addStyleTag({ content: read('shared/css/phone-api-monitor.css') });
         await page.addScriptTag({ content: monitorSource });
@@ -146,8 +155,10 @@ test('mobile monitor supports switch, drag, copy, clear, and close', async () =>
             const monitor = window.PhoneApiMonitor;
             monitor.complete(monitor.begin('https://example.test/v1/chat/completions'), [], '', { kind: 'http', status: 503 });
         });
+        assert.equal(await page.evaluate(() => window.monitorFormatterCalls), 0);
         await ball.tap();
         assert.equal(await dialog.isVisible(), true);
+        assert.equal(await page.evaluate(() => window.monitorFormatterCalls), 1);
         assert.match(await dialog.locator('li.is-error').innerText(), /503 - https:\/\/example\.test/);
         await dialog.getByRole('button', { name: '复制全部报错日志' }).tap();
         assert.match(await page.evaluate(() => window.copied), /503 - https:\/\/example\.test/);

@@ -32,7 +32,10 @@ const topics = [
   ['聊天默认样式减少重复处理', 'beta-chat-default-style', /旧消息重新处理.*自定义样式及恢复默认/],
   ['正文入场动效', 'beta-ios-settings-foreground', /正文显示后播放.*减少动态效果.*液态转场已修复/],
   ['单聊可选逐轮提取记忆', 'beta-turn-memory-optin', /默认关闭.*可能额外消耗额度.*记忆库待确认/],
-  ['赴约新版逐项接入', 'beta-offline-v10-control-parity', /双方文风.*GEN 再点一次.*REGEN 换一组.*当前角色的正式剧情/]
+  ['赴约新版逐项接入', 'beta-offline-v10-control-parity', /双方文风.*GEN 再点一次.*REGEN 换一组.*当前角色的正式剧情/],
+  ['阅读底栏不再被黑条挡住', 'beta-reading-bottom-indicator', /返回横条下移.*书架和设置.*不改手机系统手势条/],
+  ['减少后台重复读取聊天记录', 'beta-chat-background-cost', /未读统计.*消息提醒照常.*不提前格式化日志/],
+  ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/]
 ];
 try {
   const context = await browser.newContext({
@@ -56,7 +59,7 @@ try {
   await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /双方文风.*GEN 再点一次.*当前角色的正式剧情/);
+  assert.match(await activeText.textContent(), /未绑定.*上传我的照片.*不改全站头像/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

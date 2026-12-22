@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
 const server = await startPwaBuiltServer();
-const browser = await chromium.launch(process.env.EDGE_TEST ? { channel: 'msedge' } : {});
+const browser = await chromium.launch(process.env.EDGE_TEST ? { channel: 'msedge' } : {executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 const origin = server.origin;
 const IMG_A = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lF1KAAAAAElFTkSuQmCC';
 const IMG_ME = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#111"/></svg>');
@@ -90,17 +90,17 @@ try {
     }));
     assert.equal(view.title, 'Modern Luxury Invitation');
     assert.equal(view.nameA, '阿岚');
-    assert.equal(view.nameB, '白露');
-    assert.equal(view.metaA, '阿岚 / ' + startDate.slice(0, 4));
-    assert.equal(view.metaB, '白露 / ' + startDate.slice(0, 4));
-    assert.ok(view.days.startsWith('10 '), '相伴天数必须按在一起的日期计算，实际: ' + view.days);
-    assert.match(view.next, /NEXT TARGET 520 DAYS/);
+    assert.equal(view.nameB, '未绑定');
+    assert.equal(view.metaA, '阿岚 / MY PROFILE');
+    assert.equal(view.metaB, 'NOT CONNECTED');
+    assert.equal(view.days, '—', '本地日期不能证明已绑定');
+    assert.match(view.next, /STATUS 未绑定/);
     assert.match(view.portraits[0].bg, /^url\("data:image\/svg\+xml/);
-    assert.match(view.portraits[1].bg, /^url\("data:image\/png/);
+    assert.equal(view.portraits[1].bg, 'none');
     assert.ok(view.wishes.some(w => w.includes('一起去看雪')));
     assert.equal(view.wishes.some(w => w.includes('去北海道') || w.includes('咖啡馆')), false, '不得显示原稿假心愿样例');
     assert.ok(view.logs.some(l => l.includes('发送双人同频邀请')), '邀请入口必须保留');
-    assert.ok(view.logs.some(l => l.includes('双人同频状态 已绑定 · 夏夏')));
+    assert.ok(view.logs.some(l => /双人同频状态\s*未绑定/.test(l)));
     assert.ok(view.logs.some(l => l.includes('第一次一起看海') && l.includes('2026.12.10')));
     assert.ok(view.logs.some(l => l.includes('晚安，明天见') && l.includes('23:10')));
     assert.ok(view.logs.some(l => l.includes('累计 2 次') && l.includes('2026.12.12')));
@@ -151,13 +151,13 @@ try {
     assert.equal(saved.myAvatar, '');
     assert.equal(saved.taAvatar, '');
     assert.equal(saved.legacyField, 'keep-me', '保存资料不得丢弃历史档案里的未知字段');
-    assert.equal(await page.locator('.p-aki .card-meta').textContent(), '小岚 / ' + startDate.slice(0, 4));
-    assert.match((await page.locator('.info-text > div:last-child').textContent()).replace(/\s+/g, ' '), /ANNIVERSARY · \d+ DAYS/);
+    assert.equal(await page.locator('.p-aki .card-meta').textContent(), '小岚 / MY PROFILE');
+    assert.match((await page.locator('.info-text > div:last-child').textContent()).replace(/\s+/g, ' '), /STATUS 未绑定/);
     assert.equal(await page.evaluate(() => localStorage.getItem('maoer_our_space_profile_v1')), null, '正式资料不得写入全局预览键');
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.poster-stage');
-    assert.equal(await page.locator('.p-aki .card-meta').textContent(), '小岚 / ' + startDate.slice(0, 4));
-    assert.match((await page.locator('.info-text > div:last-child').textContent()).replace(/\s+/g, ' '), /ANNIVERSARY · \d+ DAYS/);
+    assert.equal(await page.locator('.p-aki .card-meta').textContent(), '小岚 / MY PROFILE');
+    assert.match((await page.locator('.info-text > div:last-child').textContent()).replace(/\s+/g, ' '), /STATUS 未绑定/);
     pass('profile-edit-anniversary-persist');
 
     // 未来日期校验
@@ -214,28 +214,27 @@ try {
       status: inviteStatus.textContent, btn: transmitBtn.textContent
     }));
     assert.equal(invite.me, '小岚');
-    assert.equal(invite.partner, '白露');
+    assert.equal(invite.partner, '夏夏');
     assert.match(invite.avMe, /data:image\/svg\+xml/);
     assert.match(invite.avPartner, /data:image\/png/);
-    assert.equal(invite.status, 'INVITATION READY · WAITING TO SEND');
+    assert.equal(invite.status, '邀请草稿 · 未发送');
     assert.equal(invite.btn, '[ SEAL & SEND ]');
     await page.locator('#transmitBtn').click();
-    await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === 'SENT TO CHAT · WAITING FOR ACCEPTANCE');
-    assert.equal(await page.locator('#transmitBtn').textContent(), '[ SENT ]');
+    await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === '邀请暂不可用，未发送');
+    assert.equal(await page.locator('#transmitBtn').textContent(), '[ RETRY ]');
     const history = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_qa-A')));
-    assert.equal(history.length, 2);
+    assert.equal(history.length, 1);
     assert.equal(history[0].text, 'hi');
-    assert.equal(history[1].role, 'user');
-    assert.match(history[1].text, /邀请你绑定我们的情侣空间/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('maoer_our_space_invite_v1')), null);
     await page.locator('.invite-close').click();
     await page.waitForFunction(() => !document.getElementById('inviteOverlay').classList.contains('active'));
     await page.locator('.info-text > div:last-child').click();
     await page.locator('.log-item', { hasText: '发送双人同频邀请' }).click();
     await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
     assert.equal(await page.locator('#transmitBtn').textContent(), '[ SEAL & SEND ]');
-    assert.equal(await page.locator('#inviteStatus').textContent(), 'INVITATION READY · WAITING TO SEND');
+    assert.equal(await page.locator('#inviteStatus').textContent(), '邀请草稿 · 未发送');
     await page.locator('.invite-close').click();
-    pass('invite-identity-atomic-chat-send');
+    pass('invite-identity-unavailable-no-chat-write');
 
     // 返回桌面
     await page.locator('.nav button:first-child').click();
@@ -440,7 +439,7 @@ try {
     await page.locator('.log-item', { hasText: '发送双人同频邀请' }).click();
     await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
     await page.locator('#transmitBtn').click();
-    await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === 'NOT SENT · CHAT DELIVERY FAILED');
+    await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === '邀请暂不可用，未发送');
     assert.equal(await page.locator('#transmitBtn').textContent(), '[ RETRY ]');
     assert.equal(await page.evaluate(() => localStorage.getItem('chat_history_qa-B')), '{corrupted-chat', '损坏历史绝不能被替换成空数组');
     assert.equal(await page.evaluate(() => localStorage.getItem('chat_history_qa-A')), JSON.stringify([{ role: 'user', text: 'A-keep', time: 1, type: 'text' }]));
@@ -460,23 +459,20 @@ try {
     await page.locator('.info-text > div:last-child').click();
     await page.locator('.log-item', { hasText: '发送双人同频邀请' }).click();
     await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
-    assert.equal(await page.locator('#inviteNamePartner').textContent(), '角色乙');
+    assert.equal(await page.locator('#inviteNamePartner').textContent(), '夏夏', '不从旧 partnerId 选接收方');
     await page.locator('#transmitBtn').click();
-    await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === 'SENT TO CHAT · WAITING FOR ACCEPTANCE');
+    await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === '邀请暂不可用，未发送');
     const historyB = JSON.parse(await page.evaluate(() => localStorage.getItem('chat_history_qa-B')));
-    assert.equal(historyB.length, 2);
-    assert.equal(historyB[0].text, 'B-keep');
-    assert.equal(historyB[1].role, 'user');
-    assert.match(historyB[1].text, /邀请你绑定我们的情侣空间/);
-    assert.equal(await page.evaluate(() => localStorage.getItem('chat_history_qa-A')), JSON.stringify([{ role: 'user', text: 'A-keep', time: 1, type: 'text' }]), '邀请只追加绑定对象，不改其他角色');
-    pass('invitation-appends-only-bound-partner');
+    assert.deepEqual(historyB, JSON.parse(existingB));
+    assert.equal(await page.evaluate(() => localStorage.getItem('chat_history_qa-A')), JSON.stringify([{ role: 'user', text: 'A-keep', time: 1, type: 'text' }]), '没有正式服务时不得触碰任一角色历史');
+    pass('invitation-preserves-both-role-histories');
     await ctx.close();
   }
 
   /* ---------- 5. 头像注入拦截与旧内置兔子过滤 ---------- */
   {
     const { ctx, page, errors, dialogs } = await openWithSeed({
-      ai_custom_characters: JSON.stringify(ROLES), phone_current_contact: 'qa-A',
+      ai_custom_characters: JSON.stringify(ROLES.map(r=>r.id==='qa-A'?{...r,avatar:'javascript:alert(1)'}:r)), phone_current_contact: 'qa-A',
       myProfile: JSON.stringify({ nickname: '小满', avatar: 'javascript:alert(1)' }),
       'maoer_couple_profile_qa-A': JSON.stringify({
         nameA: '甲', nameB: '乙', partnerId: 'qa-A',

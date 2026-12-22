@@ -81,6 +81,9 @@ sections[0][5].unshift(
  ['单聊可选逐轮提取记忆','桌面 → 记忆空间 → 选角色 → 右上角整理入口 → 每轮自动提取记忆。默认关闭；开启后用配置的聊天 API 整理成功回复的单聊，可能额外消耗额度。结果先到记忆库待确认。关闭页面后不承诺继续运行。','beta-turn-memory-optin']);
 
 sections[0][5].unshift(['赴约新版逐项接入','聊天 → 点角色名 → 线下赴约。右滑打开原版目录：可以编辑双方文风、角色头像显示和文字排版；GEN 再点一次可收起，REGEN 换一组，选用前可先放进输入框。继续、重写与保存文稿仍用当前角色的正式剧情。','beta-offline-v10-control-parity']);
+sections[0][5].unshift(['阅读底栏不再被黑条挡住','桌面 → 阅读。小手机自己的返回横条下移，起始页、书架和设置都可以直接点；不改阅读布局，也不改手机系统手势条。','beta-reading-bottom-indicator']);
+sections[0][5].unshift(['减少后台重复读取聊天记录','聊天记录没变时，后台通知复用未读统计；角标、静音和消息提醒照常。监控悬浮球不打开时，不提前格式化日志。打开后原来的查看、复制和清空都可用。','beta-chat-background-cost']);
+sections[0][5].unshift(['情侣空间未绑定状态与我的照片','桌面 → 情侣空间。没有可信确认时显示未绑定；正式邀请暂不可用，点发送不会写入聊天。右上角 EDIT → 上传我的照片，可选 JPG、PNG 或 WebP。照片只保存在这个浏览器和账号的自己一侧，不改全站头像，也不会随邀请发送。','beta-couple-unbound-portrait']);
 
 const guideTopics = [
   ['apps','日记','diary','../diary/diary-v19-hidden-functions-v4.html',

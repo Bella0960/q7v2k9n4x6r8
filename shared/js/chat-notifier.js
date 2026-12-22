@@ -144,9 +144,46 @@
     /* ---------- 未读统计 ---------- */
     // 统计单个会话未读：该会话里 time > lastread 的 assistant 消息条数。
     // 多气泡回复按 turnId 去重：同一轮回复拆成多条消息也只算 1 条未读。
+    var unreadCache = new Map();
+    var unreadCacheScope;
+    var unreadCacheAccountId;
+    var unreadCacheUnits = 0;
+    var MAX_UNREAD_CACHE_ENTRIES = 32;
+    var MAX_UNREAD_CACHE_UNITS = 2 * 1024 * 1024;
+
+    function clearUnreadCache() {
+        unreadCache.clear();
+        unreadCacheUnits = 0;
+        unreadCacheScope = null;
+        unreadCacheAccountId = '';
+    }
+
+    function syncUnreadCacheScope() {
+        // The account proxy can be revoked without changing the scope object.
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var scopeKey = scope && scope.ready === true ? scope : null;
+        var accountId = scopeKey ? String(scopeKey.accountId || '') : '';
+        if (unreadCacheScope !== scopeKey || unreadCacheAccountId !== accountId) {
+            clearUnreadCache();
+            unreadCacheScope = scopeKey;
+            unreadCacheAccountId = accountId;
+        }
+    }
+
     function unreadOf(contact) {
-        var history = readHistory(contact.id);
-        var lastread = Number(safeGet('chat_lastread_' + contact.id)) || 0;
+        // Reuse only read-only badge/preview results for byte-identical local data.
+        var scopeKey = unreadCacheAccountId;
+        var key = contact.id;
+        var raw = safeGet('chat_history_' + key);
+        var lastread = Number(safeGet('chat_lastread_' + key)) || 0;
+        var previous = scopeKey ? unreadCache.get(key) : null;
+        if (previous && previous.raw === raw && previous.lastread === lastread) return previous.result;
+        if (previous) {
+            unreadCache.delete(key);
+            unreadCacheUnits -= previous.raw.length;
+        }
+        var parsed = safeJsonParse(raw);
+        var history = Array.isArray(parsed) ? parsed : [];
         var count = 0, newest = null;
         var seenTurns = Object.create(null);
         for (var i = 0; i < history.length; i++) {
@@ -169,7 +206,14 @@
                 if (!newest || t > Number(newest.time)) newest = m;
             }
         }
-        return { count: count, newest: newest };
+        var result = { count: count, newest: newest };
+        // Leave unusually large histories uncached rather than retaining them all.
+        if (scopeKey && typeof raw === 'string' && raw.length + unreadCacheUnits <= MAX_UNREAD_CACHE_UNITS &&
+            unreadCache.size < MAX_UNREAD_CACHE_ENTRIES) {
+            unreadCache.set(key, { raw: raw, lastread: lastread, result: result });
+            unreadCacheUnits += raw.length;
+        }
+        return result;
     }
 
     function isMuted(contact) {
@@ -350,6 +394,7 @@
 
     /* ---------- 轮询：刷角标 + 发现新未读就弹窗 ---------- */
     function tick() {
+        syncUnreadCacheScope();
         var detailId = currentDetailRoleId();
         var contacts = buildContactIndex();
         var total = 0;
@@ -1147,6 +1192,8 @@
             return;
         }
         tick();
+        // A switched or parked page should not retain any cached old-account previews.
+        global.addEventListener('pagehide', clearUnreadCache);
         setInterval(tick, POLL_MS);
         startProactiveScheduler();
         // 其它标签页/localStorage 变化时立刻响应

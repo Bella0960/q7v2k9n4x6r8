@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
  * 重点回归：
  *  1. 必须绑正式角色（PhoneStorage 当前角色），不同角色不共用一份数据
  *  2. 写失败不能假报成功；损坏/其他标签页数据不得覆盖
- *  3. 邀请必须走聊天主键原子写入，且不得覆盖损坏历史
+ *  3. 无可信服务时必须阻止假邀请，不触碰聊天历史
  *  4. 头像地址不得把用户数据当 HTML 注入，也不得显示系统内置动物头像
  */
 
@@ -70,7 +70,7 @@ test('适配层：绑定正式角色、角色隔离键与旧存储键全部保�
   assert.ok(adapter.includes('getCurrentContactId'), '必须优先用共享当前角色');
   assert.ok(adapter.includes('validatedRoleId'), 'URL/当前角色必须校验正式角色');
   assert.equal(/roleId\s*=\s*.*\|\|\s*'default'/.test(adapter), false, '不得回落到共享 default');
-  assert.ok(adapter.includes('已绑定 · '), '档案抽屉应显示真实绑定状态，不显示原稿假样例');
+  assert.ok(adapter.includes("makeLogRow('双人同频状态', '未绑定', false)"));
   assert.doesNotMatch(adapter, /初雪的日子|在听歌|对方已签下誓约/);
 });
 
@@ -83,13 +83,11 @@ test('适配层：写失败有返回、损坏与其他标签页数据不覆盖�
   assert.equal(/Made by|作者：/.test(page + adapter), false, 'no developer signature');
 });
 
-test('适配层：邀请走聊天历史原子写入并拦截损坏历史', () => {
-  assert.ok(adapter.includes('window.maomaoSendChatMessage'), '需接入原稿的聊天桥接约定');
-  assert.ok(adapter.includes('ChatHistoryAtomic'), '必须使用共享原子写入');
-  assert.ok(adapter.includes('chatHistorySafe'), '写入前必须做聊天历史安全检查');
-  assert.ok(adapter.includes('appendIf'), '必须通过 appendIf 追加，不得整段覆盖');
-  assert.ok(adapter.includes('chat_history_'), '必须检查目标角色聊天主键');
-  assert.ok(adapter.includes('邀请你绑定我们的情侣空间'), '邀请文案保持既有聊天邀请语义');
+test('适配层：无可信服务时保留邀请草稿，不写入聊天或预览状态', () => {
+  assert.ok(adapter.includes('邀请暂不可用，未发送'));
+  assert.doesNotMatch(adapter, /window\.maomaoSendChatMessage\s*=|ChatHistoryAtomic\.appendIf|SENT TO CHAT|已绑定 ·/);
+  assert.match(adapter, /window\.transmitInvite = function/);
+  assert.match(adapter, /!Object\.prototype\.hasOwnProperty\.call\(storedProfile, 'partnerId'\)/);
 });
 
 test('适配层：头像白名单与旧内置动物头像过滤', () => {

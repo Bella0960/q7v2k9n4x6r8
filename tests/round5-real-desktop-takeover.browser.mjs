@@ -258,7 +258,7 @@ try {
   });
 
   // ---------- 4. Couple space ----------
-  await step('06 情侣空间：从桌面进入最终原稿，保存双人资料并发送邀请', async () => {
+  await step('06 情侣空间：从桌面进入最终原稿，保存本地资料，未接入邀请时不发送', async () => {
     await clickTile('couple', 'couple/couple.html', 1);
     await page.locator('.poster-stage').waitFor({ state: 'visible' });
     assert.equal(await page.title(), 'Modern Luxury Invitation');
@@ -283,22 +283,22 @@ try {
     assert.equal(data.profile.nameA, COUPLE_NAME_A);
     assert.equal(data.profile.nameB, ROLE_NAME);
     assert.equal(data.profile.startDate, COUPLE_DATE);
-    assert.equal(data.profile.partnerId, roleId);
+    assert.equal(data.profile.partnerId, undefined, '保存资料不应写入绑定');
     assert.equal((await page.locator('.name-aki').innerText()).trim(), COUPLE_NAME_A);
-    assert.equal((await page.locator('.name-una').innerText()).trim(), ROLE_NAME);
+    assert.equal((await page.locator('.name-una').innerText()).trim(), '未绑定');
     await page.locator('.info-text > div:last-child').click();
     await page.waitForFunction(() => document.getElementById('drawer').classList.contains('open'));
     await page.locator('.log-item', { hasText: '发送双人同频邀请' }).click();
     await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
     await page.locator('#transmitBtn').click();
-    await page.waitForFunction(() => (document.getElementById('inviteStatus')?.textContent || '').includes('SENT TO CHAT'));
+    await page.waitForFunction(() => (document.getElementById('inviteStatus')?.textContent || '').includes('邀请暂不可用，未发送'));
     await page.waitForTimeout(500);
     const history = await page.evaluate(id => JSON.parse(localStorage.getItem('chat_history_' + id) || '[]'), roleId);
-    assert.ok(Array.isArray(history) && history.some(m => /邀请你绑定我们的情侣空间/.test(String(m && (m.text || m.content || '')))), 'invitation written to role chat history');
+    assert.deepEqual(history,data.history||[], '不可发送时聊天历史不变');
     await shot('couple-saved');
     await page.locator('.invite-close').click();
     await page.waitForFunction(() => !document.getElementById('inviteOverlay').classList.contains('active'));
-    return `profile nameA=${data.profile.nameA} nameB=${data.profile.nameB} date=${data.profile.startDate}; chat_history_${roleId} invitation=${history.length} msg`;
+    return `profile nameA=${data.profile.nameA} nameB=${data.profile.nameB} date=${data.profile.startDate}; chat_history_${roleId} unchanged=${history.length} msg`;
   });
 
   await step('07 情侣空间：新增共同心愿，刷新后资料与心愿恢复', async () => {
@@ -316,7 +316,7 @@ try {
     await page.locator('.poster-stage').waitFor({ state: 'visible' });
     await page.waitForTimeout(900);
     assert.equal((await page.locator('.name-aki').innerText()).trim(), COUPLE_NAME_A);
-    assert.equal((await page.locator('.name-una').innerText()).trim(), ROLE_NAME);
+    assert.equal((await page.locator('.name-una').innerText()).trim(), '未绑定');
     assert.match(await page.locator('.p-aki .card-meta').innerText(), /2025/);
     const since = (await page.locator('.days-left strong').innerText()).trim();
     assert.match(since, /^\d+\s*DAYS?/);
