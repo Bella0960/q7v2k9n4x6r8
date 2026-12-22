@@ -40,9 +40,9 @@ try{
    for(const id of ['A','G']){
     const row=page.locator('[data-conversation="'+id+'"] .conversation');
     await row.tap();
-    await page.waitForFunction(id=>document.querySelector('#p-chat.active')&&window.MaoV21Chat?.current()?.id===id&&document.querySelector('#chatStream')?.textContent.includes(id+' 历史消息 799'),id);
+    await page.waitForFunction(id=>document.querySelector('#p-chat.active')&&window.MaoV21Chat?.current()?.id===id&&window.chatLoadedRange?.()?.list.length===800&&document.querySelector('#chatStream')?.textContent.includes(id+' 历史消息 799'),id);
     const metric=await page.evaluate(()=>({frames:window.__chatFrames,scroll:document.querySelector('#chatStream').scrollTop}));
-    assert.deepEqual(metric.frames.map(x=>x.rows),[200,800],id+' bootstrap plus one complete render');
+    assert.deepEqual(metric.frames.map(x=>x.rows),[28,28],id+' bootstrap and formal latest window');
     assert.ok(metric.scroll>0,id+' follows latest message');
     const identity = await page.evaluate(id=>{
       const rt=window.MaoV21Chat, state=window.__MAO_V21_R21_STATE__;
@@ -70,16 +70,62 @@ try{
     if(id==='G'){
       assert.deepEqual(identity.labels,['成员 01','成员 02']);
       assert.equal(identity.revealed,'独立角色样本');
+      const first=await page.evaluate(()=>{const s=document.querySelector('#chatStream');s.scrollTop=s.scrollHeight;return window.chatLoadedRange().start;});
+      await page.locator('#chatStream').evaluate(s=>s.scrollTop=0);
+      await page.waitForFunction(first=>window.chatLoadedRange().start===first-18,first);
+      assert.equal(await page.locator('#chatStream [data-archive-message]').count(),46);
+
     }
     await page.locator('#p-chat .chat-head button').first().tap();
     await page.waitForURL('**/chat/v21/home.html');
    }
    await page.goto(server.origin+'/chat/v21/r21.html?chat=A&name='+encodeURIComponent('独立角色样本')+'&type=role');
-   await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='A'&&document.querySelector('#chatStream')?.textContent.includes('A 历史消息 799'));
-   assert.deepEqual(await page.evaluate(()=>window.__chatFrames.map(x=>x.rows)),[200,800]);
+   await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='A'&&window.chatLoadedRange?.()?.list.length===800&&document.querySelector('#chatStream')?.textContent.includes('A 历史消息 799'));
+   assert.deepEqual(await page.evaluate(()=>window.__chatFrames.map(x=>x.rows)),[28,28]);
+   // Chromium wheel and protocol touch; WebKit scroll and synthetic touch.
+   // Neither equals a physical mobile device.
+   const area=await page.locator('#chatStream').boundingBox();
+   await page.mouse.move(area.x+area.width/2,area.y+area.height/2);
+   const scrollTop=await page.locator('#chatStream').evaluate(e=>e.scrollTop);
+   if(!apple)await page.mouse.wheel(0,-scrollTop-50);
+   else await page.locator('#chatStream').evaluate(e=>{
+    // Mobile WebKit does not expose mouse.wheel or Chromium CDP. Exercise
+    // real scrolling and the passive touch handler with synthetic events.
+    e.scrollTop=0;
+    const mk=y=>({identifier:1,target:e,clientX:160,clientY:y});
+    function touch(type,touches,changedTouches){const ev=new Event(type,{bubbles:true});Object.defineProperties(ev,{touches:{value:touches},changedTouches:{value:changedTouches||[]}});e.dispatchEvent(ev);}
+    touch('touchstart',[mk(120)]);touch('touchmove',[mk(200)]);touch('touchend',[],[mk(200)]);
+   });
+   await page.waitForFunction(()=>window.chatLoadedRange().start===754);
+   if(!apple){
+    const cdp=await ctx.newCDPSession(page);
+    await page.locator('#chatStream').evaluate(e=>{e.scrollTop=80;});
+    const x=Math.round(area.x+area.width/2), y=Math.round(area.y+80);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+i*50}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(()=>window.chatLoadedRange().start<=736);
+    await cdp.detach();
+   }
    await page.goto(server.origin+'/chat/v21/r21.html?chat=B&name='+encodeURIComponent('独立角色样本')+'&type=role');
    await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='B'&&window.__chatFrames.length>=2);
    assert.deepEqual(await page.evaluate(()=>window.__chatFrames.map(x=>x.rows)),[0,0],'same-name empty chat does not show earlier role history');
+   await page.goto(server.origin+'/chat/v21/home.html');
+   await page.getByRole('button',{name:'[ SEARCH ]',exact:true}).tap();
+   await page.locator('#overlaySearch').fill('A 历史消息 25');
+   await page.locator('[data-v21-r34-search-mid="A_25"]').tap();
+   await page.waitForURL('**/chat/v21/r21.html?**');
+
+   await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='A'&&window.chatLoadedRange?.()?.list.length===800&&document.querySelector('#chatStream [data-archive-message="25"]')&&!new URLSearchParams(location.search).has('mid'));
+   const geometry=await page.evaluate(()=>{const stream=document.querySelector('#chatStream').getBoundingClientRect(),row=document.querySelector('#chatStream [data-archive-message="25"]').getBoundingClientRect();return row.top>=stream.top&&row.bottom<=stream.bottom});
+   assert.ok(geometry,'explicit history result must be visible rather than lost behind first window');
+   await page.locator('#messageInput').fill('合成返回草稿');
+   const anchor=await page.evaluate(()=>window.currentChatHistoryAnchor());
+   await page.evaluate(()=>window.v21SaveChatReturnState());
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.waitForFunction(anchor=>{const a=window.currentChatHistoryAnchor?.();return a?.mid===anchor.mid&&Math.abs(a.offset-anchor.offset)<3},anchor);
+   assert.equal(await page.locator('#messageInput').inputValue(),'合成返回草稿');
+
    console.log('PASS desktop to list to role/group with 800-row histories and return',engine);
   } finally {await ctx.close();}
 }finally{await browser.close();await server.close();}

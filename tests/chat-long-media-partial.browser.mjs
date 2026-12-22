@@ -25,7 +25,7 @@ try{
    }
    const p=window.__longProbe={renders:[],replaced:0,reads:0,queryScans:0,longtasks:[]};
    const d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
-   Object.defineProperty(Element.prototype,'innerHTML',{...d,set(v){if(this.id!=='chatStream')return d.set.call(this,v);const s=performance.now();const r=d.set.call(this,v);const rows=this.querySelectorAll('.msg').length;p.renders.push({ms:performance.now()-s,t:performance.now(),rows});if(rows>=800&&!window.__longOrdinaryNode)window.__longOrdinaryNode=this.querySelector('[data-archive-message="1"]');return r;}});
+   Object.defineProperty(Element.prototype,'innerHTML',{...d,set(v){if(this.id!=='chatStream')return d.set.call(this,v);const s=performance.now();const r=d.set.call(this,v);const rows=this.querySelectorAll('.msg').length;p.renders.push({ms:performance.now()-s,t:performance.now(),rows});if(rows===28&&window.chatLoadedRange?.()?.start>0&&!window.__longOrdinaryNode)window.__longOrdinaryNode=this.querySelector('.msg:last-child');return r;}});
    const replaced=Element.prototype.replaceWith; Element.prototype.replaceWith=function(...a){if(this.parentElement?.id==='chatStream')p.replaced++;return replaced.apply(this,a)};
    const read=Storage.prototype.getItem;Storage.prototype.getItem=function(...a){if(/myProfile|user_masks|chat_history_A|\bsticker_libraries\b|v21_chat_settings_A/.test(String(a[0])))p.reads++;return read.apply(this,a)};
    const q=Element.prototype.querySelectorAll;Element.prototype.querySelectorAll=function(...a){if(this.id==='chatStream')p.queryScans++;return q.apply(this,a)};
@@ -45,17 +45,47 @@ try{
    localStorage.chat_history_A=JSON.stringify(Array.from({length:n},(_,i)=>({mid:'fixture-'+i,time:1700000000000+i*1000,role:i%2?'user':'assistant',...(i%10===0?{type:'image',photoAssetId:id,text:'[图片]'}:i%10===2?{type:'sticker',stickerId:'sticker_fixture',stickerLibraryId:'fixture',text:'贴纸'}:{type:'text',text:'合成历史消息 '+i})})));
  },{n,png});
  const start=Date.now();await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(n=>{const w=window.chatLoadedRange?.();return w&&w.list.length===n&&w.start===n-28&&document.querySelectorAll('#chatStream [data-archive-message]').length===28&&document.querySelectorAll('#chatStream .sticker-image[src]').length>0&&[...document.querySelectorAll('#chatStream .paperpic .photo')].every(el=>el.style.backgroundImage.includes('data:image'));},n);
+ const ready=Date.now()-start;
+ const first=await page.evaluate(n=>{window.__longOrdinaryNode=document.querySelector('#chatStream [data-archive-message="'+(n-1)+'"]');return {probe:window.__longProbe,first:window.chatLoadedRange().start,raw:JSON.parse(localStorage.chat_history_A).length,rows:document.querySelectorAll('#chatStream [data-archive-message]').length}},n);
+ console.log('first screen',engine,n,JSON.stringify(first));
+ assert.equal(first.rows,28);assert.equal(first.raw,n);assert.equal(first.first,n-28);assert.deepEqual(first.probe.renders.map(x=>x.rows),[28,28]);
+ let oldStart=first.first;
+ // Rapid consecutive top scrolls deliberately do not wait for new media.
+ // Verify the old MID remains in the same viewport, even if its media row
+ // is legitimately replaced. Then exercise all older pages with strict DOM.
+ for(let round=0;round<3;round++){
+   const state=await page.evaluate(()=>{const s=document.querySelector('#chatStream');s.scrollTop=0;return currentChatHistoryAnchor();});
+   const want=oldStart-18;
+   await page.waitForFunction(want=>window.chatLoadedRange()?.start===want,want);
+   const position=await page.evaluate(mid=>{const s=document.querySelector('#chatStream'),w=window.chatLoadedRange(),i=w.list.findIndex(v=>String(v.mid)===mid),row=s.querySelector('[data-archive-message="'+i+'"]');return row?.getBoundingClientRect().top-s.getBoundingClientRect().top;},state.mid);
+   assert.ok(Math.abs(position-state.offset)<=2.5,'rapid MID anchor '+state.mid+' shifted '+(position-state.offset));
+   oldStart=want;
+ }
+ while(oldStart>0){
+   // Let the previous batch finish its legitimate partial media replacement,
+   // then require the first already-resolved row to stay the same node/offset.
+   await page.waitForFunction(()=>{const w=window.chatLoadedRange();return w.list.slice(w.start,w.end).every(v=>v.type!=='image'&&v.type!=='sticker'||!!v.photo)});
+   const anchor=await page.evaluate(()=>{const s=document.querySelector('#chatStream');s.scrollTop=0;window.__olderAnchor=s.firstElementChild;return window.__olderAnchor.getBoundingClientRect().top;});
+   const want=Math.max(0,oldStart-18);
+   try{await page.waitForFunction(want=>window.chatLoadedRange()?.start===want,want,{timeout:10000});}catch(e){console.error('older failure',oldStart,want,await page.evaluate(()=>({start:window.chatLoadedRange()?.start,scroll:document.querySelector('#chatStream').scrollTop,hidden:document.hidden})));throw e}
+   // Newly inserted media may change height; preserve the exact old row
+   // after its partial repaint too, not just immediately after insertion.
+   await page.waitForFunction(()=>{const w=window.chatLoadedRange();return w.list.slice(w.start,w.end).every(v=>v.type!=='image'&&v.type!=='sticker'||!!v.photo)});
+   const delta=await page.evaluate(anchor=>({delta:Math.abs(window.__olderAnchor.getBoundingClientRect().top-anchor),same:window.__olderAnchor.isConnected}),anchor);
+   assert.equal(delta.same,true,'existing resolved node retained from '+oldStart);assert.ok(delta.delta<=2.5,'older scroll anchor shifted '+delta.delta+' from '+oldStart);
+   oldStart=want;
+ }
  await page.waitForFunction(n=>document.querySelectorAll('#chatStream [data-archive-message]').length===n&&document.querySelectorAll('#chatStream .sticker-image[src]').length===n/10&&[...document.querySelectorAll('#chatStream .paperpic .photo')].every(el=>el.style.backgroundImage.includes('data:image')),n);
- const ready=Date.now()-start;await page.waitForTimeout(250);
  const entry=await page.evaluate(()=>({...window.__longProbe,rows:document.querySelectorAll('#chatStream [data-archive-message]').length,scroll:document.querySelector('#chatStream').scrollTop,ordinaryPreserved:window.__longOrdinaryNode?.isConnected===true,portraits:[...document.querySelectorAll('#chatStream .chat-avatar-mini .photo')].filter(e=>e.style.backgroundImage.includes('data:image/png')).length}));
- assert.deepEqual(entry.renders.map(x=>x.rows),[200,n]);assert.equal(entry.replaced,n/5);assert.equal(entry.rows,n);assert.equal(entry.ordinaryPreserved,true);assert.ok(entry.portraits>=n/2,'resolved real portraits on media and text rows');
+ assert.deepEqual(entry.renders.map(x=>x.rows),[28,28]);assert.equal(entry.replaced,n/5);assert.equal(entry.rows,n);assert.equal(entry.ordinaryPreserved,true);assert.ok(entry.portraits>=n/2,'resolved real portraits on media and text rows');
  const scroll=await page.evaluate(async()=>{const s=document.querySelector('#chatStream'),times=[];for(let i=0;i<24;i++){const t=performance.now();s.scrollTop=(i%8)/8*(s.scrollHeight-s.clientHeight);await new Promise(requestAnimationFrame);times.push(performance.now()-t)}s.scrollTop=s.scrollHeight;return times.sort((a,b)=>a-b)});
  await page.locator('#messageInput').fill('合成请求');await page.locator('.composer button.send').tap();
  await page.waitForFunction(()=>document.querySelector('#chatStream').textContent.includes('这是合成回复。'));
  await page.waitForTimeout(250);
  const reply=await page.evaluate(()=>({...window.__longProbe,rows:document.querySelectorAll('#chatStream [data-archive-message]').length,actual:JSON.parse(localStorage.chat_history_A).length}));
  console.log(JSON.stringify({engine,n,ready,entry,scrollP95:scroll[Math.floor(scroll.length*.95)],reply}));
- assert.equal(reply.actual,n+2);assert.equal(reply.rows,n+2);assert.deepEqual(reply.renders.map(x=>x.rows),[200,n]);
+ assert.equal(reply.actual,n+2);assert.equal(reply.rows,n+2);assert.deepEqual(reply.renders.map(x=>x.rows),[28,28]);
  const history=await page.evaluate(()=>JSON.parse(localStorage.chat_history_A));assert.equal(history[0].type,'image');assert.ok(history[0].photoAssetId);assert.equal(history[2].type,'sticker');assert.equal(history[2].stickerId,'sticker_fixture');
  await page.locator('#chatStream [data-archive-message="2"] [data-r21-sticker-preview]').tap();
  await page.locator('#overlay.active .fullphoto').waitFor();

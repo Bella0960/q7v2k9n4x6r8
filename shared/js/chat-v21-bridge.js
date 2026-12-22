@@ -150,7 +150,7 @@
   function historyForR21(id) {
     var list = readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return [];
-    return list.slice(-200).map(function (message) {
+    return list.slice(-28).map(function (message) {
       if (!message || typeof message !== 'object' || message.mode === 'date') return null;
       if (message.type === 'date') {
         return { type: 'date', text: text(message.text || message.content) };
@@ -775,13 +775,14 @@
       if (typeof window.toast === 'function') window.toast('扫一扫暂未接入新版。');
     };
 
-    window.openChat = function (id) {
+    window.openChat = function (id, mid) {
       var meta = (window.__MAO_V21_META__ || {})[id] || {};
       var query = new URLSearchParams({
         chat: id,
         name: meta.name || id,
         type: meta.type || 'role'
       });
+      if (mid != null && mid !== '') query.set('mid',String(mid));
       location.href = 'r21.html?' + query.toString();
     };
 
@@ -856,7 +857,8 @@
       });
       (result.messages || []).forEach(function (message) {
         html += '<button class="search-result" type="button" data-v21-r34-search-id="' + r34Escape(message.id) +
-          '" data-v21-r34-search-name="' + r34Escape(message.conversationName) + '" data-v21-r34-search-type="' + r34Escape(message.conversationType) + '">' +
+          '" data-v21-r34-search-name="' + r34Escape(message.conversationName) + '" data-v21-r34-search-type="' + r34Escape(message.conversationType) +
+          '" data-v21-r34-search-mid="' + r34Escape(message.mid) + '">' +
           '<span>[MESSAGE] ' + r34Escape(message.conversationName) + ' · ' + r34Escape(message.text) +
           '</span><span>[ CHAT ]</span></button>';
       });
@@ -870,7 +872,7 @@
         var button = event.target.closest && event.target.closest('[data-v21-r34-search-id]');
         if (!button) return;
         if (typeof window.closeOverlay === 'function') window.closeOverlay();
-        window.openChat(button.dataset.v21R34SearchId);
+        window.openChat(button.dataset.v21R34SearchId,button.dataset.v21R34SearchMid);
       });
     }
 
@@ -2125,7 +2127,7 @@
         var row = event.target.closest && event.target.closest('[data-v21-search-chat]');
         if (!row || !document.getElementById('searchList') || !document.getElementById('searchList').contains(row)) return;
         if (typeof window.v21OpenConversation === 'function') {
-          window.v21OpenConversation(row.dataset.id, row.dataset.type, row.dataset.name);
+          window.v21OpenConversation(row.dataset.id, row.dataset.type, row.dataset.name, row.dataset.mid);
         }
       });
 
@@ -2599,11 +2601,12 @@
         requestOwnerMomentReplies(publishedPostId);
       }
 
-      window.v21OpenConversation = function (id, type, name) {
+      window.v21OpenConversation = function (id, type, name, mid) {
         if (!id || !name) return;
         runtime.open({ id: String(id), name: String(name), type: type === 'group' ? 'group' : 'role' });
         if (typeof window.openChat === 'function') window.openChat(String(name));
         runtime.refresh();
+        if (mid) window.scrollToHistoryMid?.(String(mid));
         try {
           var query = new URLSearchParams({ chat: String(id), name: String(name), type: type === 'group' ? 'group' : 'role' });
           window.history.replaceState(null, '', 'r21.html?' + query.toString());
@@ -2722,6 +2725,11 @@
         if (params.get('page') === 'chatSettings') window.go('chatSettings');
         if (runtime) {
           runtime.refresh();
+          var requestedMid=params.get('mid');
+          if(requestedMid&&window.scrollToHistoryMid?.(requestedMid)){
+            params.delete('mid');
+            try { window.history.replaceState(null,'','r21.html?'+params.toString()); } catch (_) {}
+          }
           applySettingsBackground();
           syncFavorites();
         }

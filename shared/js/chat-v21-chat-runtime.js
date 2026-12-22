@@ -738,15 +738,23 @@
     if (current!==active || accountIdNow()!==account ||
         state?.messages[active.name]!==views || state.page!=='chat' || !changed.length) return;
     var stream=document.getElementById('chatStream'), top=stream?.scrollTop;
+    var follow=stream&&stream.scrollHeight-top-stream.clientHeight<35;
+    var anchor=!follow&&global.currentChatHistoryAnchor&&global.currentChatHistoryAnchor();
     // Use one linear identity pass, not a search of all rows for every asset.
     var wanted=new Set(changed), indices=[];
-    views.forEach(function (view, index) { if (wanted.has(view)) indices.push(index); });
+    var range=global.chatLoadedRange && global.chatLoadedRange();
+    if (range && range.list !== views) return;
+    var start=range ? range.start : 0, end=range ? range.end : views.length;
+    for(var i=start;i<end;i++) if(wanted.has(views[i])) indices.push(i);
     if (!indices.length) return;
     global.renderChat({ mediaRows: indices });
-    if (stream) stream.scrollTop=top;
+    if (follow && typeof global.scrollChat === 'function') global.scrollChat();
+    else if (anchor && global.scrollToHistoryMid && global.scrollToHistoryMid(anchor.mid,anchor.offset,true)) {}
+    else if (stream) stream.scrollTop=top;
   }
+  var pendingStickerViews=new WeakSet(),pendingImageViews=new WeakSet();
   function resolveStickers(views, candidates) {
-    var pending=(candidates || views).filter(function (view) { return view.stickerId && !view.photo; });
+    var pending=(candidates || views).filter(function (view) { return view.stickerId && !view.photo && !pendingStickerViews.has(view); });
     if (!pending.length) return;
     var libraries=readJSON('sticker_libraries',[]);
     if (!Array.isArray(libraries)) return;
@@ -755,22 +763,25 @@
       if (Array.isArray(lib?.stickers)) lib.stickers.forEach(function (st) { if(st?.id){index.set(String(st.id),st);index.set(JSON.stringify([String(lib.id),String(st.id)]),st);} });
     });
     var active=current, account=accountIdNow();
+    pending.forEach(function(view){pendingStickerViews.add(view);});
     Promise.allSettled(pending.map(async function (view) {
       var st=index.get(view.stickerLibraryId != null ? JSON.stringify([String(view.stickerLibraryId),String(view.stickerId)]) : String(view.stickerId));
       if (st) view.photo=await NS.stickerImage(st);
     })).then(function () {
+      pending.forEach(function(view){pendingStickerViews.delete(view);});
       repaintResolvedChatMedia(active, account, views, pending.filter(function (view) { return !!view.photo; }));
     });
   }
 
   function resolveChatMedia(views, candidates) {
     var pending = (candidates || views).filter(function (view) {
-      if (!view) return false;
+      if (!view || pendingImageViews.has(view)) return false;
       if (view.type === 'image' && view.photoAssetId && !view.photo) return true;
       return view.type === 'file' && view.file && view.file.assetId && !view.file.url;
     });
     if (!pending.length) return;
     var active = current, account = accountIdNow(), changed=[];
+    pending.forEach(function(view){pendingImageViews.add(view);});
     Promise.allSettled(pending.map(function (view) {
       var assetId = view.type === 'image' ? view.photoAssetId : (view.file && view.file.assetId);
       return NS.mediaDataUrl(assetId).then(function (url) {
@@ -786,9 +797,20 @@
         }
       });
     })).then(function () {
+      pending.forEach(function(view){pendingImageViews.delete(view);});
       repaintResolvedChatMedia(active, account, views, changed);
     });
   }
+
+  NS.hydrateLoadedChatMedia=function(){
+    var state=global.__MAO_V21_R21_STATE__,range=global.chatLoadedRange&&global.chatLoadedRange();
+    if(!current||global.document.hidden||state?.page!=='chat')return;
+    var views=state.messages[current.name];
+    if(!views||range&&range.list!==views)return;
+    var part=range?views.slice(range.start,range.end):views;
+    resolveStickers(views,part);resolveChatMedia(views,part);
+  };
+  if(global.document&&global.document.addEventListener)global.document.addEventListener('visibilitychange',function(){if(!global.document.hidden)NS.hydrateLoadedChatMedia();});
 
   function toViewMessage(message, fallbackName, renderIdentity) {
     if (!message || typeof message !== 'object' || message.hiddenInV21 === true || message.mode === 'date') return null;
@@ -1064,7 +1086,6 @@
       owner: current, account: accountIdNow(), raw: rawList, rawText: JSON.stringify(rawList),
       views: views, length: views.length, hearts: turnHearts
     };
-    if (!streaming) { resolveStickers(views, additions); resolveChatMedia(views, additions); }
     if (state.page === 'chat' && current.type === 'role') scheduleRolePaymentExpiry(rawList, current);
     else if (rolePaymentExpiryTimer) { global.clearTimeout(rolePaymentExpiryTimer); rolePaymentExpiryTimer = 0; }
     if (state.page === 'chat' && typeof global.renderChat === 'function') {
@@ -1091,7 +1112,7 @@
             break;
           }
         }
-        global.renderChat();
+        global.renderChat(anchor ? {anchorMid:anchor.mid} : undefined);
         if (!follow) {
           var index = anchor ? views.findIndex(function (view) { return String(view.mid) === anchor.mid; }) : -1;
           var next = index < 0 ? null : stream.querySelector('[data-archive-message="' + index + '"]');
@@ -1099,6 +1120,7 @@
           else stream.scrollTop = top;
         } else if (typeof global.scrollChat === 'function') global.scrollChat();
       }
+      if(!streaming)NS.hydrateLoadedChatMedia();
     }
   }
 

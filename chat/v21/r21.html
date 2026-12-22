@@ -462,12 +462,115 @@ function markSameTextReplyRows(nodes){
     }
   }
 }
+// Render a window of message rows without slicing canonical history or API context.
+// The absolute view indices continue to drive every existing message action.
+const R21_FIRST=28,R21_MORE=18;
+let historyWindow=null,historyLoading=false,lastHistoryScrollTop=0,historyFillFrame=0;
+function historyOwner(){
+  const c=window.MaoV21Chat?.current?.();
+  const id=c&&c.name===state.contact&&c.type===state.contactType?c.id:(state.contactId||state.contact);
+  return JSON.stringify([document.querySelector('meta[name="mao-account-id"]')?.content||'',state.contactType,id]);
+}
+function setHistoryWindow(list,start){
+  let offset=0;
+  while(start+offset<list.length&&list[start+offset]?.mid==null)offset++;
+  historyWindow={owner:historyOwner(),list,start,end:list.length,firstMid:list[start+offset]?.mid,firstOffset:offset};
+}
+function historyStart(list,opts){
+  let start=Math.max(0,list.length-R21_FIRST),w=historyWindow;
+  if(w&&w.owner===historyOwner()){
+    if(w.firstMid!=null){
+      const index=list.findIndex(m=>m?.mid!=null&&String(m.mid)===String(w.firstMid));
+      if(index>=0)start=Math.min(start,Math.max(0,index-w.firstOffset));
+      else if(w.list===list)start=Math.min(start,w.start);
+      else for(let k=w.start;k<Math.min(w.end,w.start+16);k++){
+        const oldMid=w.list[k]?.mid;if(oldMid==null)continue;
+        const i=list.findIndex(m=>m?.mid!=null&&String(m.mid)===String(oldMid));
+        if(i>=0){start=Math.min(start,Math.max(0,i-(k-w.start)));break;}
+      }
+    }else if(w.list===list)start=Math.min(start,w.start);
+  }
+  if(opts?.anchorMid!=null){
+    const i=list.findIndex(m=>m?.mid!=null&&String(m.mid)===String(opts.anchorMid));
+    if(i>=0)start=Math.min(start,Math.max(0,i-6));
+  }
+  return start;
+}
+window.chatLoadedRange=()=>historyWindow&&historyWindow.owner===historyOwner()?{start:historyWindow.start,end:historyWindow.end,list:historyWindow.list}:null;
+function loadOlderChatRows(force=false){
+  const s=$('#chatStream'),w=window.chatLoadedRange();
+  if(historyLoading||state.page!=='chat'||document.hidden||!w||!w.start||
+    w.list!==state.messages[state.contact]||(!force&&s.scrollTop>64))return false;
+  historyLoading=true;
+  const anchor=s.firstElementChild,top=anchor?.getBoundingClientRect().top,oldTop=s.scrollTop,h=s.scrollHeight;
+  try{
+    window.renderChat({older:true});
+    if(anchor?.isConnected)s.scrollTop+=anchor.getBoundingClientRect().top-top;
+    else s.scrollTop=oldTop+s.scrollHeight-h;
+    lastHistoryScrollTop=s.scrollTop;
+    window.MaoV21Chat?.hydrateLoadedChatMedia?.();
+    return window.chatLoadedRange()?.start<w.start;
+  }finally{historyLoading=false;}
+}
+function checkHistoryFill(){
+  if(historyFillFrame||document.hidden||state.page!=='chat')return;
+  const owner=historyOwner(),list=state.messages[state.contact];
+  historyFillFrame=requestAnimationFrame(()=>{
+    historyFillFrame=0;
+    if(document.hidden||state.page!=='chat'||owner!==historyOwner()||list!==state.messages[state.contact])return;
+    const s=$('#chatStream');
+    if(s.clientHeight>0&&s.scrollHeight<=s.clientHeight+1&&loadOlderChatRows(true))checkHistoryFill();
+  });
+}
+window.scrollToHistoryMid=function(mid,offset,skipHydrate){
+  const list=state.messages[state.contact]||[],i=list.findIndex(m=>m?.mid!=null&&String(m.mid)===String(mid));
+  if(i<0||state.page!=='chat')return false;
+  const s=$('#chatStream');
+  let row=s.querySelector('[data-archive-message="'+i+'"]');
+  if(!row){window.renderChat({anchorMid:mid});row=s.querySelector('[data-archive-message="'+i+'"]');}
+  if(!row)return false;
+  const target=Number.isFinite(offset)?offset:Math.max(0,(s.clientHeight-row.offsetHeight)/2);
+  s.scrollTop+=row.getBoundingClientRect().top-s.getBoundingClientRect().top-target;
+  lastHistoryScrollTop=s.scrollTop;
+  if(!skipHydrate)window.MaoV21Chat?.hydrateLoadedChatMedia?.();
+  return true;
+};
+window.restoreChatHistoryScroll=function(top){
+  if(state.page!=='chat')return false;
+  const s=$('#chatStream');
+  while(s.scrollHeight<top+s.clientHeight&&window.chatLoadedRange()?.start>0){
+    if(!loadOlderChatRows(true))break;
+  }
+  s.scrollTop=top;lastHistoryScrollTop=s.scrollTop;return true;
+};
+window.currentChatHistoryAnchor=function(){
+  const s=$('#chatStream'),list=state.messages[state.contact]||[],top=s.getBoundingClientRect().top,children=s.children;
+  let lo=0,hi=children.length;
+  while(lo<hi){const i=Math.floor((lo+hi)/2);if(children[i].getBoundingClientRect().bottom<=top)lo=i+1;else hi=i;}
+  for(let i=lo;i<Math.min(lo+12,children.length);i++){
+    const row=children[i];if(!row.hasAttribute('data-archive-message'))continue;
+    const view=list[Number(row.dataset.archiveMessage)];
+    if(view?.mid!=null)return {mid:String(view.mid),offset:row.getBoundingClientRect().top-top};
+  }
+  return null;
+};
 function renderChat(options){
   const stream=$('#chatStream');
-  if(!state.contact){$('#chatName').textContent='';stream.innerHTML='<p class="list-empty">请选择一个对话。</p>';return}
+  if(!state.contact){historyWindow=null;$('#chatName').textContent='';stream.innerHTML='<p class="list-empty">请选择一个对话。</p>';return}
   const list=state.messages[state.contact]??=[];
   const portraitSnapshot={prefs:chatAvatarPrefs()};
   const start=options?.from;
+  if(options?.older===true&&historyWindow?.owner===historyOwner()&&historyWindow.list===list&&historyWindow.start>0){
+    const old=historyWindow.start,next=Math.max(0,old-R21_MORE),first=stream.firstElementChild;
+    stream.insertAdjacentHTML('afterbegin',list.slice(next,old).map((m,i)=>chatRowHTML(m,next+i,portraitSnapshot)).join(''));
+    const rows=[];
+    for(let row=stream.firstElementChild;row&&row!==first;row=row.nextElementSibling)rows.push(row);
+    paintR21StickerRows(rows,list);
+    bindArchiveMessages(rows.filter(el=>el.hasAttribute('data-archive-message')));
+    markSameTextReplyRows(first?[...rows,first]:rows);
+    setHistoryWindow(list,next);
+    return;
+  }
   // Resolved media affects only those existing message rows. Preserve the
   // complete original history DOM, and let the normal wrappers decorate the
   // changed rows (selection and groups retain their established full path).
@@ -499,7 +602,7 @@ function renderChat(options){
       }
     }
   }
-  const tail=Number.isInteger(start)&&start>=0&&start<=list.length&&selectedMessages===null;
+  const tail=Number.isInteger(start)&&start>=0&&start<=list.length&&selectedMessages===null&&historyWindow?.owner===historyOwner()&&historyWindow.list===list&&historyWindow.end===start;
   if(tail){
     const follow=options.follow===true||stream.scrollHeight-stream.scrollTop-stream.clientHeight<90;
     stream.querySelectorAll('.status-typing,[data-streaming="1"]').forEach(e=>e.remove());
@@ -512,17 +615,33 @@ function renderChat(options){
     bindArchiveMessages(rows.filter(el=>el.hasAttribute('data-archive-message')));
     markSameTextReplyRows(rows);
     syncChatTyping();
+    setHistoryWindow(list,historyWindow.start);
     if(follow)scrollChat();
     return;
   }
   $('#chatName').textContent=state.contact;
-  stream.innerHTML=list.map((m,i)=>chatRowHTML(m,i,portraitSnapshot)).join('');
+  const begin=historyStart(list,options);
+  stream.innerHTML=list.slice(begin).map((m,i)=>chatRowHTML(m,begin+i,portraitSnapshot)).join('');
+  setHistoryWindow(list,begin);
   paintR21StickerRows(stream.children,list);
   syncChatTyping();bindArchiveMessages();renderQuoteDraft();
   markSameTextReplyRows(stream.children);
+  lastHistoryScrollTop=stream.scrollTop;
+  checkHistoryFill();
 }
-function scrollChat(){let s=$('#chatStream');s.scrollTop=s.scrollHeight}
-window.canAppendChatRows=function(){return selectedMessages===null};
+function scrollChat(){let s=$('#chatStream');s.scrollTop=s.scrollHeight;lastHistoryScrollTop=s.scrollTop}
+// A delayed WebKit scroll event can arrive after a media anchor correction
+// updated lastHistoryScrollTop. The actual near-top threshold is authoritative.
+const historyStream=$('#chatStream');
+historyStream.addEventListener('scroll',function(){lastHistoryScrollTop=this.scrollTop;if(this.scrollTop<=64)loadOlderChatRows();},{passive:true});
+let historyTouch=null;
+historyStream.addEventListener('touchstart',function(e){const t=e.touches[0];historyTouch=e.touches.length===1?{owner:historyOwner(),x:t.clientX,y:t.clientY,used:false}:null;},{passive:true});
+function historyTouchPull(e){const t=e.touches[0]||e.changedTouches[0],g=historyTouch;if(!g||!t||g.used||g.owner!==historyOwner())return;const dy=t.clientY-g.y,dx=t.clientX-g.x;if(dy>24&&dy>Math.abs(dx)*1.3&&historyStream.scrollTop<=64){g.used=loadOlderChatRows();}}
+historyStream.addEventListener('touchmove',historyTouchPull,{passive:true});
+historyStream.addEventListener('touchend',function(e){historyTouchPull(e);historyTouch=null;},{passive:true});
+historyStream.addEventListener('touchcancel',function(){historyTouch=null;},{passive:true});
+historyStream.addEventListener('wheel',function(e){if(e.deltaY<0&&this.scrollTop<=64)loadOlderChatRows();},{passive:true});
+window.canAppendChatRows=function(){return selectedMessages===null&&historyWindow?.owner===historyOwner()&&historyWindow.list===state.messages[state.contact]};
 function sendMsg(e){e?.preventDefault();let input=$('#messageInput'),text=input.value.trim();if(!text)return;appendChatMessage({text,meta:'刚刚 / 样机'});input.value='';}
 function openPacket(i){const contact=state.contact,list=state.messages[contact],m=list[i];if(!m||m.opened||m.opening||m.from==='me')return;m.opening=true;const c=$$('#chatStream .msg').find(x=>x.querySelector(`[onclick="openPacket(${i})"]`));if(c){let a=c.querySelector('.amount');a.style.opacity=0;a.style.transform='translateY(5px)'}setTimeout(()=>{m.opened=true;delete m.opening;if(state.contact===contact&&state.page==='chat')renderChat();setTimeout(()=>{const pos=list.indexOf(m);if(pos<0)return;list.splice(pos+1,0,{type:'sys',text:'[ 你已领取 '+contact+' 的模拟红包 ]'});if(state.contact===contact&&state.page==='chat')renderChat()},200)},300)}
 function messageMenu(i){const m=state.messages[state.contact]?.[i];if(!m||['date','sys','typing'].includes(m.type))return;const items=['复制','引用','编辑','删除','转发','改写','撤回','多选',r12FavoriteIndex(m)>=0?'取消收藏':'收藏','心声','翻译'];showOverlay(`<div id="r12Menu"><div class="sysheader"><span>MESSAGE</span><span>ACTIONS</span></div>${items.map((s,j)=>({s,j})).filter(({j})=>r12Allowed(m,j)).map(({s,j})=>`<button class="add-option" onclick="messageAction(${i},${j})">${s}<span class="mono idx">${String(j+1).padStart(2,'0')}</span></button>`).join('')}</div>${closeBtn}`)}

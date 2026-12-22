@@ -488,7 +488,7 @@ try{
 }catch(e){}
 const conversationFlags=window.__MAO_V21_FLAGS__||{},r10Drafts=new Map(),chatQuotes={};
 function go(page){if(page==='home'){closeOverlay();renderHome();return;}if(window.v21R34Go)return window.v21R34Go(page);}
-function openChat(id){if(window.v21R34OpenChat)return window.v21R34OpenChat(id);}
+function openChat(id,mid){if(window.v21R34OpenChat)return window.v21R34OpenChat(id,mid);}
 function newGroup(){if(window.v21OpenGroupCreator)return window.v21OpenGroupCreator();}
 function cancelNotice(){closeOverlay();}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
