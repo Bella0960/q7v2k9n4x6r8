@@ -109,7 +109,7 @@ test('扩展点可以注册与撤销，不影响默认抽卡', () => {
   assert.equal(h.api.generate().value.badge,undefined);
 });
 
-test('角色库已有原生编辑器、邂逅候选交接、仅接受 MAOMAO JSON', () => {
+test('角色库原生编辑器与邂逅交接：结构化角色卡须签名，普通 TXT/DOCX 只填人设草稿', () => {
   assert.match(charactersPage,/encounter-engine\.js/);
   assert.match(managerSource,/openEncounterCandidateFromQuery/);
   assert.match(managerSource,/MAOMAOEncounter\.formatBrief/);
@@ -121,12 +121,20 @@ test('角色库已有原生编辑器、邂逅候选交接、仅接受 MAOMAO JSO
   assert.match(managerSource,/btnExpandEncounterPersona/);
   assert.match(managerSource,/PhoneAPI\.complete/);
   assert.match(managerSource,/confirm\('完善完整人设将调用一次/);
-  // Signed-only imports supersede the previous text warning. A format label
-  // alone must never grant permission to import an external character card.
+  // A structured role card must remain signed, regardless of its extension.
+  // Plain documents may populate only the editable persona draft.
   assert.match(managerSource, /data\.version !== 2/);
   assert.match(managerSource, /data\.proof\.algorithm !== 'HMAC-SHA256'/);
   assert.match(managerSource, /const item = await window\.MAOMAOCharacterCards\.verify\(data\)/);
-  assert.match(managerSource, /不接受外部纯文本角色卡/);
+  const importer=managerSource.slice(managerSource.indexOf("document.getElementById('roleImportFile').addEventListener"),managerSource.indexOf('const cropCanvas ='));
+  const plain=importer.slice(importer.indexOf('if (isTxt && !structured) {'),importer.indexOf('if (!parsed) throw'));
+  assert.match(importer,/const structured = \(parsed && data !== null && typeof data === 'object'\)/);
+  assert.match(plain,/personaField\.value = text;/);
+  assert.match(plain,/return;/);
+  assert.doesNotMatch(plain,/persistEditorDraft|saveRoles|MAOMAOCharacterCards\.verify|editRoleName|editRoleTone/);
+  assert.ok(importer.indexOf('if (isTxt && !structured)') < importer.indexOf('const item = await window.MAOMAOCharacterCards.verify(data);'));
+  assert.ok(importer.indexOf('const item = await window.MAOMAOCharacterCards.verify(data);') < importer.indexOf("document.getElementById('editRoleName').value = name"));
+  assert.match(importer,/仅支持导入已验证签名的角色档案/);
   assert.match(managerSource,/saveRoles\(roles\)/);
 });
 
