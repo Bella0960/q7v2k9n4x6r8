@@ -10,7 +10,7 @@ const signature = readFileSync(new URL('../worker/lib/character-card-signature.j
 
 test('user-facing character editor labels never print internal project branding', () => {
   assert.doesNotMatch(html, /MAOMAO/i);
-  assert.match(html, /id="btnImportRole"[^>]*>导入角色档案（JSON \/ TXT）或人设正文（DOCX）<\/button>/);
+  assert.match(html, /id="btnImportRole"[^>]*>导入角色档案（JSON）或人设正文（TXT \/ DOCX）<\/button>/);
   // Both signed-card types remain accepted; DOCX is a separate plain persona import.
   assert.match(html, /id="roleImportFile"[^>]*accept="\.json,\.txt,\.docx,application\/json,text\/plain,application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document"/);
   assert.match(html, /<div class="studio-topline"><span>头像编辑<\/span>/);

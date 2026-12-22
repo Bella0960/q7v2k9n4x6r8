@@ -2444,17 +2444,67 @@ document.getElementById('btnExpandEncounterPersona').addEventListener('click', a
 });
 
 // MAOMAO 自有格式：明确格式版本，只导出角色文字，不包含个人聊天、记忆、头像、API 密钥。
-document.getElementById('btnExportRole').addEventListener('click', async function () {
+function currentSavedExportRole() {
     const id = document.getElementById('editRoleId').value.trim();
     const role = loadRoles().find(function (item) { return String(item.id) === id; });
     if (!role) {
-        setSaveStatus('请先保存角色，再导出专属 JSON。', 'error');
+        setSaveStatus('请先保存角色，再导出角色档案。', 'error');
         return;
     }
     if (document.getElementById('editRoleName').value !== (role.name || '') ||
         document.getElementById('editRolePersona').value !== (role.persona || '') ||
-        document.getElementById('editRoleTone').value !== (role.tone || '')) {
+        document.getElementById('editRoleTone').value !== (role.tone || '') ||
+        document.getElementById('editRoleAppearance').value !== (role.appearanceDescription || '') ||
+        document.getElementById('editRoleStyleKeywords').value !== (Array.isArray(role.styleKeywords) ? role.styleKeywords.join(', ') : '')) {
         setSaveStatus('有尚未保存的修改，请先保存再导出。', 'error');
+        return;
+    }
+    return role;
+}
+const roleExportDialog = document.getElementById('roleExportDialog');
+document.getElementById('btnExportRole').addEventListener('click', function () {
+    if (!currentSavedExportRole()) return;
+    roleExportDialog.classList.remove('hidden');
+});
+document.getElementById('btnCancelRoleExport').addEventListener('click', function () {
+    roleExportDialog.classList.add('hidden');
+});
+roleExportDialog.addEventListener('click', function (event) {
+    if (event.target === roleExportDialog) roleExportDialog.classList.add('hidden');
+});
+roleExportDialog.querySelectorAll('[data-role-export]').forEach(function (button) {
+    button.addEventListener('click', function () {
+        roleExportDialog.classList.add('hidden');
+        exportCurrentRole(button.dataset.roleExport);
+    });
+});
+function downloadRoleBlob(blob, role, ext) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'character-' + String(role.name || 'role').replace(/[\\/:*?"<>|]/g, '_') + '.' + ext;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+}
+async function exportCurrentRole(format) {
+    const role = currentSavedExportRole();
+    if (!role) return;
+    if (format === 'txt' || format === 'docx') {
+        const text = [['角色名', role.name], ['人设', role.persona], ['语言习惯 / 语气', role.tone],
+            ['固定外观', role.appearanceDescription], ['画风关键词', Array.isArray(role.styleKeywords) ? role.styleKeywords.join('、') : '']]
+            .filter(([, value]) => typeof value === 'string' && value.trim())
+            .map(([label, value]) => label + '：\n' + value).join('\n\n');
+        if (!text.trim()) { setSaveStatus('没有可导出的角色文字', 'error'); return; }
+        try {
+            const blob = format === 'txt' ? new Blob([text], {type:'text/plain;charset=utf-8'}) :
+                window.MaoPersonaDocx.write(text);
+            downloadRoleBlob(blob, role, format);
+            setSaveStatus('已导出' + format.toUpperCase() + '文字档案（不含聊天与私密资料）', 'success');
+        } catch (error) {
+            setSaveStatus('导出失败：' + (error && error.message || '文件生成失败'), 'error');
+        }
         return;
     }
     const file = {
@@ -2477,16 +2527,9 @@ document.getElementById('btnExportRole').addEventListener('click', async functio
         return;
     }
     const blob = new Blob([JSON.stringify(signedFile, null, 2)], {type:'application/json;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'character-' + String(role.name || 'role').replace(/[\\/:*?"<>|]/g, '_') + '.json';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    downloadRoleBlob(blob, role, 'json');
     setSaveStatus('已导出带安全签名的角色档案（不含聊天与私密资料）', 'success');
-});
+}
 
 // ====== 导入角色 JSON ======
 document.getElementById('btnImportRole').addEventListener('click', function() {
@@ -2497,23 +2540,25 @@ document.getElementById('roleImportFile').addEventListener('change', function(e)
     e.target.value = '';
     if (!file) return;
     const importEpoch = ++personaDocumentEpoch;
+    const personaField = document.getElementById('editRolePersona');
+    const roleId = document.getElementById('editRoleId').value;
+    const oldValue = personaField.value;
+    const draftKey = currentDraftKey;
+    const scope = window.__MAO_ACCOUNT_SCOPE__;
+    const startingEditor = captureEditorState();
+    const alive = () => importEpoch === personaDocumentEpoch &&
+        !document.getElementById('editorView').classList.contains('hidden') &&
+        personaField.value === oldValue && document.getElementById('editRoleId').value === roleId &&
+        currentDraftKey === draftKey && window.__MAO_ACCOUNT_SCOPE__ === scope &&
+        (!scope || scope.ready === true);
     if (/\.docx$/i.test(file.name)) {
-        const persona = document.getElementById('editRolePersona');
-        const roleId = document.getElementById('editRoleId').value;
-        const oldValue = persona.value;
-        const draftKey = currentDraftKey;
-        const scope = window.__MAO_ACCOUNT_SCOPE__?.accountId;
-        const alive = () => importEpoch === personaDocumentEpoch &&
-            !document.getElementById('editorView').classList.contains('hidden') &&
-            persona.value === oldValue && document.getElementById('editRoleId').value === roleId &&
-            currentDraftKey === draftKey && window.__MAO_ACCOUNT_SCOPE__?.accountId === scope;
         setSaveStatus('正在本机读取 DOCX 正文…', 'info');
         Promise.resolve().then(() => {
             if (!window.MaoPersonaDocx) throw new Error('DOCX 读取模块未加载，请重新打开角色档案');
             return window.MaoPersonaDocx.read(file);
         }).then(text => {
             if (!alive()) return;
-            persona.value = text;
+            personaField.value = text;
             setSaveStatus('已填入人设正文，请检查后保存', 'info');
         }).catch(error => {
             if (alive()) setSaveStatus('导入失败：' + error.message, 'error');
@@ -2525,18 +2570,32 @@ document.getElementById('roleImportFile').addEventListener('change', function(e)
     const reader = new FileReader();
     reader.onload = async function(ev) {
         try {
-            const text = String(ev.target.result || '');
-            // TXT is accepted only as a signed MAOMAO JSON envelope stored
-            // with a .txt extension; arbitrary plain-text role cards are denied.
-            if (isTxt && !/^\s*\{/.test(text)) {
-                throw new Error('TXT 文件缺少有效签名，不接受外部纯文本角色卡');
+            const bytes = new Uint8Array(ev.target.result);
+            const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' :
+                bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+            const bom = encoding !== 'utf-8' || (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf);
+            let text;
+            try { text = new TextDecoder(encoding, {fatal:true}).decode(bytes); }
+            catch (error) {
+                if (!isTxt || bom) throw new Error('文件编码无效');
+                text = new TextDecoder('gb18030', {fatal:true}).decode(bytes);
             }
-            let data;
-            try {
-                data = JSON.parse(text);
-            } catch {
-                throw new Error('文件不是有效的已签名角色档案');
+            let data, parsed = false;
+            try { data = JSON.parse(text); parsed = true; } catch (_) {}
+            const trimmed = text.trim();
+            const structured = (parsed && data !== null && typeof data === 'object') ||
+                /^\s*\{/.test(trimmed) || /^\s*\[\s*[{\["]/.test(trimmed);
+            // Plain text is just an editable draft. A structured card, even
+            // renamed to .txt, still requires the original server signature.
+            if (isTxt && !structured) {
+                if (!trimmed || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) throw new Error('TXT 没有可导入的正常正文');
+                if (text.length > 30000) throw new Error('人设超过 30,000 字，已保留原内容');
+                if (!alive()) return;
+                personaField.value = text;
+                setSaveStatus('已填入人设正文，请检查后保存', 'info');
+                return;
             }
+            if (!parsed) throw new Error('文件不是有效的已签名角色档案');
             if (!data || data.format !== 'maomao-character' || data.version !== 2 ||
                 !data.proof || data.proof.algorithm !== 'HMAC-SHA256') {
                 throw new Error('仅支持导入已验证签名的角色档案；旧版无签名文件请重新导出');
@@ -2546,6 +2605,7 @@ document.getElementById('roleImportFile').addEventListener('change', function(e)
             }
             // Never update draft fields until server verifies account and signature.
             const item = await window.MAOMAOCharacterCards.verify(data);
+            if (!alive() || !editorStatesEqual(startingEditor, captureEditorState())) return;
             const name = typeof item.name === 'string' ? item.name.trim() : '';
             const persona = typeof item.persona === 'string' ? item.persona : '';
             const tone = typeof item.tone === 'string' ? item.tone : '';
@@ -2563,11 +2623,11 @@ document.getElementById('roleImportFile').addEventListener('change', function(e)
             setSaveStatus('签名已验证，角色资料已载入，请检查后保存', 'success');
             persistEditorDraft();
         } catch (err) {
-            setSaveStatus('导入失败：' + (err && err.message ? err.message : '文件格式不对'), 'error');
+            if (alive()) setSaveStatus('导入失败：' + (err && err.message ? err.message : '文件格式不对'), 'error');
         }
     };
-    reader.onerror = function() { setSaveStatus('文件读取失败', 'error'); };
-    reader.readAsText(file);
+    reader.onerror = function() { if (alive()) setSaveStatus('文件读取失败', 'error'); };
+    reader.readAsArrayBuffer(file);
 });
 
 const cropCanvas = document.getElementById('portraitCropCanvas');

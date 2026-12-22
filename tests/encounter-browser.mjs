@@ -375,6 +375,7 @@ try {
       sealedBrowserCheckpoint = 392;
       const downloadEvent=page.waitForEvent('download');
       await page.locator('#btnExportRole').click();
+      await page.locator('[data-role-export="json"]').click();
       const download=await downloadEvent;
       const exported=JSON.parse(await fs.readFile(await download.path(),'utf8'));
       assert.equal(exported.format,'maomao-character');
@@ -389,6 +390,11 @@ try {
       await page.locator('#roleImportFile').setInputFiles({name:'maomao-character.json',mimeType:'application/json',buffer:Buffer.from(imported)});
       await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.includes('签名已验证'));
       assert.equal(await page.locator('#editRoleName').inputValue(),name,'本机导出的 JSON 应能再次导入');
+      await page.locator('#saveStatus').evaluate(node => { node.textContent = ''; });
+      await page.locator('#roleImportFile').setInputFiles({name:'signed-card.txt',mimeType:'text/plain',buffer:Buffer.from(imported)});
+      await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.includes('签名已验证'));
+      assert.equal(await page.locator('#editRoleName').inputValue(),name,'旧签名 TXT 卡兼容');
+
       await page.locator('#roleImportFile').setInputFiles({
         name:'external-card.json',mimeType:'application/json',
         buffer:Buffer.from(JSON.stringify({name:'external',char_name:'external',description:'outside'}))

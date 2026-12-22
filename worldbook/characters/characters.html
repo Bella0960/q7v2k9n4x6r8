@@ -1412,8 +1412,8 @@
                 <!-- 6. 导入角色 JSON -->
                 <div class="editor-field-group">
                     <label class="field-label" style="color: #8E8E93;">导入角色</label>
-                    <button type="button" id="btnImportRole" class="import-json-btn">导入角色档案（JSON / TXT）或人设正文（DOCX）</button>
-                    <button type="button" id="btnExportRole" class="import-json-btn">导出当前角色 JSON</button>
+                    <button type="button" id="btnImportRole" class="import-json-btn">导入角色档案（JSON）或人设正文（TXT / DOCX）</button>
+                    <button type="button" id="btnExportRole" class="import-json-btn">导出当前角色</button>
                     <button type="button" id="btnExpandEncounterPersona" class="import-json-btn hidden">AI 完善人设 · 使用 API</button>
                     <input type="file" id="roleImportFile" accept=".json,.txt,.docx,application/json,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">
                 </div>
@@ -1450,6 +1450,20 @@
                 <div class="recovery-actions">
                     <button class="recovery-action primary" id="btnRecoverDraft" type="button">恢复上次编辑</button>
                     <button class="recovery-action" id="btnDiscardDraft" type="button">放弃草稿</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="recovery-dialog-backdrop hidden" id="roleExportDialog" role="dialog" aria-modal="true" aria-labelledby="roleExportTitle">
+            <div class="recovery-dialog">
+                <div class="recovery-kicker">角色档案</div>
+                <h2 class="recovery-title" id="roleExportTitle">选择导出格式</h2>
+                <p class="recovery-copy">只导出已保存的角色文字。JSON 保留角色卡签名；TXT 和 DOCX 是可阅读的文字档案。</p>
+                <div class="recovery-actions">
+                    <button class="recovery-action" data-role-export="json" type="button">角色档案 · JSON（签名）</button>
+                    <button class="recovery-action" data-role-export="txt" type="button">文字档案 · TXT</button>
+                    <button class="recovery-action" data-role-export="docx" type="button">文字档案 · DOCX</button>
+                    <button class="recovery-action" id="btnCancelRoleExport" type="button">取消</button>
                 </div>
             </div>
         </div>

@@ -148,6 +148,9 @@
     var unreadCacheScope;
     var unreadCacheAccountId;
     var unreadCacheUnits = 0;
+    // Aggregate only the compact unread results; immutable history records
+    // remain in storage and continue using the existing bounded parse cache.
+    var unreadSummary = null, notifierParked = false;
     var MAX_UNREAD_CACHE_ENTRIES = 32;
     var MAX_UNREAD_CACHE_UNITS = 2 * 1024 * 1024;
 
@@ -156,6 +159,7 @@
         unreadCacheUnits = 0;
         unreadCacheScope = null;
         unreadCacheAccountId = '';
+        unreadSummary = null;
     }
 
     function syncUnreadCacheScope() {
@@ -394,24 +398,67 @@
     }
 
     /* ---------- 轮询：刷角标 + 发现新未读就弹窗 ---------- */
-    function tick() {
-        if (document.visibilityState === 'hidden') return;
+    function supportsUnreadEvents() {
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        return !!(scope && scope.ready === true && scope.notifierEvents === true);
+    }
+
+    function unreadEventId(key) {
+        var prefixes = ['chat_history_', 'chat_lastread_', 'chat_mute_'];
+        for (var i = 0; i < prefixes.length; i++) {
+            if (key.indexOf(prefixes[i]) === 0) return key.slice(prefixes[i].length);
+        }
+        return '';
+    }
+
+    function compactUnreadMessage(message) {
+        if (!message) return null;
+        return {time:message.time, type:message.type, text:message.text, name:message.name,
+            gift:message.gift && {name:message.gift.name}};
+    }
+
+    function refreshUnreadSummaryEntry(id) {
+        var contact = unreadSummary.contacts[id];
+        if (!contact) return;
+        var u = unreadOf(contact);
+        unreadSummary.rows.set(id, {
+            count:u.count, newest:compactUnreadMessage(u.newest), muted:u.count > 0 && isMuted(contact)
+        });
+    }
+
+    function tick(dirtyKeys) {
+        if (notifierParked || document.visibilityState === 'hidden') return;
         syncUnreadCacheScope();
         var detailId = currentDetailRoleId();
-        var contacts = buildContactIndex();
+        var eventScope = supportsUnreadEvents();
+        var full = !eventScope || !unreadSummary || !Array.isArray(dirtyKeys) ||
+            dirtyKeys.some(function (key) { return key === 'ai_custom_characters' || key === 'phone_groups'; });
+        if (full) {
+            var contacts = buildContactIndex();
+            // Keep only compact label data between events; personas and avatar
+            // images need not stay resident with every unread summary.
+            unreadSummary = {contacts:Object.create(null), rows:new Map()};
+            Object.keys(contacts).forEach(function (id) {
+                var c = contacts[id];
+                unreadSummary.contacts[id] = {id:c.id,name:c.name,isGroup:c.isGroup};
+                refreshUnreadSummaryEntry(id);
+            });
+        } else {
+            var changed = new Set();
+            dirtyKeys.forEach(function (key) {
+                var id = unreadEventId(key); if (id) changed.add(id);
+            });
+            changed.forEach(refreshUnreadSummaryEntry);
+        }
         var total = 0;
         var newest = null; // {contact, message, time}
-
-        Object.keys(contacts).forEach(function (id) {
-            var contact = contacts[id];
-            var u = unreadOf(contact);
+        unreadSummary.rows.forEach(function (u,id) {
             if (u.count > 0) {
                 total += u.count;
-                // 免打扰会话保留未读计数，但不触发顶部弹窗。
-                if (!isMuted(contact) && id !== detailId && u.newest) {
+                if (!u.muted && id !== detailId && u.newest) {
                     var t = Number(u.newest.time) || 0;
                     if (!newest || t > newest.time) {
-                        newest = { contact: contact, message: u.newest, time: t };
+                        newest = {contact:unreadSummary.contacts[id],message:u.newest,time:t};
                     }
                 }
             }
@@ -427,7 +474,8 @@
         if (newest && newest.time > seen) {
             try { sessionStorage.setItem(POPUP_SEEN_KEY, String(newest.time)); } catch (e) {}
             if (newest.time > bootTs - 4000) {
-                showPopup(newest.contact, newest.message);
+                var contact = buildContactIndex()[newest.contact.id] || newest.contact;
+                showPopup(contact, newest.message);
             }
         }
     }
@@ -1183,6 +1231,44 @@
         });
     }
 
+    // Worker releases may attach both existing account storage adapters.
+    // Decode only the current validated account namespace, never another
+    // namespace or a value carried by the event itself.
+    function scopedNotifierNativeKey(raw) {
+        if (typeof raw !== 'string') return '';
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        if (scope && scope.ready !== true) return '';
+        var namespace = '__mao_account_v1__';
+        if (scope && scope.role === 'user') {
+            var prefix = namespace + encodeURIComponent(scope.accountId) + '__';
+            if (raw.indexOf(prefix) !== 0) return '';
+            while (raw.indexOf(prefix) === 0) raw = raw.slice(prefix.length);
+        }
+        return raw.indexOf(namespace) === 0 ? '' : raw;
+    }
+
+    var notifierTickQueued = false, pendingFullUnread = false, pendingUnreadKeys = new Set();
+    function queueNotifierTick(keys) {
+        if (!supportsUnreadEvents()) { tick(); return; }
+        if (!Array.isArray(keys)) pendingFullUnread = true;
+        else keys.forEach(function (key) { pendingUnreadKeys.add(key); });
+        if (notifierTickQueued) return;
+        notifierTickQueued = true;
+        Promise.resolve().then(function () {
+            notifierTickQueued = false;
+            var dirty = pendingFullUnread ? undefined : Array.from(pendingUnreadKeys);
+            pendingFullUnread = false; pendingUnreadKeys.clear();
+            var scope = global.__MAO_ACCOUNT_SCOPE__;
+            if (!scope || scope.ready === true) tick(dirty);
+            else { clearUnreadCache(); refreshBadge(0); dismissPopup(); }
+        });
+    }
+
+    function isUnreadDirtyKey(key) {
+        return /^(?:chat_history_|chat_lastread_|chat_mute_)/.test(key) ||
+            key === 'ai_custom_characters' || key === 'phone_groups';
+    }
+
     var bootTs = Date.now();
 
     /* ---------- 启动 ---------- */
@@ -1199,22 +1285,45 @@
         unreadPollingStarted = true;
         tick();
         // A switched or parked page should not retain any cached old-account previews.
-        global.addEventListener('pagehide', clearUnreadCache);
-        setInterval(tick, POLL_MS);
+        global.addEventListener('pagehide', function () {
+            notifierParked = supportsUnreadEvents(); clearUnreadCache();
+            pendingFullUnread = false; pendingUnreadKeys.clear();
+        });
+        // Authenticated Worker pages cover every logical localStorage
+        // write and receive same-account native cross-tab changes. Older
+        // unscoped/standalone pages keep the compatibility fallback.
+        if (!supportsUnreadEvents()) setInterval(tick, POLL_MS);
         global.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'visible') tick();
+            if (document.visibilityState === 'visible') queueNotifierTick();
         });
         global.addEventListener('pageshow', function (event) {
-            if (event.persisted && document.visibilityState === 'visible') tick();
+            if (event.persisted) {
+                notifierParked = false;
+                if (document.visibilityState === 'visible') queueNotifierTick();
+            }
         });
+        global.addEventListener('focus', function () { if (document.visibilityState === 'visible') queueNotifierTick(); });
+        global.addEventListener('online', function () { if (document.visibilityState === 'visible') queueNotifierTick(); });
         startProactiveScheduler();
         // 其它标签页/localStorage 变化时立刻响应
         global.addEventListener('storage', function (e) {
-            if (e && e.key && e.key.indexOf('chat_history_') === 0) {
-                tick();
-                checkFollowUpTasks();
-            }
-            if (e && e.key && (e.key.indexOf('chat_followup_enabled_') === 0 || e.key === 'phone_groups')) checkFollowUpTasks();
+            var key = scopedNotifierNativeKey(e && e.key);
+            if (key && isUnreadDirtyKey(key)) queueNotifierTick([key]);
+            // Keep previous business eligibility exactly as it was. Only the
+            // unread presentation recognizes the account-scoped event keys.
+            if (e && e.key && (e.key.indexOf('chat_history_') === 0 ||
+                e.key.indexOf('chat_followup_enabled_') === 0 || e.key === 'phone_groups')) checkFollowUpTasks();
+        });
+        global.addEventListener('mao:local-notifier-dirty', function (event) {
+            var scope = global.__MAO_ACCOUNT_SCOPE__, detail = event && event.detail;
+            if (!scope || scope.ready !== true || !detail || scope.accountId !== detail.accountId ||
+                !Array.isArray(detail.keys)) return;
+            // This signal only refreshes presentation. Do not add any model
+            // request or new proactive-contact trigger for same-document writes.
+            var keys = detail.keys.filter(function (key) {
+                return typeof key === 'string' && isUnreadDirtyKey(key);
+            });
+            if (keys.length) queueNotifierTick(keys);
         });
     };
 

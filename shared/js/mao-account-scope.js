@@ -267,7 +267,7 @@
     // a newer session check confirms expiry, disablement or identity change.
     try {
       global.__MAO_ACCOUNT_SCOPE__ = Object.freeze({
-        accountId: accountId, role: role,
+        accountId: accountId, role: role, notifierEvents: true,
         get ready() { return scopeReady; }
       });
       scopeReady = true;
@@ -294,6 +294,31 @@
   // localStorage / IndexedDB / Cache 句柄读写创作者数据。
   var prefix = role === 'super_admin' ? '' : '__mao_account_v1__' + encodeURIComponent(accountId) + '__';
 
+  // Notify only the owning document after a successful logical localStorage
+  // mutation. Cross-tab updates still use the actual native storage event.
+  // No message contents or storage values cross this event boundary.
+  var notifierKeys = new Set(), notifierSignalPending = false;
+  function notifyLocalChange(storage, key) {
+    if (storage !== rawLocalStorage || !scopeReady) return;
+    key = String(key);
+    if (!/^(?:chat_history_|chat_lastread_|chat_mute_)/.test(key) &&
+        key !== 'ai_custom_characters' && key !== 'phone_groups') return;
+    notifierKeys.add(key);
+    if (notifierSignalPending) return;
+    notifierSignalPending = true;
+    Promise.resolve().then(function () {
+      notifierSignalPending = false;
+      var keys = Array.from(notifierKeys);
+      notifierKeys.clear();
+      if (!scopeReady || !keys.length) return;
+      try {
+        global.dispatchEvent(new CustomEvent('mao:local-notifier-dirty', {
+          detail: {accountId:accountId, keys:keys}
+        }));
+      } catch (_) {}
+    });
+  }
+
   function scopedStorage(nativeStorage) {
     function keys() {
       var result = [];
@@ -318,14 +343,16 @@
         if (property === 'setItem') return function (key, value) {
           assertScopeActive();
           nativeStorage.setItem(physical(key), String(value));
+          notifyLocalChange(nativeStorage, key);
         };
         if (property === 'removeItem') return function (key) {
           assertScopeActive();
           nativeStorage.removeItem(physical(key));
+          notifyLocalChange(nativeStorage, key);
         };
         if (property === 'clear') return function () {
           assertScopeActive();
-          keys().forEach(function (key) { nativeStorage.removeItem(key); });
+          keys().forEach(function (key) { nativeStorage.removeItem(key); notifyLocalChange(nativeStorage, key.slice(prefix.length)); });
         };
         if (property === 'key') return function (index) {
           if (!scopeReady) return null;
@@ -349,12 +376,14 @@
         if (typeof property !== 'string') return false;
         assertScopeActive();
         nativeStorage.setItem(physical(property), String(value));
+        notifyLocalChange(nativeStorage, property);
         return true;
       },
       deleteProperty: function (target, property) {
         if (typeof property === 'string') {
           assertScopeActive();
           nativeStorage.removeItem(physical(property));
+          notifyLocalChange(nativeStorage, property);
         }
         return true;
       },
@@ -378,6 +407,7 @@
         }
         assertScopeActive();
         nativeStorage.setItem(physical(property), String(descriptor.value));
+        notifyLocalChange(nativeStorage, property);
         return true;
       }
     });

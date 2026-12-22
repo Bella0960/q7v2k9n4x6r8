@@ -114,7 +114,33 @@
     if (!result.trim()) throw new Error('文档没有可导入的正文');
     return result;
   }
-  g.MaoPersonaDocx = Object.freeze({ async read(file) {
+  // Plain archive export: standards-based Word OOXML using stored ZIP entries.
+  // No remote request, media references, identity data or signing bypass.
+  function write(text) {
+    if (typeof text !== 'string' || !text.trim()) throw new Error('没有可导出的人设正文');
+    if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) throw new Error('正文含无法写入 Word 的控制字符，请检查原内容');
+    const escape = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + text.replace(/\r\n?/g,'\n').split('\n').map(line => '<w:p><w:r>' + line.split('\t').map(s=>'<w:t xml:space="preserve">'+escape(s)+'</w:t>').join('<w:tab/>') + '</w:r></w:p>').join('') + '<w:sectPr/></w:body></w:document>';
+    const entries = [
+      ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+      ['_rels/.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+      ['word/document.xml',xml]
+    ];
+    const enc = new TextEncoder(), local = [], central = [];
+    let offset=0, cdSize=0;
+    for (const [path,content] of entries) {
+      const name=enc.encode(path), raw=enc.encode(content), crc=checksum(raw);
+      const l=new Uint8Array(30), ld=new DataView(l.buffer);
+      ld.setUint32(0,0x04034b50,true); ld.setUint16(4,20,true); ld.setUint16(12,0x21,true); ld.setUint32(14,crc,true); ld.setUint32(18,raw.length,true); ld.setUint32(22,raw.length,true); ld.setUint16(26,name.length,true);
+      const c=new Uint8Array(46), cd=new DataView(c.buffer);
+      cd.setUint32(0,0x02014b50,true); cd.setUint16(4,20,true); cd.setUint16(6,20,true); cd.setUint16(14,0x21,true); cd.setUint32(16,crc,true); cd.setUint32(20,raw.length,true); cd.setUint32(24,raw.length,true); cd.setUint16(28,name.length,true); cd.setUint32(42,offset,true);
+      local.push(l,name,raw); central.push(c,name); offset+=l.length+name.length+raw.length; cdSize+=c.length+name.length;
+    }
+    const end=new Uint8Array(22), e=new DataView(end.buffer);
+    e.setUint32(0,0x06054b50,true); e.setUint16(8,entries.length,true); e.setUint16(10,entries.length,true); e.setUint32(12,cdSize,true); e.setUint32(16,offset,true);
+    return new Blob([...local,...central,end], { type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  }
+  g.MaoPersonaDocx = Object.freeze({ write, async read(file) {
     if (!file || !/\.docx$/i.test(file.name) || file.size < 22) invalid();
     if (file.size > 8 * 1024 * 1024) throw new Error('DOCX 超过 8 MB，已保留原内容');
     const entry = documentEntry(new Uint8Array(await file.arrayBuffer()));
