@@ -84,6 +84,7 @@ button{cursor:pointer;border:0;background:none}
 .host-avatar{
   width:30px;height:30px;border-radius:50%;flex:0 0 auto;
   background:linear-gradient(135deg,#ff8fb3,#7c6bff);
+  background-size:contain;background-position:center;background-repeat:no-repeat;
   display:flex;align-items:center;justify-content:center;
   font-size:13px;font-weight:700;color:#fff;
   overflow:hidden;border:1.5px solid rgba(255,255,255,.35);
@@ -708,40 +709,39 @@ $('commentForm').addEventListener('submit',e=>{
 
 function scheduleHostReply(userText){
   if(aiPending)return;
-  // 先模拟"主播正在输入"
-  setTimeout(()=>{
-    callHostAI(userText);
-  },rand(900,1800));
+  aiPending=true;
+  const account=liveAccountId();
+  setTimeout(()=>callHostAI(userText,account),rand(900,1800));
 }
 
-async function callHostAI(userText){
-  const cfg=JSON.parse(localStorage.getItem('api_settings')||'{}');
-  const key=String(cfg.apiKey||'').trim();
-  if(!key){
-    // 没配 API：本地兜底一句温柔的话
-    const fallbacks=['嗯，我在听呀。','哈哈，你说得对。','今晚有你在，房间一下子就热闹了。','我也这么觉得。','慢慢聊，不着急。'];
-    pushBubble({name:me.name,text:pick(fallbacks),type:'host'});
-    aiPending=false;return;
-  }
-  aiPending=true;
-
-  const recent=[...stream.querySelectorAll('.bubble')].slice(-6).map(b=>b.textContent).join('\n');
+async function callHostAI(userText,account){
+  const stillHere=()=>liveAccountId()===account && readCurrentCharacter().id===me.id;
   try{
-    if(!me.id)return;
-    const prompt=PhoneContext.prepareAppPrompt(me.id,'companion-live',
+    if(!stillHere())return;
+    const cfg=window.PhoneAPI?.resolveChatConfig(localStorage);
+    if(!me.id || !cfg?.apiKey){
+      pushBubble({text:'主播暂未连接回复服务',type:'system'});
+      return;
+    }
+    const prompt=window.PhoneContext?.prepareAppPrompt(me.id,'companion-live',
       '\n你正在直播间里担任主播。以角色口吻回应观众，中文一到两句。');
-    if(!prompt.ok)return;
+    if(!prompt?.ok){
+      pushBubble({text:'暂时无法读取主播人设',type:'system'});
+      return;
+    }
     const verifyDispatch=()=>{
-      if(readCurrentCharacter().id!==me.id)throw new Error('CONTEXT_TARGET_CHANGED');
+      if(!stillHere())throw new Error('CONTEXT_TARGET_CHANGED');
       prompt.verify();
     };
+    const recent=[...stream.querySelectorAll('.bubble')].slice(-6).map(b=>b.textContent).join('\n');
+    verifyDispatch();
     const text=(await window.PhoneAPI.complete({
       verifyDispatch,
       apiConfig:cfg,
-        messages:[
-          {role:'system',content:prompt.text},
-          {role:'user',content:'观众刚发了一条弹幕：「'+userText+'」\n最近弹幕：\n'+recent+'\n请以主播身份回应。'}
-        ],
+      messages:[
+        {role:'system',content:prompt.text},
+        {role:'user',content:'观众刚发了一条弹幕：「'+userText+'」\n最近弹幕：\n'+recent+'\n请以主播身份回应。'}
+      ],
       temperature:.85,
       maxTokens:160,
       onDiagnostic:()=>{}
@@ -749,7 +749,7 @@ async function callHostAI(userText){
     verifyDispatch();
     if(text)pushBubble({name:me.name,text,type:'host'});
   }catch(e){
-    pushBubble({name:me.name,text:'（信号不太好，等一下再说哦）',type:'host'});
+    if(stillHere() && e?.message!=='CONTEXT_TARGET_CHANGED')pushBubble({text:'主播回复暂不可用，请稍后再试',type:'system'});
   }finally{
     aiPending=false;
   }

@@ -103,6 +103,30 @@
     return card;
   }
 
+  // R21 puts an authenticated role action in chat before projecting it into
+  // the wallet. A replay of the same action must not reset any card state.
+  function recordChatInvite(input) {
+    if (!input || typeof input.id !== 'string' || !input.id.startsWith('rfc_r21:') ||
+        !input.roleId || !Number.isFinite(input.amount) || input.amount <= 0 ||
+        input.amount > 200000 || !Number.isFinite(input.createdAt) || input.createdAt <= 0) return null;
+    var cards;
+    try {
+      cards = JSON.parse(localStorage.getItem(KEY) || '[]');
+      if (!Array.isArray(cards)) return null;
+    } catch (_) { return null; }
+    var prior = cards.find(function (card) { return card && card.id === input.id; });
+    if (prior) return prior.roleId === input.roleId && prior.kind === 'family' ? prior : null;
+    var card = {
+      id: input.id, roleId: input.roleId, roleName: String(input.roleName || '角色').slice(0, 40),
+      kind: 'family', monthlyLimit: input.amount, singleLimit: input.amount,
+      note: '', status: 'pending', createdAt: input.createdAt, acceptedAt: 0, history: []
+    };
+    cards.unshift(card);
+    if (!writeAll(cards)) return null;
+    try { return localStorage.getItem(KEY) === JSON.stringify(cards) ? card : null; }
+    catch (_) { return null; }
+  }
+
   function update(cardId, action) {
     var cards = readAll();
     var card = cards.find(function (item) { return String(item.id) === String(cardId); });
@@ -197,6 +221,7 @@
     findForRole: findForRole,
     canUse: canUse,
     createInvite: createInvite,
+    recordChatInvite: recordChatInvite,
     update: update,
     applyRoleChange: applyRoleChange,
     consume: consume

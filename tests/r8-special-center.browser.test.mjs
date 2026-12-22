@@ -19,7 +19,7 @@ const responses = [
   '晚安。\n[心声:其实还想再说一会儿。]'
 ];
 
-await withChatExt({ responses, defaultTextSnow: false }, async ({ page, send, requests }) => {
+await withChatExt({ responses, defaultTextSnow: false, authenticatedFixture: true }, async ({ page, send, requests }) => {
   const waitType = t => page.waitForFunction(t => JSON.parse(localStorage.chat_history_A || '[]').some(m => m.type === t && m.role === 'assistant'), t);
 
   await send('送我一个手工书签当礼物');
@@ -41,6 +41,11 @@ await withChatExt({ responses, defaultTextSnow: false }, async ({ page, send, re
   const actionRows = rows.filter(m => m.actionId && m.type !== 'sys');
   assert.deepEqual(actionRows.map(m => m.type), ['gift', 'family', 'anniversary', 'location', 'music', 'narration']);
   assert.equal(actionRows[1].text, '500.00');
+  const walletBefore = await page.evaluate(() => RoleFamilyCards.readAll());
+  assert.equal(walletBefore.length, 1);
+  assert.equal(walletBefore[0].status, 'pending');
+  assert.equal(walletBefore[0].monthlyLimit, 500);
+  assert.equal(walletBefore[0].roleId, 'A');
   assert.equal(actionRows[3].location.virtual, true);
   assert.equal(rows.find(m => m.innerVoice).innerVoice, '其实还想再说一会儿。');
   assert.ok(new Set(actionRows.map(m => m.actionId)).size === 6, '每个动作应有独立 actionId');
@@ -111,6 +116,13 @@ await withChatExt({ responses, defaultTextSnow: false }, async ({ page, send, re
   const persisted = await page.evaluate(() => JSON.parse(localStorage.chat_history_A || '[]').filter(m => m.role === 'assistant'));
   assert.equal(persisted.find(m => m.type === 'gift').accepted, true);
   assert.equal(persisted.find(m => m.type === 'family').accepted, true);
+  const walletPage = await page.context().newPage();
+  await walletPage.goto(new URL('/wallet/family-cards.html', page.url()).href);
+  await walletPage.locator('.family-card').first().waitFor();
+  assert.equal(await walletPage.locator('.family-card').count(), 1);
+  assert.match(await walletPage.locator('.family-card').innerText(), /可使用/);
+  assert.match(await walletPage.locator('.family-card').innerText(), /500\.00/);
+  await walletPage.close();
   assert.equal(persisted.find(m => m.innerVoice).innerVoice, '其实还想再说一会儿。');
   assert.ok(requests.length >= 7);
   console.log('PASS R8 special messages action center formal wiring');

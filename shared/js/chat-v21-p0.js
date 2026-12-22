@@ -619,10 +619,54 @@
       }
     };
 
+    // Display preference only: never use this value as a role lookup or route key.
+    function profileDisplayId(role) {
+      var id = String(role.id || '');
+      var n = 2166136261;
+      for (var i = 0; i < id.length; i++) n = Math.imul(n ^ id.charCodeAt(i), 16777619);
+      return String(role.wechatId || role.account || ('R-' + (n >>> 0).toString(36).toUpperCase().padStart(7,'0')));
+    }
+    function bindRoleDisplayId(role) {
+      var opener = document.getElementById('r21RoleDisplayId');
+      var form = document.getElementById('r21RoleDisplayIdForm');
+      if (!opener || !form || !role.id) return;
+      var key = 'v21_role_profile_display_id:' + String(role.id);
+      var owner = window.__MAO_ACCOUNT_SCOPE__;
+      var declared = document.querySelector('meta[name="mao-account-id"]')?.content;
+      function ready() { return window.__MAO_ACCOUNT_SCOPE__ === owner && (!declared || (owner?.ready && owner.accountId === declared)); }
+      var saved = '';
+      try { if (ready()) saved = localStorage.getItem(key) || ''; } catch (_) {}
+      var input = form.elements.displayId;
+      var msg = form.querySelector('[role=status]');
+      function showValue() { opener.textContent = 'ID ' + (saved || profileDisplayId(role)); }
+      function closeEditor() { form.hidden = true; opener.setAttribute('aria-expanded','false'); opener.focus(); }
+      function write(value) {
+        if (!ready()) { msg.textContent = '账号已切换，请重新打开角色档案。'; return; }
+        try {
+          if (value) localStorage.setItem(key, value); else localStorage.removeItem(key);
+          saved = value; showValue(); closeEditor();
+        } catch (_) { msg.textContent = '未能保存，请重试。'; }
+      }
+      showValue();
+      opener.onclick = function () {
+        if (!form.hidden) { closeEditor(); return; }
+        form.hidden = false; opener.setAttribute('aria-expanded','true'); input.value = saved; msg.textContent = ''; input.focus();
+      };
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        var value = input.value.trim();
+        if (!value || value.length > 18 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value)) { msg.textContent = '请输入 1–18 个可见字符。'; return; }
+        write(value);
+      };
+      form.querySelector('[data-id-cancel]').onclick = closeEditor;
+      form.querySelector('[data-id-reset]').onclick = function () { write(''); };
+    }
+
     // Formal profile sheet for role / self, replacing sample members data.
     window.viewProfile = function (name) {
       var active = activeConversation();
-      var role = roleByName(name) || (active && active.type === 'role' ? active.entity : null);
+      var activeRole = active && active.type === 'role' ? active.entity : null;
+      var role = (activeRole && String(active.name) === String(name) ? activeRole : roleByName(name)) || activeRole;
       var isSelf = !role || String(name) === profileName() || String(name) === '';
       if (isSelf) {
         var p = profileRaw();
@@ -640,11 +684,14 @@
       showOverlay('<div class="sysheader"><span>PROFILE</span><span>ROLE</span></div>' +
         '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(role.avatar || role.avatarUrl || role.portrait) + '></span>' +
         '<div><div class="serif" style="font-size:22px;letter-spacing:2px;margin-bottom:6px">' + esc(roleName(role)) + '</div>' +
-        '<span class="mono muted">' + esc(role.wechatId || role.account || ('ID ' + role.id)) + '</span></div></div>' +
+        '<button type="button" id="r21RoleDisplayId" class="mono muted" aria-label="修改显示 ID" aria-expanded="false" aria-controls="r21RoleDisplayIdForm">ID ' + esc(profileDisplayId(role)) + '</button></div></div>' +
+        '<form id="r21RoleDisplayIdForm" hidden><input name="displayId" maxlength="18" aria-label="自定义显示 ID" placeholder="自定义显示 ID" autocomplete="off">' +
+        '<div class="actions"><button type="button" data-id-cancel>[ 取消 ]</button><button type="button" data-id-reset>[ 恢复默认 ]</button><button type="submit">[ 保存 ]</button></div><span role="status" aria-live="polite"></span></form>' +
         '<p class="quote r21-role-profile-intro" tabindex="0" aria-label="角色简介" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(persona || '尚未填写人设简介。') + '</p>' +
         '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
         (active && active.type === 'role' && String(active.id) === String(role.id) ? '<button class="primary" onclick="closeOverlay();window.openRoleDate(\'chat\')">[ 赴约 ]</button>' : '') +
         '</div>');
+      bindRoleDisplayId(role);
     };
 
     // Keep drawer state only while rebuilding this mounted settings page for the same conversation.
@@ -3265,6 +3312,7 @@
         closeOverlay(); toast('位置已发送');
       }).catch(function () { if (errEl) errEl.textContent = '位置未保存，请重试。'; });
     };
+    var giftOverlaySession;
     window.composeSpecial = function (type) {
       if (type === 'location') { window.v21R4Location(); return; }
       if (type === 'anniversary') {
@@ -3285,8 +3333,17 @@
           html += '<button class="setting-row" onclick="window.v21R4SendGift(' + i + ')"><span>' + esc(g) + '</span><span class="value">[ SEND ]</span></button>';
         });
         window.__r4Gifts = gifts;
-        html += '<button class="close" onclick="closeOverlay()">[ CANCEL ]</button>';
+        html += '<input id="specialText" maxlength="80" placeholder="礼物名称" aria-label="自定义礼物名称">' +
+          '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+          '<button type="button" class="primary" onclick="window.v21R4SendGift()">[ SEND ]</button></div>';
+        giftOverlaySession = { conversation: activeConversation(), account: window.__MAO_ACCOUNT_SCOPE__, pending: false };
         showOverlay(html);
+        var giftInput = document.getElementById('specialText');
+        if (giftInput) giftInput.addEventListener('keydown', function (event) {
+          if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          window.v21R4SendGift();
+        });
         return;
       }
       auditUnavailable('功能', '该入口暂无对应本地业务。');
@@ -3302,11 +3359,19 @@
       }).catch(function () { if (errEl) errEl.textContent = '未保存，请重试。'; });
     };
     window.v21R4SendGift = function (i) {
-      var g = (window.__r4Gifts || [])[i]; if (!g) return;
+      var session = giftOverlaySession, input = document.getElementById('specialText');
+      if (!session || !input || !input.closest('#overlay.active') || session.pending) return;
+      if (!session.conversation || session.conversation !== activeConversation() ||
+          session.account !== window.__MAO_ACCOUNT_SCOPE__) { toast('会话已切换，请重新打开礼物'); return; }
+      var g = i == null ? input.value.trim() : (window.__r4Gifts || [])[i];
+      if (!g || g.length > 80) { toast('请填写 1–80 字的礼物名称'); return; }
+      session.pending = true;
       runtime.appendOutgoing({ type: 'gift', text: g, gift: { name: g, tag: g } }).then(function (saved) {
-        if (!saved || saved.ok === false) { toast('礼物未保存，请重试'); return; }
-        closeOverlay(); toast('礼物已送出');
-      }).catch(function () { toast('礼物未保存，请重试'); });
+        if (!saved || saved.ok === false) { session.pending = false; toast('礼物未保存，请重试'); return; }
+        if (giftOverlaySession === session && input.isConnected && session.conversation === activeConversation()) {
+          closeOverlay(); toast('礼物已送出');
+        }
+      }).catch(function () { session.pending = false; toast('礼物未保存，请重试'); });
     };
 
     /* 聊天功能菜单：保留原 index 编号，全部指向正式本地业务 */
@@ -3323,13 +3388,56 @@
       if (i === 9) { window.v21R4Money('packet'); return; }
       window.v21R4Menu();
     };
+    function localMusicCatalog() {
+      try {
+        var rows = JSON.parse(localStorage.getItem('music_local_tracks') || '[]');
+        return Array.isArray(rows) ? rows.filter(function (row) {
+          return row && (row.source == null || row.source === 'local') && /^local_[A-Za-z0-9_-]{1,150}$/.test(row.id) &&
+            typeof row.name === 'string' && row.name.trim();
+        }) : [];
+      } catch (_) { return []; }
+    }
+    window.v21R4ListenTrack = function (index) {
+      var m = currentViewMessage(index);
+      var track = m && localMusicCatalog().find(function(row) { return row.id === m.musicTrackId; });
+      if (!track) { toast('这首歌不在本机音乐库'); return; }
+      location.href = '../../music/music.html?listenTrack=' + encodeURIComponent(track.id);
+    };
     window.v21R4MusicShare = function () {
-      showOverlay('<div class="sysheader"><span>MUSIC</span><span>SHARE</span></div>' +
+      var owner = activeConversation();
+      var scope = window.__MAO_ACCOUNT_SCOPE__;
+      var tracks = owner && owner.type === 'role' ? localMusicCatalog() : [];
+      var library = owner && owner.type === 'role' ? '<label class="archive-field">一起听 · 音乐库<select id="r4LocalSong"><option value="">选择已上传歌曲</option>' +
+        tracks.map(function (row) { return '<option value="' + esc(row.id) + '">' + esc(row.name) + '</option>'; }).join('') + '</select></label>' +
+        (tracks.length ? '' : '<p class="sub">音乐库暂无上传歌曲，可先到桌面「音乐」上传。</p>') : '';
+      showOverlay('<div class="sysheader"><span>MUSIC</span><span>SHARE</span></div>' + library +
         '<label class="archive-field">歌曲名称<input id="r4SongName" maxlength="40" placeholder="输入歌名"></label>' +
         '<label class="archive-field">歌手<input id="r4SongArtist" maxlength="40" placeholder="可选"></label>' +
         '<p id="r4SongError" class="sub" style="min-height:18px"></p>' +
         '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
         '<button type="button" class="primary" onclick="window.v21R4SendSong()">[ SEND ]</button></div>', true);
+      var picker = document.getElementById('r4LocalSong');
+      var send = document.querySelector('#overlayContent button[onclick="window.v21R4SendSong()"]');
+      if (picker && send) send.onclick = function () {
+        if (!picker.value) { window.v21R4SendSong(); return; }
+        if (send.disabled) return;
+        var error = document.getElementById('r4SongError');
+        var current = activeConversation();
+        var row = localMusicCatalog().find(function (candidate) { return candidate.id === picker.value; });
+        if (!row || !current || current.type !== 'role' || current.id !== owner.id || window.__MAO_ACCOUNT_SCOPE__ !== scope) {
+          if (error) error.textContent = '歌曲或当前会话已变化，请重新选择。';
+          return;
+        }
+        send.disabled = true;
+        runtime.appendOutgoing({type:'music_invite', text:row.name,
+          music:{trackId:row.id, trackName:row.name, artist:String(row.artist || ''), status:'pending'}}).then(function (saved) {
+          if (!send.isConnected) return;
+          if (saved && saved.ok !== false) { closeOverlay(); toast('邀请已写入聊天，点歌曲卡可在本机播放'); }
+          else if (error) error.textContent = '未保存，请重试。';
+        }).catch(function () { if (error) error.textContent = '未保存，请重试。'; })
+          .finally(function () { send.disabled = false; });
+      };
+
     };
     window.v21R4SendSong = function () {
       var n = document.getElementById('r4SongName'), a = document.getElementById('r4SongArtist'), e = document.getElementById('r4SongError');
@@ -3458,7 +3566,7 @@
       if (!m || !m.mid || (m.type !== 'gift' && m.type !== 'family') || m.from !== 'them') return;
       if (!runtime || typeof runtime.acceptGift !== 'function') { toast('签收状态未保存，请重试'); return; }
       runtime.acceptGift(m.mid).then(function (res) {
-        if (!res || res.ok === false) { toast('签收状态未保存，请重试'); return; }
+        if (!res || res.ok === false) { toast(res?.code === 'FAMILY_LEGACY_UNLINKED' ? '这张旧聊天卡未关联钱包，请让角色重新发卡' : '签收状态未保存，请重试'); return; }
         closeOverlay(); toast(m.type === 'family' ? '已激活' : '已签收');
       }).catch(function () { toast('签收状态未保存，请重试'); });
     };

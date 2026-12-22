@@ -37,6 +37,13 @@ export async function withChatExt(options, run) {
       return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/event-stream' }, body: sseFor(content, opts.chunkSize || 8) });
     });
     await context.route('**/api/accounts/me', route => route.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
+    if (opts.authenticatedFixture === true) {
+      await context.route(url => url.origin === server.origin && /^(?:\/chat\/v21\/r21|\/wallet\/family-cards)\.html$/.test(url.pathname), async route => {
+        const response = await route.fetch();
+        const html = (await response.text()).replace(/<head>/i, '$&<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"><' + '/script>');
+        await route.fulfill({ response, body: html });
+      });
+    }
     const A = { id: 'mask_a', name: '设定甲', nickname: '甲昵称', avatar: '', persona: 'USER_PERSONA_ALPHA_UNIQUE', sign: '甲签名', gender: '女', birthday: '2001-01-02', cover: '', age: '21', hobbies: '甲爱好', likes: '', dislikes: '', wechatId: 'wx_alpha' };
     const B = { id: 'mask_b', name: '设定乙', nickname: '乙昵称', avatar: '', persona: 'USER_PERSONA_BETA_UNIQUE', sign: '乙签名', gender: '男', birthday: '1998-03-04', cover: '', age: '33', hobbies: '乙爱好', likes: '', dislikes: '', wechatId: 'wx_beta' };
     const characters = opts.characters || [{ id: 'A', name: '林深', persona: 'CHARACTER_PERSONA_ALPHA', signature: '角色签名', createdAt: 1 }];

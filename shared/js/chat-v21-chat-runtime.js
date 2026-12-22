@@ -803,7 +803,11 @@
       var giftData = message.gift && typeof message.gift === 'object' ? message.gift : {};
       view.type = message.type;
       view.text = String(giftData.name || giftData.title || message.text || '');
-      view.accepted = message.accepted === true;
+      var walletCard = message.type === 'family' && message.familyWallet && global.RoleFamilyCards
+        ? global.RoleFamilyCards.find(message.familyWallet.id) : null;
+      view.accepted = message.type === 'family'
+        ? !!(walletCard && walletCard.roleId === String(current?.id || '') && walletCard.acceptedAt)
+        : message.accepted === true;
       view.gift = giftData;
     }
     if (message.type === 'anniversary') {
@@ -824,6 +828,7 @@
       view.type = 'music';
       view.text = String(musicData.trackName || musicData.name || message.trackName || message.text || '');
       view.artist = String(musicData.artist || message.artist || '');
+      view.musicTrackId = String(musicData.trackId || '');
       view.musicInvite = message.type === 'music_invite' || !!musicData.inviteId;
       view.inviteStatus = String(musicData.status || message.status || '');
     }
@@ -2578,6 +2583,21 @@
     return Promise.race([Promise.resolve(request), timeout]).finally(function () { if (timer) global.clearTimeout(timer); });
   }
 
+  function familyWalletId(roleId, actionId) {
+    return 'rfc_r21:' + JSON.stringify([String(roleId), actionId]);
+  }
+
+  function syncFamilyWallet(message, roleId, accountId) {
+    if (!accountId || accountIdNow() !== accountId || !global.RoleFamilyCards ||
+        !message || message.type !== 'family' || message.role !== 'assistant' ||
+        typeof message.actionId !== 'string' || !message.actionId || !message.familyWallet ||
+        message.familyWallet.id !== familyWalletId(roleId, message.actionId)) return null;
+    return global.RoleFamilyCards.recordChatInvite({
+      id: message.familyWallet.id, roleId: roleId, roleName: message.senderName,
+      amount: message.familyWallet.amount, createdAt: message.time
+    });
+  }
+
   function parseActionAmount(value) {
     var raw = String(value == null ? '' : value).trim().replace(/[¥￥,，\s]/g, '').replace(/(?:块钱|元|块)/g, '');
     if (!/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(raw)) return null;
@@ -3616,6 +3636,13 @@
                 history.some(function (m) { return m && m.actionId === actionId; })) throw Error('SPECIAL_ACTION_DENIED');
             var specialMessage = Object.assign({}, act.message, { mid: uid('mid_'), actionId: actionId, turnId: turnId,
               time: replyMeta.time + ai, senderName: speakerName, name: speakerName });
+            if (act.type === 'family') {
+              var limitText = String(specialMessage.text || '').trim().replace(/^(?:¥|￥)\s*/, '').replace(/\s*元$/, '');
+              if (!/^(?:[1-9]\d{0,5}|[1-9]\d{0,2}(?:[,，]\d{3})+|0)(?:\.\d{1,2})?$/.test(limitText)) throw Error('INVALID_AMOUNT');
+              var familyAmount = Number(limitText.replace(/[,，]/g, ''));
+              if (!familyAmount || familyAmount > 200000 || !generationAccountId || !global.RoleFamilyCards) throw Error('FAMILY_WALLET_UNAVAILABLE');
+              specialMessage.familyWallet = { id: familyWalletId(generationCid, actionId), amount: familyAmount };
+            }
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
             replies.push(specialMessage);
             hadActionSuccess = true;
@@ -3753,6 +3780,10 @@
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies);
       }
+      if (!group && !regenTarget) replies.forEach(function (reply) {
+        if (reply.type === 'family' && reply.familyWallet && !syncFamilyWallet(reply, generationCid, generationAccountId) &&
+            current === conversation && accountIdNow() === generationAccountId) toast('亲属卡暂未同步到钱包，可点卡片重试');
+      });
       if (!regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === 'role' && !group && !transactional && actionSource && !explicitPlan) {
         scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);
       }
@@ -4707,8 +4738,32 @@
   };
 
   NS.acceptGift = function (mid) {
+    var owner = current;
+    var target = owner && loadRaw(owner.id).find(function (message) { return message && String(message.mid) === String(mid); });
+    if (target && target.type === 'family') {
+      if (owner.type !== 'role' || !target.familyWallet) return Promise.resolve({ ok: false, code: 'FAMILY_LEGACY_UNLINKED' });
+      var card = syncFamilyWallet(target, String(owner.id), accountIdNow());
+      if (!card) return Promise.resolve({ ok: false, code: 'FAMILY_WALLET_UNAVAILABLE' });
+      var result = card.status === 'active' ? { ok: true } : global.RoleFamilyCards.update(card.id, 'accept');
+      if (!result.ok) return Promise.resolve(result);
+      var ownerAccount = accountIdNow();
+      return commitMutation(mid, function (message) {
+        if (!message.familyWallet || message.familyWallet.id !== card.id) return false;
+        message.accepted = true;
+        message.acceptedAt = (result.card || card).acceptedAt;
+      }, { routeGuard: function () {
+        return current === owner && accountIdNow() === ownerAccount;
+      } }).then(function () {
+        // The wallet is authoritative; a failed chat mirror never reissues or rolls back the card.
+        if (current === owner && accountIdNow() === ownerAccount) NS.refresh();
+        return result;
+      }, function () {
+        if (current === owner && accountIdNow() === ownerAccount) NS.refresh();
+        return result;
+      });
+    }
     return commitMutation(mid, function (message) {
-      if (!message || (message.type !== 'gift' && message.type !== 'family')) return false;
+      if (!message || message.type !== 'gift') return false;
       if (message.accepted === true) return false;
       message.accepted = true;
       message.acceptedAt = Date.now();

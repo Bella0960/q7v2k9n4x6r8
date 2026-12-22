@@ -2777,7 +2777,7 @@
         // batch finishes, so our own duration update is not mistaken for a
         // conflicting write from another tab during the next file import.
         pendingDurationProbes.push({ track: track, blob: audioBlob });
-      } catch (err) { toast('音频未导入：' + err.message); }
+      } catch (err) { toast('音频未导入：' + (err && err.message || '本地音频存储不可用')); }
     }
     pendingDurationProbes.forEach(function(entry) {
       var track = entry.track, audioBlob = entry.blob;
@@ -3005,6 +3005,19 @@
   // 初始渲染当前歌曲歌词
   (function initLyrics() {
     loadState();
+    var listenId = new URLSearchParams(location.search).get('listenTrack');
+    if (listenId) {
+      var selected = getTrackById(listenId);
+      if (selected && selected.source === 'local') {
+        currentIdx = tracks.indexOf(selected);
+        loadedTrackId = '';
+        pendingLocalResumeId = '';
+        pendingLocalResumeTime = 0;
+        window.audio.removeAttribute('src');
+        showSelectedTrack(selected);
+        showNP();
+      } else toast('这首歌不在本机音乐库');
+    }
     applyLyricsVisibility();
     var settingLyrics = document.getElementById('settingLyrics');
     if (settingLyrics) settingLyrics.textContent = window.autoLyrics ? '开 ›' : '关 ›';
