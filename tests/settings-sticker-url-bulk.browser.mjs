@@ -30,7 +30,7 @@ try {
     localStorage.setItem('sticker_libraries',JSON.stringify([
       {id:'pack-other',name:'同名贴纸集',stickers:[]},{id:'pack-target',name:'同名贴纸集',stickers:[]}
     ]));
-    localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'bulk-role',name:'表情测试角色',persona:'测试预设'}]));
+    localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'bulk-role',name:'表情测试角色',persona:'测试预设'},{id:'other-role',name:'另一角色'}]));
   });
   const page=await context.newPage(); page.setDefaultTimeout(12000);
   const settings=server.origin+'/settings/settings.html?page=11';
@@ -62,6 +62,7 @@ try {
   assert.equal(result[0].stickers.length,0,'same-name library must remain untouched');
   assert.deepEqual(result[1].stickers.map(i=>[i.img,i.desc]),[[happy,happyDesc],[sleep,'晚安']]);
   assert.notEqual(result[1].stickers[0].id,result[1].stickers[1].id);
+  await host.locator('#urlBulkAssign').waitFor({state:'visible'});
   await text.fill('已改正：'+server.origin+'/__sticker-test/retry.png');
   await host.locator('#urlBulkImport').click();
   await page.waitForFunction(()=>document.querySelector('[data-v9-page="11"]').shadowRoot.getElementById('urlBulkResult').textContent.startsWith('已导入 1 张'));
@@ -78,6 +79,19 @@ try {
   await after.locator('#batchDesc').fill('本地相册图片');
   await after.locator('#batchNext').click();
   await after.getByText('本地相册图片',{exact:true}).waitFor();
+  await after.locator('.upload-cell').click();
+  await after.locator('#chooseStickerRoles').click();
+  await after.locator('#stickerRolesList input[value="bulk-role"]').check();
+  await after.locator('#stickerRolesSave').click();
+  assert.equal(await after.locator('#stickerRolesStatus').textContent(),'已保存给 1 位角色。');
+  await after.locator('#stickerRolesClose').click();
+  await page.reload();
+  const assigned=await page.evaluate(()=>{
+    const api=window.RoleStickerLibrary, libs=JSON.parse(localStorage.getItem('sticker_libraries'));
+    return [api.assignedRoles('pack-target'), api.resolveSelected('bulk-role',libs).length, api.resolveSelected('other-role',libs,16,true).length];
+  });
+  assert.deepEqual(assigned,[['bulk-role'],5,0]);
+
   await page.goto(server.origin+'/chat/v21/r21.html?id=bulk-role');
   await page.waitForFunction(()=>typeof window.MaoV21Chat?.open==='function');
   await page.evaluate(()=>{window.MaoV21Chat.open({id:'bulk-role',name:'表情测试角色',type:'role'});window.MaoV21Chat.refresh(); window.openChat?.('表情测试角色','role','bulk-role');});

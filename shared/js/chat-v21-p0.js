@@ -807,16 +807,82 @@
         '<button class="primary" onclick="location.href=\'../../memory-space/memory-original-plus-v5.html?id=' + encodeURIComponent(active.id) + '\'">[ 打开记忆空间 ]</button></div>');
     };
     window.v21ShowWorldbooks = function () {
-      var active = activeConversation(); if (!active) return;
-      var role = active.entity || roleById(active.id) || {};
-      var bound = role.worldbooks || role.worldBookIds || role.worldbookIds || role.worldBookNames || [];
-      if (!Array.isArray(bound)) bound = bound ? [bound] : [];
-      var text = bound.length ? bound.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title || x.id)) || ''; }).filter(Boolean).join('\n') : '当前角色尚未在资料中绑定世界书。';
-      showOverlay('<div class="sysheader"><span>WORLD BOOK</span><span>ROLE</span></div>' +
-        '<p class="serif" style="font-size:15px;margin-bottom:10px">挂载世界书</p>' +
-        '<p class="sub" style="line-height:1.9;white-space:pre-wrap">' + esc(text) + '</p>' +
-        '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
-        '<button class="primary" onclick="location.href=\'../../worldbook/worldbook/worldbook.html?id=' + encodeURIComponent(active.id) + '\'">[ 打开世界书 ]</button></div>');
+      var active = activeConversation(); if (!active || active.type !== 'role') return;
+      var roleId = String(active.id);
+      var bindings = window.RoleWorldbookBindings;
+      var scope = window.__MAO_ACCOUNT_SCOPE__;
+      function readBooks() {
+        try {
+          var r = window.PhoneStorage.result.getWorldbooks();
+          if (!r.ok && r.error && r.error.code === 'NOT_FOUND') return [];
+          if (!r.ok || !Array.isArray(r.value)) return null;
+          var seen = new Set();
+          return r.value.filter(function (book) {
+            if (!book || book.id == null || !String(book.id).trim() || seen.has(String(book.id))) return false;
+            seen.add(String(book.id));
+            return true;
+          });
+        } catch (_) { return null; }
+      }
+      var books = readBooks();
+      var mounted = bindings && bindings.read(roleId);
+      var ready = books && mounted && mounted.ok && mounted.role;
+      var rows = !ready ? '<p class="sub">暂时无法读取挂载记录，请关闭后重试。</p>' :
+        !books.length ? '<p class="sub">还没有世界书。可到世界书中添加。</p>' :
+        books.map(function (book, index) {
+          var on = mounted.ids.includes(String(book.id));
+          var label = String(book.name || book.title || '未命名世界书');
+          return '<button type="button" class="setting-row" data-i="' + String(index + 1).padStart(2, '0') +
+            '" data-worldbook-index="' + index + '" aria-pressed="' + on + '"><span>' +
+            esc(label + (book.enabled === false ? '（已停用）' : '')) + '</span><span class="value">' +
+            (on ? '[ ✓ ]' : '[ ]') + '</span></button>';
+        }).join('');
+      showOverlay('<div id="v21WorldbookPicker"><div class="sysheader"><span>WORLD BOOK</span><span>ROLE</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">挂载世界书</p>' +
+        '<div style="max-height:42vh;overflow:auto">' + rows + '</div><p class="sub" role="status"></p>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CLOSE ]</button>' +
+        '<button type="button" class="primary" data-open-worldbook>[ 打开世界书 ]</button></div></div>');
+      var picker = document.getElementById('v21WorldbookPicker');
+      function usable() {
+        var current = activeConversation();
+        return picker && picker.closest('#overlay.active') && current && current.type === 'role' &&
+          String(current.id) === roleId && window.__MAO_ACCOUNT_SCOPE__ === scope;
+      }
+      picker.querySelector('[data-open-worldbook]').onclick = function () {
+        if (usable()) location.href = '../../worldbook/worldbook/worldbook.html?id=' + encodeURIComponent(roleId);
+      };
+      if (!ready) return;
+      function updateRows(ids) {
+        picker.querySelectorAll('[data-worldbook-index]').forEach(function (button) {
+          var on = ids.includes(String(books[Number(button.dataset.worldbookIndex)].id));
+          button.setAttribute('aria-pressed', String(on));
+          button.querySelector('.value').textContent = on ? '[ ✓ ]' : '[ ]';
+        });
+      }
+      picker.addEventListener('click', function (e) {
+        var row = e.target.closest('[data-worldbook-index]');
+        if (!row || !picker.contains(row) || !usable()) return;
+        var state = bindings.read(roleId), fresh = readBooks();
+        var status = picker.querySelector('[role=status]');
+        var id = String(books[Number(row.dataset.worldbookIndex)].id);
+        if (!state.ok || !state.role || !fresh || !fresh.some(function (book) { return String(book.id) === id; })) {
+          status.textContent = '世界书或挂载记录已变化，未保存。请关闭后重试。';
+          return;
+        }
+        var on = state.ids.includes(id);
+        if (on !== (row.getAttribute('aria-pressed') === 'true')) {
+          updateRows(state.ids);
+          status.textContent = '挂载记录已更新，请核对后再勾选。';
+          return;
+        }
+        var saved = bindings.save(roleId, on ? state.ids.filter(function (x) { return x !== id; }) : state.ids.concat(id), {requireRole:true});
+        if (!saved.ok) {
+          status.textContent = '未能保存挂载，请稍后重试。';
+          return;
+        }
+        updateRows(saved.ids);
+        status.textContent = '';
+      });
     };
 
 /* ---------- 第四轮：单聊对话设置完整恢复（R21 原稿 00 设置目录 › 01—07） ----------

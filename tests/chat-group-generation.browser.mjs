@@ -18,7 +18,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
+const apple=process.env.ENGINE==='webkit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = {
@@ -119,10 +120,12 @@ async function main() {
   const pageErrors = [];
   let mockStatus = 200;
   let callIndex = 0;
+  let releaseStale;
+  const staleResponse = new Promise(resolve=>{releaseStale=resolve});
 
   let browser;
   try {
-    browser = await chromium.launch({
+    browser = apple ? await webkit.launch() : await chromium.launch({
       headless: true,
       ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
       args: ['--no-sandbox', '--no-proxy-server']
@@ -171,6 +174,7 @@ async function main() {
       depth: depthMatch ? Number(depthMatch[1]) : 0,
       hasAlpha: blob.includes('ALPHA_PERSONA_MARK'),
       hasBeta: blob.includes('BETA_PERSONA_MARK'),
+      hasPrivateA: blob.includes('ALPHA_STICKER_LABEL'),
       lastUser: (payload.messages || []).filter((m) => m.role === 'user').pop()?.content || ''
     });
 
@@ -181,11 +185,12 @@ async function main() {
         body: JSON.stringify({ error: { message: 'mock group provider failure' } })
       });
     }
+    if (requests.at(-1)?.lastUser.includes('撤销试验')) await staleResponse;
     const tag = speaker.includes('甲') ? '甲' : speaker.includes('乙') ? '乙' : '群';
     return route.fulfill({
       status: 200,
       headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/event-stream' },
-      body: sseFor(`${tag}第${callIndex}轮：我在。`)
+      body: sseFor(`${tag}第${callIndex}轮：我在。\n[[MAOMAO_STICKER:1]]`)
     });
   });
 
@@ -198,6 +203,9 @@ async function main() {
     localStorage.setItem('api_active_profile', seed.profile.id);
     localStorage.setItem('api_settings', JSON.stringify(seed.profile));
     localStorage.setItem('chat_history_' + seed.group.id, '[]');
+    localStorage.setItem('sticker_libraries', JSON.stringify([{id:'only-a',stickers:[{id:'first',desc:'ALPHA_STICKER_LABEL',img:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}]}]));
+    localStorage.setItem('chat_sticker_pack_roles_v1_only-a', JSON.stringify(['cA']));
+
   }, {
     roles: [
       { id: 'cA', name: '阿甲', avatar: '', persona: '你是阿甲，活泼直接。ALPHA_PERSONA_MARK', createdAt: 1 },
@@ -259,6 +267,12 @@ async function main() {
     assert.equal(completionRequests.length, 3, '一次用户发言最多触发 3 次模型生成（含首次回应）');
 
     assert.equal(turns.length, 3, '应落库 3 个助手回合');
+    const groupStickers=await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.role==='assistant'&&m.type==='sticker'), GROUP_ID);
+    assert.equal(groupStickers.length, turns.filter(turn=>turn.memberId==='cA').length);
+    assert.ok(groupStickers.every(st=>st.memberId==='cA'&&st.stickerLibraryId==='only-a'&&st.stickerId==='first'));
+    assert.ok(completionRequests.every(req=>req.hasPrivateA === (req.speaker==='阿甲')));
+    assert.ok(turns.every(turn=>!turn.text.includes('MAOMAO_STICKER')));
+
     for (const turn of turns) {
       assert.ok(['cA', 'cB'].includes(turn.memberId), '每个群回复必须带正确 memberId，实际: ' + turn.memberId);
       assert.ok(turn.name === '阿甲' || turn.name === '阿乙', '每个群回复必须带正确署名 name，实际: ' + turn.name);
@@ -354,6 +368,42 @@ async function main() {
       assert.ok(['cA', 'cB'].includes(turn.memberId), '刷新后署名 memberId 不应丢失');
     }
 
+
+    step = 'single-role-sticker';
+    const openRole = async id=>{
+      const name=id==='cA'?'阿甲':'阿乙';
+      await page.goto(origin+'/chat/v21/r21.html?type=role&chat='+id+'&name='+encodeURIComponent(name));
+      await page.locator('#p-chat.active #messageInput').waitFor();
+    };
+    const readChat=(id)=>page.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]'),id);
+    const waitAfter=(id,count)=>page.waitForFunction(({id,count})=>
+      JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').filter(m=>m.role==='assistant'&&(!m.type||m.type==='text')).length>=count,{id,count});
+    await openRole('cA');
+    await sendText(page,'给我一个笑脸');
+    await waitAfter('cA',1);
+    let single=await readChat('cA');
+    assert.equal(single.filter(m=>m.role==='assistant'&&m.type==='sticker'&&m.stickerLibraryId==='only-a').length,1);
+    assert.equal(requests.at(-1).hasPrivateA,true);
+    await page.reload();
+    await page.locator('#p-chat.active #messageInput').waitFor();
+    assert.equal((await readChat('cA')).filter(m=>m.type==='sticker').length,1);
+
+    step = 'single-stale-roles';
+    await sendText(page,'撤销试验');
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('chat_history_cA')||'[]').some(m=>m.text==='撤销试验'));
+    for(let i=0;i<80&&!requests.at(-1)?.lastUser.includes('撤销试验');i++)await new Promise(r=>setTimeout(r,50));
+    assert.equal(requests.at(-1).hasPrivateA,true);
+    assert.match(requests.at(-1).lastUser,/撤销试验/);
+    await page.evaluate(()=>window.RoleStickerLibrary.assignPack('only-a',[]));
+    releaseStale();
+    await waitAfter('cA',2);
+    assert.equal((await readChat('cA')).filter(m=>m.type==='sticker').length,1,'withdrawn in-flight sticker must not send');
+
+    await openRole('cB');
+    await sendText(page,'不要串用');
+    await waitAfter('cB',1);
+    assert.equal(requests.at(-1).hasPrivateA,false);
+    assert.ok(!(await readChat('cB')).some(m=>m.type==='sticker'||String(m.text).includes('MAOMAO_STICKER')));
     assert.deepEqual(pageErrors, [], '群聊链路不应产生未捕获页面错误');
 
     console.log('P0_GROUP_GENERATION_BROWSER_PASS', JSON.stringify({
@@ -362,6 +412,9 @@ async function main() {
       manualTurn: true,
       failureRetryRecovered: true,
       restoredAfterReload: true,
+      roleScopedSticker:true,
+      staleAssignmentRejected:true,
+      engine:apple?'WebKit':'Chromium',
       speakers: turns.map((t) => t.memberId)
     }));
   } catch (err) {

@@ -620,11 +620,11 @@
     if (!Array.isArray(libraries)) return;
     var index=new Map();
     libraries.forEach(function (lib) {
-      if (Array.isArray(lib?.stickers)) lib.stickers.forEach(function (st) { if(st?.id)index.set(String(st.id),st); });
+      if (Array.isArray(lib?.stickers)) lib.stickers.forEach(function (st) { if(st?.id){index.set(String(st.id),st);index.set(JSON.stringify([String(lib.id),String(st.id)]),st);} });
     });
     var active=current;
     Promise.allSettled(pending.map(async function (view) {
-      var st=index.get(String(view.stickerId));
+      var st=index.get(view.stickerLibraryId != null ? JSON.stringify([String(view.stickerLibraryId),String(view.stickerId)]) : String(view.stickerId));
       if (st) view.photo=await NS.stickerImage(st);
     })).then(function () {
       var state=global.__MAO_V21_R21_STATE__;
@@ -748,6 +748,7 @@
     if (message.type === 'sticker') {
       view.type = 'sticker';
       view.stickerId = message.stickerId;
+      view.stickerLibraryId = message.stickerLibraryId;
       view.photo = message.photo || message.image || '';
     }
     if (message.type === 'location') {
@@ -3234,35 +3235,19 @@
         context.privacyText = '\n\n' + privacy.text;
         context.system += context.privacyText;
       }
-      // 角色专属表情库：仅单聊可触发；从正式 sticker_libraries + 角色收藏解析并按需回填 IDB 图片。
+      // 用当前实际说话角色的贴纸集；群聊不继承单聊的全部表情选项。
       var roleStickerCatalog = [];
-      if (!group && !regenTarget && global.RoleStickerLibrary &&
+      var stickerSpeakerId = group ? String(speaker.id || '') : String(conversation.id);
+      if (stickerSpeakerId && !regenTarget && global.RoleStickerLibrary &&
           typeof global.RoleStickerLibrary.resolveSelected === 'function' &&
           typeof global.RoleStickerLibrary.buildReplyPrompt === 'function') {
         try {
           var roleStickerLibraries = readJSON('sticker_libraries', []);
           var chatSettingsForSticker = NS.chatSettings(conversation.id);
-          if (chatSettingsForSticker && chatSettingsForSticker.stickerScope === '全部表情' && Array.isArray(roleStickerLibraries)) {
-            var allStickerSeen = Object.create(null);
-            roleStickerLibraries.forEach(function (library) {
-              if (!library || !Array.isArray(library.stickers)) return;
-              library.stickers.forEach(function (sticker) {
-                if (!sticker || (!sticker.img && !sticker.mediaKey) || sticker.id == null || roleStickerCatalog.length >= 16) return;
-                var key = String(library.id) + ':' + String(sticker.id);
-                if (allStickerSeen[key]) return;
-                allStickerSeen[key] = true;
-                roleStickerCatalog.push({
-                  key: key, libraryId: String(library.id), stickerId: String(sticker.id),
-                  libraryName: String(library.name || ''), img: String(sticker.img || ''),
-                  mediaKey: sticker.mediaKey ? String(sticker.mediaKey) : '', desc: String(sticker.desc || '')
-                });
-              });
-            });
-          } else {
-            roleStickerCatalog = global.RoleStickerLibrary.resolveSelected(
-              String(conversation.id), roleStickerLibraries, 16
-            );
-          }
+          roleStickerCatalog = global.RoleStickerLibrary.resolveSelected(
+            stickerSpeakerId, roleStickerLibraries, 16,
+            !group && chatSettingsForSticker && chatSettingsForSticker.stickerScope === '全部表情'
+          );
           if (roleStickerCatalog.length && typeof global.RoleStickerLibrary.hydrateCatalog === 'function') {
             roleStickerCatalog = await global.RoleStickerLibrary.hydrateCatalog(roleStickerCatalog);
           }
@@ -3307,7 +3292,7 @@
         privacyVerify: privacyVerify,
         onPaint: function (text) {
           var shown = text;
-          if (roleStickerCatalog.length && global.RoleStickerLibrary &&
+          if (global.RoleStickerLibrary &&
               typeof global.RoleStickerLibrary.stripStreamMarker === 'function') {
             shown = global.RoleStickerLibrary.stripStreamMarker(text);
           }
@@ -3496,9 +3481,12 @@
         }
       }
       var parsedRoleSticker = { text: fullText, stickers: [] };
-      if (fullText && !group && !regenTarget && roleStickerCatalog.length && global.RoleStickerLibrary &&
-          typeof global.RoleStickerLibrary.parseReply === 'function') {
-        parsedRoleSticker = global.RoleStickerLibrary.parseReply(fullText, roleStickerCatalog, 1);
+      if (fullText && global.RoleStickerLibrary && typeof global.RoleStickerLibrary.parseReply === 'function') {
+        var stillAssigned = roleStickerCatalog.map(function(sticker) {
+          var currentRoles = global.RoleStickerLibrary.assignedRoles(sticker.libraryId);
+          return currentRoles === null || currentRoles.indexOf(stickerSpeakerId) !== -1 ? sticker : null;
+        });
+        parsedRoleSticker = global.RoleStickerLibrary.parseReply(fullText, stillAssigned, 1);
         fullText = parsedRoleSticker.text;
         if (!fullText && !(parsedRoleSticker.stickers || []).length) throw Error('EMPTY_REPLY');
       }
@@ -3735,7 +3723,7 @@
           }
         }
       }
-      if (!group && !regenTarget && parsedRoleSticker.stickers.length) {
+      if (!regenTarget && parsedRoleSticker.stickers.length) {
         parsedRoleSticker.stickers.slice(0, 1).forEach(function (sticker) {
           if (!sticker || !sticker.stickerId) return;
           replies.push({
@@ -3743,6 +3731,10 @@
             role: 'assistant',
             type: 'sticker',
             stickerId: String(sticker.stickerId),
+            stickerLibraryId: String(sticker.libraryId),
+            turnId: turnId,
+            name: group ? speakerName : undefined,
+            memberId: group ? stickerSpeakerId : undefined,
             text: '[表情]',
             time: Date.now() + 1
           });

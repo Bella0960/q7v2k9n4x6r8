@@ -161,3 +161,17 @@ test('stream rendering removes complete and incomplete machine markers', () => {
   assert.equal(api.stripStreamMarker('我在呢 [[MAOMAO_STICKER:'), '我在呢');
   assert.equal(api.stripStreamMarker('普通文字'), '普通文字');
 });
+
+test('explicit pack assignments exclude other roles including opt-in shared scope', () => {
+  const {api}=createLibrary();
+  const libs=[{id:'private-a',stickers:[{id:'dup',img:'https://x.test/a.png'}]},
+    {id:'shared',stickers:[{id:'dup',img:'https://x.test/s.png'}]}];
+  api.toggle('b',api.stickerKey('private-a','dup'));
+  assert.equal(api.assignPack('private-a',['a','a']),true);
+  const packs=(id,all)=>Array.from(api.resolveSelected(id,libs,16,all),row=>row.libraryId);
+  assert.deepEqual(packs('a',false),['private-a']);
+  assert.deepEqual(packs('b',false),[]);
+  assert.deepEqual(packs('b',true),['shared']);
+  assert.equal(api.assignPack('private-a',[]),true);
+  assert.deepEqual(packs('a',true),['shared']);
+});

@@ -70,9 +70,27 @@
     return { ok: true, selected: selected, ids: ids };
   }
 
-  function resolveSelected(roleId, libraries, limit) {
+  function assignedRoles(libraryId) {
+    try {
+      var raw = global.localStorage.getItem('chat_sticker_pack_roles_v1_' + encodeURIComponent(String(libraryId)));
+      return raw === null ? null : normalizeIds(JSON.parse(raw));
+    } catch (_) { return []; }
+  }
+  function assignPack(libraryId, roleIds) {
+    if (!libraryId || !Array.isArray(roleIds)) return false;
+    try {
+      global.localStorage.setItem('chat_sticker_pack_roles_v1_' + encodeURIComponent(String(libraryId)), JSON.stringify(normalizeIds(roleIds)));
+      return true;
+    } catch (_) { return false; }
+  }
+  function roleHasSticker(roleId, libraryId, key) {
+    var roles = assignedRoles(libraryId);
+    return roles === null ? has(roleId, key) : roles.indexOf(String(roleId)) !== -1;
+  }
+
+  function resolveSelected(roleId, libraries, limit, includeShared) {
     var selectedIds = list(roleId);
-    if (!selectedIds.length || !Array.isArray(libraries)) return [];
+    if (!Array.isArray(libraries)) return [];
     var maxItems = Math.max(1, Math.min(32, parseInt(limit, 10) || 16));
     var out = [];
     var seen = Object.create(null);
@@ -80,11 +98,13 @@
     for (var i = 0; i < libraries.length && out.length < maxItems; i++) {
       var library = libraries[i];
       if (!library || !Array.isArray(library.stickers)) continue;
+      var roles = assignedRoles(library.id);
+      if (roles !== null && roles.indexOf(String(roleId)) === -1) continue;
       for (var j = 0; j < library.stickers.length && out.length < maxItems; j++) {
         var sticker = library.stickers[j];
         if (!sticker || (!sticker.img && !sticker.mediaKey) || sticker.id == null) continue;
         var key = stickerKey(library.id, sticker.id);
-        if (!key || seen[key] || selectedIds.indexOf(key) === -1) continue;
+        if (!key || seen[key] || (roles === null && !includeShared && selectedIds.indexOf(key) === -1)) continue;
         seen[key] = true;
         out.push({
           key: key,
@@ -173,6 +193,9 @@
     toggle: toggle,
     stickerKey: stickerKey,
     resolveSelected: resolveSelected,
+    assignedRoles: assignedRoles,
+    assignPack: assignPack,
+    roleHasSticker: roleHasSticker,
     hydrateCatalog: hydrateCatalog,
     buildReplyPrompt: buildReplyPrompt,
     parseReply: parseReply,

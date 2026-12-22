@@ -43,7 +43,9 @@ const topics = [
   ['亲属卡与赠予卡包接通','beta-family-card-chat-wallet',/赠予卡包.*待领取.*重新发一张/],
   ['直播间头像与主播接话','beta-live-avatar-persona',/原比例.*当前聊天方案和当前角色人设.*固定套话/],
   ['聊天「一起听」使用桌面音乐库','beta-chat-listen-local-library',/上传歌曲.*我的音乐.*原音乐播放器.*不支持跨设备同步/],
-  ['角色档案可编辑显示 ID','beta-role-display-id',/点显示 ID.*简短默认编号.*原角色身份.*聊天记录和赴约入口不变/]
+  ['角色档案可编辑显示 ID','beta-role-display-id',/点显示 ID.*简短默认编号.*原角色身份.*聊天记录和赴约入口不变/],
+  ['给角色分配表情包','beta-role-sticker-packs',/打开贴纸集.*分配给角色.*自己的人设.*不会混进来/],
+  ['聊天设置里直接勾选世界书','beta-chat-worldbook-checked',/挂载世界书.*勾上就挂载.*不会删除世界书.*同一份挂载结果/]
 ];
 try {
   const context = await browser.newContext({
@@ -89,7 +91,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /点显示 ID.*恢复简短默认编号.*聊天记录和赴约入口不变/);
+  assert.match(await activeText.textContent(), /挂载世界书.*勾上就挂载.*不会删除世界书.*同一份挂载结果/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
