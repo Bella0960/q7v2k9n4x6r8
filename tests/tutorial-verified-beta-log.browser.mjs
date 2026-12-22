@@ -38,7 +38,10 @@ const topics = [
   ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/],
   ['仍在核对：苹果设置完整动效','beta-open-ios-motion-speed',/仍在复测.*没有把此次赴约改动当成两秒达标/],
   ['赴约长篇四轮与 GEN','beta-date-native-four-round-gen',/四轮旁白与对白.*不另发翻译请求.*点候选立即发送.*手写内容仍按 SEND/],
-  ['赴约对齐与提示修正','beta-date-source-alignment',/RECORD 与旁白左侧细线同轴.*我方对白靠右.*底部发送区透出场景.*点原段切换.*生成失败会区分/]
+  ['赴约对齐与提示修正','beta-date-source-alignment',/RECORD 与旁白左侧细线同轴.*我方对白靠右.*底部发送区透出场景.*点原段切换.*生成失败会区分/],
+  ['聊天可自定义礼物','beta-chat-custom-gift',/填礼物名称.*原有快捷礼物.*发出的礼物卡/],
+  ['亲属卡与赠予卡包接通','beta-family-card-chat-wallet',/赠予卡包.*待领取.*重新发一张/],
+  ['直播间头像与主播接话','beta-live-avatar-persona',/原比例.*当前聊天方案和当前角色人设.*固定套话/]
 ];
 try {
   const context = await browser.newContext({
@@ -74,7 +77,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /RECORD 与旁白左侧细线同轴.*我方对白靠右.*底部发送区透出场景/);
+  assert.match(await activeText.textContent(), /顶部小头像.*当前聊天方案和当前角色人设/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

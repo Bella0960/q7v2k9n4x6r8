@@ -3265,6 +3265,7 @@
         closeOverlay(); toast('位置已发送');
       }).catch(function () { if (errEl) errEl.textContent = '位置未保存，请重试。'; });
     };
+    var giftOverlaySession;
     window.composeSpecial = function (type) {
       if (type === 'location') { window.v21R4Location(); return; }
       if (type === 'anniversary') {
@@ -3285,8 +3286,17 @@
           html += '<button class="setting-row" onclick="window.v21R4SendGift(' + i + ')"><span>' + esc(g) + '</span><span class="value">[ SEND ]</span></button>';
         });
         window.__r4Gifts = gifts;
-        html += '<button class="close" onclick="closeOverlay()">[ CANCEL ]</button>';
+        html += '<input id="specialText" maxlength="80" placeholder="礼物名称" aria-label="自定义礼物名称">' +
+          '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+          '<button type="button" class="primary" onclick="window.v21R4SendGift()">[ SEND ]</button></div>';
+        giftOverlaySession = { conversation: activeConversation(), account: window.__MAO_ACCOUNT_SCOPE__, pending: false };
         showOverlay(html);
+        var giftInput = document.getElementById('specialText');
+        if (giftInput) giftInput.addEventListener('keydown', function (event) {
+          if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          window.v21R4SendGift();
+        });
         return;
       }
       auditUnavailable('功能', '该入口暂无对应本地业务。');
@@ -3302,11 +3312,19 @@
       }).catch(function () { if (errEl) errEl.textContent = '未保存，请重试。'; });
     };
     window.v21R4SendGift = function (i) {
-      var g = (window.__r4Gifts || [])[i]; if (!g) return;
+      var session = giftOverlaySession, input = document.getElementById('specialText');
+      if (!session || !input || !input.closest('#overlay.active') || session.pending) return;
+      if (!session.conversation || session.conversation !== activeConversation() ||
+          session.account !== window.__MAO_ACCOUNT_SCOPE__) { toast('会话已切换，请重新打开礼物'); return; }
+      var g = i == null ? input.value.trim() : (window.__r4Gifts || [])[i];
+      if (!g || g.length > 80) { toast('请填写 1–80 字的礼物名称'); return; }
+      session.pending = true;
       runtime.appendOutgoing({ type: 'gift', text: g, gift: { name: g, tag: g } }).then(function (saved) {
-        if (!saved || saved.ok === false) { toast('礼物未保存，请重试'); return; }
-        closeOverlay(); toast('礼物已送出');
-      }).catch(function () { toast('礼物未保存，请重试'); });
+        if (!saved || saved.ok === false) { session.pending = false; toast('礼物未保存，请重试'); return; }
+        if (giftOverlaySession === session && input.isConnected && session.conversation === activeConversation()) {
+          closeOverlay(); toast('礼物已送出');
+        }
+      }).catch(function () { session.pending = false; toast('礼物未保存，请重试'); });
     };
 
     /* 聊天功能菜单：保留原 index 编号，全部指向正式本地业务 */
@@ -3458,7 +3476,7 @@
       if (!m || !m.mid || (m.type !== 'gift' && m.type !== 'family') || m.from !== 'them') return;
       if (!runtime || typeof runtime.acceptGift !== 'function') { toast('签收状态未保存，请重试'); return; }
       runtime.acceptGift(m.mid).then(function (res) {
-        if (!res || res.ok === false) { toast('签收状态未保存，请重试'); return; }
+        if (!res || res.ok === false) { toast(res?.code === 'FAMILY_LEGACY_UNLINKED' ? '这张旧聊天卡未关联钱包，请让角色重新发卡' : '签收状态未保存，请重试'); return; }
         closeOverlay(); toast(m.type === 'family' ? '已激活' : '已签收');
       }).catch(function () { toast('签收状态未保存，请重试'); });
     };
