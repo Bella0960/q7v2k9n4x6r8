@@ -8,6 +8,15 @@
 
   var NS = global.MaoV21Chat = { version: 1 };
   var current = null;
+  var initialRenderSnapshot = null;
+  var initialRenderExpiry = 0;
+  function clearInitialRenderSnapshot() {
+    initialRenderSnapshot = null;
+    if (initialRenderExpiry) global.clearTimeout(initialRenderExpiry);
+    initialRenderExpiry = 0;
+  }
+  if (global.addEventListener) global.addEventListener('pagehide', clearInitialRenderSnapshot);
+
   var ROLE_PAYMENT_TTL_MS = 24 * 60 * 60 * 1000;
   var rolePaymentExpiryTimer = 0;
   // 生成锁与流式草稿按会话隔离：A 会话在途请求不阻塞 B 会话，也不把临时气泡画进 B。
@@ -574,10 +583,13 @@
 
   NS.open = function (selection) {
     if (!selection || !selection.id) return null;
+    cancelPendingRoleAutoChat();
     stopRoleMusic();
     var type = selection.type === 'group' ? 'group' : 'role';
     var entity = type === 'group' ? findGroup(selection.id) : findCharacter(selection.id);
     var name = String(selection.name || (entity && (entity.name || entity.groupName || entity.title)) || '聊天');
+    if (initialRenderSnapshot && (current || initialRenderSnapshot.id !== String(selection.id) ||
+        initialRenderSnapshot.type !== type || initialRenderSnapshot.name !== name)) clearInitialRenderSnapshot();
     current = {
       id: String(selection.id),
       type: type,
@@ -610,14 +622,71 @@
     return Array.isArray(list) ? list.filter(function (m) { return m && typeof m === 'object'; }) : [];
   }
 
-  function appendMessages(id, messages) {
+  // Only the renderer may use original storage bytes as evidence. Never
+  // return a shared mutable history cache to persistence or edit callers.
+  // The initial R21 paint may borrow a small copy of the last 28 records.
+  // Keep the full parsed array private, for exactly one matching formal read.
+  NS.prepareR21HistoryBootstrap = function (id, name, type) {
+    clearInitialRenderSnapshot();
+    if (current || !id || !name) return null;
+    id = String(id);
+    var scope = global.__MAO_ACCOUNT_SCOPE__, account = accountIdNow();
+    try {
+      var source = global.localStorage.getItem(historyKey(id));
+      var rows = source == null || source === '' ? [] : JSON.parse(source);
+      if (!Array.isArray(rows)) return [];
+      var fields = ['mode','type','role','sender','from','isSelf','content','text','message','timestamp','time','createdAt','date'];
+      var preview = rows.slice(-28).map(function (row) {
+        if (!row || typeof row !== 'object') return null;
+        var copy = {};
+        fields.forEach(function (key) {
+          if (Object.prototype.hasOwnProperty.call(row, key)) copy[key] = row[key];
+        });
+        return copy;
+      });
+      // Never expose nested references from the authoritative parsed history.
+      preview = typeof global.structuredClone === 'function' ? global.structuredClone(preview) : JSON.parse(JSON.stringify(preview));
+      if (typeof source === 'string' && source[0] === '[' && source[source.length - 1] === ']' &&
+          rows.every(function (m) { return m && typeof m === 'object'; }) &&
+          global.__MAO_ACCOUNT_SCOPE__ === scope && accountIdNow() === account && (!scope || scope.ready === true)) {
+        initialRenderSnapshot = { id:id, name:String(name), type:type === 'group' ? 'group' : 'role',
+          scope:scope, account:account, list:rows, sourceText:source };
+        // An abandoned or suspended entry must not retain the full array.
+        initialRenderExpiry = global.setTimeout(clearInitialRenderSnapshot, 5000);
+      }
+      return preview;
+    } catch (_) { return null; }
+  };
+
+  function readRenderRaw(id) {
+    var initial = initialRenderSnapshot;
+    clearInitialRenderSnapshot();
+    try {
+      var source = global.localStorage.getItem(historyKey(id));
+      if (source == null || source === '') return { list: [], sourceText: null };
+      var scope = global.__MAO_ACCOUNT_SCOPE__;
+      if (initial && current && initial.id === String(id) && initial.id === current.id &&
+          initial.type === current.type && initial.name === current.name &&
+          initial.scope === scope && initial.account === accountIdNow() && (!scope || scope.ready === true) &&
+          initial.sourceText === source) {
+        return { list:initial.list, sourceText:source };
+      }
+      var parsed = JSON.parse(source);
+      if (!Array.isArray(parsed)) return { list: [], sourceText: null };
+      var list = parsed.filter(function (m) { return m && typeof m === 'object'; });
+      var exact = list.length === parsed.length && source[0] === '[' && source[source.length - 1] === ']';
+      return { list: list, sourceText: exact ? source : null };
+    } catch (_) { return { list: [], sourceText: null }; }
+  }
+
+  function appendMessages(id, messages, skipRenderRead) {
     if (global.ChatHistoryAtomic && typeof global.ChatHistoryAtomic.appendManyIf === 'function') {
       return global.ChatHistoryAtomic.appendManyIf(id, messages, null, []).then(function (result) {
         if (!result || result.ok === false) {
           var code = result && result.error && result.error.code || 'HISTORY_WRITE_FAILED';
           throw new Error(code);
         }
-        return loadRaw(id);
+        return skipRenderRead === true ? null : loadRaw(id);
       });
     }
     var list = loadRaw(id);
@@ -626,7 +695,7 @@
       list.push(message);
     });
     writeJSON(historyKey(id), list);
-    return Promise.resolve(list);
+    return Promise.resolve(skipRenderRead === true ? null : list);
   }
 
   // V31 presentation only. Older single calls stored the duration in call.text.
@@ -1047,17 +1116,29 @@
   }
 
   var renderedChatTail = null;
-  function renderViews(rawList, streaming, options) {
+  function exactRenderPrefix(previous, list, sourceText) {
+    if (previous.sourceText !== null && sourceText !== null) {
+      // The original JSON array must have exactly the previous bytes as its
+      // prefix. Do not infer append-only from the last MID or row count.
+      if (previous.rawLength === list.length) return sourceText === previous.sourceText;
+      if (previous.rawLength === 0) return previous.sourceText === '[]';
+      return sourceText.startsWith(previous.sourceText.slice(0, -1) + ',');
+    }
+    return typeof previous.rawText === 'string' &&
+      previous.rawText === JSON.stringify(list.slice(0, previous.rawLength));
+  }
+  function renderViews(rawList, streaming, options, trustedSource) {
+    var sourceText = typeof trustedSource === 'string' ? trustedSource : null;
     if (!current) return;
     var state = global.__MAO_V21_R21_STATE__;
     if (!state) return;
     var previous = renderedChatTail;
     var canAppend = options && options.append && !streaming && previous && previous.owner === current &&
       previous.account === accountIdNow() && state.page === 'chat' && state.messages[current.name] === previous.views &&
-      previous.views.length === previous.length && previous.raw.length <= rawList.length &&
+      previous.views.length === previous.length && previous.rawLength <= rawList.length &&
       typeof global.canAppendChatRows === 'function' && global.canAppendChatRows() &&
-      previous.rawText === JSON.stringify(rawList.slice(0, previous.raw.length));
-    var slice = canAppend ? rawList.slice(previous.raw.length) : rawList;
+      exactRenderPrefix(previous, rawList, sourceText);
+    var slice = canAppend ? rawList.slice(previous.rawLength) : rawList;
     // One synchronous render shares its own fresh group and mask snapshot.
     // Nothing is cached across renders, accounts or conversation switches.
     var renderIdentity = {
@@ -1083,7 +1164,8 @@
     if (canAppend) additions.forEach(function (item) { views.push(item); });
     state.messages[current.name] = views;
     renderedChatTail = streaming || state.page !== 'chat' ? null : {
-      owner: current, account: accountIdNow(), raw: rawList, rawText: JSON.stringify(rawList),
+      owner: current, account: accountIdNow(), rawLength: rawList.length,
+      sourceText: sourceText, rawText: sourceText === null ? JSON.stringify(rawList) : null,
       views: views, length: views.length, hearts: turnHearts
     };
     if (state.page === 'chat' && current.type === 'role') scheduleRolePaymentExpiry(rawList, current);
@@ -1126,7 +1208,14 @@
 
   NS.refresh = function (options) {
     if (!current) return;
-    renderViews(options && options.raw || loadRaw(current.id), null, options);
+    if (options && options.raw) {
+      // Publicly supplied arrays are not trusted storage bytes.
+      clearInitialRenderSnapshot();
+      renderViews(options.raw, null, options);
+    } else {
+      var snapshot = readRenderRaw(current.id);
+      renderViews(snapshot.list, null, options, snapshot.sourceText);
+    }
   };
 
   function letNewBubblePaint(conversation) {
@@ -1176,6 +1265,57 @@
       delete message.innerVoice;
       message.heartCleared = true;
     });
+  };
+
+  // The R21 long-press editor keeps the original voice duration and
+  // text in its own modal snapshot. Only the matching canonical message
+  // can be changed; the atomic writer retains its conflict/rollback guards.
+  NS.editFormalMessage = function (mid, spec, routeGuard) {
+    var owner = current, account = accountIdNow(), scope = global.__MAO_ACCOUNT_SCOPE__;
+    var text = String(spec && spec.text || '').trim();
+    var type = spec && spec.type === 'voice' ? 'voice' : 'text';
+    var duration = spec && spec.duration;
+    var expected = String(spec && spec.expected || '').trim();
+    function live() {
+      return current === owner && accountIdNow() === account &&
+        global.__MAO_ACCOUNT_SCOPE__ === scope && (!scope || scope.ready === true) &&
+        typeof routeGuard === 'function' && routeGuard();
+    }
+    if (!owner || !live() || !expected || !text ||
+        text.length > (type === 'voice' ? 2000 : 10000) ||
+        (type === 'voice' && (!Number.isInteger(duration) || duration < 1 || duration > 60))) {
+      return Promise.resolve({ ok: false, code: 'INVALID_EDIT' });
+    }
+    return commitMutation(mid, function (message) {
+      if (!live() || message.hiddenInV21 || message.actionId || message.paymentId || message.inviteId ||
+          (type === 'voice' ? message.type !== 'voice' : Boolean(message.type && message.type !== 'text'))) return false;
+      var source = type === 'voice' ? String(message.transcript || '').trim() : messagePlainText(message).trim();
+      if (source !== expected) return false;
+      if (type === 'voice') {
+        var oldDuration = Number(message.duration || message.text) || 8;
+        if (oldDuration !== spec.expectedDuration) return false;
+        var oldLabel = String(message.text || '');
+        var newLabel = duration + ' SEC';
+        ['content','message'].forEach(function (key) {
+          if (typeof message[key] !== 'string') return;
+          if (message[key].trim() === expected) message[key] = text;
+          else if (message[key] === oldLabel) message[key] = newLabel;
+        });
+        message.transcript = text;
+        message.duration = duration;
+        message.text = newLabel;
+      } else {
+        message.text = text;
+        // Old imports can carry content/message aliases still read by
+        // bootstrap and context consumers, so update the existing aliases.
+        ['content','message'].forEach(function (key) {
+          if (typeof message[key] === 'string') message[key] = text;
+        });
+      }
+      message.editedAt = Date.now();
+      ['translation','translationLanguage','translationAt','sampleTranslation','translationHidden','innerVoice'].forEach(function (key) { delete message[key]; });
+      message.heartCleared = true;
+    }, { routeGuard: live });
   };
 
   NS.recallMessage = async function (mid) {
@@ -3283,6 +3423,7 @@
 
   async function runGeneration(options) {
     if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
+    if (!options.autoChat) cancelPendingRoleAutoChat();
     var conversation = current;
     var generationAccountId = accountIdNow();
     var generationCid = String(conversation.id);
@@ -4039,6 +4180,51 @@
   var GROUP_AUTO_TOTAL_HARD_LIMIT = 3;
   var groupChainToken = 0;
 
+  // A delayed optional follow-up belongs only to the originating visible chat.
+  // Manual GEN, a fresh send or leaving/turning off this chat cancels it.
+  var pendingRoleAutoChat = null;
+  function cancelPendingRoleAutoChat(id) {
+    if (!pendingRoleAutoChat || (id != null && String(id) !== pendingRoleAutoChat.id)) return;
+    global.clearTimeout(pendingRoleAutoChat.timer);
+    pendingRoleAutoChat = null;
+  }
+  NS.cancelPendingAutoChat = cancelPendingRoleAutoChat;
+  function visibleRoleAutoChat(conversation, account, scope) {
+    var state = global.__MAO_V21_R21_STATE__;
+    if (current !== conversation || !current || current.type !== 'role' || accountIdNow() !== account ||
+        global.__MAO_ACCOUNT_SCOPE__ !== scope || (scope && scope.ready !== true) ||
+        (global.document && global.document.hidden) || (state && state.page !== 'chat')) return false;
+    var settings = NS.chatSettings(conversation.id);
+    return settings.autoChat === true && !settings.blocked;
+  }
+  function scheduleRoleAutoChat(conversation, account, token) {
+    cancelPendingRoleAutoChat();
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    if (!visibleRoleAutoChat(conversation, account, scope)) return;
+    var pending = {id:String(conversation.id),timer:0};
+    pendingRoleAutoChat = pending;
+    pending.timer = global.setTimeout(function () {
+      if (pendingRoleAutoChat !== pending) return;
+      pendingRoleAutoChat = null;
+      if (token !== groupChainToken || !visibleRoleAutoChat(conversation, account, scope) || isConversationBusy(pending.id)) return;
+      runGeneration({ text: '', autoChat: true }).catch(function () {});
+    }, 1500);
+  }
+  if (global.addEventListener) {
+    global.addEventListener('pagehide', function(){cancelPendingRoleAutoChat();});
+    global.addEventListener('mao:chat-setting-change', function(event){
+      var d=event && event.detail;
+      if (d && d.key==='autoChat' && d.value!==true) cancelPendingRoleAutoChat(d.id);
+    });
+    global.addEventListener('storage', function(event){
+      if (pendingRoleAutoChat && event.key && String(event.key).endsWith('v21_chat_settings_'+pendingRoleAutoChat.id) &&
+          NS.chatSettings(pendingRoleAutoChat.id).autoChat!==true) cancelPendingRoleAutoChat();
+    });
+  }
+  if (global.document && global.document.addEventListener) {
+    global.document.addEventListener('visibilitychange', function(){if(global.document.hidden)cancelPendingRoleAutoChat();});
+  }
+
   function groupAutoExtraTurns(group) {
     var settings = resolveGroupSettings(group);
     if (settings.autoTalkEnabled !== true) return 0;
@@ -4204,6 +4390,7 @@
     if (!text || isConversationBusy(conversationId)) {
       return { ok: false, code: isConversationBusy(conversationId) ? 'BUSY' : 'EMPTY' };
     }
+    cancelPendingRoleAutoChat();
     var chainToken = ++groupChainToken;
 
     var quote = options && options.quote ? options.quote : null;
@@ -4227,13 +4414,15 @@
     }
 
     try {
-      var afterSend = await appendMessages(conversationId, [userMessage]);
+      // Let the active view read the latest committed snapshot once, after
+      // the persistence callback. A route that has already left needs no render read.
+      await appendMessages(conversationId, [userMessage], true);
       if (options && typeof options.onUserPersisted === 'function') {
         try { options.onUserPersisted({ conversationId: conversationId, mid: userMessage.mid }); } catch (_) {}
       }
       if (current === conversation && accountIdNow() === account && viewingConversation(conversationId)) {
         feedback('send');
-        NS.refresh({ append: true, follow: true, raw: afterSend });
+        NS.refresh({ append: true, follow: true });
       }
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
@@ -4278,11 +4467,7 @@
       if (reply && current && current.type === 'role' && String(current.id) === conversationId &&
           NS.chatSettings(conversationId).autoChat === true) {
         // 自动聊天：用户发送后若开启自动聊天，自动补一轮角色主动延续（不递归、可被新发送/切换会话取消）。
-        global.setTimeout(function () {
-          if (!current || String(current.id) !== conversationId || current.type !== 'role') return;
-          if (isConversationBusy(conversationId)) return;
-          runGeneration({ text: '', autoChat: true }).catch(function () {});
-        }, 1500);
+        scheduleRoleAutoChat(conversation, account, chainToken);
       }
       return { ok: true, persisted: true, reply: reply, groupFollowups: groupFollowups };
     } catch (error) {

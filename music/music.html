@@ -1376,10 +1376,11 @@
   // 合并本地曲目到 tracks 数组（不覆盖示例曲）
   function mergeLocalTracks() {
     var localMeta = readLocalTracksMeta();
+    var existingIds = new Set(tracks.map(function (t) { return t.id; }));
     localMeta.forEach(function (meta) {
-      if (!meta || !meta.id) return;
-      if (tracks.find(function (t) { return t.id === meta.id; })) return;
+      if (!meta || !meta.id || existingIds.has(meta.id)) return;
       tracks.push(Object.assign({ source: 'local', tags: ['local'] }, meta));
+      existingIds.add(meta.id);
     });
     try {
       var overrides = musicReadMap(MUSIC_LYRICS_KEY);
@@ -1449,6 +1450,13 @@
   function getTrackById(id) {
     return tracks.find(function (t) { return t && t.id === id; }) || null;
   }
+  // One fresh index for each catalogue rendering; preserve first-match
+  // semantics without maintaining stale global IDs after import/deletion.
+  function musicTrackIndexForRender() {
+    var index = new Map();
+    tracks.forEach(function(t) { if(t && !index.has(t.id)) index.set(t.id,t); });
+    return index;
+  }
 
   // 旧版“本地导入 / 本地”只作展示兼容；历史歌曲及 ID 不迁移。
   function musicDisplayArtist(t) {
@@ -1475,7 +1483,7 @@
   }
 
   // 独立的音频对象只读取 metadata，不抢占主播放器或自动播放。
-  function musicProbeAudioDuration(blob) {
+  function musicProbeAudioDuration(blob, registerCancel) {
     return new Promise(function(resolve) {
       if (!blob || typeof Audio !== 'function') { resolve(0); return; }
       var probe = null, url = null, timer = null, finished = false;
@@ -1492,6 +1500,7 @@
         if (url) try { URL.revokeObjectURL(url); } catch (e) {}
         resolve(Number.isFinite(value) && value > 0 ? value : 0);
       }
+      if (typeof registerCancel === 'function') registerCancel(function() { finish(0); });
       try {
         url = URL.createObjectURL(blob);
         probe = new Audio();
@@ -1508,54 +1517,123 @@
     });
   }
 
-  var musicDurationPending = new Set();
-  async function musicScheduleLocalDuration(track, importedBlob) {
-    if (!track || track.source !== 'local' || !track.id ||
-        (Number.isFinite(Number(track.durSec)) && Number(track.durSec) > 0) ||
-        musicDurationPending.has(track.id)) return false;
-    musicDurationPending.add(track.id);
+  // Metadata-only work is not the player's playback. Queue IDs, not
+  // imported audio Blobs; at most one offscreen probe, only while visible.
+  var musicDurationPending = new Set(), musicDurationQueue = [];
+  var musicDurationRunning = false, musicDurationParked = false;
+  var musicDurationEpoch = 0, musicDurationCancel = null, musicDurationImporting = 0;
+  function musicDurationScope() {
+    var scope = typeof window !== 'undefined' ? window.__MAO_ACCOUNT_SCOPE__ : null;
+    return { scope:scope, id:scope && String(scope.accountId || '') };
+  }
+  function musicDurationScopeCurrent(entry) {
+    var now = musicDurationScope();
+    return entry.scope === now.scope && entry.account === now.id && (!now.scope || now.scope.ready === true);
+  }
+  function musicDurationCanRun() { return !musicDurationParked && !document.hidden && musicDurationImporting === 0; }
+  function musicDurationStopProbe() {
+    musicDurationEpoch++;
+    if (musicDurationCancel) musicDurationCancel();
+  }
+  function musicDurationImportBegin() { musicDurationImporting++; musicDurationStopProbe(); }
+  function musicDurationImportEnd() { musicDurationImporting=Math.max(0,musicDurationImporting-1); musicDurationPump(); }
+  function musicDurationMatches(tracked, id, attribute) {
+    var selector = '[' + attribute + ']';
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+      selector = '[' + attribute + '="' + CSS.escape(id) + '"]';
+    return Array.from(tracked.querySelectorAll(selector)).filter(function(el) { return el.getAttribute(attribute) === id; });
+  }
+  function musicUpdateDurationLabels(track) {
+    if (!document.querySelectorAll) { renderRecent(); renderAlbum(); return; }
+    var id=String(track.id), duration=musicTrackDurationLabel(track);
+    musicDurationMatches(document,id,'data-music-track-id').forEach(function(cover) {
+      var item=cover.closest('.track-item'), label=item && item.querySelector('.t-dur');
+      if (label) label.textContent=duration;
+    });
+    musicDurationMatches(document,id,'data-music-duration-id').forEach(function(label) {
+      label.textContent=musicDisplayArtist(track)+' · '+duration;
+    });
+  }
+  async function musicRunDuration(entry, epoch) {
+    var blob = entry.blob;
+    entry.blob = null; // Never retain a batch of source files while queued.
+    var live = getTrackById(entry.id);
+    if (!live || live.source !== 'local') return false;
+    if (Number(live.durSec)>0) return true;
     try {
-      var blob = importedBlob || await getAudioBlob(track.id);
+      if (!blob) blob = await getAudioBlob(entry.id);
+      if (!musicDurationScopeCurrent(entry)) return false;
+      if (!musicDurationCanRun() || epoch !== musicDurationEpoch) return null;
       if (!blob) return false;
-      var duration = await musicProbeAudioDuration(blob);
+      var duration = await musicProbeAudioDuration(blob, function(cancel) { musicDurationCancel=cancel; });
+      musicDurationCancel=null;
+      if (!musicDurationScopeCurrent(entry)) return false;
+      if (!musicDurationCanRun() || epoch !== musicDurationEpoch) return null;
       var seconds = Math.floor(Number(duration));
       if (!Number.isFinite(seconds) || seconds <= 0) return false;
       // Read current catalog each time; preserve concurrent imports/edits/deletes.
       var existing = readLocalTracksMeta();
       if (musicMetaReadFailure) return false;
-      var index = existing.findIndex(function(t) { return t && t.id === track.id; });
+      var index = existing.findIndex(function(t) { return t && t.id === entry.id && t.source === 'local'; });
       if (index < 0) return false;
-      var updated = existing.slice();
-      updated[index] = Object.assign({}, existing[index], {
-        dur: musicFormatDuration(seconds), durSec: seconds
-      });
-      saveLocalTracksMeta(updated);
-      var live = getTrackById(track.id);
+      if (Number(existing[index].durSec)>0) seconds=Number(existing[index].durSec);
+      else {
+        var updated = existing.slice();
+        updated[index] = Object.assign({}, existing[index], {dur:musicFormatDuration(seconds),durSec:seconds});
+        saveLocalTracksMeta(updated);
+      }
+      live=getTrackById(entry.id);
       if (live) {
-        live.durSec = seconds;
-        live.dur = musicFormatDuration(seconds);
-        renderRecent();
-        renderAlbum();
-        var favView = document.getElementById('favView');
-        if (favView && favView.style.display !== 'none') renderFav();
+        live.durSec=seconds;live.dur=musicFormatDuration(seconds);
+        musicUpdateDurationLabels(live);
       }
       return true;
     } catch (err) {
       musicWarnOnce('music-duration-save', '音频仍可播放，时长暂未保存');
       return false;
-    } finally {
-      musicDurationPending.delete(track.id);
     }
   }
-  function musicRecoverExistingDurations() {
-    // Sequential recovery avoids reading every old song into memory at once.
-    var missing = tracks.filter(function(t) {
-      return t && t.source === 'local' && !(Number(t.durSec) > 0);
+  function musicDurationPump() {
+    if (musicDurationRunning || !musicDurationCanRun()) return;
+    var entry=musicDurationQueue.shift();
+    while (entry && !musicDurationScopeCurrent(entry)) {
+      musicDurationPending.delete(entry.id);entry.resolve(false);entry=musicDurationQueue.shift();
+    }
+    if (!entry) return;
+    musicDurationRunning=true;
+    var epoch=musicDurationEpoch;
+    musicRunDuration(entry,epoch).then(function(result) {
+      if (result === null && musicDurationScopeCurrent(entry)) musicDurationQueue.unshift(entry);
+      else { musicDurationPending.delete(entry.id);entry.resolve(!!result); }
+    }).catch(function() {
+      musicDurationPending.delete(entry.id);entry.resolve(false);
+    }).finally(function() {
+      musicDurationCancel=null;musicDurationRunning=false;musicDurationPump();
     });
-    (async function() {
-      for (var i = 0; i < missing.length; i++)
-        await musicScheduleLocalDuration(missing[i]);
-    })().catch(function() { /* Unreadable old files keep --:-- and remain playable. */ });
+  }
+  function musicScheduleLocalDuration(track, importedBlob) {
+    if (!track || track.source !== 'local' || !track.id ||
+        (Number.isFinite(Number(track.durSec)) && Number(track.durSec) > 0) ||
+        musicDurationPending.has(track.id)) return Promise.resolve(false);
+    musicDurationPending.add(track.id);
+    var scope=musicDurationScope();
+    return new Promise(function(resolve) {
+      musicDurationQueue.push({id:track.id,scope:scope.scope,account:scope.id,
+        blob:!musicDurationRunning && musicDurationCanRun() && !musicDurationQueue.length ? importedBlob : null,resolve:resolve});
+      musicDurationPump();
+    });
+  }
+  function musicRecoverExistingDurations() {
+    tracks.filter(function(t) {
+      return t && t.source === 'local' && !(Number(t.durSec)>0);
+    }).forEach(function(t) { musicScheduleLocalDuration(t); });
+  }
+  if (typeof document.addEventListener === 'function') document.addEventListener('visibilitychange',function() {
+    if (document.hidden) musicDurationStopProbe(); else musicDurationPump();
+  });
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide',function() { musicDurationParked=true;musicDurationStopProbe(); });
+    window.addEventListener('pageshow',function() { musicDurationParked=false;musicDurationPump(); });
   }
   function isLocalTrackPlayable(t) {
     // 仅判断 blob 是否在 IndexedDB 里；async 检测在播放时做
@@ -1578,15 +1656,15 @@
     var order = readRecentIds();
     // 没有历史 → 默认展示全部曲目（示例曲在前、本地曲在后）
     if (!order.length) order = tracks.map(function (t) { return t.id; });
-    recentList.innerHTML = '';
-    order.forEach(function (tid) {
-      var t = getTrackById(tid);
-      if (!t) return;
-      recentList.innerHTML += `<div class="track-item" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
+    var index = musicTrackIndexForRender();
+    recentList.innerHTML = order.map(function (tid) {
+      var t = index.get(tid);
+      if (!t) return '';
+      return `<div class="track-item" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
         <div class="t-cover" data-music-track-id="${musicSafeText(t.id)}" title="点击添加或更换封面" role="button" tabindex="0" aria-label="为${musicSafeText(t.name)}添加或更换封面"><span class="music-placeholder-art" aria-hidden="true"></span></div>
         <div class="t-info"><div class="t-name">${musicSafeText(t.name)}</div><div class="t-artist">${musicSafeText(musicDisplayArtist(t))}</div></div>
         <div class="t-dur">${musicSafeText(musicTrackDurationLabel(t))}</div></div>`;
-    });
+    }).join('');
     musicApplyTrackThumbnails(recentList);
   }
   renderRecent();
@@ -1602,30 +1680,28 @@
   }
   function renderAlbum() {
     updateAlbumCounts();
-    albumSongs.innerHTML = '';
-    tracks.forEach(function (t, i) {
+    albumSongs.innerHTML = tracks.map(function (t, i) {
       var isCur = i === currentIdx;
       var icon = isCur
         ? `<svg viewBox="0 0 24 24" width="16" height="16" fill="#000"><path d="M8 5v14l11-7z"/></svg>`
         : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#bbb" stroke-width="2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg>`;
-      albumSongs.innerHTML += `<div class="song-row ${isCur ? 'playing' : ''}" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
+      return `<div class="song-row ${isCur ? 'playing' : ''}" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
         <div class="num">${String(i+1).padStart(2,'0')}</div>
-        <div><div class="s-name">${musicSafeText(t.name)}</div><div class="s-artist">${musicSafeText(musicDisplayArtist(t))} · ${musicSafeText(musicTrackDurationLabel(t))}</div></div>
+        <div><div class="s-name">${musicSafeText(t.name)}</div><div class="s-artist" data-music-duration-id="${musicSafeText(t.id)}">${musicSafeText(musicDisplayArtist(t))} · ${musicSafeText(musicTrackDurationLabel(t))}</div></div>
         <div class="s-dur">${icon}</div></div>`;
-    });
+    }).join('');
   }
   renderAlbum();
 
   // ===== 渲染搜索结果 =====
   const searchResults = document.getElementById('search-results');
   function renderSearch(list) {
-    searchResults.innerHTML = '';
-    list.forEach(function (t) {
-      if (!t || !t.id) return;
-      searchResults.innerHTML += `<div class="track-item" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
+    searchResults.innerHTML = list.map(function (t) {
+      if (!t || !t.id) return '';
+      return `<div class="track-item" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
         <div class="t-cover" data-music-track-id="${musicSafeText(t.id)}" title="点击添加或更换封面" role="button" tabindex="0" aria-label="为${musicSafeText(t.name)}添加或更换封面"><span class="music-placeholder-art" aria-hidden="true"></span></div>
         <div class="t-info"><div class="t-name">${musicSafeText(t.name)}</div><div class="t-artist">${musicSafeText(musicDisplayArtist(t))}</div></div></div>`;
-    });
+    }).join('');
     musicApplyTrackThumbnails(searchResults);
   }
   renderSearch(tracks);
@@ -2724,6 +2800,8 @@
       return;
     }
     if (musicMetaReadFailure) { toast('原歌曲列表读取失败，已停止导入，避免覆盖旧歌曲'); return; }
+    musicDurationImportBegin();
+    try {
     for (var i = 0; i < files.length; i++) {
       var file = files[i];
       // Do not let a misbehaving Android file provider abort the batch or
@@ -2784,17 +2862,15 @@
         // Duration probes save metadata asynchronously. Defer them until this
         // batch finishes, so our own duration update is not mistaken for a
         // conflicting write from another tab during the next file import.
-        pendingDurationProbes.push({ track: track, blob: audioBlob });
+        pendingDurationProbes.push(track);
       } catch (err) { toast('音频未导入：' + (err && err.message || '本地音频存储不可用')); }
     }
-    pendingDurationProbes.forEach(function(entry) {
-      var track = entry.track, audioBlob = entry.blob;
-      musicScheduleLocalDuration(track, audioBlob);
-    });
+    pendingDurationProbes.forEach(function(track) { musicScheduleLocalDuration(track); });
     renderAlbum();
     renderRecent();
     renderSearch(tracks);
     if (lastImported) playTrack(lastImported.id);
+    } finally { musicDurationImportEnd(); }
   });
 
   // ===== 断点续播 =====
@@ -2981,18 +3057,18 @@
   function renderFav() {
     var favIds = readFavIds();
     var box = document.getElementById('favList');
-    var list = favIds.map(function (tid) { return getTrackById(tid); }).filter(function (t) { return t; });
+    var index = musicTrackIndexForRender();
+    var list = favIds.map(function (tid) { return index.get(tid); }).filter(function (t) { return t; });
     if (list.length === 0) {
       box.innerHTML = '<div class="fav-empty">还没有收藏的歌曲<br>点 Now Playing 里的心形按钮收藏吧</div>';
       return;
     }
-    box.innerHTML = '';
-    list.forEach(function (t) {
-      box.innerHTML += `<div class="track-item" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
+    box.innerHTML = list.map(function (t) {
+      return `<div class="track-item" onclick="playTrack(${musicSafeText(JSON.stringify(t.id))})">
         <div class="t-cover" data-music-track-id="${musicSafeText(t.id)}" title="点击添加或更换封面" role="button" tabindex="0" aria-label="为${musicSafeText(t.name)}添加或更换封面"><span class="music-placeholder-art" aria-hidden="true"></span></div>
         <div class="t-info"><div class="t-name">${musicSafeText(t.name)}</div><div class="t-artist">${musicSafeText(musicDisplayArtist(t))}</div></div>
         <div class="t-dur">${musicSafeText(musicTrackDurationLabel(t))}</div></div>`;
-    });
+    }).join('');
     musicApplyTrackThumbnails(box);
   }
 

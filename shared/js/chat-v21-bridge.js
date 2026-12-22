@@ -147,8 +147,11 @@
     return null;
   }
 
-  function historyForR21(id) {
-    var list = readJSON('chat_history_' + id, []);
+  function historyForR21(id, name, type) {
+    var runtime = window.MaoV21Chat;
+    var preview = runtime && typeof runtime.prepareR21HistoryBootstrap === 'function' ?
+      runtime.prepareR21HistoryBootstrap(id, name, type) : null;
+    var list = Array.isArray(preview) ? preview : readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return [];
     return list.slice(-28).map(function (message) {
       if (!message || typeof message !== 'object' || message.mode === 'date') return null;
@@ -257,7 +260,7 @@
     window.__MAO_V21_CHAT_ID__ = chatId;
     window.__MAO_V21_CHAT_NAME__ = chatName;
     window.__MAO_V21_CHAT_TYPE__ = chatType || 'role';
-    window.__MAO_V21_INITIAL_MESSAGES__ = chatId ? historyForR21(chatId) : [];
+    window.__MAO_V21_INITIAL_MESSAGES__ = chatId ? historyForR21(chatId, chatName, chatType || 'role') : [];
     if (!chatId && !params.get('page') && !params.get('action')) {
       location.replace('home.html');
     }
@@ -1313,7 +1316,7 @@
         return;
       }
       if (typeof window.closeOverlay === 'function') window.closeOverlay();
-      runtime.refresh();
+      // editMessage commits and refreshes the authoritative view itself.
     };
 
     var originalAllowed = window.r12Allowed;
@@ -1350,7 +1353,7 @@
           reportChatError(result && result.code || 'MESSAGE_RECALL_FAILED');
           return;
         }
-        runtime.refresh();
+        // recallMessage already refreshed the committed history.
       });
     }
     var originalMessageAction = window.messageAction;
@@ -1368,7 +1371,7 @@
             return;
           }
           if (typeof window.closeOverlay === 'function') window.closeOverlay();
-          runtime.refresh();
+          // hideMessage already refreshed the committed history.
         });
         return;
       }
@@ -1445,6 +1448,7 @@
     if (typeof window.renderRoute === 'function') {
       var originalRenderRoute = window.renderRoute;
       window.renderRoute = function (page) {
+        if (page !== 'chat' && runtime && typeof runtime.cancelPendingAutoChat === 'function') runtime.cancelPendingAutoChat();
         var result = originalRenderRoute.apply(this, arguments);
         if (page === 'chat') {
           applySettingsBackground();

@@ -65,7 +65,7 @@ try{
   });
   if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,animations:'disabled'});
   console.log('02 API guide and unchanged controls',rail);
-  assert.equal(rail.visibility,android?'visible':'hidden');
+  assert.equal(rail.visibility,'hidden');
   assert.equal(rail.width,1);
   assert.equal(rail.underline,'solid');
   assert.ok(rail.height>200&&rail.provider);

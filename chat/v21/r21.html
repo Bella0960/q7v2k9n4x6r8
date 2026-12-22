@@ -1699,12 +1699,31 @@ function r12Allowed(m,a){if(!m||['date','sys','typing'].includes(m.type))return 
  let current=null;
  function update(r,text,seconds){if(!r.valid())return false;const m=r.m;if(m.type==='voice'){m.transcript=text;if(seconds!==undefined){m.duration=seconds;m.text=seconds+' SEC'}}else m.text=text;delete m.translation;delete m.sampleTranslation;delete m.translationHidden;delete m.translationLanguage;closeOverlay();renderChat();return true}
  window.V19MessageRewriteBridge=Object.freeze({setAdapter(fn){if(fn!==null&&typeof fn!=='function')throw TypeError('Expected adapter');adapter=fn}});
- window.r12SaveEdit=()=>{const r=current;if(!r?.valid()||!$('#r12EditText'))return;const text=$('#r12EditText').value.trim(),seconds=r.m.type==='voice'?Number($('#r12Seconds').value):undefined;if(!text||seconds!==undefined&&(!Number.isInteger(seconds)||seconds<1||seconds>60)){$('#r12EditError').textContent=!text?'请输入文字。':'请选择 1–60 秒的整数时长。';return}update(r,text,seconds)};
+ window.r12SaveEdit=async()=>{
+  const r=current,input=$('#r12EditText'),b=$('#r12Commit'),error=$('#r12EditError');
+  if(!r?.valid()||!input||!b||b.disabled)return;
+  const text=input.value.trim(),seconds=r.m.type==='voice'?Number($('#r12Seconds').value):undefined;
+  if(!text||seconds!==undefined&&(!Number.isInteger(seconds)||seconds<1||seconds>60)){error.textContent=!text?'请输入文字。':'请选择 1–60 秒的整数时长。';return}
+  const rt=window.MaoV21Chat;
+  // Preserve the original standalone sample; formal chat must never pretend a local-only edit saved.
+  const formalRoute=Boolean(new URLSearchParams(location.search).get('chat')||document.querySelector('meta[name=mao-account-id]'));
+  if(!r.editOwner&&!rt?.current?.()&&!formalRoute)return update(r,text,seconds);
+  const sameModal=()=>current===r&&input.isConnected&&b.isConnected&&$('#overlay').classList.contains('active')&&rt?.current?.()===r.editOwner&&window.__MAO_ACCOUNT_SCOPE__===r.editScope;
+  if(!r.m.mid||!rt?.editFormalMessage||!sameModal()){error.textContent='消息已变化，请重新打开编辑。';return}
+  b.disabled=true;error.textContent='正在保存…';
+  try{
+    const saved=await rt.editFormalMessage(r.m.mid,{type:r.editType,expected:r.editOriginal,expectedDuration:r.editDuration,text,duration:seconds},()=>sameModal()&&r.valid());
+    if(!sameModal())return;
+    if(!saved?.ok){error.textContent='保存失败，原消息未修改。请重试。';return}
+    closeOverlay()
+  }catch{if(sameModal())error.textContent='保存失败，原消息未修改。请重试。'}
+  finally{if(b.isConnected)b.disabled=false}
+ };
  window.r12Rewrite=async()=>{const r=current,el=$('#r12RewriteStatus'),b=$('#r12Commit');if(!r?.valid()||!el||b.disabled)return;if(!adapter){el.textContent='AI 改写接口尚未连接，原消息未修改。';return}const original=r12Text(r.m);b.disabled=true;el.textContent='正在请求改写…';try{const result=await adapter(Object.freeze({conversation:r.key,messageIndex:state.messages[r.key].indexOf(r.m),type:r.m.type||'text',text:original,preview:true}));if(!r.valid()||!el.isConnected||!$('#overlay').classList.contains('active')||current!==r)return;if(typeof result?.text!=='string'||!result.text.trim()){el.textContent='改写未返回有效内容，请重试。';return}if(r12Text(r.m)!==original){el.textContent='原消息已变化，请重新打开改写。';return}const text=result.text.trim();showOverlay(head('REWRITE','PREVIEW')+`<div id="r12RewriteSource">${esc(text)}</div>`+controls('APPLY','r12ApplyRewrite()'));current={...r,result:text,original};}catch{if(el.isConnected&&current===r)el.textContent='改写失败，原消息未修改。'}finally{if(b.isConnected)b.disabled=false}};
  window.r12ApplyRewrite=async()=>{const r=current,b=$('#r12Commit');if(!r?.valid()||!r.result||r12Text(r.m)!==r.original)return toast('原消息已变化，请重试');if(!r.m.mid||!window.MaoV21Chat?.applyMessageRewrite)return toast('改写未保存，原消息未修改。');if(!b||b.disabled)return;b.disabled=true;try{const saved=await window.MaoV21Chat.applyMessageRewrite(r.m.mid,r.original,r.result);if(current!==r||!b.isConnected)return;if(!saved?.ok)return toast('原消息未修改，请重新打开改写。');closeOverlay();toast('改写已保存')}catch{if(b.isConnected)toast('改写未保存，原消息未修改。')}finally{if(b.isConnected)b.disabled=false}};
  window.messageAction=async(i,a)=>{const r=ref(i),m=r.m;if(!r12Allowed(m,a))return;current=r;
  if(a===0){closeOverlay();try{if(!navigator.clipboard?.writeText)throw Error('clipboard unavailable');await navigator.clipboard.writeText(r12Text(m));toast('已复制')}catch{if(r.valid())showOverlay(head('COPY','TEXT')+`<textarea id="r12CopyText" readonly>${esc(r12Text(m))}</textarea><p class="b1-hint">请长按选中文字复制。</p>`+closeBtn)}return}
- if(a===2){showOverlay(head('EDIT','MESSAGE')+(m.type==='voice'?`<label class="archive-field">语音时长 / SEC<input id="r12Seconds" type="number" inputmode="numeric" min="1" max="60" step="1" value="${Number(m.duration)||8}"></label>`:'')+`<textarea id="r12EditText" maxlength="${m.type==='voice'?2000:10000}" aria-label="消息文字">${esc(r12Text(m))}</textarea><p id="r12EditError" role="status"></p>`+controls('SAVE','r12SaveEdit()'));return}
+ if(a===2){current={...r,editOwner:window.MaoV21Chat?.current?.()||null,editScope:window.__MAO_ACCOUNT_SCOPE__,editType:m.type==='voice'?'voice':'text',editOriginal:r12Text(m),editDuration:Number(m.duration)||8};showOverlay(head('EDIT','MESSAGE')+(m.type==='voice'?`<label class="archive-field">语音时长 / SEC<input id="r12Seconds" type="number" inputmode="numeric" min="1" max="60" step="1" value="${Number(m.duration)||8}"></label>`:'')+`<textarea id="r12EditText" maxlength="${m.type==='voice'?2000:10000}" aria-label="消息文字">${esc(r12Text(m))}</textarea><p id="r12EditError" role="status"></p>`+controls('SAVE','r12SaveEdit()'));return}
  if(a===5){showOverlay(head('REWRITE','AI')+`<div id="r12RewriteSource">${esc(r12Text(m))}</div><p id="r12RewriteStatus" role="status">请求 AI 改写，确认后才替换原消息。</p>`+controls('GEN','r12Rewrite()'));return}
  if(a===3||a===6){confirmAction(a===3?'删除这条消息？':'撤回这条消息？','仅影响本次样机。',()=>{if(!r.valid())return;const list=state.messages[r.key],index=list.indexOf(m);if(a===6)list.splice(index,1,{type:'sys',text:'[ 已撤回一条消息 ]'});else list.splice(index,1);renderChat()});return}
  if(a===8&&r12FavoriteIndex(m)>=0){closeOverlay();r12Unfavorite(m);toast('已取消收藏');return}

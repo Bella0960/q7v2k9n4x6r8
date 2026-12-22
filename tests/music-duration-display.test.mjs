@@ -136,7 +136,9 @@ test('markup uses display helpers throughout recent/favorite/album/mini player a
   assert.match(music, /renderRecent\(\)[\s\S]*?musicSafeText\(musicTrackDurationLabel\(t\)\)/);
   assert.match(music, /function renderFav\(\)[\s\S]*?musicSafeText\(musicTrackDurationLabel\(t\)\)/);
   assert.match(music, /document\.getElementById\('miniArtist'\)\.textContent = musicDisplayArtist\(t\)/);
-  assert.match(music, /musicScheduleLocalDuration\(track, audioBlob\)/);
+  assert.match(music, /pendingDurationProbes\.push\(track\)/);
+  assert.match(music, /musicScheduleLocalDuration\(track\)/);
+  assert.match(music, /await getAudioBlob\(entry\.id\)/);
   assert.match(music, /musicRecoverExistingDurations\(\);/);
   assert.match(music, /\.track-item \.t-dur \{[\s\S]*?font-variant-numeric: tabular-nums/);
 });

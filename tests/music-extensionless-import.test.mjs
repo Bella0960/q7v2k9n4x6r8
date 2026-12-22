@@ -64,12 +64,12 @@ function installImport(ports) {
   new Function('document','localStorage','LOCAL_TRACKS_KEY',
     'musicResolveAudioFormat','readLocalTracksMeta','musicMetaReadFailure',
     'toast','putAudioBlob','saveLocalTracksMeta','deleteAudioBlob','tracks',
-    'renderAlbum','renderRecent','renderSearch','playTrack','Blob','window','musicScheduleLocalDuration',
+    'renderAlbum','renderRecent','renderSearch','playTrack','Blob','window','musicScheduleLocalDuration','musicDurationImportBegin','musicDurationImportEnd',
     html.slice(listenerStart, listenerEnd)
   )(doc,storage,'music_local_tracks',ports.detect || detect,ports.readMeta,false,
     ports.toast,ports.putBlob,saveWithSnapshot,ports.deleteBlob,
     ports.tracks,()=>{},()=>{},()=>{},ports.play,Blob,
-    { alert: ports.alert || ports.toast },ports.scheduleDuration || (() => {}));
+    { alert: ports.alert || ports.toast },ports.scheduleDuration || (() => {}),ports.importBegin || (()=>{}),ports.importEnd || (()=>{}));
   return handler;
 }
 
@@ -322,22 +322,26 @@ test('a file provider that never resolves eventually exits the read state', asyn
 });
 
 test('import queues metadata duration only after successful Blob and catalog persistence', async () => {
-  var persisted = false, tasks = [];
+  var persisted = false, tasks = [], savedBlob=null, importDepth=0;
   var catalog = [];
   var handler = installImport({
     tracks: [], readMeta: () => catalog.slice(),
     saveMeta: records => { catalog = records.slice(); persisted = true; },
-    putBlob: async () => {},
+    putBlob: async record => {savedBlob=record.blob;},
     deleteBlob: async () => {},
     play: async () => {},
     toast: () => {},
+    importBegin:()=>{importDepth++},importEnd:()=>{importDepth--},
     scheduleDuration: (track, blob) => {
       assert.equal(persisted, true);
-      assert.equal(blob.type, 'audio/mpeg');
+      assert.equal(importDepth,1);
+      assert.equal(savedBlob.type, 'audio/mpeg');
+      assert.equal(blob,undefined,'queue retains an ID, not the imported binary');
       tasks.push({ track, blob });
     }
   });
   await handler({ target: { files: [selectedFile(mp3, 'local-audio.mp3', 'audio/mpeg')], value: 'chosen' } });
+  assert.equal(importDepth,0);
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0].track.artist, '未知歌手');
   assert.equal(tasks[0].track.dur, '--:--');

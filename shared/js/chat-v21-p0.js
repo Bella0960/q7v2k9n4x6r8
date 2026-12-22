@@ -2959,7 +2959,7 @@
       if (runtime && message.mid && typeof runtime.setTranslationHidden === 'function') {
         runtime.setTranslationHidden(message.mid, hidden).then(function (res) {
           if (!res || res.ok === false) { copiedToast('译文状态未保存，请重试'); return; }
-          try { runtime.refresh(); } catch (_) {}
+          // The formal mutation has already refreshed the committed view.
         }).catch(function () { copiedToast('译文状态未保存，请重试'); });
         return;
       }
@@ -3006,7 +3006,7 @@
         if (message.mid && typeof runtime.saveTranslation === 'function') {
           return runtime.saveTranslation(message.mid, result.text, 'ZH').then(function (saved) {
             if (!saved || saved.ok === false) { auditUnavailable('翻译服务', '译文未能保存，原文未修改。'); return; }
-            try { runtime.refresh(); } catch (_) {}
+            // saveTranslation already refreshed the committed message.
             copiedToast('已翻译');
           });
         }

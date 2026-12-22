@@ -1,26 +1,26 @@
 /* Memory Space 第一阶段宿主适配：
    只补全面屏安全区、真机高度、短屏弹层与输入滚动；不覆盖原稿视觉令牌。 */
 
-.memory-container {
-  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+#phoneTheme .memory-container {
+  padding-bottom: calc(60px + max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px)));
 }
 
-#maoStudio .studio-body {
-  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+#phoneTheme #maoStudio .studio-body {
+  padding-bottom: calc(60px + max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px)));
 }
 
-#status {
-  bottom: calc(18px + env(safe-area-inset-bottom));
+#phoneTheme #status {
+  bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px)));
 }
 
 dialog.mao-extra {
-  max-height: calc(100dvh - 48px);
+  max-height: calc(var(--mao-viewport-height, 100dvh) - 48px);
 }
 
-@media (max-width: 599px) {
+@media (max-width: 1100px) {
   html,
   body {
-    align-items: stretch;
+    align-items: flex-start !important;
   }
 
   body {
@@ -32,15 +32,9 @@ dialog.mao-extra {
     max-width: none;
     height: 100vh;
     height: 100dvh;
+    height: var(--mao-viewport-height, 100dvh);
     max-height: none;
     box-shadow: none;
-  }
-}
-
-@media (min-width: 600px) {
-  #phoneTheme.phone {
-    height: min(850px, calc(100dvh - 32px));
-    max-height: min(850px, calc(100dvh - 32px));
   }
 }
 

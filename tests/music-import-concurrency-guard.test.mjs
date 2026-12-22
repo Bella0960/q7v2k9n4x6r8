@@ -45,7 +45,7 @@ async function run(files, {
 } = {}) {
   let stored = initialRaw;
   let readCount = 0;
-  const events = { blobs: [], cleanup: [], played: [], notices: [], tracks: [], durationSnapshots: [] };
+  const events = { blobs: [], cleanup: [], played: [], notices: [], tracks: [], durationSnapshots: [], importDepth:0 };
   const input = {
     files, value: 'selected', handler: null,
     addEventListener(event, cb) {
@@ -81,8 +81,11 @@ async function run(files, {
     toast: (message) => events.notices.push(String(message)),
     playTrack: async (id) => { events.played.push(id); return true; },
     crypto: uuid ? { randomUUID: uuid } : undefined,
+    musicDurationImportBegin(){events.importDepth++},
+    musicDurationImportEnd(){events.importDepth--},
     musicScheduleLocalDuration(track) {
       if (!simulateDurationWrites) return;
+      assert.equal(events.importDepth,1);
       events.durationSnapshots.push(JSON.parse(stored).length);
       Promise.resolve().then(() => {
         const rows = JSON.parse(stored);
@@ -105,6 +108,7 @@ async function run(files, {
     context
   );
   await input.handler({ target: input });
+  assert.equal(events.importDepth,0,'import always releases metadata pause');
   return { ...events, stored, input };
 }
 
