@@ -57,6 +57,8 @@
     const motion=root.matchMedia('(prefers-reduced-motion: reduce)');
     let w=0,h=0,frame=0,last=0,time=0,rectTime=0,rects=[],flakes=[],piles=[],mouse={x:null,y:null,px:null,py:null,radius:50};
     let dpr=0,hostRect=null,rectMap=new Map();
+    // Chat opts in; other scenes retain their original settled snow.
+    const meltPiles=opts.meltSettled===true, settleMs=2000, meltMs=5000;
     let suspended=false,lastPreferenceCheck=-Infinity,preferenceKey='',preferenceOn=true;
     // Local storage is synchronous. Sample on the existing geometry cadence,
     // not every animation frame; explicit lifecycle/storage events force a read.
@@ -141,11 +143,12 @@
       if(flakes.length<120)flakes.push(spawn());
       for(let i=piles.length-1;i>=0;i--){
         const p=piles[i],r=rectMap.get(p.el);
-        if(!p.el.isConnected){piles.splice(i,1);continue;}
+        const meltAge=meltPiles?Math.max(0,t-p.settledAt-settleMs):0;
+        if(!p.el.isConnected||(meltPiles&&meltAge>=meltMs)){piles.splice(i,1);continue;}
         if(!r)continue;
         const x=Math.min(r.right,r.left+p.dx),y=r.top-2-p.layer;
         if(near(x,y)){piles.splice(i,1);continue;}
-        dot(x,y,p.r,p.opacity,true);
+        dot(x,y,p.r,p.opacity*(1-meltAge/meltMs),true);
       }
       for(let i=flakes.length-1;i>=0;i--){
         const f=flakes[i],prev=f.y;
@@ -154,8 +157,9 @@
         if(!done&&!f.overflow){
           for(const r of rects){
             if(f.y>=r.top&&prev<r.top&&f.x>r.left&&f.x<r.right){
-              const dx=f.x-r.left,layer=piles.filter(p=>p.el===r.el&&Math.abs(p.dx-dx)<4).length;
-              if(layer<4){piles.push({el:r.el,dx,layer,r:f.size*1.2,opacity:f.opacity});if(piles.length>600)piles.shift();done=true;}
+              const dx=f.x-r.left;let layer=0;
+              for(const p of piles){if(p.el===r.el&&Math.abs(p.dx-dx)<4&&++layer===4)break;}
+              if(layer<4){piles.push({el:r.el,dx,layer,r:f.size*1.2,opacity:f.opacity,settledAt:t});if(piles.length>600)piles.shift();done=true;}
               else{f.x+=f.x<(r.left+r.right)/2?-5:5;f.overflow=true;}
               break;
             }
@@ -195,6 +199,7 @@
     for(const type of ['pointerup','pointercancel','pointerleave'])area.addEventListener(type,()=>{mouse.x=mouse.y=mouse.px=mouse.py=null;},{passive:true});
     area.addEventListener('scroll',()=>{rectTime=0;},{passive:true});
     root.addEventListener('resize',()=>{rectTime=0;sync();});
+    if(meltPiles)root.addEventListener('mao:chat-snow-geometry',()=>{rectTime=0;sync();});
     root.addEventListener('storage',e=>{if(!e.key||e.key.includes('archive_v19_text_snow:'))sync();});
     root.addEventListener('mao:chat-setting-change',()=>{rectTime=0;sync();});
     root.addEventListener('pagehide',()=>{suspended=true;stop();});

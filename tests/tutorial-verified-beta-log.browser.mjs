@@ -8,6 +8,10 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['小说工坊雪景性能优化','beta-novel-snow-lifecycle',/书架、创作、读者和档案的雪景保留.*只有当前页面运行雪景.*后台暂停/],
+  ['赴约积雪两秒后渐融','beta-date-snow-melt',/先停约两秒.*五秒慢慢融化.*停止隐藏画布/],
+  ['聊天灰度统一开关','beta-chat-gray-all-media',/双方头像、聊天图片、表情和背景一起变灰.*一起恢复原色/],
+  ['聊天积雪两秒后渐融','beta-chat-settled-snow-melt',/先停约两秒.*慢慢淡去.*停止隐藏画布/],
   ['旧外语', 'beta-auto-translation', /旧外语|已收到的外语/],
   ['手打换行', 'beta-reply-spacing', /手打换行.*自定义间距/],
   ['批量上传', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
@@ -95,7 +99,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /顶部显示这个群的头像.*名字显示在消息上方.*单聊通话不变/);
+  assert.match(await activeText.textContent(), /书架、创作、读者和档案的雪景保留.*只有当前页面运行雪景.*后台暂停/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

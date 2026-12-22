@@ -17,8 +17,8 @@ try{
     localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'avatar-peer',name:'对方合成',avatar:img}]));
     localStorage.setItem('v21_chat_settings_avatar-peer',JSON.stringify({chatAvatar:true}));
     localStorage.setItem('chat_history_avatar-peer',JSON.stringify([
-      {mid:'p1',role:'assistant',type:'text',text:'测试角色回复',time:Date.now()-1000},
-      {mid:'u1',role:'user',type:'text',text:'测试本人回复',time:Date.now()}
+      {mid:'p1',role:'assistant',type:'text',text:'测试角色回复',time:Date.now()-61000},
+      {mid:'u1',role:'user',type:'text',text:'测试本人回复',time:Date.now()-60000}
     ]));
   },fixture);
   await p.locator('[data-drag="app_settings"]').tap();
@@ -26,7 +26,7 @@ try{
   async function openDisplay(){
     await p.locator('.lp-item[data-idx="4"]').tap();
     await p.waitForFunction(()=>currentIdx===4&&!isAnimating&&window.__V9_MOUNT__?.mounted.includes('05'));
-    return p.getByRole('switch',{name:'我的头像灰滤镜'});
+    return p.getByRole('switch',{name:'聊天外的本人头像灰滤镜'});
   }
   let toggle=await openDisplay();
   assert.equal(await toggle.getAttribute('aria-checked'),'true');
@@ -48,7 +48,7 @@ try{
   const peer=p.locator('.msg.them .chat-avatar-mini .photo');
   await own.waitFor();
   assert.equal(await own.evaluate(e=>getComputedStyle(e).filter),'none');
-  assert.match(await peer.evaluate(e=>getComputedStyle(e).filter),/grayscale/,'do not change the other role');
+  assert.equal(await peer.evaluate(e=>getComputedStyle(e).filter),'none','both chat avatars follow the default chat OFF state');
   await p.goto(server.origin+'/settings/settings.html');
   toggle=await openDisplay();
   await toggle.tap();

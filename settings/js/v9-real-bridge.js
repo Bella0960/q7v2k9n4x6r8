@@ -3895,10 +3895,10 @@
       var motionRow = root.getElementById('motionSwitch')?.closest('.row');
       if (avatarRuntime && motionRow && !root.getElementById('ownAvatarGraySwitch')) {
         motionRow.insertAdjacentHTML('afterend',
-          '<div class="row"><div class="row-head"><span class="row-name">我的头像灰滤镜</span>' +
+          '<div class="row"><div class="row-head"><span class="row-name">聊天外的本人头像灰滤镜</span>' +
           '<div class="switch-wrap"><span class="switch-state" id="ownAvatarGrayState" aria-hidden="true"></span>' +
-          '<button class="switch" id="ownAvatarGraySwitch" type="button" role="switch" aria-label="我的头像灰滤镜" aria-describedby="ownAvatarGrayHint"></button>' +
-          '</div></div><span class="row-note" id="ownAvatarGrayHint">关闭后，本人及当前面具头像显示原色；不改头像文件。</span></div>');
+          '<button class="switch" id="ownAvatarGraySwitch" type="button" role="switch" aria-label="聊天外的本人头像灰滤镜" aria-describedby="ownAvatarGrayHint"></button>' +
+          '</div></div><span class="row-note" id="ownAvatarGrayHint">只影响聊天外的本人及面具头像。聊天头像统一跟随个人功能里的 02 灰度滤镜；不改头像文件。</span></div>');
         var avatarToggle = root.getElementById('ownAvatarGraySwitch');
         var avatarState = root.getElementById('ownAvatarGrayState');
         var paintAvatarSwitch = function () {

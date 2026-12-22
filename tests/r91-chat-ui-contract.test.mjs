@@ -345,7 +345,7 @@ test('Archive V19 snow preference uses one scoped switch across online and offli
   const date = read('chat/date/date.html');
   assert.equal((date.match(/<canvas\b[^>]*id="snowCanvas"/g) || []).length, 1);
   assert.doesNotMatch(date, /ArchiveV19Snow\.mount\(\{area:'#story'/);
-  assert.match(date, /MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_LIFE=90000/);
+  assert.match(date, /MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_HOLD=2000, PILE_FADE=5000, PILE_LIFE=PILE_HOLD\+PILE_FADE/);
   assert.match(date, /window\.__dateRoleSnow\.set\(on\)/);
   assert.match(date, /!document\.hidden&&!suspended&&!motion\.matches&&!opened\(\)/);
   assert.match(date, /if\(raf\)cancelAnimationFrame\(raf\)/);

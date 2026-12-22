@@ -71,6 +71,7 @@ try {
   }
   await page.evaluate(()=>{dispatchEvent(new Event('pagehide'));});
   await expectPaused('pagehide');
+  assert.deepEqual(await page.locator('#snowCanvas').evaluate(c=>[c.width,c.height]),[0,0]);
   await page.evaluate(()=>{dispatchEvent(new Event('pageshow'));});
   await page.waitForFunction(()=>window.__snowProbe.pending===1&&window.__snowProbe.arcs>0);
   await page.keyboard.press('Alt+ArrowRight');
@@ -82,6 +83,7 @@ try {
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),snowKey),'off');
   await page.keyboard.press('Escape');
   await expectPaused('toggle OFF');
+  assert.deepEqual(await page.locator('#snowCanvas').evaluate(c=>[c.width,c.height]),[0,0]);
   await page.reload();
   await page.waitForFunction(()=>window.__dateSnow);
   await expectPaused('reload keeps OFF');
@@ -122,12 +124,12 @@ try {
   assert.equal(after.maxPending,1);
   assert.ok(after.maxArcs<=570&&after.maxPiles<=450,JSON.stringify(after));
   // Create a visible pile at a known x and accelerate only the animation
-  // timestamp across its original 90s lifespan while real time is unchanged.
+  // timestamp across its new 2s hold and 5s fade lifespan while real time is unchanged.
   await page.evaluate(()=>{const p=window.__snowProbe, composer=document.querySelector('#dateForm'), canvas=document.querySelector('#snowCanvas');
     p.textLimit=composer.getBoundingClientRect().top-canvas.getBoundingClientRect().top;p.scale=4;p.deterministic=true;});
   await page.waitForFunction(()=>window.__snowProbe.textPiles>0,{},{timeout:26000});
   const pileAt=await ticks();
-  await page.evaluate(()=>{window.__snowProbe.offset+=95000;});
+  await page.evaluate(()=>{window.__snowProbe.offset+=7500;});
   await page.waitForFunction(old=>window.__snowProbe.signed>old&&window.__snowProbe.textPiles===0,pileAt.signed);
   assert.ok(pileAt.maxPiles>0&&pileAt.maxPiles<=450);
   // Mutation invalidates geometry without polling or creating an extra frame

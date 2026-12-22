@@ -55,7 +55,7 @@ try {
     await page.goto(origin+'/settings/settings.html');
     await page.locator('.lp-item[data-idx="4"]').tap();
     await page.waitForFunction(()=>window.__V9_MOUNT__?.mounted.includes('05'));
-    const toggle=page.getByRole('switch',{name:'我的头像灰滤镜'});
+    const toggle=page.getByRole('switch',{name:'聊天外的本人头像灰滤镜'});
     if((await toggle.getAttribute('aria-checked'))!==String(enabled)) await toggle.tap();
     assert.equal(await toggle.getAttribute('aria-checked'),String(enabled));
     if(!enabled) assert.equal(await page.evaluate(()=>localStorage.getItem('mao_own_avatar_grayscale')),'0');
@@ -115,7 +115,7 @@ try {
     const peer=page.locator('#p-chat.active .msg.them .chat-avatar-mini .photo').first();
     await self.waitFor();
     assert.ok(saturation(await rgb(self))>90,'R21 own chat thumbnail shows color');
-    assert.ok(saturation(await rgb(peer))<5,'role chat thumbnail remains grayscale');
+    assert.ok(saturation(await rgb(peer))>90,'the other chat thumbnail also follows default OFF');
     await page.evaluate(()=>window.go('avatarArchive'));
     const left=page.locator('#p-avatarArchive.active #imgLeft'),right=page.locator('#p-avatarArchive.active #imgRight');
     await right.waitFor();

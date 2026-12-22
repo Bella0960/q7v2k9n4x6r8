@@ -1355,7 +1355,7 @@ function r3LibraryDetail(i){const f=r3Library[i];if(!f)return;showOverlay(`<div 
  page.prepend(snow);
  /* Original Archive V19 text snow owns the visible snowfall and text piles. */
  const snowRole=(typeof r5ChatId==='function'&&r5ChatId())||(new URLSearchParams(location.search).get('id')||new URLSearchParams(location.search).get('chat')||'');
- if(window.ArchiveV19Snow&&snowRole) window.ArchiveV19Snow.mount({area:'#chatStream',text:'.msg-body,.msg-meta,.r13-voice-transcript,.quoted-message',role:snowRole,enabled:()=>state.page==='chat'&&chatSnowEnabled(),active:()=>state.page==='chat'&&!!document.getElementById('p-chat')?.classList.contains('active')});
+ if(window.ArchiveV19Snow&&snowRole) window.ArchiveV19Snow.mount({area:'#chatStream',text:'.msg-body,.msg-meta,.r13-voice-transcript,.quoted-message',role:snowRole,meltSettled:true,enabled:()=>state.page==='chat'&&chatSnowEnabled(),active:()=>state.page==='chat'&&!!document.getElementById('p-chat')?.classList.contains('active')});
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const defaults={'自动聊天':false,'多气泡':true};
  const get=(name,key=r5ChatId())=>{try{const raw=r5FormalChatSettingRead(key);const fk=name==='自动聊天'?'autoChat':name==='多气泡'?'multiBubble':null;if(fk&&raw[fk]!==undefined)return !!raw[fk]}catch(_){}return chatSettingsDemo[key]?.[name]??defaults[name]};
@@ -1363,7 +1363,7 @@ function r3LibraryDetail(i){const f=r3Library[i];if(!f)return;showOverlay(`<div 
  let job=null;
  function setTyping(name){typing.textContent=name?'正在输入：'+name:'';typing.hidden=!name;normal.hidden=!!name;}
  function cancel(){if(job){clearTimeout(job.timer);job=null}setTyping('')}
- let syncingSnow=false;function syncSnowOnline(){if(syncingSnow)return;syncingSnow=true;try{const enabled=state.page==='chat'&&chatSnowEnabled()&&!document.hidden&&!reduced.matches;snow.hidden=!enabled;snow.style.setProperty('--r7-fall',(page.clientHeight+12)+'px');try{window.dispatchEvent(new Event('resize'))}catch(_){}}finally{syncingSnow=false}}
+ let syncingSnow=false;function syncSnowOnline(){if(syncingSnow)return;syncingSnow=true;try{const enabled=state.page==='chat'&&chatSnowEnabled()&&!document.hidden&&!reduced.matches;snow.hidden=!enabled;snow.style.setProperty('--r7-fall',(page.clientHeight+12)+'px');window.dispatchEvent(new Event('mao:chat-snow-geometry'))}finally{syncingSnow=false}}
  new MutationObserver(syncSnowOnline).observe(page,{attributes:true,attributeFilter:['class']});
  window.addEventListener('mao:conversation-open',syncSnowOnline);
  function mark(b,value){b.querySelector('.value').textContent=value?'[ ON ]':'[ OFF ]';b.setAttribute('aria-pressed',String(!!value))}

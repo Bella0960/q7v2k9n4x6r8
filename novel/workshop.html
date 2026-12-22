@@ -1032,6 +1032,7 @@ function showPage(name){
  app.querySelectorAll('.page-view').forEach(p=>p.classList.toggle('active',p.dataset.page===name));
  buttons.forEach(b=>{if(b.dataset.target===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  const active=app.querySelector('.page-view.active .scroll-area'); if(active) active.scrollTop=0;
+ app.querySelectorAll('.page-view:not(.active)').forEach(p=>p.dispatchEvent(new Event('novel:pageinactive')));
  app.querySelector('.page-view.active').dispatchEvent(new Event('novel:pageactive'));
 }
 buttons.forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.target)));
@@ -1126,13 +1127,23 @@ const root=document.querySelector('.page-library');
     
     let width, height, snowflakes = [], snowpiles = [], textRects = [];
     let globalTime = 0, mouse = { x: null, y: null, radius: 40 }; 
-    let isAnimating = false;
-    let isPaused = false;
 
-    function resize() { width = canvas.width = phone.clientWidth; height = canvas.height = phone.clientHeight; updateTextRects(); }
-    window.addEventListener('resize', resize); resize();
+
+    let snowRAF=0, snowRectRAF=0, suspended=false;
+    const snowMotion=matchMedia('(prefers-reduced-motion: reduce)');
+    function snowActive(){return !suspended&&!document.hidden&&!snowMotion.matches&&root.classList.contains('active');}
+    function resize() {
+        if(!snowActive())return;
+        const w=phone.clientWidth,h=phone.clientHeight;
+        if(w!==width||h!==height||canvas.width!==w||canvas.height!==h){
+            width=canvas.width=w;height=canvas.height=h;snowflakes=[];snowpiles=[];
+        }
+        updateTextRects();
+    }
+    window.addEventListener('resize',syncSnow);
 
     function updateTextRects() {
+        if(!snowActive())return;
         textRects = [];
         root.querySelectorAll('.book-item, .nav-item').forEach(el => {
             const rect = el.getBoundingClientRect();
@@ -1145,7 +1156,7 @@ const root=document.querySelector('.page-library');
         textRects.push({ top: bottomNav.top - phone.getBoundingClientRect().top, left: 0, right: width });
     }
 
-    scrollArea.addEventListener('scroll', () => { requestAnimationFrame(updateTextRects); });
+    scrollArea.addEventListener('scroll', () => { if(!snowRectRAF&&snowActive())snowRectRAF=requestAnimationFrame(()=>{snowRectRAF=0;updateTextRects();}); });
 
     class Snowflake {
         constructor() { this.reset(); this.y = Math.random() * height; }
@@ -1166,7 +1177,7 @@ const root=document.querySelector('.page-library');
             }
             for (let rect of textRects) {
                 if (this.y >= rect.top && this.y - this.speed < rect.top && this.x > rect.left && this.x < rect.right) {
-                    if (snowpiles.length > 400) snowpiles.shift(); 
+                    if (snowpiles.length >= 400) snowpiles.shift();
                     snowpiles.push({ x: this.x, y: rect.top - 1, r: this.size * 1.2, opacity: this.opacity, offsetX: (Math.random() - 0.5) * 3 });
                     this.reset(); return;
                 }
@@ -1179,10 +1190,9 @@ const root=document.querySelector('.page-library');
         }
     }
 
-    for (let i = 0; i < 120; i++) { snowflakes.push(new Snowflake()); }
-
-    function animate() {
-        if (isPaused) { isAnimating = false; return; }
+    function snowFrame() {
+        snowRAF=0;
+        if(!snowActive()){syncSnow();return;}
         ctx.clearRect(0, 0, width, height); globalTime++;
         for (let i = snowpiles.length - 1; i >= 0; i--) {
             let pile = snowpiles[i];
@@ -1193,16 +1203,32 @@ const root=document.querySelector('.page-library');
             ctx.beginPath(); ctx.arc(pile.x + pile.offsetX, pile.y, pile.r, Math.PI, Math.PI * 2); ctx.fill();
         }
         for (let i = 0; i < snowflakes.length; i++) { snowflakes[i].update(); snowflakes[i].draw(); }
-        if (!isAnimating) return;
-        requestAnimationFrame(animate);
+        if(snowActive())snowRAF=requestAnimationFrame(snowFrame);
     }
-    
-    function startAnimation() { if (!isAnimating) { isAnimating = true; animate(); } }
-    startAnimation();
-
-    document.addEventListener("visibilitychange", () => {
-        if (document.hidden) { isPaused = true; } else { isPaused = false; startAnimation(); }
-    });
+    function syncSnow(){
+        if(!snowActive()){
+            if(snowRAF)cancelAnimationFrame(snowRAF);snowRAF=0;
+            if(snowRectRAF)cancelAnimationFrame(snowRectRAF);snowRectRAF=0;
+            snowflakes=[];snowpiles=[];textRects=[];mouse.x=mouse.y=null;
+            if(canvas.width||canvas.height){canvas.width=0;canvas.height=0;}
+            return;
+        }
+        resize();
+        if(width<=0||height<=0)return;
+        if(!snowflakes.length){for(let i=0;i<120;i++)snowflakes.push(new Snowflake());}
+        if(!snowRAF)snowRAF=requestAnimationFrame(snowFrame);
+    }
+    // Both old public hooks remain idempotent; only the active page draws.
+    function animate(){syncSnow();}
+    function startAnimation(){syncSnow();}
+    document.addEventListener('visibilitychange',syncSnow);
+    window.addEventListener('pagehide',()=>{suspended=true;syncSnow();});
+    window.addEventListener('pageshow',()=>{suspended=false;syncSnow();});
+    if(snowMotion.addEventListener)snowMotion.addEventListener('change',syncSnow);
+    else if(snowMotion.addListener)snowMotion.addListener(syncSnow);
+    root.addEventListener('novel:pageinactive',syncSnow);
+    new MutationObserver(syncSnow).observe(root,{attributes:true,attributeFilter:['class']});
+    syncSnow();
 
     function handleMove(e) {
         const rect = canvas.getBoundingClientRect();
@@ -1315,10 +1341,21 @@ const root=document.querySelector('.page-studio');
     let width, height, snowflakes = [], snowpiles = [], textRects = [];
     let globalTime = 0, mouse = { x: null, y: null, radius: 40 }; 
 
-    function resize() { width = canvas.width = phone.clientWidth; height = canvas.height = phone.clientHeight; updateTextRects(); }
-    window.addEventListener('resize', resize); resize();
+    let snowRAF=0, snowRectRAF=0, suspended=false;
+    const snowMotion=matchMedia('(prefers-reduced-motion: reduce)');
+    function snowActive(){return !suspended&&!document.hidden&&!snowMotion.matches&&root.classList.contains('active');}
+    function resize() {
+        if(!snowActive())return;
+        const w=phone.clientWidth,h=phone.clientHeight;
+        if(w!==width||h!==height||canvas.width!==w||canvas.height!==h){
+            width=canvas.width=w;height=canvas.height=h;snowflakes=[];snowpiles=[];
+        }
+        updateTextRects();
+    }
+    window.addEventListener('resize',syncSnow);
 
     function updateTextRects() {
+        if(!snowActive())return;
         textRects = [];
         root.querySelectorAll('.text-block, .nav-item, .console-area').forEach(el => {
             const rect = el.getBoundingClientRect();
@@ -1331,7 +1368,7 @@ const root=document.querySelector('.page-studio');
         textRects.push({ top: bottomNav.top - phone.getBoundingClientRect().top, left: 0, right: width });
     }
 
-    scrollArea.addEventListener('scroll', () => { requestAnimationFrame(updateTextRects); });
+    scrollArea.addEventListener('scroll', () => { if(!snowRectRAF&&snowActive())snowRectRAF=requestAnimationFrame(()=>{snowRectRAF=0;updateTextRects();}); });
 
     class Snowflake {
         constructor() { this.reset(); this.y = Math.random() * height; }
@@ -1352,6 +1389,7 @@ const root=document.querySelector('.page-studio');
             }
             for (let rect of textRects) {
                 if (this.y >= rect.top && this.y - this.speed < rect.top && this.x > rect.left && this.x < rect.right) {
+                    if (snowpiles.length >= 400) snowpiles.shift();
                     snowpiles.push({ x: this.x, y: rect.top - 1, r: this.size * 1.2, opacity: this.opacity, offsetX: (Math.random() - 0.5) * 3 });
                     this.reset(); return;
                 }
@@ -1364,9 +1402,9 @@ const root=document.querySelector('.page-studio');
         }
     }
 
-    for (let i = 0; i < 120; i++) { snowflakes.push(new Snowflake()); }
-
-    function animate() {
+    function snowFrame() {
+        snowRAF=0;
+        if(!snowActive()){syncSnow();return;}
         ctx.clearRect(0, 0, width, height); globalTime++;
         for (let i = snowpiles.length - 1; i >= 0; i--) {
             let pile = snowpiles[i];
@@ -1377,9 +1415,32 @@ const root=document.querySelector('.page-studio');
             ctx.beginPath(); ctx.arc(pile.x + pile.offsetX, pile.y, pile.r, Math.PI, Math.PI * 2); ctx.fill();
         }
         for (let i = 0; i < snowflakes.length; i++) { snowflakes[i].update(); snowflakes[i].draw(); }
-        requestAnimationFrame(animate);
+        if(snowActive())snowRAF=requestAnimationFrame(snowFrame);
     }
-    animate();
+    function syncSnow(){
+        if(!snowActive()){
+            if(snowRAF)cancelAnimationFrame(snowRAF);snowRAF=0;
+            if(snowRectRAF)cancelAnimationFrame(snowRectRAF);snowRectRAF=0;
+            snowflakes=[];snowpiles=[];textRects=[];mouse.x=mouse.y=null;
+            if(canvas.width||canvas.height){canvas.width=0;canvas.height=0;}
+            return;
+        }
+        resize();
+        if(width<=0||height<=0)return;
+        if(!snowflakes.length){for(let i=0;i<120;i++)snowflakes.push(new Snowflake());}
+        if(!snowRAF)snowRAF=requestAnimationFrame(snowFrame);
+    }
+    // Both old public hooks remain idempotent; only the active page draws.
+    function animate(){syncSnow();}
+    function startAnimation(){syncSnow();}
+    document.addEventListener('visibilitychange',syncSnow);
+    window.addEventListener('pagehide',()=>{suspended=true;syncSnow();});
+    window.addEventListener('pageshow',()=>{suspended=false;syncSnow();});
+    if(snowMotion.addEventListener)snowMotion.addEventListener('change',syncSnow);
+    else if(snowMotion.addListener)snowMotion.addListener(syncSnow);
+    root.addEventListener('novel:pageinactive',syncSnow);
+    new MutationObserver(syncSnow).observe(root,{attributes:true,attributeFilter:['class']});
+    syncSnow();
 
     function handleMove(e) {
         const rect = canvas.getBoundingClientRect();
@@ -1451,10 +1512,21 @@ const root=document.querySelector('.page-readers');
     let width, height, snowflakes = [], snowpiles = [], textRects = [];
     let globalTime = 0, mouse = { x: null, y: null, radius: 40 }; 
 
-    function resize() { width = canvas.width = phone.clientWidth; height = canvas.height = phone.clientHeight; updateTextRects(); }
-    window.addEventListener('resize', resize); resize();
+    let snowRAF=0, snowRectRAF=0, suspended=false;
+    const snowMotion=matchMedia('(prefers-reduced-motion: reduce)');
+    function snowActive(){return !suspended&&!document.hidden&&!snowMotion.matches&&root.classList.contains('active');}
+    function resize() {
+        if(!snowActive())return;
+        const w=phone.clientWidth,h=phone.clientHeight;
+        if(w!==width||h!==height||canvas.width!==w||canvas.height!==h){
+            width=canvas.width=w;height=canvas.height=h;snowflakes=[];snowpiles=[];
+        }
+        updateTextRects();
+    }
+    window.addEventListener('resize',syncSnow);
 
     function updateTextRects() {
+        if(!snowActive())return;
         textRects = [];
         root.querySelectorAll('.text-block, .nav-item, .stats-panel, .book-archive').forEach(el => {
             const rect = el.getBoundingClientRect();
@@ -1467,7 +1539,7 @@ const root=document.querySelector('.page-readers');
         textRects.push({ top: bottomNav.top - phone.getBoundingClientRect().top, left: 0, right: width });
     }
 
-    scrollArea.addEventListener('scroll', () => { requestAnimationFrame(updateTextRects); });
+    scrollArea.addEventListener('scroll', () => { if(!snowRectRAF&&snowActive())snowRectRAF=requestAnimationFrame(()=>{snowRectRAF=0;updateTextRects();}); });
 
     class Snowflake {
         constructor() { this.reset(); this.y = Math.random() * height; }
@@ -1488,6 +1560,7 @@ const root=document.querySelector('.page-readers');
             }
             for (let rect of textRects) {
                 if (this.y >= rect.top && this.y - this.speed < rect.top && this.x > rect.left && this.x < rect.right) {
+                    if (snowpiles.length >= 400) snowpiles.shift();
                     snowpiles.push({ x: this.x, y: rect.top - 1, r: this.size * 1.2, opacity: this.opacity, offsetX: (Math.random() - 0.5) * 3 });
                     this.reset(); return;
                 }
@@ -1500,9 +1573,9 @@ const root=document.querySelector('.page-readers');
         }
     }
 
-    for (let i = 0; i < 120; i++) { snowflakes.push(new Snowflake()); }
-
-    function animate() {
+    function snowFrame() {
+        snowRAF=0;
+        if(!snowActive()){syncSnow();return;}
         ctx.clearRect(0, 0, width, height); globalTime++;
         for (let i = snowpiles.length - 1; i >= 0; i--) {
             let pile = snowpiles[i];
@@ -1513,9 +1586,32 @@ const root=document.querySelector('.page-readers');
             ctx.beginPath(); ctx.arc(pile.x + pile.offsetX, pile.y, pile.r, Math.PI, Math.PI * 2); ctx.fill();
         }
         for (let i = 0; i < snowflakes.length; i++) { snowflakes[i].update(); snowflakes[i].draw(); }
-        requestAnimationFrame(animate);
+        if(snowActive())snowRAF=requestAnimationFrame(snowFrame);
     }
-    animate();
+    function syncSnow(){
+        if(!snowActive()){
+            if(snowRAF)cancelAnimationFrame(snowRAF);snowRAF=0;
+            if(snowRectRAF)cancelAnimationFrame(snowRectRAF);snowRectRAF=0;
+            snowflakes=[];snowpiles=[];textRects=[];mouse.x=mouse.y=null;
+            if(canvas.width||canvas.height){canvas.width=0;canvas.height=0;}
+            return;
+        }
+        resize();
+        if(width<=0||height<=0)return;
+        if(!snowflakes.length){for(let i=0;i<120;i++)snowflakes.push(new Snowflake());}
+        if(!snowRAF)snowRAF=requestAnimationFrame(snowFrame);
+    }
+    // Both old public hooks remain idempotent; only the active page draws.
+    function animate(){syncSnow();}
+    function startAnimation(){syncSnow();}
+    document.addEventListener('visibilitychange',syncSnow);
+    window.addEventListener('pagehide',()=>{suspended=true;syncSnow();});
+    window.addEventListener('pageshow',()=>{suspended=false;syncSnow();});
+    if(snowMotion.addEventListener)snowMotion.addEventListener('change',syncSnow);
+    else if(snowMotion.addListener)snowMotion.addListener(syncSnow);
+    root.addEventListener('novel:pageinactive',syncSnow);
+    new MutationObserver(syncSnow).observe(root,{attributes:true,attributeFilter:['class']});
+    syncSnow();
 
     function handleMove(e) {
         const rect = canvas.getBoundingClientRect();
@@ -1613,10 +1709,21 @@ const root=document.querySelector('.page-author');
     let width, height, snowflakes = [], snowpiles = [], textRects = [];
     let globalTime = 0, mouse = { x: null, y: null, radius: 40 }; 
 
-    function resize() { width = canvas.width = phone.clientWidth; height = canvas.height = phone.clientHeight; updateTextRects(); }
-    window.addEventListener('resize', resize); resize();
+    let snowRAF=0, snowRectRAF=0, suspended=false;
+    const snowMotion=matchMedia('(prefers-reduced-motion: reduce)');
+    function snowActive(){return !suspended&&!document.hidden&&!snowMotion.matches&&root.classList.contains('active');}
+    function resize() {
+        if(!snowActive())return;
+        const w=phone.clientWidth,h=phone.clientHeight;
+        if(w!==width||h!==height||canvas.width!==w||canvas.height!==h){
+            width=canvas.width=w;height=canvas.height=h;snowflakes=[];snowpiles=[];
+        }
+        updateTextRects();
+    }
+    window.addEventListener('resize',syncSnow);
 
     function updateTextRects() {
+        if(!snowActive())return;
         textRects = [];
         root.querySelectorAll('.text-block, .nav-item, .stats-grid, .badge-item, .writing-log, .terminal-data').forEach(el => {
             const rect = el.getBoundingClientRect();
@@ -1629,7 +1736,7 @@ const root=document.querySelector('.page-author');
         textRects.push({ top: bottomNav.top - phone.getBoundingClientRect().top, left: 0, right: width });
     }
 
-    scrollArea.addEventListener('scroll', () => { requestAnimationFrame(updateTextRects); });
+    scrollArea.addEventListener('scroll', () => { if(!snowRectRAF&&snowActive())snowRectRAF=requestAnimationFrame(()=>{snowRectRAF=0;updateTextRects();}); });
 
     class Snowflake {
         constructor() { this.reset(); this.y = Math.random() * height; }
@@ -1650,6 +1757,7 @@ const root=document.querySelector('.page-author');
             }
             for (let rect of textRects) {
                 if (this.y >= rect.top && this.y - this.speed < rect.top && this.x > rect.left && this.x < rect.right) {
+                    if (snowpiles.length >= 400) snowpiles.shift();
                     snowpiles.push({ x: this.x, y: rect.top - 1, r: this.size * 1.2, opacity: this.opacity, offsetX: (Math.random() - 0.5) * 3 });
                     this.reset(); return;
                 }
@@ -1662,9 +1770,9 @@ const root=document.querySelector('.page-author');
         }
     }
 
-    for (let i = 0; i < 120; i++) { snowflakes.push(new Snowflake()); }
-
-    function animate() {
+    function snowFrame() {
+        snowRAF=0;
+        if(!snowActive()){syncSnow();return;}
         ctx.clearRect(0, 0, width, height); globalTime++;
         for (let i = snowpiles.length - 1; i >= 0; i--) {
             let pile = snowpiles[i];
@@ -1675,9 +1783,32 @@ const root=document.querySelector('.page-author');
             ctx.beginPath(); ctx.arc(pile.x + pile.offsetX, pile.y, pile.r, Math.PI, Math.PI * 2); ctx.fill();
         }
         for (let i = 0; i < snowflakes.length; i++) { snowflakes[i].update(); snowflakes[i].draw(); }
-        requestAnimationFrame(animate);
+        if(snowActive())snowRAF=requestAnimationFrame(snowFrame);
     }
-    animate();
+    function syncSnow(){
+        if(!snowActive()){
+            if(snowRAF)cancelAnimationFrame(snowRAF);snowRAF=0;
+            if(snowRectRAF)cancelAnimationFrame(snowRectRAF);snowRectRAF=0;
+            snowflakes=[];snowpiles=[];textRects=[];mouse.x=mouse.y=null;
+            if(canvas.width||canvas.height){canvas.width=0;canvas.height=0;}
+            return;
+        }
+        resize();
+        if(width<=0||height<=0)return;
+        if(!snowflakes.length){for(let i=0;i<120;i++)snowflakes.push(new Snowflake());}
+        if(!snowRAF)snowRAF=requestAnimationFrame(snowFrame);
+    }
+    // Both old public hooks remain idempotent; only the active page draws.
+    function animate(){syncSnow();}
+    function startAnimation(){syncSnow();}
+    document.addEventListener('visibilitychange',syncSnow);
+    window.addEventListener('pagehide',()=>{suspended=true;syncSnow();});
+    window.addEventListener('pageshow',()=>{suspended=false;syncSnow();});
+    if(snowMotion.addEventListener)snowMotion.addEventListener('change',syncSnow);
+    else if(snowMotion.addListener)snowMotion.addListener(syncSnow);
+    root.addEventListener('novel:pageinactive',syncSnow);
+    new MutationObserver(syncSnow).observe(root,{attributes:true,attributeFilter:['class']});
+    syncSnow();
 
     function handleMove(e) {
         const rect = canvas.getBoundingClientRect();

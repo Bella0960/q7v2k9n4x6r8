@@ -19,9 +19,8 @@
     var value = preference();
     var state = global.__MAO_V21_R21_STATE__;
     var isChat = screen === 'home' || !!state && (state.page === 'home' || state.page === 'chat');
-    // An unset preference preserves the current UI, including legacy baked
-    // colors. An explicit off removes those ordinary-media appearance filters.
-    if (isChat && value) phone.setAttribute('data-mao-chat-gray-active', value);
+    // The unchecked state applies to all chat content, even before the first toggle.
+    if (isChat) phone.setAttribute('data-mao-chat-gray-active', value || '0');
     else phone.removeAttribute('data-mao-chat-gray-active');
     if (!button) return;
     button.setAttribute('aria-checked', value === '1' ? 'true' : 'false');

@@ -145,8 +145,13 @@ try {
     });
   }
   const chatHead=page.locator('#p-chat.active .chat-head');
+  const selfPhoto=page.locator('#p-chat.active .msg.me .chat-avatar-mini .photo').first();
+  const peerPhoto=page.locator('#p-chat.active .msg.them .chat-avatar-mini .photo').first();
   await chat();
-  assert.equal(await active(),null,'unset preference preserves deployed presentation');
+  assert.equal(await active(),'0','unchecked default shows original colors');
+  await red(selfPhoto,'unchecked OFF restores own avatar even with old outside-chat ON');
+  await red(peerPhoto,'unchecked OFF also restores peer avatar');
+  assert.equal(await page.evaluate(()=>window.MaoAvatarAppearance.setEnabled(false)),true);
   let toggle=await ownSwitch();
   assert.equal(await toggle.getAttribute('aria-checked'),'false');
   if(process.env.CHAT_GRAYSCALE_SCREENSHOT) await toggle.locator('..').screenshot({path:process.env.CHAT_GRAYSCALE_SCREENSHOT,animations:'disabled'});
@@ -162,6 +167,8 @@ try {
   assert.equal(await active(),'1');
   const dim=await geometry();
   await gray(chatHead,'whole chat surface on');
+  await gray(selfPhoto,'chat ON wins over old outside-chat OFF');
+  await gray(peerPhoto,'chat ON covers peer');
   const grayWall=await wallpaperPixel();
   assert.ok(sat(grayWall)<6 && grayWall[0]<230,'visible wallpaper turns gray, not a blank replacement '+grayWall);
   const photo=page.locator('#p-chat.active .paperpic > .photo').first();
@@ -186,6 +193,7 @@ try {
   await decorateActualChat();
   await gray(chatHead,'group chat on');
   await chat();
+  assert.equal(await page.evaluate(()=>window.MaoAvatarAppearance.setEnabled(true)),true);
   toggle=await ownSwitch();
   assert.equal(await toggle.getAttribute('aria-checked'),'true');
   await toggle.tap();
@@ -204,9 +212,9 @@ try {
   await largePhoto.waitFor();
   await red(largePhoto,'explicit off restores opened chat photo');
   await page.evaluate(()=>window.closeOverlay());
-  const selfPhoto=page.locator('#p-chat.active .msg.me .chat-avatar-mini .photo').first();
   await selfPhoto.waitFor();
-  await gray(selfPhoto,'separate avatar preference still grayscale when chat off');
+  await red(selfPhoto,'chat OFF wins over the old outside-chat ON');
+  await red(peerPhoto,'chat OFF restores peer as well');
   assert.equal(await page.evaluate(()=>localStorage.getItem('mao_own_avatar_grayscale')),'1');
   await page.goto(homeUrl);
   await homeCover.evaluate((e,img)=>{e.style.backgroundImage='url('+JSON.stringify(img)+')';},original);
@@ -222,9 +230,9 @@ try {
   await page.goto(homeUrl);
   assert.equal(await page.evaluate(()=>window.__MAO_ACCOUNT_SCOPE__?.accountId),accountB.id);
   assert.equal(await page.evaluate(()=>localStorage.getItem('mao_chat_ui_grayscale')),null,'account switching never reveals another account preference');
-  assert.equal(await active(),null);
+  assert.equal(await active(),'0','new account has its own default off presentation');
   assert.deepEqual(errors,[]);
-  console.log('PASS chat grayscale',engine,'original default, exact 02 entry, whole view pixels, photo/sticker, group, home, unchanged composer/overlays, account and avatar independence');
+  console.log('PASS chat grayscale',engine,'default OFF, exact 02 entry, whole view pixels, photo/sticker, group, home, unchanged composer/overlays, account and avatar independence');
   }
 } finally {
   await ctx.close();

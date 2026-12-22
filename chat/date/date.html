@@ -5416,7 +5416,7 @@ window.__dateRoleSnow = (function(){
   window.__dateV5ReloadS = function () { S = loadS(); };
   var opened = function () { return page.classList.contains('drawer-open'); };
   const canvas=document.getElementById('snowCanvas');if(!canvas)return;const ctx=canvas.getContext('2d');
-const MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_LIFE=90000;
+const MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_HOLD=2000, PILE_FADE=5000, PILE_LIFE=PILE_HOLD+PILE_FADE;
 let width=0,height=0,flakes=[],piles=[],rects=[],rectMap=new Map(),mouse=null,raf=0;
 let lastDraw=0,nextDraw=0,lastMeasure=0,dirty=true,phoneRect=null,frameInterval=1000/30,slowFrames=0,fastFrames=0,spawnCarry=0,suspended=false;
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -5448,7 +5448,7 @@ function measure(){
   }
 }
 function scheduleRects(){dirty=true}
-function resize(){const w=page.clientWidth,h=page.clientHeight;if(w!==width||h!==height){width=canvas.width=w;height=canvas.height=h;flakes=[];piles=[];phoneRect=null;}scheduleRects();syncSnow()}
+function resize(){const w=page.clientWidth,h=page.clientHeight;if(w!==width||h!==height){width=w;height=h;flakes=[];piles=[];phoneRect=null;}scheduleRects();syncSnow()}
 function snowFrame(now){
   raf=0;if(!snowActive())return;
   if(now+1<nextDraw){raf=requestAnimationFrame(snowFrame);return}
@@ -5458,7 +5458,7 @@ function snowFrame(now){
   spawnCarry=Math.min(3,spawnCarry+dt);while(spawnCarry>=1&&flakes.length<MAX_FLAKES){spawnCarry--;flakes.push({x:Math.random()*width,y:-10,z:Math.random()*.8+.2,s:Math.random()*.8+.5,r:Math.random()*1.5+.8,o:Math.random()*.6+.4,phase:Math.random()*6.28})}
   function near(x,y){if(!mouse)return false;const dx=x-mouse.x,dy=y-mouse.y;return dx*dx+dy*dy<2500}
   function draw(x,y,r,o,pile){ctx.globalAlpha=o;ctx.beginPath();ctx.arc(x,y,r,pile?Math.PI:0,Math.PI*2);ctx.fill()}
-  let kept=0;for(let i=0;i<piles.length;i++){const p=piles[i],r=rectMap.get(p.el);if(!r||now-p.born>PILE_LIFE)continue;const x=r.left+p.dx,y=r.top-2;if(x>r.right||near(x,y))continue;draw(x,y,p.r,p.o*Math.min(1,(PILE_LIFE-(now-p.born))/5000),true);piles[kept++]=p}piles.length=kept;
+  let kept=0;for(let i=0;i<piles.length;i++){const p=piles[i],r=rectMap.get(p.el);if(!r||now-p.born>=PILE_LIFE)continue;const x=r.left+p.dx,y=r.top-2;if(x>r.right||near(x,y))continue;draw(x,y,p.r,p.o*Math.min(1,(PILE_LIFE-(now-p.born))/PILE_FADE),true);piles[kept++]=p}piles.length=kept;
   for(let i=flakes.length-1;i>=0;i--){const f=flakes[i],old=f.y;f.y+=f.s*f.z*dt;f.x+=Math.sin(now*.0012+f.phase)*f.z*dt;let hit=null;
     for(const r of rects){if(r.top>f.y)break;if(old<r.top&&f.x>r.left&&f.x<r.right){hit=r;break}}
     if(hit&&piles.length<MAX_PILES)piles.push({el:hit.el,dx:f.x-hit.left,r:f.r*f.z*1.2,o:f.o*f.z,born:now});
@@ -5470,7 +5470,21 @@ function snowFrame(now){
   if(slowFrames>=4){frameInterval=50;slowFrames=0}else if(fastFrames>=90){frameInterval=1000/30;fastFrames=0}
   raf=requestAnimationFrame(snowFrame)
 }
-function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);raf=0;lastDraw=nextDraw=lastMeasure=0;dirty=true;mouse=null;if(ctx)ctx.clearRect(0,0,width,height);if(!S.snow){flakes=[];piles=[];rects=[];rectMap.clear();spawnCarry=0}}else if(!raf){dirty=true;lastDraw=nextDraw=0;raf=requestAnimationFrame(snowFrame)}}
+function syncSnow(){
+  if(!snowActive()){
+    if(raf)cancelAnimationFrame(raf);raf=0;lastDraw=nextDraw=lastMeasure=0;dirty=true;mouse=null;
+    if(ctx&&canvas.width&&canvas.height)ctx.clearRect(0,0,canvas.width,canvas.height);
+    // Preserve the drawer's temporary pause, but release the bitmap and invisible particles
+    // when leaving the page, backgrounding it, or disabling the effect.
+    if(!S.snow||document.hidden||suspended||motion.matches||width<=0||height<=0){
+      flakes=[];piles=[];rects=[];rectMap.clear();spawnCarry=0;phoneRect=null;
+      if(canvas.width||canvas.height){canvas.width=0;canvas.height=0;}
+    }
+  }else{
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    if(!raf){dirty=true;lastDraw=nextDraw=0;raf=requestAnimationFrame(snowFrame);}
+  }
+}
   window.addEventListener('resize', function () { S = loadS(); resize(); });
   document.addEventListener('visibilitychange', function () { S = loadS(); scheduleRects(); syncSnow(); });
   window.addEventListener('pagehide',function(){suspended=true;syncSnow()});

@@ -21,15 +21,15 @@
   filter: grayscale(1);
 }
 
-/* An explicit off restores ordinary media colors inside chat only. Keep the
-   pre-existing avatar selectors and their separate account preference. */
-#phone[data-mao-chat-gray-active="0"] #p-chat .paperpic > .photo,
+/* Off restores ordinary media and both avatars inside chat. Keep the
+   separate outside-chat avatar preference and all source images untouched. */
+#phone[data-mao-chat-gray-active="0"] #p-chat .photo,
 #phone[data-mao-chat-gray-active="0"] #p-chat .sticker-image,
 #phone[data-mao-chat-gray-active="0"] #overlayContent .chat-sticker-grid img,
 #phone[data-mao-chat-gray-active="0"] #overlayContent .b1-sticker-preview,
-#phone[data-mao-chat-gray-active="0"] #overlayContent .fullphoto:not([data-mao-own-avatar]),
-#phone[data-mao-chat-gray-active="0"] #p-home .homebanner .photo,
-#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .homebanner .photo,
+#phone[data-mao-chat-gray-active="0"] #overlayContent .fullphoto,
+#phone[data-mao-chat-gray-active="0"] #p-home .photo,
+#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] :is(.photo, .drawer-avatar, .ap-av, .m-av, .m-photo, .ep-av),
 #phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .dw-photo,
 #phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .cover-opt {
   filter: none;
