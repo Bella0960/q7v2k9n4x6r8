@@ -1987,7 +1987,34 @@
     });
   }
 
+  var previewEpoch04=new WeakMap(),previewPending04=new WeakSet();
+  function bindCloudPreview04(root) {
+    var push=root.getElementById('pushSwitch'),row=push?.closest('.row');
+    if(!row||root.getElementById('rolePreviewSwitch04'))return;
+    row.insertAdjacentHTML('afterend','<div class="row"><div class="row-head"><span class="row-name">云端角色消息预览</span><div class="switch-wrap"><span class="switch-state" id="rolePreviewState04">OFF</span><button class="switch" id="rolePreviewSwitch04" type="button" aria-label="云端角色消息预览" aria-pressed="false" disabled></button></div></div><span class="row-note">开启后锁屏可能显示角色名及正文；名称仅保存在本机。</span></div>');
+    var button=root.getElementById('rolePreviewSwitch04');
+    button.addEventListener('click',async function(){
+      var client=cloudClient();if(!client?.setRolePreview)return;
+      if(previewPending04.has(root))return;
+      previewPending04.add(root);previewEpoch04.set(root,(previewEpoch04.get(root)||0)+1);
+      var desired=button.getAttribute('aria-pressed')!=='true';button.disabled=true;
+      try{await client.setRolePreview(desired);toast(root,desired?'云端角色消息预览已开启':'云端角色消息预览已关闭');}
+      catch(error){toast(root,'预览设置未保存 · '+String(error?.message||'请重试'));}
+      previewPending04.delete(root);refreshCloudPreview04(root);
+    });
+    if(!cloudClient()?.getRolePreview)global.addEventListener('mao:cloud-client-ready',function(){refreshCloudPreview04(root);},{once:true});
+    refreshCloudPreview04(root);
+  }
+  async function refreshCloudPreview04(root) {
+    var button=root.getElementById('rolePreviewSwitch04'),label=root.getElementById('rolePreviewState04'),client=cloudClient();
+    if(!button||!label||!client?.getRolePreview||previewPending04.has(root))return;
+    var epoch=(previewEpoch04.get(root)||0)+1;previewEpoch04.set(root,epoch);
+    var state=await client.getRolePreview();if(previewEpoch04.get(root)!==epoch||previewPending04.has(root))return;button.disabled=!state.available;
+    button.classList.toggle('on',!!state.enabled);button.setAttribute('aria-pressed',String(!!state.enabled));
+    label.textContent=state.enabled?'ON':state.available?'OFF':'—';
+  }
   function hydrate04Cloud(root) {
+    refreshCloudPreview04(root);
     var client = cloudClient();
     if (!client || typeof client.getStatus !== 'function') return;
     client.getStatus().then(function (status) {
@@ -4125,6 +4152,7 @@
       }, false);
       bind04(root);
       bindCloudDeviceArchive(root);
+      bindCloudPreview04(root);
       explainLocalAutomationScope(root);
     }
     if (key === '05') {

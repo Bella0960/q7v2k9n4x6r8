@@ -9,6 +9,8 @@
   var params = new URLSearchParams(location.search);
   var isR21 = /\/chat\/v21\/r21\.html(?:[?#]|$)/.test(location.pathname + location.search);
   var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
+  var notificationAccount=params.get('account');
+  if(isR21&&notificationAccount&&(!window.__MAO_ACCOUNT_SCOPE__?.ready||window.__MAO_ACCOUNT_SCOPE__.accountId!==notificationAccount)){location.replace('home.html');return;}
 
   // Keep the signed document untouched. Load the existing clients alongside this bridge.
   if ((isR21 || isR34) && document.currentScript) {
@@ -1021,6 +1023,66 @@
       location.replace('../call/' + path + '?' + query.toString());
     };
 
+    // Cloud reception stays lazy and belongs to the one currently visible
+    // paired private conversation. Unpaired chats do not load either client.
+    var cloudReceiver=null,cloudPresence=null,cloudOwner=null,cloudLoad=null,cloudEpoch=0,cloudStartTimer=0;
+    function stopCloudReceiver(){
+      cloudEpoch++;if(cloudStartTimer){clearTimeout(cloudStartTimer);cloudStartTimer=0;}
+      if(cloudReceiver){cloudReceiver.stop();cloudReceiver=null;}if(cloudPresence){cloudPresence.stop();cloudPresence=null;}cloudOwner=null;
+    }
+    function pairedCloudDevice(){
+      return readJSON('cloud_device_v1',null)||readJSON('mao.cloud.device',null);
+    }
+    function cloudTarget(){
+      var account=window.__MAO_ACCOUNT_SCOPE__,owner=runtime?.current?.(),view=window.__MAO_V21_R21_STATE__;
+      if(!account?.ready||!owner||owner.type!=='role'||!owner.entity||view?.page!=='chat'||document.hidden||navigator.onLine===false||!pairedCloudDevice())return null;
+      return {accountId:account.accountId,owner};
+    }
+    function loadCloudReception(){
+      if(window.MaomaoCloud&&window.MaomaoCloudAtomicInbox)return Promise.resolve();
+      if(cloudLoad)return cloudLoad;
+      if(!base)return Promise.reject(new Error('cloud assets unavailable'));
+      var load=name=>new Promise((resolve,reject)=>{var script=document.createElement('script');script.src=new URL(name+'.js'+new URL(base).search,base).href;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});
+      cloudLoad=Promise.all([window.MaomaoCloud||load('cloud-push-client'),window.MaomaoCloudAtomicInbox||load('cloud-push-atomic-inbox')]).catch(error=>{cloudLoad=null;throw error;});
+      return cloudLoad;
+    }
+    function reconcileCloudReceiver(){
+      var target=cloudTarget();
+      if(cloudReceiver&&target&&cloudOwner===target.owner)return;
+      stopCloudReceiver();if(!target)return;var epoch=cloudEpoch;
+      // Let the existing first-paint/chat history pipeline complete first.
+      cloudStartTimer=setTimeout(async()=>{
+        cloudStartTimer=0;
+        try{
+          await loadCloudReception();
+          var liveTarget=()=>{var current=cloudTarget();return cloudEpoch===epoch&&current?.owner===target.owner&&current?.accountId===target.accountId;};
+          if(!liveTarget())return;
+          var cloud=window.MaomaoCloud;
+          if(!cloud._internal.readDevice())cloud._internal.ensureDevice();
+          if(!liveTarget())return;
+          var candidate=window.MaomaoCloudAtomicInbox.create({roleId:target.owner.id,accountId:target.accountId,cloud,allowInitialize:true,isActive:liveTarget,
+            verifySession:async expected=>{try{var r=await fetch('/api/accounts/me',{credentials:'same-origin',cache:'no-store',headers:{'x-mao-account-context':expected}});var b=await r.json();return r.ok&&b.account?.id===expected&&b.account.status==='active'&&liveTarget();}catch(_){return false;}},
+            onSaved:()=>{if(liveTarget()&&!runtime.isBusy(target.owner.id))runtime.refresh({append:true,preserveScroll:true});}});
+          if(candidate&&liveTarget()){
+            cloudReceiver=candidate;cloudOwner=target.owner;candidate.start();
+            // Only a role with independently configured, explicit cloud
+            // consent needs foreground lease traffic. No idle/background timer.
+            var roleStatus=await cloud.getCloudRoleStatus(target.owner.id);
+            if(roleStatus.enabled&&roleStatus.generationConfigured&&(roleStatus.pendingCloudContact||roleStatus.autoDaily)&&liveTarget()){
+              var presence=await cloud.startCharacterPresence(target.owner.id,liveTarget);
+              if(liveTarget())cloudPresence=presence;else presence.stop();
+            }
+          }
+        }catch(_){}
+      },200);
+    }
+    window.addEventListener('mao:conversation-open',reconcileCloudReceiver);
+    window.addEventListener('pagehide',stopCloudReceiver);
+    window.addEventListener('pageshow',reconcileCloudReceiver);
+    window.addEventListener('online',reconcileCloudReceiver);
+    window.addEventListener('offline',reconcileCloudReceiver);
+    document.addEventListener('visibilitychange',reconcileCloudReceiver);
+
     // R21 backPage resolves overlays and nested pages before choosing its root.
     // The live conversation list belongs to R34, not the embedded preview.
     var originalChangeRoute = window.changeRoute;
@@ -1029,7 +1091,9 @@
         location.replace('home.html');
         return;
       }
-      return originalChangeRoute.apply(this, arguments);
+      var result=originalChangeRoute.apply(this, arguments);
+      reconcileCloudReceiver();
+      return result;
     };
 
     var originalGo = window.go;
@@ -2762,6 +2826,7 @@
             try { window.history.replaceState(null,'','r21.html?'+params.toString()); } catch (_) {}
           }
           applySettingsBackground();
+          reconcileCloudReceiver();
           // The collection is populated on the explicit favorites route, not
           // every ordinary conversation entry (which already carries its own bits).
         }

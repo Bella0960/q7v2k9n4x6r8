@@ -1,21 +1,70 @@
 import { runTick, nextRetryAt } from './scheduler.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 
-export async function executeCloudTick({ store, env, now = Date.now, config, policy }) {
-  const enabled = env.MAO_CLOUD_ROLE_EXECUTOR === 'true' &&
+export function cloudRoleExecutorConfigured(env = {}) {
+  return env.MAO_CLOUD_ROLE_EXECUTOR === 'true' &&
     backgroundIdentityConfigured(env) &&
     typeof env.AI?.run === 'function' && typeof env.MAO_CLOUD_ROLE_MODEL === 'string' &&
     env.MAO_CLOUD_ROLE_MODEL.startsWith('@cf/');
+}
+
+const DAY=86400000;
+// Queue only expressly opted-in, due roles. Cron is already configured; no
+// phone keep-alive, raw chat upload or client polling is needed for this.
+function queueDailyContacts(store, timestamp, limit) {
+  const due=store.exec(`SELECT p.*, c.context_version,c.device_id,c.session_id, v.version AS current_version
+    FROM cloud_role_daily_policy p JOIN cloud_role_context c ON c.account_id=p.account_id AND c.character_id=p.character_id AND c.revision=p.consent_revision
+    JOIN user_autonomy u ON u.user_id=p.account_id AND u.enabled=1
+    LEFT JOIN character_autonomy a ON a.user_id=p.account_id AND a.character_id=p.character_id
+    JOIN devices d ON d.id=c.device_id AND d.user_id=p.account_id AND d.revoked_at IS NULL
+    JOIN mao_accounts m ON m.id=p.account_id AND m.status='active'
+    JOIN mao_account_sessions s ON s.id=c.session_id AND s.account_id=p.account_id AND s.revoked_at IS NULL AND s.expires_at>?
+    JOIN character_context_versions v ON v.user_id=p.account_id AND v.character_id=p.character_id AND v.updated_by_device_id=c.device_id
+    JOIN character_schedules z ON z.user_id=p.account_id AND z.character_id=p.character_id
+    WHERE p.next_due_at<=? AND c.role_description!='' AND COALESCE(a.enabled,1)=1
+    ORDER BY p.next_due_at,p.account_id,p.character_id LIMIT ?`,timestamp,timestamp,limit);
+  for(const row of due)store.transaction(()=>{
+    // At most one pending daily job per role, and three outstanding/attempted
+    // daily jobs per account in a rolling day. Daily jobs never retry a model.
+    const policy=store.exec('SELECT * FROM cloud_role_daily_policy WHERE account_id=? AND character_id=? AND consent_revision=? AND next_due_at=?',row.account_id,row.character_id,row.consent_revision,row.next_due_at)[0];
+    if(!policy||!store.isActiveAccountDeviceSession(row.account_id,row.device_id,row.session_id,timestamp))return;
+    const pending=store.exec(`SELECT 1 FROM activity_queue q JOIN devices d ON d.id=q.device_id WHERE d.user_id=? AND q.character_id=?
+      AND q.status IN('waiting','retry','running') AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NOT NULL ELSE 0 END LIMIT 1`,row.account_id,row.character_id)[0];
+    if(pending){store.exec('UPDATE cloud_role_daily_policy SET next_due_at=? WHERE account_id=? AND character_id=? AND consent_revision=?',timestamp+15*60000,row.account_id,row.character_id,row.consent_revision);return;}
+    const cap=store.exec(`SELECT COUNT(*) n FROM activity_queue q JOIN devices d ON d.id=q.device_id WHERE d.user_id=?
+      AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudDaily')=1 ELSE 0 END
+      AND (q.status IN('waiting','retry','running') OR (q.attempt_count>0 AND q.updated_at>?))`,row.account_id,timestamp-DAY)[0].n;
+    if(cap>=3){store.exec('UPDATE cloud_role_daily_policy SET next_due_at=? WHERE account_id=? AND character_id=? AND consent_revision=?',timestamp+60*60000,row.account_id,row.character_id,row.consent_revision);return;}
+    const latest=store.getCharacterContextVersion(row.account_id,row.character_id);
+    if(!latest||latest.updated_by_device_id!==row.device_id||store.getUserAutonomy(row.account_id)?.enabled!==1||store.getCharacterAutonomy(row.account_id,row.character_id)?.enabled===0)return;
+    const previous=store.exec(`SELECT MAX(q.updated_at) at FROM activity_queue q JOIN devices d ON d.id=q.device_id WHERE d.user_id=? AND q.character_id=? AND q.result_server_message_id IS NOT NULL AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NOT NULL ELSE 0 END`,row.account_id,row.character_id)[0]?.at;
+    if(previous!=null&&Number(previous)>timestamp-DAY){store.exec('UPDATE cloud_role_daily_policy SET next_due_at=? WHERE account_id=? AND character_id=? AND consent_revision=?',Number(previous)+DAY,row.account_id,row.character_id,row.consent_revision);return;}
+    // Consent covers the same manually reviewed description; the version is
+    // metadata only, updated by the same authenticated device, never raw chat.
+    const c=store.exec('UPDATE cloud_role_context SET context_version=? WHERE account_id=? AND character_id=? AND revision=? AND device_id=? AND session_id=? RETURNING revision',latest.version,row.account_id,row.character_id,row.consent_revision,row.device_id,row.session_id)[0];
+    if(!c)return;
+    const key=['cloud-daily-v1',encodeURIComponent(row.account_id),encodeURIComponent(row.character_id),row.consent_revision,row.next_due_at].join(':');
+    const result=store.enqueueActivity({id:crypto.randomUUID(),deviceId:row.device_id,characterId:row.character_id,kind:'contact',scheduledAt:timestamp,maxAttempts:1,payload:{contextVersion:latest.version,sourceDeviceId:row.device_id,cloudContextRevision:row.consent_revision,cloudDaily:true},dedupeKey:key,now:timestamp,userId:row.account_id,requireActiveDevice:true});
+    if(!result.inserted&&!result.duplicate)throw Error('daily task could not be saved');
+    store.exec('UPDATE cloud_role_daily_policy SET next_due_at=? WHERE account_id=? AND character_id=? AND consent_revision=?',timestamp+DAY,row.account_id,row.character_id,row.consent_revision);
+  });
+}
+
+export async function executeCloudTick({ store, env, now = Date.now, config, policy }) {
+  const enabled = cloudRoleExecutorConfigured(env);
   const owner = 'cloud:' + crypto.randomUUID();
+  if(enabled&&Number.isSafeInteger(config?.tickLimit)&&config.tickLimit>0&&config.tickLimit<=50)queueDailyContacts(store,now(),config.tickLimit);
   function context(task) {
     if (!enabled || task.kind !== 'contact') return null;
     const row = store.exec(`SELECT * FROM cloud_role_context
       WHERE account_id=? AND character_id=? AND device_id=? AND role_description!=''`,
     task.user_id, task.character_id, task.device_id)[0];
     if (!row || !store.isActiveAccountDeviceSession(row.account_id, row.device_id, row.session_id, now())) return null;
-    let version;
-    try { version = JSON.parse(task.payload_json).contextVersion; } catch { return null; }
-    return row.context_version === version ? row : null;
+    let payload;
+    try { payload = JSON.parse(task.payload_json); } catch { return null; }
+    // Only explicit, revision-bound cloud jobs may consume the cloud model.
+    if(payload?.cloudDaily===true&&!store.exec('SELECT 1 FROM cloud_role_daily_policy WHERE account_id=? AND character_id=? AND consent_revision=?',row.account_id,row.character_id,row.revision)[0])return null;
+    return row.context_version === payload?.contextVersion && row.revision === payload?.cloudContextRevision ? row : null;
   }
   function recentlyGenerated(accountId) {
     return store.exec(`SELECT 1 FROM activity_queue q JOIN devices d ON d.id=q.device_id
@@ -30,7 +79,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
     if (!decision.autonomyAllowed || !enabled) return decision;
     return context(task) ? decision : { autonomyAllowed: false, reasonCode: 'cloud_context_unavailable' };
   };
-  const result = runTick({ store, now: now(), config, gate, owner, executorAvailable: enabled });
+  const result = runTick({ store, now: now(), config, gate, owner, executorAvailable: enabled, cloudOnly:true });
   if (!result.claimed) return result;
   const claims = store.exec(`SELECT q.*,d.user_id,d.revoked_at AS source_device_revoked_at
     FROM activity_queue q JOIN devices d ON d.id=q.device_id WHERE q.locked_by=? AND q.status='running'`, owner);
@@ -57,9 +106,14 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
         });
         continue;
       }
+      let taskPayload=JSON.parse(task.payload_json);
+      if(taskPayload.cloudDaily===true){
+        const marked=store.exec(`UPDATE cloud_role_daily_policy SET last_attempt_at=?,next_due_at=MAX(next_due_at,?) WHERE account_id=? AND character_id=? AND consent_revision=? AND (last_attempt_at IS NULL OR last_attempt_at<=?) RETURNING consent_revision`,now(),now()+DAY,snapshot.account_id,snapshot.character_id,snapshot.revision,now()-DAY)[0];
+        if(!marked){denied=true;throw Error('daily_consent_changed');}
+      }
       const output = await env.AI.run(env.MAO_CLOUD_ROLE_MODEL, {
         messages: [
-          { role: 'system', content: 'Write one short, friendly fictional character greeting. Keep it age-appropriate. No links, personal requests, or pressure to reply.' },
+          { role: 'system', content: 'Write one short fictional character check-in in the reviewed character definition: match their distinctive voice and language. Respect their temperament and boundaries; do not invent previous conversations or recent events. Keep it age-appropriate. No links, personal requests, or pressure to reply.' },
           { role: 'user', content: snapshot.role_description }
         ],
         max_tokens: 100

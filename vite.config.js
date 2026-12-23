@@ -230,7 +230,11 @@ export default defineConfig({
           if (excludedFiles.has(relativePath) || entry.name.endsWith('.html')) continue;
           const dot = entry.name.lastIndexOf('.');
           const extension = dot >= 0 ? entry.name.slice(dot).toLowerCase() : '';
-          if (!allowedExtensions.has(extension)) continue;
+          // Preserve complete upstream notices for distributed vendor code.
+          // Exact public paths only: do not publish arbitrary extensionless files.
+          if (!allowedExtensions.has(extension) &&
+              relativePath !== 'shared/vendor/liquid-glass/LICENSE' &&
+              relativePath !== 'shared/vendor/qrcode-generator/LICENSE') continue;
 
           this.emitFile({
             type: 'asset',

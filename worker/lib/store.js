@@ -1626,6 +1626,7 @@ class CloudStore {
        FROM activity_queue q
        LEFT JOIN devices d ON d.id = q.device_id
        WHERE d.user_id = ? AND q.character_id = ? AND q.kind <> 'qa_mock_contact'
+         AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NULL ELSE 0 END
          AND (
            (q.status IN ('waiting', 'retry')
              AND COALESCE(q.next_attempt_at, q.scheduled_at) <= ?
@@ -1938,13 +1939,13 @@ class CloudStore {
     }
   }
 
-  listDueActivities(now, limit) {
+  listDueActivities(now, limit, cloudOnly = false) {
     return this.exec(
       `SELECT q.*, d.user_id AS user_id,
               d.revoked_at AS source_device_revoked_at
        FROM activity_queue q
        LEFT JOIN devices d ON d.id = q.device_id
-       WHERE q.kind <> 'qa_mock_contact' AND ((
+       WHERE q.kind <> 'qa_mock_contact' AND (?=0 OR (q.kind='contact' AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NOT NULL ELSE 0 END)) AND ((
          q.status IN ('waiting', 'retry')
          AND COALESCE(q.next_attempt_at, q.scheduled_at) <= ?
          AND (q.locked_until IS NULL OR q.locked_until <= ?)
@@ -1955,6 +1956,7 @@ class CloudStore {
        )
        ) ORDER BY COALESCE(q.next_attempt_at, q.scheduled_at) ASC
        LIMIT ?`,
+      cloudOnly?1:0,
       now,
       now,
       now,
@@ -1969,6 +1971,11 @@ class CloudStore {
        SET status = 'running', attempt_count = attempt_count + 1,
            locked_by = ?, locked_until = ?, updated_at = ?
        WHERE id = ? AND attempt_count = ?
+         AND (? NOT LIKE 'cloud:%' OR NOT EXISTS (
+           SELECT 1 FROM activity_queue running JOIN devices other ON other.id=running.device_id
+           WHERE running.status='running' AND running.locked_until>? AND running.locked_by LIKE 'cloud:%'
+             AND running.id<>activity_queue.id AND other.user_id=(SELECT user_id FROM devices WHERE id=activity_queue.device_id)
+         ))
          AND (
            (? = 'running' AND status = 'running'
              AND locked_until IS NOT NULL AND locked_until <= ?)
@@ -1981,6 +1988,7 @@ class CloudStore {
       now,
       id,
       expectedAttemptCount,
+      owner, now,
       expectedStatus,
       now,
       expectedStatus,

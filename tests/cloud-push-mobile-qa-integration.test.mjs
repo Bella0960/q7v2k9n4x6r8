@@ -14,7 +14,7 @@ const OTHER = 'MAO-MNOPQRSTUVWX';
 const ROLE = 'role-synthetic';
 const MESSAGE_ID = 'message_0000000000001';
 
-function swHarness({ session = ACCOUNT, online = true } = {}) {
+function swHarness({ session = ACCOUNT, online = true, preview=null, accountRole='user' } = {}) {
   const listeners = new Map(), notices = [], opened = [], requests = [];
   const self = {
     location: { origin: 'https://preview.mao520.com' },
@@ -33,12 +33,14 @@ function swHarness({ session = ACCOUNT, online = true } = {}) {
     requests.push({ url, options });
     if (!online) throw Error('offline');
     return { ok: true, json: async () => ({
-      account: { id: session, status: 'active' }
+      account: { id: session, status: 'active', role: accountRole }
     }) };
   };
-  runInNewContext(swSource, { self, URL, fetch, console, caches: {}, Response });
+  const cacheKeys=[], databaseNames=[];
+  const indexedDB={open(name){databaseNames.push(name);const req={};queueMicrotask(()=>{req.result={close(){},transaction(){const tx={objectStore(){return {get(id){cacheKeys.push(id);const command={result:preview};queueMicrotask(()=>tx.oncomplete());return command;}}}};return tx;}};req.onsuccess();});return req;}};
+  runInNewContext(swSource, { self, URL, fetch, console, caches:{}, indexedDB, Response });
   return {
-    notices, opened, requests,
+    notices, opened, requests, cacheKeys, databaseNames,
     async push(payload, empty = false) {
       let task;
       listeners.get('push')({
@@ -79,6 +81,23 @@ test('v157 shows sender and message but strips visible origin and ignores unsafe
   ]);
 });
 
+test('cloud inbox remains generic unless this device explicitly opted in and has the same account and role',async()=>{
+  const payload={type:'chat_message',accountId:ACCOUNT,roleId:ROLE,cloudInbox:true,title:'不应信任的远端角色名',body:'今天有点冷，记得穿外套。 https://secret.example.uk/path ftp://secret.invalid/ 127.0.0.1:8080'};
+  const generic=swHarness();await generic.push(payload);assert.equal(generic.notices[0].title,'角色消息');assert.equal(generic.notices[0].options.body,'打开查看新消息');
+  const record={version:1,accountId:ACCOUNT,enabled:true,roles:[[ROLE,'本机小狐狸'],['different','其他角色']]};
+  const opted=swHarness({preview:record});await opted.push(payload);
+  assert.equal(opted.notices[0].title,'本机小狐狸');assert.match(opted.notices[0].options.body,/今天有点冷/);
+  assert.doesNotMatch(opted.notices[0].options.body,/example|ftp:|127\.0\.0\.1|https?:/);
+  assert.equal(opted.cacheKeys[0],ACCOUNT);
+  assert.equal(opted.databaseNames[0],'__mao_account_v1__'+ACCOUNT+'__mao-local-role-preview-v1');
+  const founder=swHarness({preview:record,accountRole:'super_admin'});await founder.push(payload);assert.equal(founder.databaseNames[0],'mao-local-role-preview-v1');
+  assert.deepEqual(Object.keys(opted.notices[0].options.data).sort(),['accountId','cloudInbox','kind','roleId']);
+  await opted.click(opted.notices[0].options.data);assert.match(opted.opened[0],/r21\.html\?chat=role-synthetic&type=role&account=MAO-ABCDEFGHIJKL/);
+  for(const preview of [{...record,enabled:false},{...record,accountId:OTHER},{...record,roles:[['different','不属于本角色']]}]){
+    const h=swHarness({preview});await h.push(payload);assert.equal(h.notices[0].title,'角色消息');assert.equal(h.notices[0].options.body,'打开查看新消息');
+  }
+  const invalidAccount=swHarness({preview:record,session:OTHER});await invalidAccount.push(payload);assert.equal(invalidAccount.notices.length,0);
+});
 test('empty and explicit diagnostics are link-free even when sleeping PWA has no cookie', async () => {
   const h = swHarness({ session: OTHER, online: false });
   await h.push(null, true);
@@ -118,10 +137,11 @@ function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first
       values.set(k, String(v));
     }
   };
+  const docEvents=new Map(),windowEvents=new Map();let interval=0,cleared=0;
   const document = {
     visibilityState: 'visible',
     querySelector: q => q === 'meta[name="mao-account-id"]' ? { content: account } : null,
-    addEventListener() {}, removeEventListener() {}
+    addEventListener(k,f){docEvents.set(k,f);},removeEventListener(k){docEvents.delete(k);}
   };
   const locks = {
     requests: [],
@@ -141,8 +161,8 @@ function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first
   const win = {
     document, navigator, localStorage: storage, BroadcastChannel: BroadcastChannelStub,
     __MAO_ACCOUNT_SCOPE__: scope ? { accountId: account, ready: true } : undefined,
-    setInterval: () => 1, clearInterval() {},
-    addEventListener() {}, removeEventListener() {}
+    setInterval: () => ++interval, clearInterval() {cleared++;},
+    addEventListener(k,f){windowEvents.set(k,f);},removeEventListener(k){windowEvents.delete(k);}
   };
   runInNewContext(atomicSource, { window: win });
   runInNewContext(inboxSource, { window: win, console });
@@ -167,6 +187,8 @@ function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first
   });
   return {
     inbox, storage, locks, values,
+    setVisibility(value){document.visibilityState=value;docEvents.get('visibilitychange')?.();},
+    get interval(){return interval;},get cleared(){return cleared;},
     get acked() { return acked; },
     get rendered() { return rendered; },
     quota(value) { quota = value; },
@@ -261,4 +283,9 @@ test('iPhone/iPad installed-standalone requirement and existing gesture-first pe
   const prerequisite = clientSource.indexOf('var prerequisites = await preparePushPrerequisites()', enable);
   assert.ok(gesture > -1 && enable > gesture && prerequisite > enable);
   assert.match(clientSource.slice(enable, prerequisite), /requestPushPermissionFromGesture\(\)/);
+});
+
+
+test('visible-only inbox timer is removed behind pages and restarted only on return',async()=>{
+  const f=localHarness();f.inbox.start();assert.equal(f.interval,1);f.setVisibility('hidden');assert.equal(f.cleared,1);assert.equal(await f.inbox.sync(),null);f.setVisibility('visible');assert.equal(f.interval,2);f.inbox.stop();assert.equal(f.cleared,2);f.setVisibility('visible');assert.equal(f.interval,2);
 });
