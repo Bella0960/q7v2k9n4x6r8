@@ -2164,21 +2164,30 @@
       toast(root, '断开失败 · REQUEST FAILED');
     });
   }
-  function sendTestPush(root) {
+  async function runLocalNotificationTest(root) {
     var client = cloudClient();
     var hint = root.getElementById('notifyHint');
-    if (client && typeof client.sendTestPush === 'function') {
-      client.sendTestPush().then(function (result) {
-        if (hint) hint.textContent = 'TEST PUSH SENT · CHECK DEVICE';
-        toast(root, result && result.sent === false ? '测试推送未送达' : '测试推送已发送');
-      }).catch(function (error) {
-        if (hint) hint.textContent = 'TEST PUSH FAILED';
-        toast(root, '测试推送失败 · ' + String((error && (error.code || error.message)) || 'REQUEST_FAILED'));
-      });
+    var button = root.getElementById('testNotify');
+    if (!button || button._maoLocalNotifyBusy) return;
+    if (!client || typeof client.showLocalTestNotification !== 'function') {
+      if (hint) hint.textContent = 'LOCAL CHECK UNAVAILABLE';
+      toast(root, '本机通知自检不可用 · 未发送');
       return;
     }
-    if (hint) hint.textContent = 'LOCAL CHECK ONLY · CLOUD CLIENT MISSING';
-    toast(root, '云端客户端不可用 · 未发送');
+    button._maoLocalNotifyBusy = true;
+    button.setAttribute('aria-busy', 'true');
+    if (hint) hint.textContent = 'LOCAL CHECK · CHECK DEVICE';
+    try {
+      var result = await client.showLocalTestNotification();
+      if (hint) hint.textContent = result.registered ? 'LOCAL REGISTERED · CHECK DEVICE' : 'LOCAL REQUESTED · CHECK DEVICE';
+      toast(root, result.message);
+    } catch (error) {
+      if (hint) hint.textContent = 'LOCAL CHECK FAILED';
+      toast(root, '本机通知自检失败 · ' + String((error && (error.code || error.message)) || 'REQUEST_FAILED'));
+    } finally {
+      button._maoLocalNotifyBusy = false;
+      button.removeAttribute('aria-busy');
+    }
   }
 
   /* ---------------- 桥接口 ---------------- */
@@ -4140,7 +4149,7 @@
         event.stopImmediatePropagation();
         event.preventDefault();
         if (action === 'push') toggleCloudPush(root);
-        else if (action === 'test') sendTestPush(root);
+        else if (action === 'test') runLocalNotificationTest(root);
         else if (action === 'pair') requestPairingCode(root);
         else runCloudDiagnostics(root);
       }, true);

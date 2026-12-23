@@ -312,6 +312,29 @@
     return navigator.serviceWorker.ready;
   }
 
+  // This user-gesture-only diagnostic is independent of pairing and server APIs.
+  async function showLocalTestNotification() {
+    await requestNotificationPermissionFromGesture();
+    var registration = await getRegistration();
+    if (!registration || !registration.active || typeof registration.showNotification !== 'function') {
+      throw new Error('当前浏览器的 Service Worker 没有正常激活');
+    }
+    var tag = 'maomao-local-' + Date.now();
+    await registration.showNotification('MAOMAO · 本机通知自检', {
+      body: '这条通知由当前浏览器生成，不依赖云端服务器。',
+      tag: tag,
+      data: { kind: 'test' },
+      silent: false
+    });
+    var listed = [];
+    if (typeof registration.getNotifications === 'function') {
+      try { listed = await registration.getNotifications({ tag: tag }); } catch (error) {}
+    }
+    return { registered: listed.length > 0, message: listed.length > 0
+      ? '浏览器已登记本机系统通知。请查看手机通知栏；系统展示仍需实际确认。'
+      : '本机显示请求已提交，但未能确认系统登记通知；请检查浏览器通知渠道。' };
+  }
+
   async function fetchPublicKey() {
     var payload = await requestJson('/api/push/config');
     return payload.publicKey;
@@ -2094,25 +2117,8 @@
         localTestRow.disabled = true;
         report('正在检查当前浏览器的系统通知能力…');
         try {
-          // The local test must work without any device pairing or server API.
-          await requestNotificationPermissionFromGesture();
-          var registration = await getRegistration();
-          if (!registration || !registration.active || typeof registration.showNotification !== 'function') {
-            throw new Error('当前浏览器的 Service Worker 没有正常激活');
-          }
-          var tag = 'maomao-local-' + Date.now();
-          await registration.showNotification('MAOMAO · 本机通知自检', {
-            body: '这条通知由当前浏览器生成，不依赖云端服务器。',
-            tag: tag,
-            silent: false
-          });
-          var listed = [];
-          if (typeof registration.getNotifications === 'function') {
-            listed = await registration.getNotifications({ tag: tag });
-          }
-          report(listed.length > 0
-            ? '浏览器已登记本机系统通知。请查看手机通知栏；如果没有显示，问题在浏览器或安卓系统通知展示。'
-            : '本机显示请求已提交，但未能确认系统登记通知；请检查浏览器通知渠道。');
+          var result = await showLocalTestNotification();
+          report(result.message);
         } catch (error) {
           report('本机通知自检失败：' + (error?.name || 'Error') + '，' +
             (error?.message || '未知错误'));
@@ -2296,6 +2302,7 @@
     enablePush: function () { return enablePush(true); },
     disablePush: disablePush,
     sendTestPush: sendTestPush,
+    showLocalTestNotification: showLocalTestNotification,
     createDevicePairingToken: createDevicePairingToken,
     connectDeviceWithPairingCode: connectDeviceWithPairingCode,
     getAutonomyReadiness: getAutonomyReadiness,

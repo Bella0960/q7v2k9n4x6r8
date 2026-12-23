@@ -50,10 +50,10 @@ function swHarness({ session = ACCOUNT, online = true, preview=null, accountRole
       assert.ok(task, 'push must use event.waitUntil');
       await task;
     },
-    async click(data) {
+    async click(data, fields = {}) {
       let task;
       listeners.get('notificationclick')({
-        notification: { data, close() {} },
+        notification: { data, ...fields, close() {} },
         waitUntil(value) { task = value; }
       });
       assert.ok(task, 'click must use event.waitUntil');
@@ -109,8 +109,26 @@ test('empty and explicit diagnostics are link-free even when sleeping PWA has no
     assert.doesNotMatch(JSON.stringify(notice), /https?:\/\/|PRIVATE|external/);
   }
   await h.click(h.notices[0].options.data);
-  assert.deepEqual(h.opened, ['https://preview.mao520.com/settings/cloud-push.html']);
+  assert.deepEqual(h.opened, ['https://preview.mao520.com/settings/settings.html?page=04']);
   assert.equal(h.requests.length, 0);
+});
+
+test('legacy no-data local self-test routes only with exact historical metadata', async () => {
+  const fields={tag:'maomao-local-1760000000000',title:'MAOMAO · 本机通知自检',body:'这条通知由当前浏览器生成，不依赖云端服务器。'};
+  const h=swHarness({online:false});
+  await h.click(null,fields);
+  assert.deepEqual(h.opened,['https://preview.mao520.com/settings/settings.html?page=04']);
+  for(const bad of [{tag:'maomao-local-whatever'},{title:'other'},{body:'other'}]){
+    const rejected=swHarness({online:false});
+    await rejected.click(null,{...fields,...bad});
+    assert.deepEqual(rejected.opened,[]);
+  }
+  const role=swHarness({session:OTHER});
+  await role.click({kind:'chat_message',accountId:ACCOUNT,roleId:ROLE},fields);
+  assert.deepEqual(role.opened,[]);
+  const arbitrary=swHarness({online:false});
+  await arbitrary.click({},fields);
+  assert.deepEqual(arbitrary.opened,[]);
 });
 
 test('session switch and invalid role suppress chat notices and click; legacy URL never opens external site', async () => {

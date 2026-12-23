@@ -29,7 +29,11 @@ function harness({ storageFails = false, permission = 'default', unavailablePush
     }
   };
   let currentSub = null;
+  const notices = [];
   const registration = {
+    active: {},
+    async showNotification(title,options) { events.push('show-local'); notices.push({title,options}); },
+    async getNotifications({tag}) { return notices.filter(n=>n.options.tag===tag); },
     pushManager: {
       async getSubscription() {
         events.push('browser-get-subscription');
@@ -122,7 +126,7 @@ function harness({ storageFails = false, permission = 'default', unavailablePush
     console: { warn() {} }
   };
   runInNewContext(clientSource, context, { filename: 'cloud-push-client.js' });
-  return { api: window.MaomaoCloud, events, toggle, saved };
+  return { api: window.MaomaoCloud, events, toggle, saved, notices };
 }
 
 async function settle() {
@@ -183,4 +187,18 @@ test('closing cloud push works even when WebKit push manager is absent, and neve
   const result=await h.api.disablePush();assert.equal(result.serverDisabled,true);assert.deepEqual(h.events,['/api/push/unsubscribe']);
   const failed=harness({unavailablePush:true,revokeFails:true});failed.saved.set('cloud_device_v1',JSON.stringify({deviceId:'synthetic-device',secret:'s'.repeat(40)}));
   await assert.rejects(failed.api.disablePush(),/云端尚未确认关闭通知/);assert.deepEqual(failed.events,['/api/push/unsubscribe']);
+});
+
+test('local notification API is gesture-first, no server requests, explicit diagnostic route', async () => {
+  const h=harness();
+  const r=await h.api.showLocalTestNotification();
+  assert.equal(r.registered,true);
+  assert.deepEqual(h.events,['permission','register-sw','show-local']);
+  assert.equal(h.notices.length,1);
+  assert.equal(h.notices[0].options.data.kind,'test');
+  assert.match(h.notices[0].options.tag,/^maomao-local-\d{13}$/);
+  assert.equal(h.saved.size,0);
+  const denied=harness({permission:'denied'});
+  await assert.rejects(denied.api.showLocalTestNotification(),/拒绝/);
+  assert.deepEqual(denied.events,[]);
 });

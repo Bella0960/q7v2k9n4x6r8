@@ -843,7 +843,7 @@ function pushTargetUrl(data) {
     }
   }
   return new URL(kind === 'test'
-    ? './settings/cloud-push.html' : './index.html', scopeUrl).href;
+    ? './settings/settings.html?page=04' : './index.html', scopeUrl).href;
 }
 
 async function pushAccountActive(accountId) {
@@ -992,6 +992,13 @@ self.addEventListener('notificationclick', event => {
   }
   event.notification.close();
   var notice = event.notification.data || {};
+  // Older local self-tests lacked data. Recognize only the exact historical notice.
+  if (event.notification.data == null &&
+      /^maomao-local-\d{13}$/.test(String(event.notification.tag || '')) &&
+      event.notification.title === 'MAOMAO · 本机通知自检' &&
+      event.notification.body === '这条通知由当前浏览器生成，不依赖云端服务器。') {
+    notice = { kind: 'test' };
+  }
   event.waitUntil((async function () {
     var kind = String(notice.kind || '');
     if (kind !== 'test' && !await pushAccountActive(String(notice.accountId || ''))) return;

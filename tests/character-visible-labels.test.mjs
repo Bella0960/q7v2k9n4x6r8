@@ -118,5 +118,5 @@ test('actual SW push handlers filter both body paths and recheck account before 
   assert.equal(diagnostic.title, '推送测试');
   assert.equal(diagnostic.body, '测试通知已送达，打开小手机查看。');
   await click(diagnostic.data);
-  assert.equal(opened.pop(), scope+'settings/cloud-push.html');
+  assert.equal(opened.pop(), scope+'settings/settings.html?page=04', '远程自检通知也必须返回正式外观设置页');
 });
