@@ -78,7 +78,8 @@ test('Opera site permission flow keeps browser and website grants separate', asy
   const html = read('settings/cloud-push.html');
   assert.match(html, /cloud-push-client\.js\?v=20261119push1/);
   assert.match(js, /setToggle\(status\.permission === 'granted' && status\.currentBrowserMatched === true\)/);
-  assert.match(js, /localTestRow\.addEventListener\('click'[\s\S]*?await requestNotificationPermissionFromGesture\(\)/);
+  assert.match(js, /localTestRow\.addEventListener\('click'[\s\S]*?await showLocalTestNotification\(\)/);
+  assert.match(js, /async function showLocalTestNotification\(\) \{[\s\S]*?await requestNotificationPermissionFromGesture\(\)/);
 
   function environment(initialPermission, promptResult) {
     let prompts = 0;

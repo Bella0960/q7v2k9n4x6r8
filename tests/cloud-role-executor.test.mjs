@@ -139,3 +139,32 @@ test('daily contact account cap permits at most three scheduled tasks, with no m
   h.clock.t+=2*60*60000;await tick();assert.equal(calls,3);assert.equal(h.exec('SELECT count(*) n FROM activity_queue')[0].n,3);
   const failed=h.exec("SELECT attempt_count,max_attempts,status FROM activity_queue WHERE status='failed'");assert.equal(failed.length,1);assert.equal(failed[0].attempt_count,1);assert.equal(failed[0].max_attempts,1);
 });
+
+test('expired lease or account session during model call cannot persist a greeting', async t => {
+  for (const expiry of ['lease', 'session']) await t.test(expiry,async st=>{
+    const {h,call,version}=await apiFixture(st,providerEnv());
+    await call('/api/characters/role/schedule','PUT',{timeZone:'UTC',schedule:{active:[{start:'00:00',end:'24:00'}]}});
+    assert.equal((await call('/api/characters/role/cloud-context','PUT',{description:'Synthetic test role',baseRevision:0,contextVersion:version})).status,200);
+    const queued=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version});
+    assert.equal(queued.status,200,queued.text);
+    const initial=h.clock.t;
+    let calls=0;
+    if(expiry==='session')h.exec("UPDATE mao_account_sessions SET expires_at=? WHERE account_id=(SELECT account_id FROM cloud_role_context LIMIT 1)",initial+1000);
+    const env={...h.env,AI:{async run(){calls++;h.clock.t=initial+(expiry==='lease'?60001:1001);return {response:'Synthetic greeting'};}}};
+    const result=await executeCloudTick({store:h.store,env,now:()=>h.clock.t,
+      config:{leaseMs:60000,tickLimit:1,retryBackoffMs:[1000]},
+      policy:()=>({autonomyAllowed:true,characterState:'active'})});
+    assert.equal(calls,1);
+    assert.equal(result.generated,0);
+    assert.equal(h.exec('SELECT count(*) n FROM outbound_messages')[0].n,0);
+  });
+});
+
+test('actual worker tick passes one advancing clock into executor and schedule gate',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../worker.js',import.meta.url),'utf8');
+  const route=source.slice(source.indexOf("if (url.pathname === '/internal/tick'"),source.indexOf("return Response.json({ ok: true, result });",source.indexOf("if (url.pathname === '/internal/tick'")));
+  assert.match(route,/const clock = \(\) => Date\.now\(\)/);
+  assert.equal((route.match(/now: clock/g)||[]).length,2);
+  assert.doesNotMatch(route,/now: \(\) => timestamp/);
+});

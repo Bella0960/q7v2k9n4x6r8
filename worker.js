@@ -323,15 +323,17 @@ export class CloudDatabase {
     }
     if (url.pathname === '/internal/tick' && request.method === 'POST') {
       // 真实 gate 已接入；缺少显式授权/作息/lease 配置或可信上下文版本时仍 fail-closed。
-      const timestamp = Date.now();
+      // Model and identity calls can outlive the tick's initial timestamp.
+      // Revalidate session, lease and schedule against the actual current clock.
+      const clock = () => Date.now();
       const result = await executeCloudTick({
         store: this.store,
         env: this.env,
-        now: () => timestamp,
+        now: clock,
         config: readSchedulerConfig(this.env),
         policy: createSchedulerGate({
           store: this.store,
-          now: () => timestamp,
+          now: clock,
           config: readSchedulePolicyConfig(this.env)
         })
       });
