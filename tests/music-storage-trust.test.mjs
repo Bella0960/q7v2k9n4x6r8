@@ -43,6 +43,7 @@ function makeSandbox({ store, fields = {} }) {
   const appended = [];
   const sandbox = {
     localStorage: store,
+    musicClearBlocked:()=>false,
     LOCAL_TRACKS_KEY: 'music_local_tracks_meta',
     JSON,
     Object,

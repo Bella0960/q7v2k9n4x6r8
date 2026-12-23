@@ -37,9 +37,9 @@ function ctx(s) {
     catch(err){ if(!q) musicWarnOnce('saveLocal-failed','没能保存'); return false; }
   };
   const sb={ localStorage:s, toast:t=>warnings.push(t),
-    musicWarnOnce, musicRecentReadError:null,
+    musicWarnOnce, musicClearBlocked:()=>false, musicRecentReadError:null,
     musicFavReadError:null, tracks:[{id:'example'}], currentIdx:0,
-    window:{audio:{currentTime:8}}, playing:false, saveLocal,
+    window:{audio:{currentTime:8}}, musicPlaybackQueue:{source:"library",name:"",ids:["example"],order:["example"]}, playing:false, saveLocal,
   };
   vm.createContext(sb);
   return {sb,warnings};

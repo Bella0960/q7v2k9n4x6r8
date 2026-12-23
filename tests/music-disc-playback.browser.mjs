@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit,devices} from 'playwright';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer({root:'dist'}),profile=apple?mkdtempSync(join(tmpdir(),'music-disc-wpe-')):null,opts={...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'no-preference'};
+const browser=apple?null:await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
+const ctx=apple?await webkit.launchPersistentContext(profile,opts):await browser.newContext(opts);
+const wav=()=>{const n=80000,b=Buffer.alloc(44+n*2);b.write('RIFF');b.writeUInt32LE(36+n*2,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(8000,24);b.writeUInt32LE(16000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);return b;};
+try{
+ await ctx.route('**/*',r=>{let u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MUSIC-DISC-TEST',role:'user',status:'active'}}});return r.continue();});
+ const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(server.origin+'/music/music.html');
+ await page.locator('#musicImport').setInputFiles(['A','B'].map(name=>({name:name+'.wav',mimeType:'audio/wav',buffer:wav()})));await page.waitForFunction(()=>tracks.length===2&&playing&&!audio.paused);
+ const ids=await page.evaluate(()=>Object.fromEntries(tracks.map(t=>[t.name,t.id])));
+ const geom=await page.locator('#npCover').evaluate(e=>({bg:getComputedStyle(e).backgroundColor,radius:getComputedStyle(e).borderRadius,w:e.clientWidth,h:e.clientHeight,img:e.querySelector('img'),border:getComputedStyle(e).borderTopWidth}));
+ assert.equal(geom.radius,'50%');assert.equal(geom.w,geom.h);assert.equal(geom.img,null);assert.equal(geom.border,'0px');assert.equal(geom.bg,'rgb(235, 235, 239)');
+ const png={name:'cover.png',mimeType:'image/png',buffer:Buffer.from(await page.evaluate(()=>{let c=document.createElement('canvas');c.width=256;c.height=256;let g=c.getContext('2d');g.fillStyle='#887766';g.fillRect(0,0,256,256);return c.toDataURL('image/png').split(',')[1];}),'base64')};
+ await page.locator('#coverUpload').setInputFiles(png);await page.waitForFunction(()=>!!document.querySelector('#npCover img')&&getComputedStyle(document.querySelector('#npCover img')).animationPlayState==='running');
+ await page.evaluate(()=>togglePlay());await page.waitForFunction(()=>audio.paused&&getComputedStyle(document.querySelector('#npCover img')).animationPlayState==='paused');
+ await page.locator('#npPlayBtn').tap();await page.waitForFunction(()=>!audio.paused&&getComputedStyle(document.querySelector('#npCover img')).animationPlayState==='running');
+ await page.evaluate(()=>{hideNP();});assert.equal(await page.locator('#npCover img').evaluate(e=>getComputedStyle(e).animationName),'none');
+ await page.evaluate(()=>showNP());await page.waitForFunction(()=>getComputedStyle(document.querySelector('#npCover img')).animationPlayState==='running');
+ await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await page.locator('#npCover img').count(),0);assert.equal(await page.evaluate(()=>document.body.classList.contains('mao-music-audible')),false);
+ await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});await page.waitForFunction(()=>!!document.querySelector('#npCover img')&&getComputedStyle(document.querySelector('#npCover img')).animationPlayState==='running');
+ await page.evaluate(id=>playTrack(id),ids.A);await page.waitForFunction(()=>tracks[currentIdx]?.name==='A'&&playing);
+ assert.equal(await page.locator('#npCover img').count(),0);assert.equal(await page.locator('#npCover .music-placeholder-art').count(),1);
+ await page.locator('#musicBackgroundUpload').setInputFiles(png);await page.waitForFunction(()=>document.querySelector('.app').style.backgroundImage.includes('blob:')&&document.querySelector('.np-overlay').style.backgroundImage.includes('blob:'));
+ await page.locator('#lyricsUpload').setInputFiles({name:'a.lrc',mimeType:'text/plain',buffer:Buffer.from('[00:01]真实歌词')});await page.waitForFunction(()=>document.getElementById('lyrics').textContent.includes('真实歌词'));
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({engine:apple?'webkit':'chromium',grayDisc:geom,actualPlayAnimation:true,paused:true,hiddenStops:true,trackSwitchGray:true,background:true,lyrics:true}));
+}finally{await ctx.close();await browser?.close();if(profile)rmSync(profile,{recursive:true,force:true});await server.close();}

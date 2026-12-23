@@ -319,7 +319,7 @@ function buildCtxFull(opts) {
         'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
         'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
-        'doExport'
+        'musicBackupPendingClear','musicBackupBlockedMessage','musicBackupContainsInternal','musicBackupExclusive','doExport','doExportLocked'
     ];
     const fnSrcs = fnNames.map(n => extractFunction(backupSrc, n));
     const ctxSrc = varSrcs.concat(fnSrcs).join('\n');

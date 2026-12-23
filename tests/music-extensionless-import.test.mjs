@@ -64,12 +64,12 @@ function installImport(ports) {
   new Function('document','localStorage','LOCAL_TRACKS_KEY',
     'musicResolveAudioFormat','readLocalTracksMeta','musicMetaReadFailure',
     'toast','putAudioBlob','saveLocalTracksMeta','deleteAudioBlob','tracks',
-    'renderAlbum','renderRecent','renderSearch','playTrack','Blob','window','musicScheduleLocalDuration','musicDurationImportBegin','musicDurationImportEnd',
+    'renderAlbum','renderRecent','applySearchFilter','playTrack','Blob','window','musicScheduleLocalDuration','musicDurationImportBegin','musicDurationImportEnd','musicClearBlocked',
     html.slice(listenerStart, listenerEnd)
   )(doc,storage,'music_local_tracks',ports.detect || detect,ports.readMeta,false,
     ports.toast,ports.putBlob,saveWithSnapshot,ports.deleteBlob,
     ports.tracks,()=>{},()=>{},()=>{},ports.play,Blob,
-    { alert: ports.alert || ports.toast },ports.scheduleDuration || (() => {}),ports.importBegin || (()=>{}),ports.importEnd || (()=>{}));
+    { alert: ports.alert || ports.toast },ports.scheduleDuration || (() => {}),ports.importBegin || (()=>{}),ports.importEnd || (()=>{}),()=>false);
   return handler;
 }
 

@@ -39,7 +39,7 @@ function makeApp(ports = {}) {
   const fn = new Function(
     'Audio','URL','getAudioBlob','readLocalTracksMeta','saveLocalTracksMeta',
     'getTrackById','renderRecent','renderAlbum','renderSearch','renderFav',
-    'document','musicWarnOnce','tracks','musicMetaReadFailure',
+    'document','musicWarnOnce','tracks','musicMetaReadFailure','musicClearBlocked',
     music.slice(begin, end) +
     '\nreturn { musicDisplayArtist, musicFormatDuration, musicTrackDurationLabel, musicProbeAudioDuration, musicScheduleLocalDuration, musicRecoverExistingDurations };'
   );
@@ -53,7 +53,7 @@ function makeApp(ports = {}) {
     () => state.rendered++,
     { getElementById: () => null },
     (key, message) => state.oldWarnings.push(message),
-    state.live, null
+    state.live, null, ()=>false
   );
   return { app, state };
 }

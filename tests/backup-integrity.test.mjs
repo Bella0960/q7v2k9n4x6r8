@@ -334,7 +334,7 @@ const EXTRACT_FUNCTIONS = [
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
     'rpOpen', 'rpWriteSnapshot', 'rpReadSnapshot', 'rpDeleteRole',
     'prepareIndexedDBRestorePoint', 'restoreIndexedDBWithRollback',
-    'validateBackup', 'toast', 'doExport',
+    'validateBackup', 'toast', 'musicBackupPendingClear','musicBackupBlockedMessage','musicBackupContainsInternal','musicBackupExclusive','doExport','doExportLocked',
     'musicBackupBlobEncoded', 'backupMissingMusicImages', 'backupMissingMusicBytes',
     'handleImportFile'
 ];

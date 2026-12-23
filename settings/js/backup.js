@@ -334,8 +334,40 @@
         return '{' + dbParts.join(',') + '}';
     }
 
+    // The music reset and the formal backup engine share one account-scoped
+    // Web Lock. Do not snapshot/restore a cross-storage transaction mid-flight.
+    function musicBackupPendingClear() {
+        try { return localStorage.getItem('music_clear_journal_v1') != null; }
+        catch (e) { return true; }
+    }
+    function musicBackupBlockedMessage() {
+        toast('音乐清理尚未完成或另一个备份正在进行，请先返回音乐恢复后再试');
+    }
+    function musicBackupContainsInternal(obj) {
+        if (obj && obj.data && Object.prototype.hasOwnProperty.call(obj.data, 'music_clear_journal_v1')) return true;
+        var audio = obj && obj.indexedDB && obj.indexedDB['maomao-media-store'] && obj.indexedDB['maomao-media-store'].audio;
+        return Array.isArray(audio) && audio.some(function(record) { return record && (record.id === '__mao_music_clear_receipt_v1__' || record.__key === '__mao_music_clear_receipt_v1__' || record.__value && record.__value.id === '__mao_music_clear_receipt_v1__'); });
+    }
+    async function musicBackupExclusive(task) {
+        if (musicBackupPendingClear()) { musicBackupBlockedMessage(); return; }
+        var owner = typeof window !== 'undefined' && window.__MAO_ACCOUNT_SCOPE__;
+        var account = owner && String(owner.accountId || '') || 'unscoped';
+        // A browser without Web Locks cannot start a music clear either. Keep
+        // its normal backups available, but reject any already pending journal.
+        if (typeof navigator === 'undefined' || !navigator.locks || typeof navigator.locks.request !== 'function')
+            return task();
+        try {
+            return await navigator.locks.request('maomao:music-clear-v1:' + account, {mode:'exclusive', ifAvailable:true}, function(lock) {
+                if (!lock || musicBackupPendingClear() || (typeof window !== 'undefined' && window.__MAO_ACCOUNT_SCOPE__) !== owner) { musicBackupBlockedMessage(); return; }
+                return task();
+            });
+        } catch (err) { toast('备份操作未完成：' + (err && err.message || '无法获取安全操作权限')); }
+    }
     async function doExport() {
         var sectionId = arguments[0];
+        return musicBackupExclusive(function(){ return doExportLocked(sectionId); });
+    }
+    async function doExportLocked(sectionId) {
         try {
             var registry = typeof backupRegistry === 'function' ? backupRegistry() : null;
             var scope = typeof sectionId === 'string' && registry && registry.get(sectionId) ? sectionId : '';
@@ -540,6 +572,7 @@
 
             // IndexedDB is read asynchronously, so the account or the selected
             // localStorage data can change after the first snapshot.
+            if (musicBackupPendingClear()) { musicBackupBlockedMessage(); return; }
             var latest = snapshot(true, !withSecrets);
             if (scope) latest = registry.selectSnapshot(scope, latest);
             var snapshotKeys = Object.keys(snap);
@@ -2166,11 +2199,14 @@
     function handleImportFile(file) {
         var requestedScope = arguments[1];
         if (!file) return;
+        if (musicBackupPendingClear()) { musicBackupBlockedMessage(); return; }
         var reader = new FileReader();
         reader.onload = async function (ev) {
+            return musicBackupExclusive(async function(){
             var obj;
             try { obj = JSON.parse(String(ev.target.result)); }
             catch (e) { toast('导入失败：文件不是合法 JSON'); return; }
+            if (musicBackupContainsInternal(obj)) { toast('此备份包含未完成的音乐清理记录，已拒绝导入；请恢复原设备后重新导出'); return; }
             var err = validateBackup(obj);
             if (err) { toast('导入失败：' + err); return; }
             var scope = obj.__backup.scope || '';
@@ -2295,6 +2331,7 @@
             }
 
             // 2. localStorage 覆盖写入；失败则从恢复点回滚后结束（IndexedDB 还没动）
+            if (musicBackupPendingClear()) { musicBackupBlockedMessage(); return; }
             var ok = restoreIncoming(incoming, scope, rpSnap);
             if (!ok) {
                 // 回滚：直接用恢复点里读回来的快照，而不是内存里的 current
@@ -2404,6 +2441,7 @@
             var tail = backupFileWarn || '';
             toast(parts.join('，') + tail + '，正在刷新…');
             setTimeout(function () { location.reload(); }, 700);
+            });
         };
         reader.onerror = function () { toast('导入失败：文件读取失败'); };
         reader.readAsText(file);

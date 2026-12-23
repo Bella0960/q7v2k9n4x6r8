@@ -76,7 +76,7 @@ async function run(files, {
       if (failBinary) throw new Error('Audio store failed');
     },
     deleteAudioBlob: async (id) => events.cleanup.push(id),
-    renderAlbum() {}, renderRecent() {}, renderSearch() {},
+    renderAlbum() {}, renderRecent() {}, applySearchFilter() {}, musicClearBlocked:()=>false,
     tracks: events.tracks,
     toast: (message) => events.notices.push(String(message)),
     playTrack: async (id) => { events.played.push(id); return true; },

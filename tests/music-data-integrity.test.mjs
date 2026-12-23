@@ -41,17 +41,18 @@ test('MUSIC-IMPORT-002: existing settings opens multi-file MP3 picker without re
 
 test('MUSIC-IMPORT-002: tapping a song image uploads only to that song and preserves Blob backing', () => {
   assert.match(music, /function pickMusicCoverForTrack\(trackId\)/);
-  assert.match(music, /musicPendingCoverTrackId = trackId/);
-  assert.match(music, /var file = e\.target\.files\[0\], t = getTrackById\(trackId\)/);
-  assert.match(music, /ownerType: 'music-cover', ownerId: t\.id/);
+  assert.match(music, /musicPendingCoverTrackId=musicAssetToken\('cover',trackId\)/);
+  assert.match(music, /var file=e\.target\.files\[0\],token=musicPendingCoverTrackId/);
+  assert.match(music, /ownerType=token\.kind==='cover'\?'music-cover':'music-background',ownerId=token\.id/);
   for (const id of ['recent-list', 'search-results', 'favList']) {
     assert.ok(music.includes("'" + id + "'"), 'cover picker list missing: ' + id);
   }
   assert.match(music, /list\.addEventListener\('click', chooseFromCover, true\)/,
     'capture click before existing song-row playback');
   assert.match(music, /event\.stopPropagation\(\)/);
-  assert.match(music, /musicWriteMap\(MUSIC_COVERS_KEY, covers\)/);
+  assert.match(music, /musicWriteMap\(key,map\)/);
   assert.match(music, /musicMedia\.putBlob\(file,/);
+  assert.match(music, /musicMedia\.addRef\(asset,ownerType,ownerId\)/);
 });
 
 test('MUSIC-UI-001: import persists binary then catalog, rejects quota errors, preserves references', () => {
@@ -62,7 +63,7 @@ test('MUSIC-UI-001: import persists binary then catalog, rejects quota errors, p
   assert.ok(code.indexOf('await putAudioBlob(') < code.indexOf('saveLocalTracksMeta(localMeta.concat([track]))'));
   assert.match(code, /catch \(err\) \{\s*try \{ await deleteAudioBlob\(tid\)/);
   assert.match(music, /if \(musicMetaReadFailure\) throw new Error/);
-  const play = music.slice(music.indexOf('async function playTrack(trackId)'), music.indexOf('function prevTrack()'));
+  const play = music.slice(music.indexOf('async function playTrack(trackId, context, options)'), music.indexOf('function prevTrack()'));
   assert.doesNotMatch(play, /removeTrackFromFav\(/);
   assert.doesNotMatch(play, /removeTrackFromRecent\(/);
   assert.match(play, /await playAudioRequest\(requestId\)/);
@@ -113,10 +114,10 @@ test('MUSIC-UI-001: actual saveLocalTracksMeta reports quota errors instead of s
   const fn = music.slice(start, end);
   const cache = new Map();
   const store = { setItem:(k,v)=>cache.set(k,v), getItem:k=>cache.get(k) ?? null };
-  runInNewContext('let musicMetaReadFailure = null;\n' + fn + '\nsaveLocalTracksMeta([{id:"local_a"}])', {localStorage:store, LOCAL_TRACKS_KEY:'music_local_tracks'});
+  runInNewContext('let musicMetaReadFailure = null;\n' + fn + '\nsaveLocalTracksMeta([{id:"local_a"}])', {localStorage:store, LOCAL_TRACKS_KEY:'music_local_tracks',musicClearBlocked:()=>false});
   assert.equal(JSON.parse(cache.get('music_local_tracks'))[0].id,'local_a');
   assert.throws(() => runInNewContext('let musicMetaReadFailure = null;\n' + fn + '\nsaveLocalTracksMeta([{id:"local_b"}])',
-    {localStorage:{setItem(){throw new Error('QuotaExceededError')},getItem(){return null}}, LOCAL_TRACKS_KEY:'music_local_tracks'}), /QuotaExceededError/);
+    {localStorage:{setItem(){throw new Error('QuotaExceededError')},getItem(){return null}}, LOCAL_TRACKS_KEY:'music_local_tracks',musicClearBlocked:()=>false}), /QuotaExceededError/);
 });
 
 test('DATA-003: cover/background references cannot silently make a scoped backup complete', () => {
@@ -152,7 +153,7 @@ test('MUSIC-UI-001: LRC, image backgrounds and playlists persist through dedicat
     assert.ok(music.includes(key), key);
   }
   assert.match(music, /function parseMusicLyrics\(text\)/);
-  assert.match(music, /musicWriteMap\(MUSIC_LYRICS_KEY, lyricMap\)/);
+  assert.match(music, /musicAssetSet\(token,parsed\)/);
   assert.match(music, /musicWriteMap\(MUSIC_PLAYLISTS_KEY, playlists\)/);
   assert.match(music, /musicMedia\.putBlob\(file,/);
   assert.match(music, /function showMusicPlaylists\(/);
@@ -165,8 +166,8 @@ test('MUSIC-UI-001: imported filenames are escaped everywhere and wiping audio n
     assert.ok(at >= 0, fn);
     assert.match(music.slice(at, at + 1400), /musicSafeText\(t\.name\)/);
   }
-  assert.match(music, /window\.confirm\('这会清除本设备的本地歌曲/);
-  assert.match(music, /await clearAudioStore\(\)/);
+  assert.match(music, /window\.confirm\('这会清除当前账号、当前设备的本地歌曲/);
+  assert.match(music, /await clearAudioStore\(record.id,token\)/);
   assert.match(music, /musicMedia\.removeRef\(assetId, ownerType, ownerId\)/);
 });
 
@@ -188,7 +189,8 @@ test('MUSIC-UI-001: saved covers appear as original images in every song list wi
   assert.match(music, /musicApplyTrackThumbnails\(searchResults\)/);
   assert.match(music, /musicApplyTrackThumbnails\(box\)/);
   assert.match(music, /data-music-track-id/);
-  assert.match(music, /musicCoverUrlCache\.size > 64/);
+  assert.match(music, /musicCoverUrlCache\.size>=64/);
+  assert.match(music, /musicThumbBytes\+blob\.size>MUSIC_THUMB_MAX_BYTES/);
   assert.match(music, /URL\.revokeObjectURL\(url\)/);
   assert.match(music, /event\.persisted/);
 });
@@ -199,7 +201,7 @@ test('MUSIC-UI-001: no fake statusbar and local audio can resume after reload', 
   assert.match(music, /src="\.\.\/shared\/js\/statusbar-control\.js"/);
   const play = music.slice(music.indexOf('function togglePlay()'), music.indexOf('function resetAutoSaveCheckpoint()'));
   assert.match(play, /loadedTrackId !== t\.id \|\| !window\.audio\.src/);
-  assert.match(play, /playTrack\(t\.id\)/);
+  assert.match(play, /playTrack\(t\.id,'queue'/);
   assert.match(music, /pendingLocalResumeTime > 0[\s\S]*window\.audio\.currentTime = pendingLocalResumeTime/);
 });
 
@@ -229,7 +231,7 @@ test('MUSIC-UI-001: local toast exists and favorites/progress fail closed withou
   const api = runInNewContext(
     'let musicRecentReadError=null;let musicFavReadError=null;\n' +
     source + '\n({readFavIds,saveFavIds,readRecentIds,saveRecentIds})',
-    { localStorage, musicWarnOnce, saveLocal }
+    { localStorage, musicWarnOnce, saveLocal, musicClearBlocked:()=>false }
   );
   assert.equal(api.readFavIds()[0], 'demo_2');
   quota = true;
@@ -249,7 +251,7 @@ test('MUSIC-UI-001: local toast exists and favorites/progress fail closed withou
     { localStorage: {
         getItem:k => k === 'music_state' ? originalState : null,
         setItem() { throw Error('QuotaExceededError'); }
-      }, musicWarnOnce: (key, message) => warnings.push(message),
+      }, musicClearBlocked:()=>false, musicWarnOnce: (key, message) => warnings.push(message),
       tracks:[{id:'local_1'}],currentIdx:0,playing:true,window:{audio:{currentTime:35}}
     });
   assert.equal(saveState(), false);

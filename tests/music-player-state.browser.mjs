@@ -433,12 +433,11 @@ try {
           audio.play = () => new Promise(resolve => { release = resolve; });
           const pending = playTrack('demo_1');
           await new Promise(resolve => setTimeout(resolve, 20));
-          const originalSetInterval = window.setInterval;
-          let tick;
-          window.setInterval = function (fn) { tick = fn; return 1; };
+          const originalDateNow=Date.now;
+          const start=originalDateNow();
           setTimer(1);
-          window.setInterval = originalSetInterval;
-          for (let i = 0; i < 60; i++) tick();
+          Date.now=()=>start+61000;
+          try { musicScheduleSleep(); } finally { Date.now=originalDateNow; }
           const stopped = {
             paused: audio.__playing,
             pauseIcon: document.getElementById('npPauseIcon').style.display,
