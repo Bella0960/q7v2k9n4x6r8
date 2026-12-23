@@ -643,13 +643,22 @@
 
     function activatePreset(record) {
         if (!record) return;
-        localStorage.setItem('active_font_preset_id', record.id);
-        if (localStorage.getItem('active_font_preset_id') !== record.id) {
-            throw new Error('字体未能启用，请检查浏览器本地存储');
+        var runtime = window.MAOMAOFontRuntime;
+        var fileBlob = record.type === 'file' ? (runtime && runtime.recordBlob && runtime.recordBlob(record)) : null;
+        if (record.type === 'file' && !fileBlob) throw new Error('字体文件不完整，当前字体未被覆盖');
+        if (record.type !== 'file' && (record.type !== 'url' || typeof record.url !== 'string')) throw new Error('字体方案无效');
+        if (record.type === 'url') normalizeUrl(record.url);
+        var oldId=localStorage.getItem('active_font_preset_id'),oldUrl=localStorage.getItem('custom_font_url');
+        try {
+            localStorage.setItem('active_font_preset_id', record.id);
+            localStorage.removeItem('custom_font_url');
+            if (localStorage.getItem('active_font_preset_id') !== record.id || localStorage.getItem('custom_font_url') !== null) throw new Error('字体未能启用，请检查浏览器本地存储');
+        } catch(e) {
+            try { if(localStorage.getItem('active_font_preset_id')===record.id){ if(oldId===null)localStorage.removeItem('active_font_preset_id');else localStorage.setItem('active_font_preset_id',oldId); if(localStorage.getItem('custom_font_url')===null&&oldUrl!==null)localStorage.setItem('custom_font_url',oldUrl); } } catch(_){}
+            throw e;
         }
-        localStorage.removeItem('custom_font_url');
         pendingSource = record.type === 'file'
-            ? { type: 'file', blob: record.blob, format: record.format || 'truetype', fileName: record.fileName || '' }
+            ? { type: 'file', blob: fileBlob, format: record.format || 'truetype', fileName: record.fileName || '' }
             : { type: 'url', url: record.url, format: record.format || getFormat(record.url) };
         previewSource(pendingSource);
         var applied = applyGlobalSource(pendingSource);
@@ -678,13 +687,12 @@
             format: pendingSource.format, createdAt: Date.now()
         };
         if (pendingSource.type === 'file') {
-            record.blob = pendingSource.blob;
             record.fileName = pendingSource.fileName || '';
         } else {
             record.url = pendingSource.url;
         }
 
-        var saveSource = pendingSource;
+        var saveSource = pendingSource, savedInDb=false;
         savePresetBtn.disabled = true;
         fileInput.disabled = true;
         applyBtn.disabled = true;
@@ -700,7 +708,20 @@
         validation.then(function () {
             if (pendingSource !== saveSource) throw new Error('字体选择已变化，请重新保存当前文件');
             showHint('字体文件已通过检查，正在保存并准备跨应用字体缓存…');
+            if(saveSource.type==='file'){
+                var runtime=window.MAOMAOFontRuntime;if(!runtime || !runtime.recordBytes || !runtime.recordBlob)throw new Error('字体字节存储未准备好，原字体保留');
+                return runtime.recordBytes(saveSource.blob,saveSource.format).then(function(fields){if(pendingSource!==saveSource)throw new Error('字体选择已变化，请重新保存当前文件');Object.assign(record,fields);delete record.blob;return dbPut(record);});
+            }
             return dbPut(record);
+        }).then(function () {
+            return dbGet(record.id).then(function(stored){
+                if(!stored||stored.id!==record.id||stored.type!==record.type||stored.name!==record.name||stored.format!==record.format)throw new Error('字体方案写入后读回失败，未启用');
+                if(record.type==='file'){
+                    if(!window.MAOMAOFontRuntime.recordBlob(stored)||!(stored.bytes instanceof ArrayBuffer)||stored.byteLength!==record.byteLength||stored.bytes.byteLength!==record.bytes.byteLength)throw new Error('字体字节读回失败，未启用');
+                    var a=new Uint8Array(stored.bytes),b=new Uint8Array(record.bytes);for(var n=0;n<a.length;n++)if(a[n]!==b[n])throw new Error('字体字节不一致，未启用');
+                }else if(stored.url!==record.url)throw new Error('字体链接读回失败，未启用');
+                savedInDb=true;
+            });
         }).then(function () {
             if (pendingSource !== saveSource) throw new Error('字体选择已变化，请重新保存当前文件');
             return Promise.resolve(activatePreset(record)).then(function (cacheReady) {
@@ -713,7 +734,7 @@
                 : '字体方案已保存并应用，跨应用字体缓存已准备好。之后打开其他应用不必重复读取字体文件。');
         }).catch(function (e) {
             if (pendingSource === saveSource && saveSource.type === 'file') pendingSource = null;
-            showHint(e.message || '保存失败，请检查浏览器本地存储空间');
+            showHint(savedInDb?('字体已保存，启用未完成：'+(e.message||'请重新选择该方案')):(e.message || '保存失败，请检查浏览器本地存储空间'));
         }).then(function () {
             savePresetBtn.disabled = false;
             fileInput.disabled = false;
@@ -821,5 +842,6 @@
     })();
 })();
 </script>
+<script src="../shared/js/workbench-return.js"></script>
 </body>
 </html>

@@ -3608,7 +3608,7 @@
       var entries = (m.entries || []).map(function (v, j) {
         return '<p>' + String(j + 1).padStart(2, '0') + '　' + esc(v) + '</p>';
       }).join('');
-      return '<div class="interaction-paper"><span class="mono muted">' + (m.type === 'poll' ? 'POLL' : 'CHAIN') + ' / ARCHIVE</span>' +
+      return '<div class="interaction-paper mao-card-' + (m.type === 'poll' ? 'poll' : 'chain') + '"><span class="mono muted">' + (m.type === 'poll' ? 'POLL' : 'CHAIN') + ' / ARCHIVE</span>' +
         '<p>' + esc(m.text) + '</p>' +
         (m.type === 'poll' ? options : entries + (allowed ? '<button class="mono" onclick="joinDemoChain(' + i + ')">[ ' + (m.joined ? ' EDIT ' : ' JOIN ') + ' ]</button>' : '')) +
         '<div class="sub">' + (m.closed ? '[ 已结束 ]' : (canClose ? '<button onclick="endDemoInteraction(' + i + ')">[ CLOSE ]</button>' : '')) + '</div></div>';

@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { webcrypto, createHash } from 'node:crypto';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const backupSrc = readFileSync(resolve(root, 'settings/js/backup.js'), 'utf8');
@@ -94,14 +95,17 @@ function makeBlob(parts, opts) {
     return new SandboxBlob(parts, opts);
 }
 
-function makeFileReader() {
+function makeFileReader(onTextComplete) {
     return {
         result: null, error: null, onload: null, onerror: null,
         readAsText(file) {
-            Promise.resolve().then(() => {
+            // The real handler may await WebCrypto. Wait for its returned promise,
+            // not an arbitrary wall-clock delay (concurrent gate runs can be slower).
+            const done = Promise.resolve().then(() => {
                 this.result = String(file && file._text != null ? file._text : '');
-                if (this.onload) this.onload({ target: { result: this.result } });
+                if (this.onload) return this.onload({ target: { result: this.result } });
             });
+            if (onTextComplete) onTextComplete(done);
         },
         readAsDataURL(blob) {
             Promise.resolve().then(() => {
@@ -125,6 +129,7 @@ function createIDBEnvironment() {
     const failPut = { store: '' };
 
     function cloneValue(value) {
+        if (value instanceof ArrayBuffer) return value.slice(0);
         if (value instanceof SandboxBlob) {
             return new SandboxBlob([value._data], { type: value.type });
         }
@@ -321,7 +326,9 @@ const EXTRACT_FUNCTIONS = [
     '$', 'backupRegistry', 'backupTargets', 'currentAccountId', 'snapshot',
     'neverBackupKey', 'includeSecretsEnabled', 'stringifyIndexedDB',
     'base64PayloadValid', 'base64DecodedLength', 'uniqueStrings',
-    'analyzeAssetIntegrity', 'analyzeFontIntegrity', 'analyzeBackupMedia',
+    'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
+        'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
+        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
     'validateBackupPayload', 'backupValidationMessage',
     'base64ToBytes', 'base64ToBlob', 'blobToBase64', 'idbOpen',
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
@@ -350,8 +357,13 @@ function buildSandbox(opts) {
 
     const ctx = {
         Blob: SandboxBlob,
-        FileReader: makeFileReader,
+        FileReader: function () { return makeFileReader(done => { meta.importDone = done; }); },
+        // Real export schedules object-URL revocation after download. Browser VM needs
+        // a timer implementation or doExport catches a false failure after creating it.
+        setTimeout(fn, delay, ...args) { const timer = setTimeout(fn, delay, ...args); timer.unref(); return timer; },
+        clearTimeout,
         Uint8Array: globalThis.Uint8Array,
+        ArrayBuffer: globalThis.ArrayBuffer, crypto: webcrypto,
         atob: s => Buffer.from(s, 'base64').toString('binary'),
         indexedDB: env.indexedDB,
         localStorage,
@@ -374,6 +386,7 @@ function buildSandbox(opts) {
     const src = EXTRACT_VARS.map(n => extractVar(backupSrc, n))
         .concat(EXTRACT_FUNCTIONS.map(n => extractFunction(backupSrc, n)))
         .join('\n');
+    if (opts.registry) runInNewContext(readFileSync(resolve(root,'settings/js/backup-modules.js'),'utf8'),ctx);
     runInNewContext(src, ctx, { filename: 'backup.js (integrity sandbox)' });
 
     ctx.__env = env;
@@ -438,11 +451,15 @@ function seedLocalStorage() {
     };
 }
 
-async function exportOnce(ctx) {
+async function exportOnce(ctx, scope) {
     ctx.__downloads.length = 0;
-    await ctx.doExport();
+    ctx.__toasts.length = 0;
+    await ctx.doExport(scope);
     assert.ok(ctx.__downloads.length >= 1,
         'doExport 应生成下载内容；toasts=' + ctx.__toasts.join(' | '));
+    assert.match(ctx.__toasts.join(' | '), /已导出(?:完整|部分)备份/,
+        '下载已生成但正式导出流程也必须完成');
+    assert.doesNotMatch(ctx.__toasts.join(' | '), /导出失败/);
     const body = ctx.__downloads[ctx.__downloads.length - 1]._data.toString('utf8');
     return JSON.parse(body);
 }
@@ -824,7 +841,8 @@ test('11 导入校验失败不会触碰 localStorage、IndexedDB 或恢复点', 
     ctx.__toasts.length = 0;
     ctx.__meta.confirmCalls = 0;
     ctx.handleImportFile({ _text: JSON.stringify(tampered) });
-    await new Promise(r => setTimeout(r, 30));
+    assert.ok(ctx.__meta.importDone);
+    await ctx.__meta.importDone;
 
     assert.equal(ctx.__meta.confirmCalls, 0, '校验失败时不应弹出覆盖确认');
     assert.ok(/备份校验失败/.test(ctx.__toasts.join('|')), ctx.__toasts.join('|'));
@@ -834,4 +852,194 @@ test('11 导入校验失败不会触碰 localStorage、IndexedDB 或恢复点', 
     assert.equal(JSON.stringify(env.rows('maomao-assets', 'assets').map(r => r.assetId)),
         beforeAssets, 'IndexedDB 图片记录必须保持原样');
     assert.equal(env.dbs.has('maomao-restore-point'), false, '校验失败时不应建立恢复点');
+});
+
+const PACKAGE_FONT_DB = 'maomao-theme-package-fonts';
+const PACKAGE_DIR = 'maomao_theme_packages_v2';
+const pId = 'tp_' + 'a'.repeat(32);
+const pId2 = 'tp_' + 'b'.repeat(32);
+function packageFixture() {
+    // Structurally-valid small synthetic sfnt, no real fonts/private content needed.
+    const b = Buffer.alloc(32);
+    b.writeUInt32BE(0x00010000, 0);
+    b.writeUInt16BE(1, 4);
+    b.write('test', 12);
+    b.writeUInt32BE(28, 20);
+    b.writeUInt32BE(4, 24);
+    b.writeUInt32BE(0x12345678, 28);
+    const meta = {format:'truetype', sha256:createHash('sha256').update(b).digest('hex'), byteLength:b.length};
+    const packages = [pId, pId2].map(id => ({id,name:'Test',createdAt:1,parts:{font:{v:1,file:meta}},assetIds:[]}));
+    return {b,meta,catalog:JSON.stringify({v:2,packages}),
+        row:{...meta,binaryStorage:'bytes-v1',bytes:new Uint8Array(b).buffer,refs:[pId,pId2]}};
+}
+async function seedPackage(ctx, row) {
+    const def = ctx.IDB_TARGETS.find(t => t.db === PACKAGE_FONT_DB);
+    const db = ctx.__env.dbs.get(PACKAGE_FONT_DB) || ctx.__env.seed(PACKAGE_FONT_DB, def.version, def.stores);
+    await ctx.__env.put(db, 'fonts', row);
+    return def;
+}
+test('12 作品字体独立附件按真实目录导出；base64 恢复为 ArrayBuffer 并保留共享引用', async () => {
+    const f = packageFixture();
+    const ctx = buildSandbox({localStorage:{...seedLocalStorage(),[PACKAGE_DIR]:f.catalog},accountId:ACCOUNT_ID});
+    await seedValidData(ctx);
+    const def = await seedPackage(ctx, f.row);
+    // URL-only legacy entry must not imply a missing file.
+    const font = ctx.IDB_TARGETS.find(t=>t.db==='maomao-font-presets');
+    const db = ctx.__env.dbs.get(font.db);
+    await ctx.__env.put(db,'presets',{id:'url1',type:'url',url:'https://example.invalid/font.woff2'});
+    const backup = await exportOnce(ctx);
+    assert.equal(backup.__backup.complete,true,ctx.__toasts.join('|'));
+    const row = backup.indexedDB[PACKAGE_FONT_DB].fonts[0];
+    assert.equal(row.bytes,f.b.toString('base64'));
+    assert.equal(row.__blobMime_bytes,'font/ttf');
+    assert.deepEqual(row.refs,[pId,pId2]);
+    assert.equal(ctx.validateBackupPayload(backup,'').ok,true);
+    assert.deepEqual(Array.from(await ctx.verifyPackageFontHashes(backup.indexedDB)),[]);
+    assert.equal(backup.indexedDB['maomao-font-presets'].presets.find(r=>r.id==='url1').blob,undefined);
+    // Scoped directory restore replaces this dedicated attachment store (other DBs unchanged).
+    const target = buildSandbox({});
+    await seedPackage(target,{...f.row,sha256:'1'.repeat(64)});
+    await target.restoreDatabase(def.db,def.version,def.stores,backup.indexedDB[PACKAGE_FONT_DB],true,true);
+    const rows = target.__env.rows(PACKAGE_FONT_DB,'fonts');
+    assert.equal(rows.length,1);
+    assert.ok(rows[0].bytes instanceof ArrayBuffer);
+    assert.deepEqual(Buffer.from(rows[0].bytes),f.b);
+    assert.deepEqual(Array.from(rows[0].refs),[pId,pId2]);
+    assert.equal(rows[0].__blobMime_bytes,undefined);
+});
+test('13 作品字体 SHA、长度、引用、缺记录均须 fail closed；旧包无附件兼容', async () => {
+    const f=packageFixture();
+    const ctx=buildSandbox({localStorage:{...seedLocalStorage(),[PACKAGE_DIR]:f.catalog},accountId:ACCOUNT_ID});
+    await seedValidData(ctx);await seedPackage(ctx,f.row);
+    const backup=await exportOnce(ctx);
+    for(const mutate of [
+        row=>{row.byteLength++;}, row=>{row.refs=[pId];},
+        row=>{row.refs.push(pId);}, row=>{row.binaryStorage='blob';},
+        row=>{row.extra='bad';}, row=>{row.bytes={};}
+    ]){
+        const bad=deepClone(backup); mutate(bad.indexedDB[PACKAGE_FONT_DB].fonts[0]);
+        assert.equal(ctx.validateBackupPayload(bad,'').ok,false);
+    }
+    const missing=deepClone(backup); missing.indexedDB[PACKAGE_FONT_DB].fonts=[];
+    assert.equal(ctx.validateBackupPayload(missing,'').ok,false);
+    const wrong=deepClone(backup), changed=Buffer.from(f.b);changed[31]^=1;
+    wrong.indexedDB[PACKAGE_FONT_DB].fonts[0].bytes=changed.toString('base64');
+    assert.equal(ctx.validateBackupPayload(wrong,'').ok,true,'same-length tamper passes only structural phase');
+    assert.equal((await ctx.verifyPackageFontHashes(wrong.indexedDB)).length,1);
+    const before=JSON.stringify(ctx.localStorage);
+    ctx.__toasts.length=0;
+    ctx.handleImportFile({_text:JSON.stringify(wrong)});
+    assert.ok(ctx.__meta.importDone);
+    await ctx.__meta.importDone;
+    assert.equal(ctx.__meta.confirmCalls,0);
+    assert.match(ctx.__toasts.join('|'),/SHA-256/);
+    assert.equal(JSON.stringify(ctx.localStorage),before);
+    assert.equal(ctx.__env.dbs.has('maomao-restore-point'),false);
+    const legacy=buildSandbox({localStorage:seedLocalStorage(),accountId:ACCOUNT_ID});
+    await seedValidData(legacy);
+    const old=await exportOnce(legacy);
+    assert.equal(old.indexedDB[PACKAGE_FONT_DB],undefined);
+    assert.equal(legacy.validateBackupPayload(old,'').ok,true);
+});
+test('14 缺少或损坏的作品附件不能导出为完整备份；未选附件不会被读取', async ()=>{
+    const f=packageFixture();
+    for (const row of [null,{...f.row,bytes:new Uint8Array(32).buffer},{...f.row,refs:[pId]}]){
+        const ctx=buildSandbox({localStorage:{...seedLocalStorage(),[PACKAGE_DIR]:f.catalog},accountId:ACCOUNT_ID});
+        await seedValidData(ctx);
+        if(row) await seedPackage(ctx,row);
+        const backup=await exportOnce(ctx);
+        assert.equal(backup.__backup.complete,false);
+    }
+    const ctx=buildSandbox({localStorage:{...seedLocalStorage(),[PACKAGE_DIR]:f.catalog},accountId:ACCOUNT_ID});
+    await seedValidData(ctx);await seedPackage(ctx,f.row);
+    await seedPackage(ctx,{...f.row,sha256:'1'.repeat(64),bytes:{}});
+    const backup=await exportOnce(ctx);
+    assert.equal(backup.__backup.complete,true);
+    assert.equal(backup.indexedDB[PACKAGE_FONT_DB].fonts.length,1);
+});
+
+test('15 themes 真实分类不读或恢复音频；旧空音频占位可恢复；本机同长度受损字体可修复',async()=>{
+    const f=packageFixture(),opts={registry:true,localStorage:{...seedLocalStorage(),[PACKAGE_DIR]:f.catalog},accountId:ACCOUNT_ID};
+    const ctx=buildSandbox(opts);
+    await seedValidData(ctx);await seedPackage(ctx,f.row);
+    const backup=await exportOnce(ctx,'themes');
+    assert.equal(backup.__backup.complete,true,ctx.__toasts.join('|'));
+    assert.equal(backup.indexedDB['maomao-media-store'].audio,undefined);
+    assert.equal(backup.data.music_local_tracks,undefined);
+    assert.equal(ctx.validateBackupPayload(backup,'themes').ok,true);
+    const legacy=deepClone(backup);
+    legacy.indexedDB['maomao-media-store'].audio=[];
+    legacy.__backup.manifest.databases['maomao-media-store'].stores.audio=0;
+    assert.equal(ctx.validateBackupPayload(legacy,'themes').ok,true);
+    legacy.indexedDB['maomao-media-store'].audio=[{id:'fake'}];
+    assert.equal(ctx.validateBackupPayload(legacy,'themes').ok,false);
+    const bad=Buffer.from(f.b);bad[31]^=1;
+    await seedPackage(ctx,{...f.row,bytes:new Uint8Array(bad).buffer});
+    const incomplete=await exportOnce(ctx,'themes');assert.equal(incomplete.__backup.complete,false);
+    const targets=ctx.backupTargets('themes');
+    const prepared=await ctx.prepareIndexedDBRestorePoint(targets,backup.indexedDB);
+    assert.equal(prepared.ok,true,prepared.restorePointFailed);
+    const restored=await ctx.restoreIndexedDBWithRollback(targets,backup.indexedDB,true,prepared);
+    assert.equal(restored.ok,true,restored.failed.join('|'));
+    assert.deepEqual(Buffer.from(ctx.__env.rows(PACKAGE_FONT_DB,'fonts')[0].bytes),f.b);
+    assert.deepEqual(ctx.__env.rows('maomao-media-store','audio')[0].blob._data,AUDIO_BYTES);
+});
+
+test('16 WPE 字节字体预设与旧 Blob/URL 混合往返，不把 ArrayBuffer 导出成{}',async()=>{
+    const f=packageFixture(),ctx=buildSandbox({localStorage:{...seedLocalStorage(),active_font_preset_id:'byte-font'},accountId:ACCOUNT_ID});
+    await seedValidData(ctx);
+    const db=ctx.__env.dbs.get('maomao-font-presets');
+    const row={id:'byte-font',name:'Bytes',type:'file',format:f.meta.format,
+        createdAt:1,fileName:'fixture.ttf',binaryStorage:'bytes-v1',bytes:new Uint8Array(f.b).buffer,
+        byteLength:f.b.length,mimeType:'font/ttf',themePackageSha:f.meta.sha256,themePackageNonce:'c'.repeat(32)};
+    await ctx.__env.put(db,'presets',row);
+    await ctx.__env.put(db,'presets',{id:'url1',type:'url',url:'https://example.invalid/font.woff2'});
+    const backup=await exportOnce(ctx);
+    assert.equal(backup.__backup.complete,true);
+    const record=backup.indexedDB['maomao-font-presets'].presets.find(r=>r.id==='byte-font');
+    assert.equal(record.bytes,f.b.toString('base64'));assert.equal(record.blob,undefined);
+    assert.equal(record.__blobSha_bytes,f.meta.sha256);assert.equal(record.__blobMime_bytes,'font/ttf');
+    assert.equal(ctx.validateBackupPayload(backup,'').ok,true);
+    assert.deepEqual(Array.from(await ctx.verifyPackageFontHashes(backup.indexedDB)),[]);
+    const bad=deepClone(backup),tampered=Buffer.from(f.b);tampered[tampered.length-1]^=1;
+    bad.indexedDB['maomao-font-presets'].presets.find(r=>r.id==='byte-font').bytes=tampered.toString('base64');
+    assert.equal((await ctx.verifyPackageFontHashes(bad.indexedDB)).length,1);
+    const dest=buildSandbox({}),def=dest.IDB_TARGETS.find(t=>t.db==='maomao-font-presets');
+    await dest.restoreDatabase(def.db,def.version,def.stores,backup.indexedDB[def.db],false,true);
+    const saved=dest.__env.rows(def.db,'presets');
+    assert.equal(saved.length,3);assert.equal(saved.find(r=>r.id==='url1').blob,undefined);
+    assert.deepEqual(saved.find(r=>r.id==='f1').blob._data,FONT_BYTES);
+    const restored=saved.find(r=>r.id==='byte-font');assert.ok(restored.bytes instanceof ArrayBuffer);
+    assert.deepEqual(Buffer.from(restored.bytes),f.b);assert.equal(restored.__blobSha_bytes,undefined);
+    assert.equal(restored.__blobMime_bytes,undefined);assert.equal(restored.mimeType,'font/ttf');
+    assert.equal(restored.themePackageSha,f.meta.sha256);
+});
+
+test('17 themes 在空库首次导出后保持完整物理媒体 schema，音乐仍能写入',async()=>{
+    const ctx=buildSandbox({registry:true,localStorage:{beauty_presets:'[]'},accountId:ACCOUNT_ID});
+    const archive=await exportOnce(ctx,'themes');assert.equal(archive.__backup.complete,true);
+    const db=ctx.__env.dbs.get('maomao-media-store');
+    assert.ok(db._stores.has('wallpapers'));assert.ok(db._stores.has('audio'));
+});
+
+test('18 原生 byte-backed 字体预设保留旧 30MiB 和 OTF 范围，作品附件仍严格 12MiB/三格式',async()=>{
+    const ctx=buildSandbox({}),f=packageFixture(),otf=Buffer.from(f.b);
+    otf.write('OTTO',0);
+    const generic={type:'file',binaryStorage:'bytes-v1',format:'opentype',mimeType:'font/otf',
+      byteLength:otf.length,bytes:new Uint8Array(otf).buffer};
+    assert.equal(ctx.activeByteFontMeta(generic),true);
+    assert.equal(ctx.packageFontHeaderValid(new Uint8Array(otf),'opentype',true),true);
+    assert.equal(ctx.packageFontHeaderValid(new Uint8Array(otf),'opentype'),false);
+    assert.equal(ctx.activeByteFontMeta({...generic,byteLength:30*1024*1024}),true);
+    assert.equal(ctx.activeByteFontMeta({...generic,byteLength:30*1024*1024+1}),false);
+    assert.equal(ctx.activeByteFontMeta({...generic,themePackageSha:f.meta.sha256}),false);
+    assert.equal(ctx.activeByteFontMeta({...generic,format:'truetype',mimeType:'font/ttf',byteLength:13*1024*1024,themePackageSha:f.meta.sha256}),false);
+    const def=ctx.IDB_TARGETS.find(t=>t.db==='maomao-font-presets');
+    const db=ctx.__env.seed(def.db,def.version,def.stores);
+    await ctx.__env.put(db,'presets',{...generic,id:'otf'});
+    const dump=await ctx.dumpDatabase(def.db,def.version,def.stores);
+    const record=dump.data.presets[0];
+    assert.equal(record.bytes,otf.toString('base64'));
+    assert.equal(record.__blobMime_bytes,'font/otf');
+    assert.equal((await ctx.verifyPackageFontHashes({[def.db]:dump.data})).length,0);
 });

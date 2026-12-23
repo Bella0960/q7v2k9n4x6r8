@@ -91,9 +91,16 @@
             version: 1,
             clearOnRestore: true,
             stores: [
-                { store: 'presets', keyPath: 'id', blobFields: ['blob'],
+                { store: 'presets', keyPath: 'id', blobFields: ['blob', 'bytes'],
                   blobMaxBytes: FONT_BLOB_MAX_BYTES, blobStoreMaxBytes: FONT_STORE_MAX_BYTES }
             ]
+        },
+        // 独立作品附件库与作品目录同属 themes；恢复为原生 ArrayBuffer。
+        {
+            db: 'maomao-theme-package-fonts', version: 1,
+            atomicExport: true, clearOnRestore: true, replaceOnScopedRestore: true,
+            stores: [{ store: 'fonts', keyPath: 'sha256', blobFields: ['bytes'],
+                blobMaxBytes: 12 * 1024 * 1024, blobStoreMaxBytes: FONT_STORE_MAX_BYTES }]
         },
         // DATA-002: maomao-assets (MediaRepository)
         // assets / refs: 纯 JSON，无 Blob 字段，直接序列化。
@@ -138,7 +145,7 @@
     // 只登记明确的新增可选偏好，不扩大为整模块前缀。
     var PRESERVE_ON_MISSING_KEYS = ['maomao_atmosphere_tone_v1'];
     // 核心键抽样前缀：快速判断"这像不像本应用的备份"
-    var CORE_HINTS = ['ai_custom_characters', 'phone_data_v2', 'myProfile', 'chat_history_'];
+    var CORE_HINTS = ['ai_custom_characters', 'phone_data_v2', 'myProfile', 'chat_history_', 'maomao_theme_packages_v2'];
 
     function $(id) { return document.getElementById(id); }
 
@@ -187,6 +194,15 @@
                             blobStoreMaxBytes: FONT_STORE_MAX_BYTES
                         };
                     })
+                });
+            });
+        } else if (scope === 'themes') {
+            // 主题需要 wallpapers，不涉及歌曲。避免导出无字节的音乐元数据，
+            // 也避免分类恢复触碰用户当前音频库。
+            targets = targets.map(function (target) {
+                if (target.db !== 'maomao-media-store') return target;
+                return Object.assign({}, target, {
+                    stores: target.stores.filter(function (store) { return store.store === 'wallpapers'; })
                 });
             });
         } else if (scope) {
@@ -256,7 +272,6 @@
         return bytes;
     }
     function base64ToBlob(b64, mime) {
-        // 非法字符拦截：base64 字母数字 + + / =，其他一律视为损坏
         if (!/^[A-Za-z0-9+/=]+$/.test(b64)) throw new Error('base64 invalid characters');
         var binStr;
         try { binStr = atob(b64); } catch (e) { throw new Error('base64 decode error'); }
@@ -352,7 +367,12 @@
             var exportTargets = typeof backupTargets === 'function' ? backupTargets(scope) : IDB_TARGETS;
             for (var i = 0; i < exportTargets.length; i++) {
                 var tgt = exportTargets[i];
-                var part = await dumpDatabase(tgt.db, tgt.version, tgt.stores);
+                // 旧备份/未创建过作品的账号不应打包没有目录的独立附件。
+                if (tgt.db === 'maomao-theme-package-fonts' &&
+                    !Object.prototype.hasOwnProperty.call(snap, 'maomao_theme_packages_v2')) continue;
+                var packageSelection = tgt.db === 'maomao-theme-package-fonts' ? packageFontReferences(snap) : null;
+                var part = await dumpDatabase(tgt.db, tgt.version, tgt.stores, packageSelection
+                    ? { packageFontHashes: packageSelection.byHash } : undefined);
                 if (part === null) {
                     dbWarnings.push(tgt.db + '（读取失败）');
                     manifestDatabases[tgt.db] = { version: tgt.version, included: false, reason: 'read-failed' };
@@ -404,6 +424,20 @@
                     }
                 }
 
+                if (tgt.db === 'maomao-theme-package-fonts') {
+                    // 作品目录完整覆盖；只导出当前目录引用的附件。废弃旧作品的附件不进入备份。
+                    var catalogCheck = packageFontReferences(snap);
+                    if (!catalogCheck.errors.length) {
+                        stores.fonts = (stores.fonts || []).filter(function (rec) {
+                            return !!catalogCheck.byHash[rec.sha256];
+                        }).map(function (rec) {
+                            var refs = rec.refs.filter(function (id) {
+                                return !!catalogCheck.byId[id];
+                            });
+                            return Object.assign({}, rec, { refs: refs });
+                        });
+                    }
+                }
                 dbData[tgt.db] = stores;
                 var n = 0;
                 var storeCounts = {};
@@ -491,6 +525,8 @@
                         var inner = (rec && rec.__key !== undefined) ? rec.__value : rec;
                         if (inner && typeof inner === 'object' && typeof inner.blob === 'string') {
                             estimated += inner.blob.length;
+                        } else if ((dbName === 'maomao-theme-package-fonts' || dbName === 'maomao-font-presets') && inner && typeof inner.bytes === 'string') {
+                            estimated += inner.bytes.length + 100;
                         } else {
                             estimated += 100;
                         }
@@ -814,6 +850,8 @@
     // out-of-line key（keyPath=null）：推入 records 保持 { __key: rawKey, __value: inner }。
     // inline key：cursor.value 自带主键字段，直接推入 inner。
     function dumpStore(db, storeDef) {
+        var packageFontHashes = arguments[2] && arguments[2].packageFontHashes;
+        var internalRestorePoint = arguments[2] && arguments[2].includeEmptyStores === true;
         var blobFields = storeDef.blobFields || [];
         var excludeFields = storeDef.excludeFields || [];
         var blobMax = storeDef.blobMaxBytes || Infinity;
@@ -853,6 +891,8 @@
 
             for (var i = 0; i < keys.length; i++) {
                 var rawKey = keys[i];
+                if (packageFontHashes && storeDef.store === 'fonts' &&
+                    !Object.prototype.hasOwnProperty.call(packageFontHashes, rawKey)) continue;
                 var rawValue = null;
                 try {
                     rawValue = await getOne(rawKey);
@@ -884,7 +924,7 @@
                     continue;
                 }
 
-                // A narrow compatible image record uses real binary bytes if native
+                // A narrow compatible Theme Studio image record uses real binary bytes if native
                 // WebKit Blob preparation fails. Export through the existing Blob caps and format.
                 if (storeDef.store === 'blobs' && rawValue && rawValue.blobStorage === 'bytes-v1') {
                     if (!(rawValue.blob instanceof ArrayBuffer) || !rawValue.blob.byteLength ||
@@ -894,6 +934,47 @@
                     rawValue=Object.assign({},rawValue,{blob:new Blob([rawValue.blob],{type:rawValue.mimeType})});
                 }
 
+                if (storeDef.store === 'fonts' && blobFields.indexOf('bytes') !== -1) {
+                    try {
+                        if (!rawValue || rawValue.binaryStorage !== 'bytes-v1' ||
+                            !(rawValue.bytes instanceof ArrayBuffer) ||
+                            !packageFontMetaValid(rawValue) || !packageFontRefsValid(rawValue.refs) ||
+                            !packageFontRecordKeys(rawValue, false) ||
+                            rawValue.bytes.byteLength !== rawValue.byteLength ||
+                            (!internalRestorePoint && (
+                                !packageFontHeaderValid(new Uint8Array(rawValue.bytes), rawValue.format) ||
+                                await packageFontSha(new Uint8Array(rawValue.bytes)) !== rawValue.sha256))) {
+                            throw new Error('作品字体字节、长度、SHA 或引用无效');
+                        }
+                        rawValue = Object.assign({}, rawValue, {
+                            bytes: new Blob([new Uint8Array(rawValue.bytes)], { type: packageFontMime(rawValue.format) })
+                        });
+                    } catch (e) {
+                        skipped.push({ id: idForReport, reason: '作品字体附件损坏：' + e.message, bytes: 0 });
+                        idx++; continue;
+                    }
+                }
+
+                // WPE 下新字体预设使用字节存储，旧 Blob/URL 预设维持原有格式。
+                if (storeDef.store === 'presets' && rawValue && rawValue.binaryStorage === 'bytes-v1' &&
+                    blobFields.indexOf('bytes') !== -1) {
+                    try {
+                        if (!activeByteFontMeta(rawValue) || !(rawValue.bytes instanceof ArrayBuffer) ||
+                            rawValue.bytes.byteLength !== rawValue.byteLength)
+                            throw new Error('字体预设二进制结构无效');
+                        var fontBytes = new Uint8Array(rawValue.bytes);
+                        var fontSha = await packageFontSha(fontBytes);
+                        if (!internalRestorePoint && (!packageFontHeaderValid(fontBytes, rawValue.format, !rawValue.themePackageSha) ||
+                            (rawValue.themePackageSha && rawValue.themePackageSha !== fontSha)))
+                            throw new Error('字体预设文件格式或 SHA 无效');
+                        rawValue = Object.assign({}, rawValue, {
+                            __blobSha_bytes: fontSha, bytes: new Blob([fontBytes], { type: rawValue.mimeType })
+                        });
+                    } catch (e) {
+                        skipped.push({ id:idForReport, reason:'字体预设附件损坏：' + e.message, bytes:0 });
+                        idx++; continue;
+                    }
+                }
                 // ---- 体积检查（拿到 value 后立即判断；blob 还没做转换） ----
                 var skipThis = false;
                 var skipReason = '';
@@ -1003,7 +1084,8 @@
         var atomicExport = targetDef && targetDef.atomicExport;
         var clearOnRestore = targetDef && targetDef.clearOnRestore;
 
-        return idbOpen(dbName, version, storeDefs).then(function (_db) {
+        // 用完整物理库定义初始化空库；分类只限制下方实际读写的 store。
+        return idbOpen(dbName, version, targetDef ? targetDef.stores : storeDefs).then(function (_db) {
             db = _db;
             var defs = storeDefs.slice();
             var out = {};
@@ -1012,7 +1094,7 @@
             function next() {
                 if (i >= defs.length) { db.close(); return { data: out, skipped: skippedAll }; }
                 var def = defs[i++];
-                return dumpStore(db, def).then(function (res) {
+                return dumpStore(db, def, options).then(function (res) {
                     // clearOnRestore: 空 store 也写入 []，使恢复时能执行 clear()
                     if (res.records.length || clearOnRestore || includeEmptyStores)
                         out[def.store] = res.records;
@@ -1110,10 +1192,20 @@
                                     var mimeKey = '__blobMime_' + f;
                                     var mime = value[mimeKey] || value.format || 'application/octet-stream';
                                     if (storeName === 'blobs' && f === 'blob' && value.blobStorage === 'bytes-v1') {
-                                        // The MIME in the record is authoritative when an older archive lacks the companion field.
-                                        mime = value[mimeKey] || value.mimeType;
-                                        if (!/^image\/(png|jpeg|webp)$/.test(mime) || value.mimeType !== mime) throw new Error('invalid compatible image MIME');
+                                        if (!/^image\/(png|jpeg|webp)$/.test(mime) || (value.mimeType && value.mimeType!==mime)) throw new Error('invalid compatible image MIME');
+                                        value.mimeType=mime;value[f]=base64ToBytes(v).buffer;
+                                    } else if (storeName === 'fonts' && f === 'bytes') {
+                                        if (value.binaryStorage !== 'bytes-v1' || !packageFontMetaValid(value) ||
+                                            mime !== packageFontMime(value.format) ||
+                                            !packageFontRefsValid(value.refs) ||
+                                            base64DecodedLength(v) !== value.byteLength)
+                                            throw new Error('invalid theme package font');
                                         value[f] = base64ToBytes(v).buffer;
+                                    } else if (storeName === 'presets' && f === 'bytes') {
+                                        if (!activeByteFontEncoded(value) || mime !== value.mimeType)
+                                            throw new Error('invalid byte-backed active font');
+                                        value[f] = base64ToBytes(v).buffer;
+                                        delete value.__blobSha_bytes;
                                     } else value[f] = base64ToBlob(v, mime);
                                     // 清理伴生字段，不写进 IndexedDB
                                     delete value[mimeKey];
@@ -1166,7 +1258,10 @@
             if (allTargets[t].db === dbName) { targetDef = allTargets[t]; break; }
         }
         var clearOnRestore = targetDef && targetDef.clearOnRestore;
-        return idbOpen(dbName, version, storeDefs).then(function (_db) {
+        // 作品目录是单一键，分类恢复也替换整份目录；附件 refs 必须同步替换。
+        if (targetDef && targetDef.replaceOnScopedRestore) mergeOnly = false;
+        // 用完整物理库定义初始化空库；分类只限制下方实际读写的 store。
+        return idbOpen(dbName, version, targetDef ? targetDef.stores : storeDefs).then(function (_db) {
             db = _db;
             var storeMap = {};
             storeDefs.forEach(function (d) { storeMap[d.store] = d; });
@@ -1438,13 +1533,196 @@
         return result;
     }
 
+    // 旧 URL 预设仅记录原有地址；备份/恢复不主动请求外部字体。
+    function localUrlFontPreset(rec) {
+        return !!(rec && rec.type === 'url' && typeof rec.url === 'string' &&
+            /^https?:\/\/[^\s<>]+$/i.test(rec.url) && rec.blob == null && rec.bytes == null && rec.binaryStorage == null);
+    }
+
+    function packageFontMime(format) {
+        return format === 'truetype' ? 'font/ttf' : format === 'woff' ? 'font/woff' :
+            format === 'woff2' ? 'font/woff2' : '';
+    }
+    function activeFontMime(format) {
+        return format === 'opentype' ? 'font/otf' : packageFontMime(format);
+    }
+    function activeByteFontMeta(rec) {
+        return !!(rec && rec.type === 'file' && rec.binaryStorage === 'bytes-v1' &&
+            rec.blob == null && activeFontMime(rec.format) &&
+            rec.mimeType === activeFontMime(rec.format) &&
+            Number.isSafeInteger(rec.byteLength) && rec.byteLength >= 12 &&
+            rec.byteLength <= FONT_BLOB_MAX_BYTES &&
+            (!Object.prototype.hasOwnProperty.call(rec,'themePackageSha') ||
+                (typeof rec.themePackageSha === 'string' && /^[a-f0-9]{64}$/.test(rec.themePackageSha) &&
+                 !!packageFontMime(rec.format) && rec.byteLength <= 12 * 1024 * 1024)));
+    }
+    function activeByteFontEncoded(rec) {
+        return activeByteFontMeta(rec) && rec.__blobMime_bytes === rec.mimeType &&
+            typeof rec.__blobSha_bytes === 'string' && /^[a-f0-9]{64}$/.test(rec.__blobSha_bytes) &&
+            base64PayloadValid(rec.bytes) && base64DecodedLength(rec.bytes) === rec.byteLength;
+    }
+    function packageFontMetaValid(rec) {
+        return !!(rec && packageFontMime(rec.format) &&
+            typeof rec.sha256 === 'string' && /^[a-f0-9]{64}$/.test(rec.sha256) &&
+            Number.isSafeInteger(rec.byteLength) && rec.byteLength >= 12 &&
+            rec.byteLength <= 12 * 1024 * 1024);
+    }
+    function packageFontRecordKeys(rec, encoded) {
+        var keys = ['format','sha256','byteLength','binaryStorage','bytes','refs'];
+        if (encoded) keys.push('__blobMime_bytes');
+        return !!(rec && Object.keys(rec).length === keys.length && keys.every(function (key) {
+            return Object.prototype.hasOwnProperty.call(rec, key);
+        }));
+    }
+    // Bounds and format signature, matching the typed attachment contract.
+    // A self-declared SHA of arbitrary non-font bytes is not a valid attachment.
+    function packageFontHeaderValid(b, format) {
+        var len = b.length, n, size, i, off, packed, original;
+        var activePreset = arguments[2] === true;
+        function u16(o) { return b[o] * 256 + b[o + 1]; }
+        function u32(o) { return b[o] * 16777216 + b[o + 1] * 65536 + b[o + 2] * 256 + b[o + 3]; }
+        function range(o, n, start) { return o >= start && n >= 0 && o <= len && n <= len - o; }
+        if (len < 12 || len > (activePreset ? FONT_BLOB_MAX_BYTES : 12 * 1024 * 1024)) return false;
+        if (format === 'truetype' || (activePreset && format === 'opentype')) {
+            if (format === 'opentype' ? u32(0) !== 0x4f54544f :
+                (u32(0) !== 65536 && u32(0) !== 0x74727565)) return false;
+            n = u16(4); if (!n || (!activePreset && n > 256) || 12 + 16 * n > len) return false;
+            for (i = 0; i < n; i++) if (!range(u32(20 + 16 * i), u32(24 + 16 * i), 12 + 16 * n)) return false;
+            return true;
+        }
+        if (format === 'woff' || format === 'woff2') {
+            if (len < (format === 'woff' ? 44 : 48) || u32(8) !== len ||
+                u32(0) !== (format === 'woff' ? 0x774f4646 : 0x774f4632)) return false;
+            n = u16(12); size = u32(16);
+            if (!n || (!activePreset && n > 256) || size < 12 + 16 * n || (!activePreset && size > 32 * 1024 * 1024)) return false;
+            if (format === 'woff2') return u32(20) > 0 && u32(20) <= len - 48;
+            if (44 + 20 * n > len) return false;
+            for (i = 0; i < n; i++) {
+                off = u32(48 + 20 * i); packed = u32(52 + 20 * i); original = u32(56 + 20 * i);
+                if (!packed || original < packed || original > size || !range(off, packed, 44 + 20 * n)) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+    function packageFontRefsValid(refs) {
+        return Array.isArray(refs) && refs.length > 0 &&
+            refs.every(function (id) { return typeof id === 'string' && /^tp_[a-f0-9]{32}$/.test(id); }) &&
+            new Set(refs).size === refs.length;
+    }
+    async function packageFontSha(bytes) {
+        if (typeof crypto === 'undefined' || !crypto.subtle) throw new Error('浏览器无法验证 SHA-256');
+        var digest = await crypto.subtle.digest('SHA-256', bytes);
+        return Array.from(new Uint8Array(digest), function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
+    }
+    function packageFontReferences(snap) {
+        var result = { byHash: Object.create(null), byId: Object.create(null), errors: [] };
+        if (!snap || !Object.prototype.hasOwnProperty.call(snap, 'maomao_theme_packages_v2')) return result;
+        try {
+            var catalog = JSON.parse(snap.maomao_theme_packages_v2);
+            if (!catalog || catalog.v !== 2 || !Array.isArray(catalog.packages) || Object.keys(catalog).length !== 2) throw new Error('版本/结构无效');
+            catalog.packages.forEach(function (pkg) {
+                if (!pkg || typeof pkg.id !== 'string' || !/^tp_[a-f0-9]{32}$/.test(pkg.id) ||
+                    result.byId[pkg.id] || !pkg.parts || typeof pkg.parts !== 'object' || Array.isArray(pkg.parts))
+                    throw new Error('作品编号/字段无效');
+                result.byId[pkg.id] = true;
+                if (!Object.prototype.hasOwnProperty.call(pkg.parts, 'font')) return;
+                var part = pkg.parts.font;
+                if (!part || typeof part !== 'object' || Array.isArray(part) || part.v !== 1 ||
+                    Object.keys(part).length < 2 || Object.keys(part).some(function (key) {
+                        return ['v','size','color','file'].indexOf(key) < 0;
+                    }) || (Object.prototype.hasOwnProperty.call(part, 'size') &&
+                        (!Number.isInteger(part.size) || part.size < 12 || part.size > 20)) ||
+                    (Object.prototype.hasOwnProperty.call(part, 'color') &&
+                        (typeof part.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(part.color))))
+                    throw new Error('作品字体设置无效');
+                if (!Object.prototype.hasOwnProperty.call(part, 'file')) return;
+                var file = part.file;
+                if (!packageFontMetaValid(file) || Object.keys(file).length !== 3 ||
+                    !Object.prototype.hasOwnProperty.call(file,'format') ||
+                    !Object.prototype.hasOwnProperty.call(file,'sha256') ||
+                    !Object.prototype.hasOwnProperty.call(file,'byteLength')) throw new Error('作品字体描述无效');
+                var existing = result.byHash[file.sha256];
+                if (existing && (existing.format !== file.format || existing.byteLength !== file.byteLength))
+                    throw new Error('同一 SHA 的作品字体描述冲突');
+                if (!existing) existing = result.byHash[file.sha256] = {
+                    format: file.format, byteLength: file.byteLength, refs: []
+                };
+                existing.refs.push(pkg.id);
+            });
+        } catch (e) { result.errors.push('主题作品目录无法验证：' + e.message); }
+        return result;
+    }
+    function analyzePackageFontIntegrity(snap, stores) {
+        var refs = packageFontReferences(snap), errors = refs.errors.slice(), found = Object.create(null);
+        if (stores && !Object.prototype.hasOwnProperty.call(snap || {}, 'maomao_theme_packages_v2'))
+            errors.push('主题字体附件库缺少对应作品目录');
+        if (stores && !Array.isArray(stores.fonts)) errors.push('主题字体附件库结构无效');
+        var records = stores && Array.isArray(stores.fonts) ? stores.fonts : [];
+        var total = 0;
+        records.forEach(function (rec) {
+            var expected = rec && refs.byHash[rec.sha256];
+            if (!packageFontMetaValid(rec) || rec.binaryStorage !== 'bytes-v1' ||
+                !packageFontRefsValid(rec.refs) || !packageFontRecordKeys(rec, true) || !expected || found[rec.sha256] ||
+                rec.format !== expected.format || rec.byteLength !== expected.byteLength ||
+                rec.refs.length !== expected.refs.length || expected.refs.some(function (id) { return rec.refs.indexOf(id) < 0; }) ||
+                rec.__blobMime_bytes !== packageFontMime(rec.format) ||
+                !base64PayloadValid(rec.bytes) || base64DecodedLength(rec.bytes) !== rec.byteLength) {
+                errors.push('主题作品字体附件/引用无效：' + String(rec && rec.sha256 || '未知'));
+                return;
+            }
+            total += rec.byteLength;
+            found[rec.sha256] = true;
+        });
+        if (total > FONT_STORE_MAX_BYTES) errors.push('主题作品字体附件总量超过备份上限');
+        Object.keys(refs.byHash).forEach(function (sha) {
+            if (!found[sha]) errors.push('主题作品缺少字体原始附件：' + sha);
+        });
+        return errors;
+    }
+    // 在导入前真正验证内容 SHA；不能仅相信清单的字符串或长度。
+    async function verifyPackageFontHashes(idb) {
+        var stores = idb && idb['maomao-theme-package-fonts'];
+        var errors = [];
+        var attachments = stores && Array.isArray(stores.fonts) ? stores.fonts : [];
+        for (var i = 0; i < attachments.length; i++) {
+            var rec = attachments[i];
+            try {
+                if (!packageFontMetaValid(rec) || !base64PayloadValid(rec.bytes) ||
+                    base64DecodedLength(rec.bytes) !== rec.byteLength ||
+                    !packageFontRecordKeys(rec, true)) throw new Error('附件字段或字节长度不一致');
+                var binary = base64ToBytes(rec.bytes);
+                if (!packageFontHeaderValid(binary, rec.format) || await packageFontSha(binary) !== rec.sha256)
+                    throw new Error('SHA-256 或字体文件格式不一致');
+            } catch (e) { errors.push('主题作品字体附件验证失败：' + e.message); }
+        }
+        var presets = idb && idb['maomao-font-presets'];
+        presets = presets && Array.isArray(presets.presets) ? presets.presets : [];
+        for (var j = 0; j < presets.length; j++) {
+            var font = presets[j];
+            if (!font || font.binaryStorage !== 'bytes-v1') continue;
+            try {
+                if (!activeByteFontEncoded(font) ||
+                    (font.themePackageSha && font.themePackageSha !== font.__blobSha_bytes))
+                    throw new Error('字体预设字节或 SHA 描述无效');
+                var fontBinary = base64ToBytes(font.bytes);
+                if (!packageFontHeaderValid(fontBinary,font.format,!font.themePackageSha) ||
+                    await packageFontSha(fontBinary) !== font.__blobSha_bytes)
+                    throw new Error('字体预设 SHA-256 或文件格式不一致');
+            } catch (e) { errors.push('活动字体预设附件验证失败：' + e.message); }
+        }
+        return errors;
+    }
+
     function analyzeFontIntegrity(stores) {
         var result = { missingBlobs: [], errors: [] };
         stores = stores && typeof stores === 'object' ? stores : {};
         var presets = Array.isArray(stores.presets) ? stores.presets : [];
         presets.forEach(function (rec) {
             if (!rec || rec.id == null) return;
-            if (!base64PayloadValid(rec.blob)) result.missingBlobs.push(String(rec.id));
+            if (localUrlFontPreset(rec)) return;
+            if (rec.binaryStorage === 'bytes-v1' && activeByteFontEncoded(rec)) return;
+            if (rec.binaryStorage != null || rec.bytes != null || !base64PayloadValid(rec.blob)) result.missingBlobs.push(String(rec.id));
         });
         result.missingBlobs = uniqueStrings(result.missingBlobs);
         if (result.missingBlobs.length)
@@ -1543,6 +1821,9 @@
             }
         }
 
+        analyzePackageFontIntegrity(snap, idb['maomao-theme-package-fonts']).forEach(function (msg) {
+            result.errors.push(msg);
+        });
         var fontCheck = analyzeFontIntegrity(idb['maomao-font-presets'] || {});
         fontCheck.missingBlobs.forEach(function (id) { result.missingFonts.push(id); });
         fontCheck.errors.forEach(function (msg) { result.errors.push(msg); });
@@ -1645,6 +1926,10 @@
 
             storeNames.forEach(function (storeName) {
                 var def = defs[storeName];
+                // 旧 themes 备份无本地歌曲时可能带 audio:[]；仅容许这个空占位，
+                // 恢复目标已不包含 audio，因此绝不会清空/触碰现存歌曲。
+                if (!def && scope === 'themes' && dbName === 'maomao-media-store' &&
+                    storeName === 'audio' && Array.isArray(dbData[storeName]) && !dbData[storeName].length) return;
                 if (!def) { fail('数据库 ' + dbName + ' 含未登记的 store：' + storeName); return; }
                 var records = dbData[storeName];
                 if (!Array.isArray(records)) {
@@ -1688,6 +1973,13 @@
                     }
                     seen[keyId] = true;
                     (def.blobFields || []).forEach(function (field) {
+                        if (dbName === 'maomao-font-presets' && storeName === 'presets') {
+                            if (localUrlFontPreset(value)) return;
+                            if (value.binaryStorage === 'bytes-v1') {
+                                if (field === 'blob') return;
+                                if (!activeByteFontEncoded(value)) { fail(where + ' 字节字体预设结构无效'); return; }
+                            } else if (field === 'bytes') return; // old Blob preset
+                        }
                         if (!Object.prototype.hasOwnProperty.call(value, field) || value[field] == null) {
                             fail(where + ' 缺少二进制字段 ' + field);
                             return;
@@ -1903,6 +2195,16 @@
             // 目标库不会被清空或覆盖。
             var payloadReport = validateBackupPayload(obj, scope);
             if (!payloadReport.ok) {
+                toast(backupValidationMessage(payloadReport)); return;
+            }
+            var hashAccountId = currentAccountId();
+            var packageHashErrors = await verifyPackageFontHashes(obj.indexedDB);
+            if (currentAccountId() !== hashAccountId) {
+                toast('校验期间账号已切换，已取消恢复'); return;
+            }
+            if (packageHashErrors.length) {
+                payloadReport.errors.push.apply(payloadReport.errors, packageHashErrors);
+                payloadReport.ok = false;
                 toast(backupValidationMessage(payloadReport)); return;
             }
             if (payloadReport.account.mismatch) {

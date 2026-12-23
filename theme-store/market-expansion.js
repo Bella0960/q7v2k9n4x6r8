@@ -112,7 +112,7 @@
   'icons':'../settings/settings.html?page=05&sub=icon-manager','beauty':'../settings/settings.html?page=09&sub=chat-beauty',
   'fonts':'../settings/settings.html?page=05&sub=font-manager','desktop':'../index.html',
   'profile':'../profile/profile.html','chat':'../chat/chat/chat.html',
-  'studio':'../theme-studio/theme-studio.html'
+  'studio':'../theme-studio/workbench.html'
  };
  function renderHub(compact){
   var items=[

@@ -15,7 +15,7 @@
     '../shared/js/phone/storage/media-repository.js?v=20261107v2',
     '../shared/js/phone/image-generation.js?v=20261106v1'
   ];
-  const BEAUTY_MODULES = ['../shared/js/chat-beauty.js'];
+  const BEAUTY_MODULES = ['../shared/js/chat-beauty.js', '../shared/js/chat-bubble-optin.js'];
 
   function loadScriptOnce(relativePath) {
     const url = new URL(relativePath, location.href).href;
@@ -500,6 +500,7 @@
       opacityValue: byId('beautyOpacityValue'),
       presets: byId('beautyPreset'),
       save: page?.querySelector('.sub-save'),
+      restore: byId('beautyRestoreOriginal'),
       hint: page?.querySelector('.sub-intro')
     };
   }
@@ -557,7 +558,8 @@
     const el = beautyElements();
     const beauty = window.ChatBeauty;
     if (!beauty) return false;
-    const resolved = beauty.resolve();
+    const resolved = window.MaoBubbleStyle?.draft('global') || beauty.resolve();
+    if (el.restore) el.restore.disabled = !window.MaoBubbleStyle?.canRestore('global');
     el.radius.value = String(beautyRadiusValue(resolved));
     el.opacity.value = String(Math.max(30, Math.min(100, Math.round(Number(resolved.myBubbleOpacity) || 100))));
     beautyState.preset = findBeautyPreset(resolved);
@@ -586,11 +588,7 @@
       myBubbleBg: beautyState.colors.myBubbleBg, myBubbleColor: beautyState.colors.myBubbleColor,
       partnerBubbleBg: beautyState.colors.partnerBubbleBg, partnerBubbleColor: beautyState.colors.partnerBubbleColor
     };
-    if (!beauty.save('global', vars)) return false;
-    const check = beauty.resolve();
-    return Number(check.myBubbleRadiusTL) === radius && Number(check.myBubbleOpacity) === opacity &&
-      String(check.myBubbleBg || '').toLowerCase() === vars.myBubbleBg.toLowerCase() &&
-      String(check.partnerBubbleBg || '').toLowerCase() === vars.partnerBubbleBg.toLowerCase();
+    return !!window.MaoBubbleStyle?.apply('global','',vars,true);
   }
 
   async function mountChatBeauty() {
@@ -602,7 +600,7 @@
     el.page.dataset.r3Bound = '1';
     el.save.onclick = null;
     setText(el.save, '[ SAVE ]');
-    if (el.hint) el.hint.textContent = '写入原有聊天美化全局配置（beauty_chat_global_v1）；完整气泡细节编辑仍沿用项目现有 beauty/beauty.html，不覆盖已定稿的 V19 聊天视觉。';
+    if (el.hint) el.hint.textContent = '保存后主动应用到聊天普通文字的颜色、透明度和圆角；原有全局配置（beauty_chat_global_v1）保留，恢复原稿不删除预设。';
     try {
       await loadModules(BEAUTY_MODULES);
     } catch (error) {
@@ -625,10 +623,16 @@
       markBeautyPreset();
       paintBeautyPreview();
     });
+    if (el.restore) el.restore.addEventListener('click', event => {
+      event.preventDefault();
+      if (window.MaoBubbleStyle?.clear('global')) { readBeautyConfig(); setText(el.save, '[ SAVE ]'); }
+      else setText(el.save, '[ RETRY ]');
+    });
     el.save.addEventListener('click', event => {
       event.preventDefault();
       event.stopImmediatePropagation();
       if (saveBeautyConfig()) {
+        if (el.restore) el.restore.disabled = false;
         setText(el.save, '[ SAVED ]');
         if (host && host.close) host.close();
       } else {

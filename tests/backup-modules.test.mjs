@@ -260,3 +260,14 @@ test('scoped explicit tone restores and unrelated module restore leaves tone unt
   assert.equal(tools.restoreIncoming({diary_entry_001:'new'},'diary',{}),true);
   assert.equal(storage.getItem(key),'light');
 });
+
+test('作品字体附件只属于 themes 与全量备份，不能借其他分类导入',()=>{
+  const {reg,tools}=browser();
+  const db='maomao-theme-package-fonts',key='maomao_theme_packages_v2';
+  assert.ok(reg.belongsTo('themes',key));
+  assert.ok(!reg.belongsTo('chats',key));
+  assert.ok(tools.backupTargets('themes').some(x=>x.db===db));
+  assert.ok(tools.backupTargets().some(x=>x.db===db));
+  assert.ok(!tools.backupTargets('chats').some(x=>x.db===db));
+  assert.match(tools.validateBackup(validPackage('chats',{chat_history_a:'[]'},{[db]:{fonts:[]}})),/不属于该模块/);
+});

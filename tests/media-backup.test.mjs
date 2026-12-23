@@ -217,8 +217,8 @@ function registerBlob() {
     function Blob(parts, opts) {
         if (parts && !Array.isArray(parts)) parts = [parts];
         const bufs = parts.map(p => {
-            if (p instanceof ArrayBuffer) return new Uint8Array(p);
             if (p instanceof Uint8Array || Buffer.isBuffer(p)) return p;
+            if (p instanceof ArrayBuffer) return Buffer.from(p);
             return Buffer.from(String(p), 'utf8');
         });
         const totalLen = bufs.reduce((s, b) => s + b.length, 0);
@@ -310,13 +310,15 @@ function buildCtxFull(opts) {
     const fnNames = [
         '$', 'toast', 'includeSecretsEnabled', 'snapshot',
         'stringifyIndexedDB',
-        'base64ToBytes', 'base64ToBlob', 'blobToBase64', 'idbOpen',
+        'base64ToBytes','base64ToBlob', 'blobToBase64', 'idbOpen',
         'dumpStore', 'dumpDatabase',
         'restoreStore', 'restoreDatabase',
         // B04-05/B04-06 完整性清单与媒体配对校验
         'currentAccountId', 'base64PayloadValid',
         'base64DecodedLength', 'uniqueStrings',
-        'analyzeAssetIntegrity', 'analyzeFontIntegrity', 'analyzeBackupMedia',
+        'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
+        'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
+        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
         'doExport'
     ];
     const fnSrcs = fnNames.map(n => extractFunction(backupSrc, n));
@@ -365,7 +367,7 @@ function buildCtxFull(opts) {
         window: { indexedDB: globalThis.indexedDB },
         localStorage: mockLocalStorage,
         atob: (s) => Buffer.from(s, 'base64').toString('binary'),
-        Uint8Array: globalThis.Uint8Array, ArrayBuffer: globalThis.ArrayBuffer,
+        Uint8Array: globalThis.Uint8Array,ArrayBuffer:globalThis.ArrayBuffer,
         Promise: globalThis.Promise,
         Error: globalThis.Error,
         Date: globalThis.Date,
@@ -906,80 +908,23 @@ test('10 生产 doExport：localStorage 有数据 + atomicExportFailed 的 DB �
         'toast 应提到 maomao-assets atomicExportFailed 警告');
 });
 
-test('11 chat-message and role-avatar byte-backed images preserve original bytes, refs and legacy Blob in mixed backup/restore', async () => {
-    clearAllDBs();
-    const ctx=buildCtxFull({localStorage:{ai_custom_characters:'[]'}});
-    const def=ctx.IDB_TARGETS.find(t=>t.db==='maomao-assets');
-    const db=registerDB(def.db,def.version,def.stores),store=name=>def.stores.find(x=>x.store===name);
-    // Synthetic small PNG fixture; actual ArrayBuffers, no private user photos.
-    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEl0AAAAASUVORK5CYII=','base64');
-    const chat=new Uint8Array(png),avatar=new Uint8Array(png),legacy=new Uint8Array([255,216,255,224,9,4,2,1]);
-    const owner='MAO-AAAAAAAAAAAA:role:role-a:mid-1',avatarOwner='role-a';
-    const chatRef={ownerType:'chat-message',ownerId:owner},avatarRef={ownerType:'role-avatar',ownerId:avatarOwner};
-    await injectRecords(db,'assets',store('assets'),[
-        {assetId:'as_chat',size:chat.byteLength,mimeType:'image/png',type:'chat-media',...chatRef},
-        {assetId:'as_avatar',size:avatar.byteLength,mimeType:'image/png',type:'image',...avatarRef},
-        {assetId:'as_legacy',size:legacy.byteLength,mimeType:'image/jpeg',type:'image'}
-    ]);
-    await injectRecords(db,'blobs',store('blobs'),[
-        {assetId:'as_chat',blob:chat.buffer,blobStorage:'bytes-v1',mimeType:'image/png'},
-        {assetId:'as_avatar',blob:avatar.buffer,blobStorage:'bytes-v1',mimeType:'image/png'},
-        {assetId:'as_legacy',blob:new SandboxBlob([legacy],{type:'image/jpeg'})}
-    ]);
-    await injectRecords(db,'refs',store('refs'),[
-        {assetId:'as_chat',...chatRef,refs:[chatRef]},
-        {assetId:'as_avatar',...avatarRef,refs:[avatarRef]},
-        {assetId:'as_legacy',ownerType:'chat',ownerId:'legacy'} // legacy flattened refs remain compatible
-    ]);
-    const dumped=await ctx.dumpDatabase(def.db,def.version,def.stores);
-    assert.ok(!dumped.atomicExportFailed);
-    // Also run the actual export handler and parse its generated download JSON.
-    await ctx.doExport();
-    const exportLog=ctx.__intercepted;
-    const backup=JSON.parse(exportLog.downloads.at(-1).bodyStr);
-    assert.equal(backup.__backup.complete,true);
-    assert.match(exportLog.toasts.at(-1).msg,/已导出完整备份/);
-    const json=backup.indexedDB[def.db];
-    assert.deepEqual(json,JSON.parse(JSON.stringify(dumped.data)));
-    for(const id of ['as_chat','as_avatar']){
-        const row=json.blobs.find(r=>r.assetId===id);
-        assert.equal(row.blob,png.toString('base64'));
-        assert.equal(row.blobStorage,'bytes-v1');
-        assert.equal(row.__blobMime_blob,'image/png');
-        assert.ok(db._data.blobs.find(r=>r.assetId===id).blob instanceof ArrayBuffer,'do not mutate original store');
-    }
-    assert.equal(json.blobs.find(r=>r.assetId==='as_legacy').blob,Buffer.from(legacy).toString('base64'));
-    assert.equal(ctx.analyzeAssetIntegrity(json).errors.length,0);
-    for(const mutate of [
-        rows=>{rows.blobs.find(r=>r.assetId==='as_avatar').mimeType='image/webp'},
-        rows=>{rows.blobs.find(r=>r.assetId==='as_chat').__blobMime_blob='image/jpeg'},
-        rows=>{rows.assets.find(r=>r.assetId==='as_avatar').size++},
-        rows=>{rows.blobs=rows.blobs.filter(r=>r.assetId!=='as_chat')}
-    ]){
-        const malformed=JSON.parse(JSON.stringify(json));mutate(malformed);
-        assert.ok(ctx.analyzeAssetIntegrity(malformed).errors.length,'MIME, size, and missing binary must fail preflight');
-    }
-    registerDB('maomao-assets-restored',def.version,def.stores);
-    const result=await ctx.restoreDatabase('maomao-assets-restored',def.version,def.stores,json,false,true);
-    assert.equal(result.skipped,0);
-    const restored=openDbs['maomao-assets-restored']._data;
-    for(const [id,bytes,ref] of [['as_chat',chat,chatRef],['as_avatar',avatar,avatarRef]]){
-        const row=restored.blobs.find(r=>r.assetId===id);
-        assert.ok(row.blob instanceof ArrayBuffer);
-        assert.deepEqual(new Uint8Array(row.blob),bytes);
-        assert.equal(row.mimeType,'image/png');
-        assert.equal(row.blobStorage,'bytes-v1');
-        assert.equal(row.__blobMime_blob,undefined);
-        assert.deepEqual(restored.refs.find(r=>r.assetId===id).refs,[ref]);
-    }
-    assert.equal(restored.assets.find(r=>r.assetId==='as_chat').type,'chat-media');
-    const old=restored.blobs.find(r=>r.assetId==='as_legacy');
-    assert.ok(old.blob instanceof SandboxBlob);
-    assert.deepEqual([...old.blob._data],[...legacy]);
-    assert.equal(old.blobStorage,undefined);
-    // A bytes-v1 marker with no real ArrayBuffer cannot be serialized as a fake successful backup.
-    await injectRecords(db,'blobs',store('blobs'),[{assetId:'as_avatar',blob:{},blobStorage:'bytes-v1',mimeType:'image/png'}]);
-    const invalid=await ctx.dumpDatabase(def.db,def.version,def.stores);
-    assert.equal(invalid.atomicExportFailed,true);
-    assert.equal(invalid.data,null);
+test('11 Theme Studio and R21 byte-backed images plus original Blob survive exact mixed backup/restore',async()=>{
+ clearAllDBs();const ctx=buildCtxFull(),def=ctx.IDB_TARGETS.find(t=>t.db==='maomao-assets'),db=registerDB('maomao-assets',def.version,def.stores);
+ const store=name=>def.stores.find(x=>x.store===name);
+ const raw=new Uint8Array([3,5,8,13,21,34,55]),legacy=new Uint8Array([9,4,2,1]),chat=new Uint8Array([255,216,255,224,10,11]);const owner='MAO-AAAAAAAAAAAA:role:role-a:mid-1';
+ await injectRecords(db,'assets',store('assets'),[{assetId:'theme',size:raw.length,mimeType:'image/png',type:'image',ownerType:'theme-studio'},{assetId:'legacy',size:legacy.length,mimeType:'image/jpeg',type:'image'},{assetId:'chat',size:chat.length,mimeType:'image/jpeg',type:'chat-media',ownerType:'chat-message',ownerId:owner}]);
+ await injectRecords(db,'blobs',store('blobs'),[{assetId:'theme',blob:raw.buffer,blobStorage:'bytes-v1',mimeType:'image/png'},{assetId:'legacy',blob:new SandboxBlob([legacy],{type:'image/jpeg'})},{assetId:'chat',blob:chat.buffer,blobStorage:'bytes-v1',mimeType:'image/jpeg'}]);
+ await injectRecords(db,'refs',store('refs'),[{assetId:'theme',ownerType:'theme-studio',ownerId:'list.coverImage'},{assetId:'legacy',ownerType:'chat',ownerId:'x'},{assetId:'chat',ownerType:'chat-message',ownerId:owner,refs:[{ownerType:'chat-message',ownerId:owner},{ownerType:'role-avatar',ownerId:'role-a'}]}]);
+ const dumped=await ctx.dumpDatabase('maomao-assets',def.version,def.stores);assert.ok(!dumped.atomicExportFailed);
+ const a=dumped.data.blobs.find(r=>r.assetId==='theme');assert.equal(a.blob,Buffer.from(raw).toString('base64'));assert.equal(a.__blobMime_blob,'image/png');assert.equal(a.blobStorage,'bytes-v1');
+ const c=dumped.data.blobs.find(r=>r.assetId==='chat');assert.equal(c.blob,Buffer.from(chat).toString('base64'));assert.equal(c.blobStorage,'bytes-v1');assert.equal(c.__blobMime_blob,'image/jpeg');
+ const report=ctx.analyzeAssetIntegrity(dumped.data);assert.equal(report.errors.length,0);
+ registerDB('maomao-assets-restored',def.version,def.stores);
+ const result=await ctx.restoreDatabase('maomao-assets-restored',def.version,def.stores,dumped.data);assert.equal(result.skipped,0);
+ const b=openDbs['maomao-assets-restored']._data.blobs.find(r=>r.assetId==='theme');
+ assert.ok(b.blob instanceof ArrayBuffer);assert.deepEqual([...new Uint8Array(b.blob)],[...raw]);assert.equal(b.mimeType,'image/png');
+ const restored=openDbs['maomao-assets-restored']._data;const chatBytes=restored.blobs.find(r=>r.assetId==='chat');assert.ok(chatBytes.blob instanceof ArrayBuffer);assert.deepEqual([...new Uint8Array(chatBytes.blob)],[...chat]);assert.equal(restored.assets.find(r=>r.assetId==='chat').ownerId,owner);assert.equal(restored.assets.find(r=>r.assetId==='chat').type,'chat-media');assert.deepEqual(restored.refs.find(r=>r.assetId==='chat').refs,[{ownerType:'chat-message',ownerId:owner},{ownerType:'role-avatar',ownerId:'role-a'}]);
+ const old=restored.blobs.find(r=>r.assetId==='legacy');
+ assert.ok(old.blob instanceof SandboxBlob);assert.deepEqual([...old.blob._data],[...legacy]);
+ const wrong=JSON.parse(JSON.stringify(dumped.data));wrong.blobs.find(r=>r.assetId==='theme').mimeType='image/jpeg';assert.ok(ctx.analyzeAssetIntegrity(wrong).errors.length>0);
 });

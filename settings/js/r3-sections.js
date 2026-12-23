@@ -49,7 +49,26 @@
       const host=document.querySelector('[data-v9-page="'+owner.querySelector('.lp-num').textContent.trim()+'"]');
       const activate=()=>{
         const button=host.shadowRoot?.querySelector(editors[id]);
-        if (button) button.click();
+        if (button) {
+          button.click();
+          // Reuse the confirmed R3 source page verbatim; only its exit destination
+          // depends on the explicit workbench route. Native save/close handlers run first.
+          const query=new URLSearchParams(location.search);
+          if(query.get('workbench')==='1'&&query.get('sub')===id&&['font-manager','icon-manager'].includes(id)){
+            const editor=host.shadowRoot.querySelector(id==='font-manager'?'#fontsPage':'#iconsPage');
+            if(editor){
+              const back=editor.querySelector('[data-close]');
+              if(back)back.setAttribute('aria-label','返回美化工作台');
+              let entered=editor.classList.contains('active');
+              const observer=new MutationObserver(()=>{
+                if(editor.classList.contains('active'))entered=true;
+                else if(entered){observer.disconnect();location.href='../theme-studio/workbench.html';}
+              });
+              observer.observe(editor,{attributes:true,attributeFilter:['class']});
+              window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+            }
+          }
+        }
         else if (attempts++<100) requestAnimationFrame(activate);
       };
       let attempts=0;

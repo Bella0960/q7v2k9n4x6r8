@@ -8,11 +8,11 @@
   var SPECS = {
     list: {
       headerBg: ['color','#FFFFFF'], listBg: ['color','#FFFFFF'],
-      itemBg: ['color','#F5F5F5'], textColor: ['color','#111111'],
+      itemBg: ['color','#F5F5F5'], textColor: ['color','#111111'], nameAlign:['choice','left',['left','center','right']],
       itemRadius: ['number',14,0,30], itemGap: ['number',8,0,26],
       avatarRadius: ['number',50,0,50], titleSize: ['number',12,10,20],
       headerText: ['color','#111111'], headerSubText: ['color','#777777'],
-      headerTitleSize: ['number',23,15,32],
+      headerTitleSize: ['number',23,15,32], navTextSize: ['number',10,8,14],
       coverOpacity: ['number',100,0,100], coverPosition: ['number',50,0,100],
       stageBg: ['color','#FFFFFF'],
       musicBg: ['color','#F5F5F5'], musicText: ['color','#111111'],
@@ -24,7 +24,7 @@
     },
     detail: {
       headerBg: ['color','#FFFFFF'], headerText: ['color','#111111'],
-      headerSize: ['number',14,11,22], chatBg: ['color','#F7F7F9'],
+      headerSize: ['number',14,11,22], nameAlign:['choice','left',['left','center','right']], chatBg: ['color','#F7F7F9'],
       composerBg: ['color','#F4F4F6'], inputBg: ['color','#FFFFFF'],
       inputRadius: ['number',18,0,32], sendBg: ['color','#111111'],
       dateColor: ['color','#999999'], inputText: ['color','#777777'],
@@ -46,6 +46,8 @@
       var value = input[key], field = spec[key];
       if (field[0] === 'color') {
         if (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)) out[key] = value;
+      } else if (field[0] === 'choice') {
+        if (typeof value==='string' && field[2].includes(value)) out[key]=value;
       } else if (field[0] === 'asset') {
         if (typeof value === 'string' && (/^as_[A-Z2-7]{32}$/.test(value) || value === '')) out[key] = value;
       } else if (value !== null && value !== '' && Number.isFinite(Number(value))) {
@@ -55,7 +57,7 @@
     return out;
   }
   function empty() {
-    return { v: 1, enabled: { list: false, detail: false }, list: defaults('list'),
+    return { v: 1, enabled: { list: false, detail: false }, liveEnabled: { list: false, detail: false }, list: defaults('list'),
       detail: defaults('detail'), presets: [], updatedAt: 0 };
   }
   function normalize(value) {
@@ -63,6 +65,9 @@
     if (!value || value.v !== 1 || typeof value !== 'object') return out;
     out.enabled.list = !!(value.enabled && value.enabled.list === true);
     out.enabled.detail = !!(value.enabled && value.enabled.detail === true);
+    // Old archived enabled flags never silently alter the currently signed visual.
+    out.liveEnabled.list = !!(value.liveEnabled && value.liveEnabled.list === true);
+    out.liveEnabled.detail = !!(value.liveEnabled && value.liveEnabled.detail === true);
     out.list = clean('list', value.list);
     out.detail = clean('detail', value.detail);
     if (Array.isArray(value.presets)) {

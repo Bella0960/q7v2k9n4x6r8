@@ -29,7 +29,8 @@
     ['headerBg','顶部背景','标题与封面'],
     ['headerText','顶部标题颜色','标题与封面'],
     ['headerSubText','旧版副标题颜色（当前不展示）','旧版保留参数'],
-    ['headerTitleSize','顶部标题字号','标题与封面'],
+    ['navTextSize','导航文字字号','标题与封面'],
+    ['headerTitleSize','旧版标题字号（当前不展示）','旧版保留参数'],
     ['coverOpacity','封面显示浓度','标题与封面'],
     ['coverPosition','封面上下位置','标题与封面'],
     ['stageBg','卡片底纸颜色','主页结构'],
@@ -45,6 +46,7 @@
     ['avatarRadius','头像圆角','头像与文字'],
     ['avatarSize','头像尺寸','头像与文字'],
     ['textColor','昵称颜色','头像与文字'],
+    ['nameAlign','昵称位置','头像与文字'],
     ['titleSize','昵称字号','头像与文字'],
     ['previewColor','消息摘要颜色','头像与文字'],
     ['previewSize','消息摘要字号','头像与文字'],
@@ -53,6 +55,7 @@
   var DETAIL = [
     ['headerBg','顶部背景','顶部栏'],
     ['headerText','角色名称颜色','顶部栏'],
+    ['nameAlign','角色名称位置','顶部栏'],
     ['headerSize','角色名称字号','顶部栏'],
     ['headerHeight','顶部栏高度','顶部栏'],
     ['chatBg','对话背景颜色','消息区域'],
@@ -64,12 +67,12 @@
     ['inputBg','输入框背景','底部输入'],
     ['inputText','输入框提示颜色','底部输入'],
     ['inputRadius','输入框圆角','底部输入'],
-    ['sendBg','发送按钮颜色','底部输入']
+    ['sendBg','发送文字颜色','底部输入']
   ];
   var state = api.read();
   var drafts = { list: api.clean('list',state.list), detail: api.clean('detail',state.detail), bubble: {} };
   var tab = 'list', scope = 'global', noticeTimer, chosenImageSlot = null;
-  var photoLeases = Object.create(null);
+  var photoLeases = Object.create(null), previewAway=false;
   var imageFields = {list:[['coverImage','聊天主页封面','封面图片'],['listImage','聊天卡片底纸','列表图片']], detail:[['chatImage','聊天背景图','背景图片']]};
   var $ = function (id) { return document.getElementById(id); };
   function toast(message) {
@@ -88,14 +91,14 @@
   }
   function loadBubble() {
     var beauty=window.ChatBeauty;
-    var config=beauty && beauty.resolve ? beauty.resolve(scope==='global'?null:scope) : {};
+    var config=window.MaoBubbleStyle?.draft(scope==='global'?'global':'role',scope==='global'?'':scope)||(beauty && beauty.resolve ? beauty.resolve(scope==='global'?null:scope) : {});
     drafts.bubble=cleanBubble(config);
   }
   function fieldsFor(group) {
     if(group==='bubble')return BUBBLE;
     var pairs=(group==='list'?LIST:DETAIL).concat(api.EXTENSION_FIELDS[group]||[]);
     return pairs.filter(function(pair){
-      var spec=api.SPECS[group][pair[0]];return spec&&spec[0]!=='asset';
+      var spec=api.SPECS[group][pair[0]];return spec&&spec[0]!=='asset'&&!['headerSubText','headerTitleSize','musicBg','musicText'].includes(pair[0]);
     }).map(function(pair){
       var spec=api.SPECS[group][pair[0]];
       var unit=pair[3]||(pair[0]==='avatarRadius'||pair[0]==='coverPosition'||
@@ -103,27 +106,44 @@
       return [pair[0],pair[1],spec[0],spec[1],spec[2],spec[3],unit,pair[2]];
     });
   }
+  var sectionState=Object.create(null);
   function drawFields() {
-    $('editorFields').replaceChildren();
-    var lastSection='';
+    var editor=$('editorFields'),groupTab=tab,previousTab=editor.dataset.tab;
+    if(previousTab&&sectionState[previousTab])editor.querySelectorAll('.field-folder').forEach(function(section){sectionState[previousTab][section.dataset.section]=section.open;});
+    editor.dataset.tab=groupTab;
+    if(window.MaoWorkbenchSlider)editor.querySelectorAll('input[type=range]').forEach(function(input){window.MaoWorkbenchSlider.cancel(input);});
+    editor.replaceChildren();
+    var groups=new Map(),opened=sectionState[groupTab]||(sectionState[groupTab]=Object.create(null));
     fieldsFor(tab).forEach(function(field){
-      if(field[7] && field[7]!==lastSection){
-        var section=document.createElement('p');section.className='field-section';
-        section.textContent=field[7];$('editorFields').appendChild(section);
-        lastSection=field[7];
+      var title=field[7]||'基础设置';
+      var group=groups.get(title);
+      if(!group){
+        var section=document.createElement('details');section.className='field-folder';section.dataset.section=title;
+        var summary=document.createElement('summary');summary.className='field-section';
+        var number=document.createElement('span');number.className='field-section-index';number.textContent=String(groups.size+1).padStart(2,'0');
+        var name=document.createElement('span');name.className='field-section-name';name.textContent=title;
+        summary.append(number,name);section.append(summary);
+        group=document.createElement('div');group.className='field-folder-grid';section.append(group);groups.set(title,group);
+        section.open=Object.hasOwn(opened,title)?opened[title]:groups.size===1;opened[title]=section.open;
+        section.addEventListener('toggle',function(){if(section.isConnected)opened[title]=section.open;});
+        editor.append(section);
       }
       var wrap=document.createElement('div');wrap.className='field';
       var label=document.createElement('label');label.htmlFor='edit-'+field[0];label.textContent=field[1];
       var output=document.createElement('output');label.appendChild(output);
-      var input=document.createElement('input');input.id='edit-'+field[0];
-      input.dataset.key=field[0];input.type=field[2]==='color'?'color':'range';
+      var input=document.createElement(field[2]==='choice'?'select':'input');input.id='edit-'+field[0];
+      input.dataset.key=field[0];
+      var labels={left:'靠左',center:'居中',right:'靠右'};
+      if(field[2]==='choice'){field[4].forEach(function(value){var option=document.createElement('option');option.value=value;option.textContent=labels[value]||value;input.append(option);});}
+      else input.type=field[2]==='color'?'color':'range';
       if(field[2]==='number'){input.min=field[4];input.max=field[5];input.step='1';}
-      input.value=String(drafts[tab][field[0]]); output.textContent=input.value+(field[6]||'');
-      input.addEventListener('input',function(){
-        var value=field[2]==='color'?input.value:Number(input.value);
-        drafts[tab][field[0]]=value;output.textContent=input.value+(field[6]||'');drawPreview();
+      input.value=String(drafts[groupTab][field[0]]); output.textContent=field[2]==='choice'?labels[input.value]:input.value+(field[6]||'');
+      input.addEventListener(field[2]==='choice'?'change':'input',function(){
+        var value=field[2]==='color'||field[2]==='choice'?input.value:Number(input.value);
+        drafts[groupTab][field[0]]=value;output.textContent=field[2]==='choice'?labels[value]:input.value+(field[6]||'');if(tab===groupTab)drawPreview();
       });
-      wrap.appendChild(label);wrap.appendChild(input);$('editorFields').appendChild(wrap);
+      wrap.appendChild(label);wrap.appendChild(input);group.appendChild(wrap);
+      if(input.type==='range'&&window.MaoWorkbenchSlider)window.MaoWorkbenchSlider.install(input);
     });
   }
   function cssValue(group,key) {
@@ -137,9 +157,9 @@
     if(old && old.asset)old.asset.revoke();
     var current={id:id||''};photoLeases[slot]=current;
     stage.style.removeProperty(cssName);
-    if(!id || !window.MAOMAOThemeStudioAssets)return;
+    if(!id || previewAway || document.hidden || !window.MAOMAOThemeStudioAssets)return;
     window.MAOMAOThemeStudioAssets.resolve(id).then(function(asset){
-      if(photoLeases[slot]!==current){if(asset)asset.revoke();return;}
+      if(photoLeases[slot]!==current||previewAway||document.hidden){if(asset)asset.revoke();return;}
       if(!asset)return;
       current.asset=asset;
       stage.style.setProperty(cssName,'url("'+asset.url.replace(/["\\]/g,'')+'")');
@@ -157,19 +177,21 @@
         stage.style.setProperty('--p-'+group+'-'+api.cssKey(key),value);
       });
     });
-    applyPhotoPreview('list.coverImage','--p-list-cover-image',drafts.list.coverImage);
-    applyPhotoPreview('list.listImage','--p-list-paper-image',drafts.list.listImage);
-    applyPhotoPreview('detail.chatImage','--p-detail-chat-image',drafts.detail.chatImage);
+    stage.style.setProperty('--p-list-name-justify',{left:'flex-start',center:'center',right:'flex-end'}[drafts.list.nameAlign]||'flex-start');
+    applyPhotoPreview('list.coverImage','--p-list-cover-image',tab==='list'?drafts.list.coverImage:'');
+    applyPhotoPreview('list.listImage','--p-list-paper-image',tab==='list'?drafts.list.listImage:'');
+    applyPhotoPreview('detail.chatImage','--p-detail-chat-image',tab==='list'?'':drafts.detail.chatImage);
     var bubble=drafts.bubble;
-    stage.style.setProperty('--p-my-bg',bubble.myBubbleBg);
+    function previewColor(hex,opacity){return 'rgba('+[1,3,5].map(function(i){return parseInt(hex.slice(i,i+2),16);}).join(',')+','+(opacity/100)+')';}
+    stage.style.setProperty('--p-my-bg',previewColor(bubble.myBubbleBg,bubble.myBubbleOpacity));
     stage.style.setProperty('--p-my-text',bubble.myBubbleColor);
-    stage.style.setProperty('--p-partner-bg',bubble.partnerBubbleBg);
+    stage.style.setProperty('--p-partner-bg',previewColor(bubble.partnerBubbleBg,bubble.partnerBubbleOpacity));
     stage.style.setProperty('--p-partner-text',bubble.partnerBubbleColor);
     stage.style.setProperty('--p-bubble-width',bubble.bubbleMaxWidth+'%');
     stage.style.setProperty('--p-my-radius',bubble.myBubbleRadiusSize+'px');
     stage.style.setProperty('--p-partner-radius',bubble.partnerBubbleRadiusSize+'px');
-    stage.style.setProperty('--p-my-pad',(bubble.myBubblePadding-2)+'px '+(bubble.myBubblePadding+1)+'px');
-    stage.style.setProperty('--p-partner-pad',(bubble.partnerBubblePadding-2)+'px '+(bubble.partnerBubblePadding+1)+'px');
+    stage.style.setProperty('--p-my-pad',(bubble.myBubblePadding-0.5)+'px '+(bubble.myBubblePadding+3)+'px');
+    stage.style.setProperty('--p-partner-pad',(bubble.partnerBubblePadding-0.5)+'px '+(bubble.partnerBubblePadding+3)+'px');
     stage.style.setProperty('--p-my-tail-size',bubble.myBubbleTailSize+'px');
     stage.style.setProperty('--p-partner-tail-size',bubble.partnerBubbleTailSize+'px');
     stage.style.setProperty('--p-my-border-width',bubble.myBubbleBorderWidth+'px');
@@ -179,8 +201,8 @@
     stage.style.setProperty('--p-my-font-size',bubble.myBubbleFontSize+'px');
     stage.style.setProperty('--p-partner-font-size',bubble.partnerBubbleFontSize+'px');
     $('mockMessages').style.gap=bubble.bubbleGap+'px';
-    document.querySelector('.mock-bubble-row.mine .mock-bubble').style.opacity=bubble.myBubbleOpacity/100;
-    document.querySelector('.mock-bubble-row.partner .mock-bubble').style.opacity=bubble.partnerBubbleOpacity/100;
+    document.querySelector('.mock-bubble-row.mine .mock-bubble').style.removeProperty('opacity');
+    document.querySelector('.mock-bubble-row.partner .mock-bubble').style.removeProperty('opacity');
     document.querySelectorAll('.mock-bubble-avatar').forEach(function(el){
       el.style.width=Math.round(bubble.avatarSize*.72)+'px';
       el.style.height=Math.round(bubble.avatarSize*.72)+'px';
@@ -196,10 +218,10 @@
       var key=row[0],slot=tab+'.'+key,id=drafts[tab][key];
       var wrap=document.createElement('div');wrap.className='image-slot';
       var thumb=document.createElement('div');thumb.className='image-thumb';thumb.textContent=id?'素材':'空';
-      if(id && window.MAOMAOThemeStudioAssets){
+      if(id && !previewAway && !document.hidden && window.MAOMAOThemeStudioAssets){
         window.MAOMAOThemeStudioAssets.resolve(id).then(function(asset){
           if(!asset)return;
-          if(!thumb.isConnected){asset.revoke();return;}
+          if(!thumb.isConnected||previewAway||document.hidden){asset.revoke();return;}
           var previous=thumb._asset;
           if(previous)previous.revoke();
           thumb._asset=asset;thumb.style.backgroundImage='url("'+asset.url+'")';thumb.textContent='';
@@ -222,10 +244,11 @@
     previewStyles();
     var showList=tab==='list';
     $('mockList').hidden=!showList;$('mockDetail').hidden=showList;
-    $('previewLabel').textContent=showList?'聊天主页 · 当前结构':tab==='detail'?'聊天详情':'聊天气泡';
-    $('previewSwitch').hidden=!showList;
-    $('mockNativeHeader').hidden=$('previewMode').value==='wechat';
-    $('mockWechatHeader').hidden=$('previewMode').value!=='wechat';
+    $('previewLabel').textContent=showList?'聊天主页 · 应用后效果':tab==='detail'?'聊天详情':'聊天气泡';
+    // Historical mock is retained for compatibility but never shown in the new workbench.
+    $('previewSwitch').hidden=true;
+    $('mockNativeHeader').hidden=false;
+    $('mockWechatHeader').hidden=true;
   }
   function renderPresets() {
     var box=$('presetList');box.replaceChildren();
@@ -250,24 +273,27 @@
     });
   }
   function setTab(next) {
-    tab=next;
+    tab=next;document.documentElement.dataset.edition=next;
+    $('editionIndex').textContent=next==='list'?'01':next==='detail'?'02':'03';
+    $('editionEnglish').textContent=next==='list'?'Index.':next==='detail'?'Dialogue.':'Forms.';
+    $('editionChinese').textContent=next==='list'?'聊天主页':next==='detail'?'聊天详情':'聊天气泡';
     document.querySelectorAll('[data-tab]').forEach(function(btn){
       var selected=btn.dataset.tab===next;
       btn.classList.toggle('selected',selected);btn.setAttribute('aria-pressed',String(selected));
     });
     $('panelTitle').textContent=next==='list'?'聊天主页':next==='detail'?'聊天详情':'聊天气泡';
-    $('panelSubtitle').textContent=next==='bubble'?'全局或角色独立':next==='list'?'封面 · 音乐舱 · 卡片 · 图片':'顶部 · 对话 · 背景 · 输入栏';
-    $('bubbleScopeRow').hidden=next!=='bubble';
+    $('panelSubtitle').textContent=next==='bubble'?'全局或角色独立':next==='list'?'封面 · 列表 · 头像 · 图片':'顶部 · 对话 · 背景 · 输入栏';
+    $('bubbleScopeRow').hidden=next!=='bubble';$('studioComponentLinks').hidden=next!=='bubble';
     $('disableButton').textContent=next==='bubble'?'清除气泡覆盖':'停用当前定制';
     $('editor').scrollTop=0;drawFields();drawPreview();renderImageSlots();renderPresets();
   }
   function saveCurrent() {
     if(tab==='bubble'){
-      if(!window.ChatBeauty||!window.ChatBeauty.save){toast('聊天美化模块未加载');return;}
-      if(!window.ChatBeauty.save(scope,cleanBubble(drafts.bubble))){toast('气泡保存失败，请检查存储空间');return;}
+      if(!window.MaoBubbleStyle){toast('聊天美化模块未加载');return;}
+      if(!window.MaoBubbleStyle.applyDraft(scope==='global'?'global':'role',scope==='global'?'':scope,cleanBubble(drafts.bubble),true)){toast('气泡保存失败：请核对参数或存储空间');return;}
     }else{
       var next=api.read();next[tab]=api.clean(tab,drafts[tab]);
-      next.enabled[tab]=true;next.updatedAt=Date.now();
+      next.enabled[tab]=true;next.liveEnabled[tab]=true;next.updatedAt=Date.now();
       if(!api.save(next)){toast('保存失败，请检查存储空间');return;}
       state=api.read();
     }
@@ -276,12 +302,11 @@
   }
   function disableCurrent() {
     if(tab==='bubble'){
-      if(!window.ChatBeauty||!window.ChatBeauty.save){toast('聊天美化模块未加载');return;}
-      var cleared={};BUBBLE.forEach(function(field){cleared[field[0]]=null;});
-      if(!window.ChatBeauty.save(scope,cleared)){toast('恢复失败，请检查存储空间');return;}
+      if(!window.MaoBubbleStyle){toast('聊天美化模块未加载');return;}
+      if(!window.MaoBubbleStyle.clear(scope==='global'?'global':'role',scope==='global'?'':scope)){toast('恢复失败，请检查存储空间');return;}
       loadBubble();drawFields();drawPreview();toast(scope==='global'?'已恢复原有气泡默认值':'已恢复跟随全局气泡');
     }else{
-      var next=api.read();next.enabled[tab]=false;next.updatedAt=Date.now();
+      var next=api.read();next.enabled[tab]=false;next.liveEnabled[tab]=false;next.updatedAt=Date.now();
       if(!api.save(next)){toast('停用失败，请检查存储空间');return;}
       state=api.read();toast('已停用，原有聊天样式会恢复');
     }
@@ -340,6 +365,7 @@
         var d=defs.filter(function(def){return def[0]===key;})[0];if(!d)continue;
         var value=match[3].trim();
         if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value)){drafts[group][key]=value;found++;}
+        else if(d[1]==='choice'&&d[2].includes(value)){drafts[group][key]=value;found++;}
         else if(d[1]==='number'&&/^-?\d+(?:\.\d+)?(?:px|%)?$/.test(value)){
           var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3]){drafts[group][key]=number;found++;}
         }
@@ -406,9 +432,18 @@
       toast('图片已导入本机，请点「应用到聊天」');
     }).catch(function(error){toast(error&&error.message||'图片导入失败');});
   });
-  window.addEventListener('pagehide',function(){
+  function releasePreviewPhotos(){
     Object.keys(photoLeases).forEach(function(key){if(photoLeases[key].asset)photoLeases[key].asset.revoke();});
-    document.querySelectorAll('.image-thumb').forEach(function(el){if(el._asset)el._asset.revoke();});
-  });
-  populateScopes();loadBubble();setTab('list');
+    photoLeases=Object.create(null);
+    ['--p-list-cover-image','--p-list-paper-image','--p-detail-chat-image'].forEach(function(key){$('previewSurface').style.removeProperty(key);});
+    document.querySelectorAll('.image-thumb').forEach(function(el){if(el._asset){el._asset.revoke();el._asset=null;el.style.removeProperty('background-image');}});
+  }
+  window.addEventListener('pagehide',function(){previewAway=true;releasePreviewPhotos();});
+  window.addEventListener('pageshow',function(){if(previewAway){previewAway=false;drawPreview();renderImageSlots();}});
+  document.addEventListener('visibilitychange',function(){if(document.hidden)releasePreviewPhotos();else if(!previewAway){drawPreview();renderImageSlots();}});
+  var entryParams=new URLSearchParams(location.search);
+  if(entryParams.get('workbench')==='1'){var back=document.querySelector('a.back');if(back){back.href='workbench.html';back.setAttribute('aria-label','返回美化工作台');}}
+  var requestedPanel=entryParams.get('panel');
+  populateScopes();loadBubble();setTab(['list','detail','bubble'].includes(requestedPanel)?requestedPanel:'list');
+  if(window.MaoWorkbenchPreview)window.MaoWorkbenchPreview.install({preview:'#previewSurface',controls:'.preview-caption'});
 })();

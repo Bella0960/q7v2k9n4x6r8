@@ -31,11 +31,8 @@ try {
   });
   await page.reload();
 
-  const tile = page.locator('.app-tile[data-name="聊天美化"]');
-  assert.equal(await tile.count(), 1);
-  assert.equal(await tile.getAttribute('data-href'), 'beauty/beauty.html');
-  await tile.click();
-  await page.waitForURL(/\/beauty\/beauty\.html$/);
+  async function openBeauty(){const tile=page.locator('[data-href="theme-studio/workbench.html"]');assert.equal(await tile.count(),1);assert.equal(await page.locator('[data-href="beauty/beauty.html"]').count(),0);await tile.click();await page.waitForURL('**/theme-studio/workbench.html');await page.locator('details:not([open]):has([data-workbench-panel="bubble"]) > summary').tap();await page.locator('[data-workbench-panel="bubble"]').tap();await page.waitForURL('**/theme-studio/theme-studio.html?**');await page.getByText('高级气泡参数',{exact:true}).tap();await page.waitForURL('**/beauty/beauty.html?**');}
+  await openBeauty();
   await page.waitForFunction(() => document.querySelectorAll('#vbScope option').length > 0);
   assert.equal(await page.locator('#btnRight').textContent(), '保存配置');
   console.log('PASS desktop-beauty-is-standalone-app');
@@ -94,14 +91,13 @@ try {
   console.log('PASS v21-beauty-is-global-not-role-leaked');
 
   await page.goto(server.origin + '/index.html');
-  await page.locator('.app-tile[data-name="聊天美化"]').click();
-  await page.waitForURL(/\/beauty\/beauty\.html$/);
+  await openBeauty();
   await page.waitForFunction(() => document.querySelector('#vbMyBg')?.value.toLowerCase() === '#1c1c1e');
   assert.equal(await page.locator('#vbMyColor').inputValue().then(v => v.toLowerCase()), '#ffffff');
   console.log('PASS beauty-page-reopens-with-saved-values');
 
   await page.locator('.back-btn').click();
-  await page.waitForURL(/\/index\.html$/);
+  await page.waitForURL('**/theme-studio/workbench.html');await page.locator('.nav a').first().tap();await page.waitForURL(/\/index\.html$/);
   console.log('PASS beauty-back-returns-to-real-desktop');
   assert.deepEqual(errors, []);
 } finally {

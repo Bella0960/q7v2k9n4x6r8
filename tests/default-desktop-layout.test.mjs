@@ -24,7 +24,7 @@ test('default home has the clock, duo avatars, photo wall and app quadrants in t
     'clock-lg',
     'app_inspect', 'app_worldbook', 'app_memory', 'app_forum',
     'duo', 'photowall',
-    'app_wallet', 'app_music', 'app_beauty', 'app_theme_store'
+    'app_wallet', 'app_music', 'app_theme_studio', 'app_theme_store'
   ]);
   assert.equal(pages.length, 3);
   assert.equal(pages[1][0], 'app_characters');
@@ -50,10 +50,12 @@ test('every desktop app is assigned exactly once and dock apps stay in the dock'
   const pages = extractDefaultPages(index);
   const assigned = pages.flat();
   const appIds = [...new Set([...index.matchAll(/data-drag="(app_[^"]+)"/g)].map((m) => m[1]))]
-    .filter((id) => id !== 'app_chat' && id !== 'app_shop' && id !== 'app_admin_center');
+    .filter((id) => id !== 'app_chat' && id !== 'app_shop' && id !== 'app_admin_center' && id !== 'app_beauty');
   // The super-admin-only entry is intentionally hidden until account authorization.
   assert.match(index, /data-drag="app_admin_center"[^>]*\bhidden>/);
   assert.equal(new Set(assigned).size, assigned.length, 'default pages must not contain duplicate items');
+  assert.equal(assigned.includes('app_beauty'),false,'retired desktop alias is not assigned');
+  assert.match(index,/function mergeBeautyWorkbench/);assert.match(index,/ds_layout_v14_before_workbench_merge_v1/);
   assert.deepEqual([...assigned].filter((id) => id.startsWith('app_')).sort(), [...appIds].sort());
   assert.match(index, /dock:\s*\['app_chat',\s*'app_shop'\]/);
 });
@@ -165,6 +167,7 @@ function createWidgetManagerHarness(seed = {}) {
   const note = { textContent: 'Original widget instructions' };
   const list = { innerHTML: '', appendChild() {} };
   const document = {
+    createTextNode(text) { return {textContent:String(text)}; },
     getElementById(id) { return id === 'widgetList' ? list : null; },
     querySelector(selector) { return selector === '.page-note' ? note : null; },
     createElement() {
@@ -173,7 +176,7 @@ function createWidgetManagerHarness(seed = {}) {
     }
   };
   const window = {};
-  runInNewContext(instrumented, { document, localStorage: store, window, Set });
+  runInNewContext(instrumented, { document, localStorage: store, window, Set, URLSearchParams, location:{search:''} });
   return { ...window.__desktopLayoutTest, map, store, note };
 }
 

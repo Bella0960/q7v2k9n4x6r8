@@ -8,6 +8,7 @@
   var GLOBAL_KEY = 'beauty_chat_global_v1';
   var ROLE_PREFIX = 'beauty_chat_';
   var APPLIED = 'data-r3-beauty-props';
+  var TEXT_FIELDS = new Set(['myBubble','partnerBubble'].flatMap(function(side){return ['Bg','Color','Opacity','Radius','RadiusTL','RadiusTR','RadiusBR','RadiusBL'].map(function(key){return side+key;});}));
 
   function readVars(key) {
     try {
@@ -27,6 +28,7 @@
   }
   function color(value) {
     var text = String(value || '').trim();
+    if (/url\s*\(|attr\s*\(|[;{}]/i.test(text)) return '';
     return global.CSS && CSS.supports && CSS.supports('color', text) ? text : '';
   }
   function background(bg, opacity) {
@@ -103,66 +105,100 @@
     if (applied.length) node.setAttribute(APPLIED, applied.join(','));
   }
 
-  function apply(runtime) {
-    var stream = document.getElementById('chatStream');
-    if (!stream) return false;
-    // Only nodes marked by set() can have inline properties to remove.
-    stream.querySelectorAll('[' + APPLIED + ']').forEach(clear);
-    stream.style.removeProperty('gap');
-    if (!global.ChatBeauty || typeof global.ChatBeauty.resolve !== 'function') return false;
-    var active = runtime && typeof runtime.current === 'function' ? runtime.current() : null;
-    var roleId = active && active.type === 'role' ? String(active.id) : '';
-    var explicit = Object.assign({}, readVars(GLOBAL_KEY));
-    if (roleId) {
-      var ownVars = readVars(ROLE_PREFIX + roleId);
-      Object.keys(ownVars).forEach(function (key) {
-        if (ownVars[key] !== null && ownVars[key] !== '') explicit[key] = ownVars[key];
-      });
-    }
-    // No saved field means the signed stylesheet already owns every row.
-    // The cleanup above still handles a user reverting to the original style.
-    if (!Object.keys(explicit).some(function (key) { return own(explicit, key); })) return true;
-    var resolved = global.ChatBeauty.resolve(roleId);
-    stream.querySelectorAll('.msg-body').forEach(function (node) {
-      var row = node.closest('.msg');
-      if (row) paintBubble(node, row.classList.contains('me'), explicit, resolved);
-    });
-    if (own(explicit, 'bubbleGap')) stream.style.setProperty('gap', number(resolved.bubbleGap, 30) + 'px');
-    stream.querySelectorAll('.msg').forEach(function (row) {
-      var applied = [];
-      if (own(explicit, 'bubbleMaxWidth')) set(row, 'max-width', number(resolved.bubbleMaxWidth, 85) + '%', applied);
-      if (own(explicit, 'bubbleGapX')) {
-        set(row, 'margin-left', number(resolved.bubbleGapX, 0) + 'px', applied);
-        set(row, 'margin-right', number(resolved.bubbleGapX, 0) + 'px', applied);
-      }
-      if (applied.length) row.setAttribute(APPLIED, applied.join(','));
-    });
-    stream.querySelectorAll('.chat-avatar-mini').forEach(function (avatar) {
-      var applied = [];
-      if (own(explicit, 'avatarSize')) {
-        set(avatar, 'width', number(resolved.avatarSize, 30) + 'px', applied);
-        set(avatar, 'height', number(resolved.avatarSize, 30) + 'px', applied);
-      }
-      if (own(explicit, 'avatarRadius')) set(avatar, 'border-radius', number(resolved.avatarRadius, 50) + '%', applied);
-      if (applied.length) avatar.setAttribute(APPLIED, applied.join(','));
-    });
-    return true;
+  // Preserve the actual legacy fields, but evaluate them once per conversation or settings change.
+  // No selector walks of message rows: CSS handles future streaming, append, and history prepend.
+  var panelVars = [], lastSignature = null, installed = false, styleReady = false;
+  var defsBySelector = [
+    {name:'my',selector:'.msg.me .msg-body'}, {name:'other',selector:'.msg.them .msg-body'},
+    {name:'row',selector:'.msg'}, {name:'avatar',selector:'.chat-avatar-mini'}, {name:'stream',selector:'.stream'},
+    {name:'normal-my',selector:'.msg.me > .msg-body[data-mao-text-bubble]'},
+    {name:'normal-other',selector:'.msg.them > .msg-body[data-mao-text-bubble]'}
+  ];
+  var propertyMap = {
+    my:['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow'],
+    other:['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow'],
+    row:['max-width','margin-left','margin-right'], avatar:['width','height','border-radius'], stream:['gap'],
+    'normal-my':['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow'],'normal-other':['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow']
+  };
+  function ensureStyles() {
+    if (styleReady) return;
+    var style=document.createElement('style');style.id='mao-v21-beauty-scoped-style';
+    style.textContent=defsBySelector.flatMap(function(def){return propertyMap[def.name].map(function(property){
+      var token=def.name+'-'+property;
+      // The additional token selector makes explicit user values win over the signed defaults only while enabled.
+      return '#p-chat[data-mao-beauty-props][data-mao-beauty-props~="'+token+'"] '+def.selector+'{'+property+':var(--mao-v21-'+token+')}';
+    });}).join('\n');
+    document.head.appendChild(style);styleReady=true;
   }
-
-  function install(runtime) {
-    var stream = document.getElementById('chatStream');
-    if (!stream || stream.getAttribute('data-r3-beauty-observed') === '1') return;
-    stream.setAttribute('data-r3-beauty-observed', '1');
-    var scheduled = 0;
-    function schedule() {
-      if (scheduled) return;
-      scheduled = requestAnimationFrame(function () { scheduled = 0; apply(runtime); });
+  function readRaw(key) { try { return global.localStorage.getItem(key); } catch (_) { return null; } }
+  function layer(raw, record, defaults) {
+    var parsed=null;try{var cfg=JSON.parse(raw||'null');parsed=cfg&&cfg.vars;}catch(_){}
+    var result={};
+    if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))Object.keys(parsed).forEach(function(k){
+      if(Object.prototype.hasOwnProperty.call(defaults,k)&&own(parsed,k)&&!(record&&record.values===null&&TEXT_FIELDS.has(k)))result[k]=parsed[k];
+    });
+    return result;
+  }
+  function collector(name,output,onlyText) {
+    return {style:{setProperty:function(property,value){
+      if(!propertyMap[name].includes(property)||onlyText&&!['background-color','color','border-radius'].includes(property))return;
+      output[name+'-'+property]=value;
+    }},setAttribute:function(){}};
+  }
+  function setPanel(panel,values,typed) {
+    var next=Object.keys(values);
+    panelVars.forEach(function(k){if(!Object.prototype.hasOwnProperty.call(values,k))panel.style.removeProperty('--mao-v21-'+k);});
+    next.forEach(function(k){if(panel.style.getPropertyValue('--mao-v21-'+k)!==values[k])panel.style.setProperty('--mao-v21-'+k,values[k]);});
+    panelVars=next;
+    if(next.length){ensureStyles();panel.setAttribute('data-mao-beauty-props',next.join(' '));}else panel.removeAttribute('data-mao-beauty-props');
+    if(typed)panel.setAttribute('data-mao-bubble-custom','1');else panel.removeAttribute('data-mao-bubble-custom');
+  }
+  function apply(runtime) {
+    var panel=document.getElementById('p-chat');if(!panel)return false;
+    var scope=global.__MAO_ACCOUNT_SCOPE__,active=runtime&&typeof runtime.current==='function'?runtime.current():null;
+    if(!active||scope&&scope.ready!==true||!global.ChatBeauty||!global.ChatBeauty.getDefaults){lastSignature=null;setPanel(panel,{},false);global.MaoMessageCardStyle?.paint(document.documentElement,null);return false;}
+    var roleId=active.type==='role'?String(active.id):'';
+    var typed=global.MaoBubbleStyle, globalRaw=readRaw(GLOBAL_KEY), roleRaw=roleId?readRaw(ROLE_PREFIX+roleId):null, typedRaw=typed?readRaw(typed.KEY):null;
+    var signature=JSON.stringify([scope&&scope.accountId,active.type,active.id,globalRaw,roleRaw,typedRaw,global.MaoMessageCardStyle?readRaw(global.MaoMessageCardStyle.KEY):null]);
+    if(signature===lastSignature)return true;
+    lastSignature=signature;
+    var defaults=global.ChatBeauty.getDefaults();
+    var globalRecord=typed&&typed.entry('global'), ownRecord=typed&&typed.entry(active.type,active.id);
+    var common=layer(globalRaw,globalRecord,defaults), role=layer(roleRaw,ownRecord,defaults);
+    var explicit=Object.assign({},common,role), resolved=Object.assign({},defaults,explicit), values={};
+    paintBubble(collector('my',values),true,explicit,resolved);paintBubble(collector('other',values),false,explicit,resolved);
+    var hasTyped=!!(globalRecord&&globalRecord.values||ownRecord&&ownRecord.values);
+    var normalExplicit=Object.assign({},common,globalRecord&&globalRecord.values||{},globalRecord&&globalRecord.values&&globalRecord.extras||{},role,ownRecord&&ownRecord.values||{},ownRecord&&ownRecord.values&&ownRecord.extras||{});
+    var normal=Object.assign({},defaults,normalExplicit);
+    if(own(normalExplicit,'bubbleGap'))set(collector('stream',values),'gap',number(normal.bubbleGap,30)+'px',[]);
+    var row=collector('row',values),avatar=collector('avatar',values);
+    if(own(normalExplicit,'bubbleMaxWidth'))set(row,'max-width',number(normal.bubbleMaxWidth,85)+'%',[]);
+    if(own(normalExplicit,'bubbleGapX')){set(row,'margin-left',number(normal.bubbleGapX,0)+'px',[]);set(row,'margin-right',number(normal.bubbleGapX,0)+'px',[]);}
+    if(own(normalExplicit,'avatarSize')){set(avatar,'width',number(normal.avatarSize,30)+'px',[]);set(avatar,'height',number(normal.avatarSize,30)+'px',[]);}
+    if(own(normalExplicit,'avatarRadius'))set(avatar,'border-radius',number(normal.avatarRadius,50)+'%',[]);
+    // For normal text, keep the hierarchy global legacy -> global typed -> role legacy -> role/group typed.
+    // Tombstones removed only the relevant scoped legacy text properties above, not old unrelated fields.
+    if(hasTyped){
+      paintBubble(collector('normal-my',values),true,normalExplicit,normal);
+      paintBubble(collector('normal-other',values),false,normalExplicit,normal);
     }
-    new MutationObserver(schedule).observe(stream, { childList: true, subtree: true });
-    global.addEventListener('storage', function (event) {
-      var active = runtime && typeof runtime.current === 'function' ? runtime.current() : null;
-      var roleKey = active && active.type === 'role' ? ROLE_PREFIX + active.id : '';
-      if (event.key === GLOBAL_KEY || event.key === roleKey) schedule();
+    setPanel(panel,values,hasTyped);global.MaoMessageCardStyle?.paint(document.documentElement,active);return true;
+  }
+  function install(runtime) {
+    if(installed)return;installed=true;
+    function refresh(){if(!document.hidden)apply(runtime);}
+    global.addEventListener('mao:conversation-open',refresh);
+    global.addEventListener('mao:bubble-optin-change',refresh);
+    global.addEventListener('mao:message-card-style-change',refresh);
+    global.addEventListener('maomao:chat-theme-change',refresh);
+    global.addEventListener('pageshow',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    global.addEventListener('storage',function(event){
+      var active=runtime&&runtime.current&&runtime.current(),a=global.__MAO_ACCOUNT_SCOPE__;
+      var keys=[GLOBAL_KEY,global.MaoBubbleStyle&&global.MaoBubbleStyle.KEY,global.MaoMessageCardStyle&&global.MaoMessageCardStyle.KEY];
+      if(active&&active.type==='role')keys.push(ROLE_PREFIX+active.id);
+      if(a&&a.ready&&a.accountId){var prefix='__mao_account_v1__'+encodeURIComponent(a.accountId)+'__';keys=keys.concat(keys.filter(Boolean).map(function(k){return prefix+k;}));}
+      if(event.key===null||keys.indexOf(event.key)>=0)refresh();
     });
     apply(runtime);
   }

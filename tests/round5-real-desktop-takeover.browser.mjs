@@ -227,9 +227,11 @@ try {
   // ---------- 聊天美化：桌面独立入口 ----------
   await step('05B 聊天美化：桌面独立入口保存并返回真实桌面', async () => {
     await gotoDesktop();
-    const tile = page.locator('[data-drag="app_beauty"]').first();
-    assert.equal(await tile.getAttribute('data-href'), 'beauty/beauty.html');
+    const tile = page.locator('[data-drag="app_theme_studio"]').first();
+    assert.equal(await tile.getAttribute('data-href'), 'theme-studio/workbench.html');
     await tile.click();
+    await page.waitForURL(u => u.pathname === '/theme-studio/workbench.html', { timeout: 12000 });
+    await page.locator('[data-workbench-panel="bubble"]').click();
     await page.waitForURL(u => u.pathname === '/beauty/beauty.html', { timeout: 12000 });
     await page.waitForFunction(() => document.querySelectorAll('#vbScope option').length > 0 && !!document.getElementById('btnRight'));
     const apply = (sel, value) => page.locator(sel).evaluate((el, v) => {
@@ -242,15 +244,17 @@ try {
     await apply('#vbSideRadiusTL', '20');
     await page.locator('#btnRight').click();
     await page.waitForFunction(() => {
-      try { return String(JSON.parse(localStorage.beauty_chat_global_v1 || '{}')?.vars?.myBubbleBg || '').toLowerCase() === '#1c1c1e'; }
+      try { return String(window.MaoBubbleStyle?.selected('global')?.myBubbleBg || '').toLowerCase() === '#1c1c1e'; }
       catch (_) { return false; }
     });
-    const saved = await page.evaluate(() => JSON.parse(localStorage.beauty_chat_global_v1).vars);
+    const saved = await page.evaluate(() => window.MaoBubbleStyle.selected('global'));
     assert.equal(saved.myBubbleBg.toLowerCase(), '#1c1c1e');
     assert.equal(saved.myBubbleColor.toLowerCase(), '#ffffff');
     assert.equal(saved.myBubbleRadiusTL, 20);
     await shot('beauty-saved');
     await page.locator('.back-btn').click();
+    await page.waitForURL(u => u.pathname === '/theme-studio/workbench.html', { timeout: 12000 });
+    await page.locator('a[href="../index.html"]').click();
     await page.waitForURL(u => u.pathname === '/index.html', { timeout: 12000 });
     await page.waitForSelector('.app-tile', { state: 'visible' });
     await page.waitForTimeout(600);

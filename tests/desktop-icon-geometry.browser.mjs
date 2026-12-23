@@ -30,6 +30,7 @@ try{
       assert.ok(defaults.graphics.every(([, href]) => href), 'every launcher entry has a Mao. Soft image');
       assert.equal(new Set(defaults.graphics.map(([, href]) => href)).size, defaults.graphics.length);
       await page.goto(fixture.origin+'/settings/icon-settings.html');
+      await page.locator('.icon-preview[data-id="app_chat"]').scrollIntoViewIfNeeded();
       const preview=page.locator('.icon-preview[data-id="app_chat"] svg');
       await preview.waitFor();
       assert.equal(await preview.getAttribute('viewBox'),'0 0 32 32');
@@ -113,7 +114,7 @@ try{
         // Reproduce the reported arrangement: clock, four apps, duo/photo
         // wall side by side, then four apps directly below the widgets.
         const custom=JSON.parse(original);
-        custom.pages[0]=['clock-lg','app_inspect','app_worldbook','app_memory','app_forum','duo','photowall','app_music','app_wallet','app_beauty','app_theme_store'];
+        custom.pages[0]=['clock-lg','app_inspect','app_worldbook','app_memory','app_forum','duo','photowall','app_music','app_wallet','app_theme_studio','app_theme_store'];
         await page.evaluate(layout=>localStorage.setItem('ds_layout_v14',JSON.stringify(layout)),custom);
         await page.reload({waitUntil:'load',timeout:30000});
         await page.waitForFunction(()=>document.querySelector('#gridPage0 > [data-drag="photowall"]')&&!document.getElementById('gridPage0').classList.contains('is-default-layout'));

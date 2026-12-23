@@ -8,12 +8,14 @@
   <script src="../shared/js/font-loader.js?v=20261102v1"></script>
   <script src="../shared/js/native-feel.js"></script>
   <script src="../shared/js/chat-beauty.js?v=20261112at1"></script>
+  <script src="../shared/js/chat-bubble-optin.js"></script>
   <script src="../shared/js/wallpaper-store.js?v=20261112m2"></script>
   <script src="../shared/js/atmosphere-icons.js?v=20261112i1"></script>
   <script src="./market-expansion.js?v=20261113m2"></script>
   <script src="./collection-store.js?v=20261112m3"></script>
   <script src="./preview-scene.js?v=20261113m7"></script>
   <script src="./storefront.js?v=20261119isolated3"></script>
+  <script src="./font-preview.js"></script>
   <link rel="stylesheet" href="../shared/css/chat-beauty-runtime.css?v=20261031v1">
   <link rel="stylesheet" href="../shared/css/mobile-fit.css">
   <style>
@@ -199,13 +201,14 @@
 <link rel="stylesheet" href="./market-expansion.css?v=20261113m2">
 <link rel="stylesheet" href="./storefront.css?v=20261119isolated3">
 <link rel="stylesheet" href="./preview-scene.css?v=20261113m7">
+<link rel="stylesheet" href="store-editorial.css">
 </head>
 <body>
   <div class="store-app">
     <header class="topbar">
       <button class="back-mark" type="button" id="backButton" aria-label="返回">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18 9 12l6-6"/></svg>
-        <span class="back-copy"><small>RETURN</small><span>返回</span></span>
+
+        <span class="back-copy"><small>[ BACK ]</small></span>
       </button>
       <div class="top-title"><h1>主题商城</h1></div>
       <button class="top-count" type="button" id="myThemesShortcut"><strong id="ownedCount">—</strong><span>我的主题</span></button>
@@ -239,11 +242,11 @@
     var FONT_DB='maomao-font-presets', FONT_STORE='presets';
     var categories=['discover','themes','categories','mine','bubbles','widgets','wallpapers','fonts'];
     var categoryNames={discover:'精选',themes:'主题',bubbles:'聊天气泡',widgets:'小组件',wallpapers:'壁纸',fonts:'字体',mine:'我的主题'};
-    var currentCategory='discover';
+    var currentCategory=new URLSearchParams(location.search).get('category')==='mine'?'mine':'discover';
     var market=window.MAOMAOMarketExpansion;
     var mineFilter='all';
     var fontRecords=[];
-    var fontPreviewUrls={};
+    var fontCount=0, fontCatalogEpoch=0, fontCatalogTx=null, fontPreview=null, storeAway=false;
     var bubbleScopeValue='global';
     var toastTimer=null;
     var defaultThemes=[
@@ -306,7 +309,9 @@
     }
     function availableBubblePresets(){
       var saved=readVisualPresets(),savedIds=saved.map(function(p){return String(p.id);});
-      return builtinBubblePresets.filter(function(p){return savedIds.indexOf(String(p.id))<0;}).concat(saved);
+      // Workbench bubble creations use the same library view; no duplicate storage or demo fallback.
+      var studio=readJSON('maomao_theme_studio_v1',{}),studioPresets=Array.isArray(studio.presets)?studio.presets.filter(function(p){return p&&p.tab==='bubble'&&p.id&&p.values&&typeof p.values==='object';}).map(function(p){return {id:'studio:'+p.id,name:p.name,data:p.values,studio:true};}):[];
+      return builtinBubblePresets.filter(function(p){return savedIds.indexOf(String(p.id))<0;}).concat(saved,studioPresets);
     }
     function readRoles(){
       var roles=readJSON('ai_custom_characters',[]);return Array.isArray(roles)?roles.filter(function(r){return r&&r.id!=null;}):[];
@@ -324,17 +329,16 @@
       select.value=bubbleScopeValue;
       if(!select.value){bubbleScopeValue='global';select.value='global';}
     }
-    function bubbleKeys(){
-      var defs=window.ChatBeauty&&ChatBeauty.getDefaults?ChatBeauty.getDefaults():{};
-      return Object.keys(defs).filter(function(key){return key!=='chatBg'&&key!=='chatBgDim'&&key!=='themePreset';});
+    function bubbleScope(scope){return scope==='global'?{type:'global',id:''}:{type:'role',id:String(scope)};}
+    function formalBubbleValues(preset,scope){
+      if(!window.MaoBubbleStyle||!window.ChatBeauty||!ChatBeauty.resolve)return null;
+      var target=bubbleScope(scope),prepared=MaoBubbleStyle.prepareDraft(target.type,target.id,preset.data||{});
+      return prepared?prepared.values:null;
     }
-    function sameValue(a,b){return JSON.stringify(a)===JSON.stringify(b);}
     function isBubblePresetActive(preset,scope){
-      if(!window.ChatBeauty||!ChatBeauty.resolve)return false;
-      var current=ChatBeauty.resolve(scope==='global'?null:scope),keys=bubbleKeys(),data=preset.data||{};
-      var compared=0;
-      var matches=keys.every(function(key){if(!Object.prototype.hasOwnProperty.call(data,key))return true;compared++;return sameValue(current[key],data[key]);});
-      return matches&&compared>0;
+      var target=bubbleScope(scope),expected=formalBubbleValues(preset,scope);
+      var selected=window.MaoBubbleStyle&&MaoBubbleStyle.selected(target.type,target.id);
+      return !!(expected&&selected&&JSON.stringify(expected)===JSON.stringify(selected));
     }
     function bubbleSampleMarkup(data){
       var my=data.myBubbleBg||'#111111',myColor=data.myBubbleColor||'#fff';
@@ -395,14 +399,14 @@
     }
     function renderBubbles(){
       var presets=availableBubblePresets(),scopeSelect='<div class="scope-row"><label for="bubbleScope">应用范围</label><select id="bubbleScope" class="scope-select"><option value="global">全部聊天 · 全局</option></select></div>';
-      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>页面主题与气泡完全独立，可任意组合</p></div>'+scopeSelect;
+      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>仅应用普通文字气泡颜色、透明度与圆角；页面主题独立</p></div>'+scopeSelect;
       if(!presets.length){
         html+='<div class="empty-state"><strong>这里还没有气泡预设</strong><p>在聊天美化里调好气泡样式，保存为预设后，就会自动出现在这里。</p><button class="action-btn" type="button" data-action="open-beauty">去创建气泡预设</button></div>';
       }else{
         html+='<div class="bubble-list">';
         presets.forEach(function(p){
           var active=isBubblePresetActive(p,bubbleScopeValue);
-          html+='<article class="bubble-card"><div class="bubble-preview"><span class="bubble-preview-label">'+(p.builtin?'BUILT-IN':'BUBBLE PRESET')+'</span>'+bubbleSampleMarkup(p.data)+'</div><div class="bubble-details"><strong>'+esc(p.name||'未命名预设')+'</strong><small>'+(active?'正在使用':(p.builtin?'内置预设':'已保存'))+'</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="bubble-apply" data-id="'+esc(p.id)+'" '+(active?'disabled':'')+'>'+(active?'正在使用':'应用')+'</button></div></article>';
+          html+='<article class="bubble-card"><div class="bubble-preview"><span class="bubble-preview-label">'+(p.builtin?'BUILT-IN':'BUBBLE PRESET')+'</span>'+bubbleSampleMarkup(p.data)+'</div><div class="bubble-details"><strong>'+esc(p.name||'未命名预设')+'</strong><small>'+(active?'正在使用':(p.builtin?'内置预设':'已保存'))+'</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="bubble-apply" data-id="'+esc(p.id)+'" '+(active?'aria-pressed="true"':'aria-pressed="false"')+'>'+(active?'恢复原稿':'应用')+'</button></div></article>';
         });
         html+='</div>';
       }
@@ -419,16 +423,37 @@
         request.onerror=function(){reject(request.error||new Error('字体库读取失败'));};
       });
     }
+    function stopFontCatalog(){
+      fontCatalogEpoch++;
+      if(fontCatalogTx){try{fontCatalogTx.abort();}catch(_){}fontCatalogTx=null;}
+    }
     function loadFonts(){
+      stopFontCatalog();
+      var epoch=fontCatalogEpoch,category=currentCategory;
+      var list=category==='fonts'||category==='mine';
+      if(document.hidden||storeAway)return Promise.resolve(false);
       return openFontDB().then(function(db){
+        if(epoch!==fontCatalogEpoch||document.hidden||storeAway){db.close();return false;}
         return new Promise(function(resolve,reject){
-          var tx=db.transaction(FONT_STORE,'readonly'),req=tx.objectStore(FONT_STORE).getAll();
-          req.onsuccess=function(){fontRecords=req.result||[];};
-          req.onerror=function(){db.close();reject(req.error||new Error('读取字体失败'));};
-          tx.oncomplete=function(){db.close();resolve(fontRecords);};
-          tx.onerror=function(){db.close();reject(tx.error||new Error('读取字体失败'));};
+          var tx=db.transaction(FONT_STORE,'readonly'),store=tx.objectStore(FONT_STORE),next=[],count=0;
+          fontCatalogTx=tx;
+          // Discovery needs the count only. Only the explicit font/mine list
+          // walks records; keep small metadata, never retain the Blob handles.
+          var req=list?store.openCursor():store.count();
+          req.onsuccess=function(){
+            if(epoch!==fontCatalogEpoch||document.hidden||storeAway){try{tx.abort();}catch(_){}return;}
+            if(!list){count=Number(req.result)||0;return;}
+            var cursor=req.result;if(!cursor)return;
+            var r=cursor.value;
+            if(r&&r.id!=null){next.push({id:r.id,name:r.name,type:r.type,createdAt:r.createdAt});count++;}
+            cursor.continue();
+          };
+          tx.oncomplete=function(){db.close();if(fontCatalogTx===tx)fontCatalogTx=null;
+            if(epoch!==fontCatalogEpoch||document.hidden||storeAway||category!==currentCategory){resolve(false);return;}
+            fontCount=count;if(list)fontRecords=next;resolve(true);};
+          tx.onabort=tx.onerror=function(){db.close();if(fontCatalogTx===tx)fontCatalogTx=null;resolve(false);};
         });
-      }).catch(function(){fontRecords=[];});
+      }).catch(function(){return false;});
     }
     function activeFontId(){try{return localStorage.getItem('active_font_preset_id')||'';}catch(e){return '';}}
     function activeFontUrl(){try{return localStorage.getItem('custom_font_url')||'';}catch(e){return '';}}
@@ -474,9 +499,21 @@
     function updateOwnedCount(){
       var owned=getOwned(),presets=readVisualPresets();
       var activeBuiltinCount=builtinBubblePresets.filter(function(p){return isBubblePresetActive(p,bubbleScopeValue);}).length;
-      document.getElementById('ownedCount').textContent=String(owned.length+presets.length+activeBuiltinCount+fontRecords.length+(activeFontUrl()?1:0)).padStart(2,'0');
+      document.getElementById('ownedCount').textContent=String(owned.length+presets.length+activeBuiltinCount+fontCount+(activeFontUrl()?1:0)).padStart(2,'0');
+    }
+    var workSummaryLoader=null;
+    function loadWorksSummary(){
+      if(window.MaoThemePackage)return Promise.resolve(window.MaoThemePackage);
+      if(workSummaryLoader)return workSummaryLoader;
+      workSummaryLoader=new Promise(function(resolve,reject){var el=document.createElement('script'),url=new URL('../shared/js/theme-package.js',location.href),rev=document.querySelector('meta[name="mao-build-release"]');if(rev&&rev.content)url.searchParams.set('mao_rev',rev.content);el.src=url.href;el.onload=function(){if(window.MaoThemePackage)resolve(window.MaoThemePackage);else reject(Error('作品目录未准备好'));};el.onerror=function(){el.remove();reject(Error('作品目录读取失败'));};document.head.appendChild(el);}).catch(function(e){workSummaryLoader=null;throw e;});return workSummaryLoader;
+    }
+    function renderLocalWorks(content){
+      var section=document.createElement('section');section.className='store-local-works';section.id='storeLocalWorks';var heading=document.createElement('div');heading.className='store-works-heading';var sub=document.createElement('small');sub.textContent='WORKBENCH / ARCHIVE';var title=document.createElement('h2');title.textContent='我的工作台作品';var open=document.createElement('a');open.href='../theme-studio/works.html?from=store';open.textContent='[ 管理 ]';heading.append(sub,title,open);var list=document.createElement('div');list.className='store-works-list';list.textContent='正在读取本机作品';section.append(heading,list);content.prepend(section);
+      loadWorksSummary().then(function(api){if(currentCategory!=='mine'||!section.isConnected)return;var r=api.summary();list.replaceChildren();if(!r.ok){list.textContent=r.error;return;}if(!r.value.length){list.textContent='工作台保存的方案会出现在这里。';return;}r.value.forEach(function(item,i){var a=document.createElement('a');a.className='store-work';a.href='../theme-studio/works.html?from=store&id='+encodeURIComponent(item.id);var no=document.createElement('span');no.textContent=String(i+1).padStart(2,'0');var body=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=item.name;meta.textContent=item.capabilities.map(function(c){return c.label;}).join(' / ');body.append(name,meta);a.append(no,body);list.append(a);});}).catch(function(e){if(section.isConnected&&currentCategory==='mine')list.textContent='作品目录暂不可用，请重新打开。';});
     }
     function render(){
+      if(document.hidden||storeAway)return;
+      if(fontPreview)fontPreview.stop();
       var content=document.getElementById('storeContent');
       // An in-place refresh (pageshow, storage change, favorite, apply) must not
       // throw the user back to the top of a long six-theme collection.
@@ -492,28 +529,33 @@
       if(market&&(currentCategory==='wallpapers'||currentCategory==='discover'||currentCategory==='mine'))
         market.loadWallpaper(function(){if(['wallpapers','discover','mine'].indexOf(currentCategory)>=0)render();});
       if(currentCategory==='bubbles')fillScope();
-      if(currentCategory==='fonts')bindFontSpecimens();
-      if(currentCategory==='mine')document.querySelectorAll('[data-filter]').forEach(function(button){button.classList.toggle('active',button.dataset.filter===mineFilter);});
+
+      if(currentCategory==='mine'){document.querySelectorAll('[data-filter]').forEach(function(button){button.classList.toggle('active',button.dataset.filter===mineFilter);});renderLocalWorks(content);}
 
       updateOwnedCount();
       if(previousScroll>0)content.scrollTop=previousScroll;
+      if(currentCategory==='fonts')bindFontSpecimens();
     }
     function setCategory(category){
       if(categories.indexOf(category)<0)return;
       currentCategory=category;render();
       document.getElementById('storeContent').scrollTop=0;
+      loadFonts().then(function(ok){if(ok){if(currentCategory==='fonts'||currentCategory==='mine')render();else updateOwnedCount();}});
     }
     function applyBubblePreset(id){
       var preset=availableBubblePresets().filter(function(p){return String(p.id)===String(id);})[0];
-      if(!preset||!window.ChatBeauty||!ChatBeauty.save){toast('没有找到这条预设，请刷新列表');return;}
-      var scope=bubbleScopeValue;
-      var data=preset.data||{},payload={},keys=bubbleKeys();
-      keys.forEach(function(key){if(Object.prototype.hasOwnProperty.call(data,key))payload[key]=data[key];});
-      if(!Object.keys(payload).length){toast('这条预设没有可应用的气泡参数');return;}
-      if(!ChatBeauty.save(scope,payload)){toast('应用失败，请检查本机存储空间');return;}
+      if(!preset||!window.MaoBubbleStyle){toast('没有找到这条预设，请刷新列表');return;}
+      var scope=bubbleScopeValue,target=bubbleScope(scope);
+      if(scope!=='global'&&!readRoles().some(function(r){return String(r.id)===scope;})){toast('角色不存在，请重新选择');return;}
+      if(isBubblePresetActive(preset,scope)){
+        if(!MaoBubbleStyle.clear(target.type,target.id)){toast('恢复失败，请检查本机存储空间');return;}
+        toast(scope==='global'?'已停用全局气泡美化':'已停用角色气泡美化，跟随全局');render();return;
+      }
+      var values=formalBubbleValues(preset,scope);
+      if(!values){toast('该预设含当前不支持的气泡参数，原配置未修改');return;}
+      if(!MaoBubbleStyle.applyDraft(target.type,target.id,preset.data||{},true)){toast('应用失败，请检查本机存储空间');return;}
       try{window.dispatchEvent(new CustomEvent('maomao:chat-theme-change',{detail:{scope:scope,presetId:preset.id}}));}catch(e){}
-      toast(scope==='global'?'已应用到全部聊天':'已应用到所选角色');
-      render();
+      toast(scope==='global'?'已应用到全部聊天':'已应用到所选角色');render();
     }
     function applyChatListTheme(){
       toast('历史聊天列表主题已退役，当前仅使用 Archive V19');
@@ -557,7 +599,7 @@
         if(!record){toast('字体方案不存在，可能已被删除');return;}
         try{localStorage.setItem('active_font_preset_id',record.id);localStorage.removeItem('custom_font_url');}catch(e){}
         if(window.MAOMAOFontRuntime){
-          if(record.type==='file'&&record.blob)window.MAOMAOFontRuntime.applyBlob(record.blob,record.format||'truetype');
+          if(record.type==='file'){var local=window.MAOMAOFontRuntime.recordBlob?window.MAOMAOFontRuntime.recordBlob(record):record.blob;if(local)window.MAOMAOFontRuntime.applyBlob(local,record.format||'truetype');}
           else if(record.url)window.MAOMAOFontRuntime.applyUrl(record.url,record.format||'woff');
         }
         toast('已应用字体「'+(record.name||'未命名字体')+'」');
@@ -570,17 +612,10 @@
       toast('已恢复系统默认字体');render();
     }
     function bindFontSpecimens(){
-      if(!window.FontFace||!window.URL||!URL.createObjectURL)return;
-      document.querySelectorAll('[data-font-specimen]').forEach(function(el){
-        var record=fontRecords.filter(function(r){return String(r.id)===el.dataset.fontSpecimen;})[0];
-        if(!record)return;
-        var cacheKey=String(record.id);
-        if(!fontPreviewUrls[cacheKey])fontPreviewUrls[cacheKey]=record.type==='file'&&record.blob?URL.createObjectURL(record.blob):(record.url||'');
-        var source=fontPreviewUrls[cacheKey];if(!source)return;
-        var family='StorePreview_'+String(record.id).replace(/[^a-z0-9_-]/gi,'');
-        var face=new FontFace(family,'url("'+String(source).replace(/["']/g,'')+'")');
-        face.load().then(function(loaded){document.fonts.add(loaded);el.style.fontFamily='"'+family+'",sans-serif';}).catch(function(){});
-      });
+      if(!window.MaoStoreFontPreview)return;
+      if(!fontPreview)fontPreview=MaoStoreFontPreview.create(document.getElementById('storeContent'),openFontDBRecord,
+        function(){return currentCategory==='fonts'&&!storeAway&&!document.hidden;});
+      fontPreview.bind();
     }
     function openPage(relative){
       window.location.href=relative;
@@ -624,19 +659,18 @@
       if(event.target&&event.target.id==='bubbleScope'){bubbleScopeValue=event.target.value||'global';render();}
     });
     function refreshAll(){
-      // Immediately re-read the active theme when returning from another page.
-      // Font IndexedDB can be slow and must not delay the visible theme state.
+      if(document.hidden||storeAway)return;
       render();
-      loadFonts().then(function(){
-        if(currentCategory==='fonts'){render();bindFontSpecimens();}
-      });
+      loadFonts().then(function(ok){if(ok){if(currentCategory==='fonts'||currentCategory==='mine')render();else updateOwnedCount();}});
     }
+    function suspendStore(){stopFontCatalog();if(fontPreview)fontPreview.stop();clearTimeout(toastTimer);}
     document.addEventListener('maomao:market-apply-atmosphere',function(){applyTheme('atmosphere');});
-    window.addEventListener('pageshow',refreshAll);
+    window.addEventListener('pagehide',function(){storeAway=true;suspendStore();});
+    window.addEventListener('pageshow',function(){storeAway=false;refreshAll();});
     window.addEventListener('storage',function(event){
-      if(!event.key||[VISUAL_KEY,DELETED_KEY,'beauty_chat_global_v1','maomao_chat_theme_preset','active_font_preset_id',OWN_KEY,CHAT_LIST_THEME_KEY].indexOf(event.key)>=0)refreshAll();
+      if(!document.hidden&&!storeAway&&(!event.key||[VISUAL_KEY,DELETED_KEY,'beauty_chat_global_v1','maomao_chat_theme_preset','active_font_preset_id',OWN_KEY,CHAT_LIST_THEME_KEY].indexOf(event.key)>=0))refreshAll();
     });
-    document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshAll();});
+    document.addEventListener('visibilitychange',function(){if(document.hidden)suspendStore();else refreshAll();});
     window.MAOMAOStorefront.init({themes:defaultThemes, market:market, render:render,
       navigate:setCategory, applyTheme:applyTheme, toast:toast, scope:function(){return bubbleScopeValue;},
       roles:function(){return readRoles().map(function(role){return {id:String(role.id),name:role.name||''};});},
@@ -644,7 +678,7 @@
     document.querySelectorAll('#categoryNav button').forEach(function(button,index){
       button.insertAdjacentHTML('afterbegin',window.MAOMAOStorefront.svg(['home','theme','category','mine'][index]));
     });
-    loadFonts().then(function(){render();bindFontSpecimens();});
+    refreshAll();
   })();
   </script>
 </body>

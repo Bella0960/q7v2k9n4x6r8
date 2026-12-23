@@ -5,14 +5,38 @@ import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 const source=readFileSync(new URL('../theme-store/collection-store.js',import.meta.url),'utf8');
 const beauty=readFileSync(new URL('../shared/js/chat-beauty.js',import.meta.url),'utf8');
-function setup(){
- const disk=new Map(),pictures=new Map();let failKey='',failImages=false,failImageOnce='';
+const desktopSource=readFileSync(new URL('../shared/js/theme-package-desktop-assets.js',import.meta.url),'utf8');
+const bubbleSource=readFileSync(new URL('../shared/js/chat-bubble-optin.js',import.meta.url),'utf8');
+function setup(options={}){
+ const disk=new Map(),rawPictures=new Map(),otherDisk=new Map(),otherPictures=new Map();
+ let failKey='',failImages=false,failImageOnce='',beforeTx=null,afterTx=null,writeHook=null;
+ const account={ready:true,role:'user',accountId:'MAO-AAAAAAAAAAAA'},activeDisk=()=>account.accountId==='MAO-AAAAAAAAAAAA'?disk:otherDisk,activePictures=()=>account.accountId==='MAO-AAAAAAAAAAAA'?rawPictures:otherPictures;
  disk.set('ai_custom_characters',JSON.stringify([{id:'A',name:'角色甲'},{id:'B',name:'角色乙'}]));
- const storage={getItem:k=>disk.get(k)??null,setItem(k,v){if(k===failKey)throw Error('quota');disk.set(k,String(v));},removeItem:k=>disk.delete(k),key:i=>[...disk.keys()][i],get length(){return disk.size;}};
- const window={localStorage:storage,crypto:webcrypto,dispatchEvent(){},addEventListener(){},MAOMAOWallpaperStore:{key:'home_custom_wallpaper',get:async()=>pictures.get('home_custom_wallpaper')||'',getByKey:async k=>pictures.get(k)||'',saveByKey:async(k,v,options)=>{assert.equal(options.requireIDB,true);if(failImages||k===failImageOnce){failImageOnce='';throw Error('IDB failure');}pictures.set(k,v);return true;},clear:async()=>pictures.delete('home_custom_wallpaper'),removeByKey:async k=>pictures.delete(k)}};
- const ctx={window,localStorage:storage,document:{},console,CustomEvent:class{},setTimeout};
- vm.runInNewContext(beauty,ctx);vm.runInNewContext(source,ctx);
- return {model:window.MAOMAOMarketCollection,beauty:window.ChatBeauty,disk,pictures,setFailure:key=>{failKey=key;},imageFailure:()=>{failImages=true;},imageFailureOnce:key=>{failImageOnce=key;}};
+ const storage={getItem:k=>activeDisk().get(k)??null,setItem(k,v){writeHook?.(k,v);if(k===failKey)throw Error('quota');activeDisk().set(k,String(v));},removeItem(k){writeHook?.(k,null);if(k===failKey)throw Error('quota');activeDisk().delete(k);},key:i=>[...activeDisk().keys()][i],get length(){return activeDisk().size;}};
+ function getImage(k){const v=activePictures().get(k);return typeof v==='string'?v:v?.dataUrl||'';}
+ const pictures={get:k=>getImage(k)||undefined,set:(k,v)=>activePictures().set(k,v),delete:k=>activePictures().delete(k)};
+ function checkFail(k){if(failImages||k===failImageOnce){failImageOnce='';throw Error('IDB failure');}}
+ // The real desktop CAS adapter runs against a transactional fake IDB. Staged
+ // writes commit only on completed transactions; an abort preserves every row.
+ function fakeDB(backing){
+  return {objectStoreNames:{contains:()=>true},close(){},transaction(name,mode){
+   assert.equal(name,'wallpapers');beforeTx?.(mode);
+   const temp=new Map(backing),written=new Set(),tx={error:null},queue=[];
+   let running=false,aborted=false,finished=false;
+   function finish(){if(finished)return;finished=true;if(aborted){tx.onabort?.();return;}if(mode==='readwrite'){for(const k of written){if(temp.has(k))backing.set(k,temp.get(k));else backing.delete(k);}}afterTx?.(mode);tx.oncomplete?.();}
+   function pump(){if(running||finished)return;running=true;setImmediate(()=>{running=false;if(aborted||!queue.length){finish();return;}const [r,fn]=queue.shift();try{r.result=fn();r.onsuccess?.();}catch(e){r.error=e;tx.error=e;r.onerror?.();aborted=true;}pump();});}
+   function schedule(fn){const r={};queue.push([r,fn]);pump();return r;}
+   tx.abort=()=>{aborted=true;pump();};
+   tx.objectStore=()=>({get:k=>schedule(()=>structuredClone(temp.get(k))),put:(v,k)=>schedule(()=>{checkFail(k);temp.set(k,structuredClone(v));written.add(k);}),delete:k=>schedule(()=>{checkFail(k);temp.delete(k);written.add(k);})});
+   return tx;
+  }};
+ }
+ const appIds=['app_chat','app_shop','app_music','app_worldbook','app_theme_store','app_theme_studio','app_envelope','app_beauty','app_admin_center'];
+ const window={__MAO_ACCOUNT_SCOPE__:account,location:{href:'https://fixture.test/theme-store/theme-store.html',origin:'https://fixture.test'},URL,fetch:async()=>({ok:true,text:async()=>'<html>fixture</html>'}),DOMParser:class{parseFromString(){return{querySelectorAll:()=>appIds.map(id=>({getAttribute:k=>id,querySelector:()=>({textContent:id})}))};}},localStorage:storage,crypto:webcrypto,dispatchEvent(){},addEventListener(){},indexedDB:{open(){const backing=activePictures(),r={};setImmediate(()=>{r.result=fakeDB(backing);r.onsuccess?.();});return r;}},MAOMAOWallpaperStore:{key:'home_custom_wallpaper',get:async()=>getImage('home_custom_wallpaper'),getByKey:async k=>getImage(k),saveByKey:async(k,v,opts)=>{assert.equal(opts.requireIDB,true);checkFail(k);pictures.set(k,v);return true;},clear:async()=>pictures.delete('home_custom_wallpaper'),removeByKey:async k=>pictures.delete(k)}};
+ const ctx={window,localStorage:storage,document:{},console,CustomEvent:class{},setTimeout,URL};
+ vm.runInNewContext(beauty,ctx);if(options.typed)vm.runInNewContext(bubbleSource,ctx);vm.runInNewContext(desktopSource,ctx);vm.runInNewContext(source,ctx);
+ return {model:window.MAOMAOMarketCollection,beauty:window.ChatBeauty,bubble:window.MaoBubbleStyle,disk,pictures,rawPictures,otherDisk,otherPictures,account,
+  setFailure:key=>{failKey=key;},imageFailure:()=>{failImages=true;},imageFailureOnce:key=>{failImageOnce=key;},beforeTransaction:fn=>{beforeTx=fn;},afterTransaction:fn=>{afterTx=fn;},onLocalWrite:fn=>{writeHook=fn;}};
 }
 test('preview/capture never copies real covers, avatars, chat history or backgrounds',async()=>{
  const x=setup();x.disk.set('chat_history_A','private');x.beauty.save('A',{chatBg:'secret',avatarSize:71,myBubbleBg:'#444'});
@@ -448,4 +472,88 @@ test('legacy WeChat, Silver and atmosphere styles remain archived and unloaded f
     assert.equal(page.includes('wechat-theme-refinements.css'),false,'WeChat stylesheet stays unloaded: '+file);
     assert.equal(page.includes('atmosphere-theme.css'),false,'atmosphere stylesheet stays unloaded: '+file);
   }
+});
+
+const NEW_IMAGE='data:image/png;base64,NEW',OLD_IMAGE='data:image/png;base64,OLD',EXTERNAL_IMAGE='data:image/png;base64,EXT';
+const WALL_KEY='home_custom_wallpaper',LAYOUT_KEY='ds_layout_v14',ACTIVE_ICON='home_icon_active_preset_v1',TOMB='maomao_wallpaper_deleted_v1';
+function localOutfit(scopes,data){return {id:'m_fixture',name:'Existing outfit',scopes,data};}
+test('legacy outfit exact selected CAS: downstream failure restores original own fields and preserves concurrent unrelated/new selected fields',async()=>{
+ const x=setup();
+ x.rawPictures.set(WALL_KEY,{dataUrl:OLD_IMAGE,updatedAt:1});
+ x.rawPictures.set('home_icon_img_app_chat',{dataUrl:OLD_IMAGE,updatedAt:2});
+ x.rawPictures.set('home_icon_img_app_theme_studio','data:image/png;base64,STUDIO_OLD');
+ x.rawPictures.set('home_icon_img_app_admin_center','private-admin');
+ x.rawPictures.set('home_icon_img_app_beauty','retired-beauty');
+ x.rawPictures.set('market_outfit_wallpaper_fixture',NEW_IMAGE);
+ x.rawPictures.set('home_icon_preset_img_v1_saved_app_chat',NEW_IMAGE);
+ x.rawPictures.set('home_icon_preset_img_v1_saved_app_theme_studio',NEW_IMAGE);
+ x.disk.set('home_icon_presets_v1',JSON.stringify([{id:'saved',appIds:['app_chat','app_theme_studio','app_beauty','app_admin_center']}]));
+ x.disk.set(ACTIVE_ICON,'old');
+ x.disk.set(TOMB,JSON.stringify({untouched:5}));
+ x.disk.set(LAYOUT_KEY,'before');x.disk.set('active_font_preset_id','unselected-before');x.disk.set('beauty_chat_B','unselected-before');
+ const history='{"v":1,"favorites":[],"outfits":[],"creations":[]}';x.disk.set('maomao_market_collection_v1',history);
+ let injected=false;
+ x.onLocalWrite((k,v)=>{
+  if(k!==LAYOUT_KEY||v!=='after'||injected)return;injected=true;
+  // The desktop CAS already committed. Another tab wins its own update.
+  x.rawPictures.set(WALL_KEY,{dataUrl:EXTERNAL_IMAGE,updatedAt:99});
+  x.disk.set('active_font_preset_id','external-new');
+  x.disk.set('beauty_chat_B','external-new');
+  const tomb=JSON.parse(x.disk.get(TOMB)||'{}');tomb.external=12;x.disk.set(TOMB,JSON.stringify(tomb));
+  x.setFailure(LAYOUT_KEY);
+ });
+ const item=localOutfit(['wallpaper','icons','layout'],{wallpaper:{key:'market_outfit_wallpaper_fixture'},icons:{presetId:'saved'},layout:'after'});
+ await assert.rejects(x.model.applyOutfit(item,item.scopes),/部分设置已被其他窗口更改/);
+ assert.ok(injected);
+ assert.deepEqual(x.rawPictures.get(WALL_KEY),{dataUrl:EXTERNAL_IMAGE,updatedAt:99});
+ assert.deepEqual(x.rawPictures.get('home_icon_img_app_chat'),{dataUrl:OLD_IMAGE,updatedAt:2});
+ assert.equal(x.rawPictures.get('home_icon_img_app_theme_studio'),'data:image/png;base64,STUDIO_OLD');
+ assert.equal(x.rawPictures.get('home_icon_img_app_admin_center'),'private-admin');
+ assert.equal(x.rawPictures.get('home_icon_img_app_beauty'),'retired-beauty');
+ assert.equal(x.disk.get(ACTIVE_ICON),'old');assert.equal(x.disk.get(LAYOUT_KEY),'before');
+ assert.equal(x.disk.get('active_font_preset_id'),'external-new');assert.equal(x.disk.get('beauty_chat_B'),'external-new');assert.equal(x.disk.get('maomao_market_collection_v1'),history);
+ assert.deepEqual(JSON.parse(x.disk.get(TOMB)),{untouched:5,external:12});
+});
+test('legacy outfit uses real directory for modern icon IDs, and never changes archived/private icons',async()=>{
+ const x=setup();
+ x.disk.set('home_icon_presets_v1',JSON.stringify([{id:'saved',appIds:['app_theme_studio','app_envelope','app_admin_center']}]));
+ for(const app of ['app_theme_studio','app_envelope'])x.rawPictures.set('home_icon_preset_img_v1_saved_'+app,NEW_IMAGE);
+ x.rawPictures.set('home_icon_img_app_admin_center','private');
+ x.rawPictures.set('home_icon_img_app_beauty','old');
+ await x.model.applyOutfit(localOutfit(['icons'],{icons:{presetId:'saved'}}),['icons']);
+ assert.equal(x.pictures.get('home_icon_img_app_theme_studio'),NEW_IMAGE);
+ assert.equal(x.pictures.get('home_icon_img_app_envelope'),NEW_IMAGE);
+ assert.equal(x.rawPictures.get('home_icon_img_app_admin_center'),'private');
+ assert.equal(x.rawPictures.get('home_icon_img_app_beauty'),'old');
+ assert.equal(x.disk.get(ACTIVE_ICON),'saved');
+});
+test('legacy outfit source bytes CAS and account switch during commit never overwrite new account or stale target',async()=>{
+ const x=setup();x.rawPictures.set(WALL_KEY,OLD_IMAGE);x.rawPictures.set('market_outfit_wallpaper_fixture',NEW_IMAGE);
+ x.disk.set(LAYOUT_KEY,'before');
+ const item=localOutfit(['wallpaper','layout'],{wallpaper:{key:'market_outfit_wallpaper_fixture'},layout:'after'});
+ let sourceChanged=false;
+ x.beforeTransaction(mode=>{if(mode==='readwrite'&&!sourceChanged){sourceChanged=true;x.rawPictures.set('market_outfit_wallpaper_fixture',EXTERNAL_IMAGE);}});
+ await assert.rejects(x.model.applyOutfit(item,item.scopes),/其他窗口/);
+ assert.equal(x.rawPictures.get(WALL_KEY),OLD_IMAGE);assert.equal(x.rawPictures.get('market_outfit_wallpaper_fixture'),EXTERNAL_IMAGE);assert.equal(x.disk.get(LAYOUT_KEY),'before');
+ const y=setup();y.rawPictures.set(WALL_KEY,OLD_IMAGE);y.rawPictures.set('market_outfit_wallpaper_fixture',NEW_IMAGE);y.disk.set(LAYOUT_KEY,'a-layout');
+ y.otherPictures.set(WALL_KEY,'b-image');y.otherDisk.set(LAYOUT_KEY,'b-layout');y.otherDisk.set('active_font_preset_id','b-font');
+ let flipped=false;y.afterTransaction(mode=>{if(mode==='readwrite'&&!flipped){flipped=true;y.account.accountId='MAO-BBBBBBBBBBBB';}});
+ await assert.rejects(y.model.applyOutfit(item,item.scopes),/账号已切换/);
+ assert.equal(y.otherPictures.get(WALL_KEY),'b-image');assert.equal(y.otherDisk.get(LAYOUT_KEY),'b-layout');assert.equal(y.otherDisk.get('active_font_preset_id'),'b-font');assert.equal(y.disk.get(LAYOUT_KEY),'a-layout');
+});
+test('legacy outfit typed-bubble rollback restores only owned target row, retaining concurrent source/other role rows',async()=>{
+ const x=setup({typed:true});
+ const a=x.bubble.draft('role','A'),b=x.bubble.draft('role','B');
+ assert.ok(x.bubble.applyDraft('role','A',{...a,myBubbleBg:'#112233'},true));assert.ok(x.bubble.applyDraft('role','B',{...b,myBubbleBg:'#445566'},true));
+ const item=await x.model.saveOutfit('气泡',['bubbles'],'A');
+ const oldB=x.bubble.entry('role','B'),sourceA=x.disk.get('beauty_chat_A');
+ item.scopes.push('layout');item.data.layout='after';x.disk.set(LAYOUT_KEY,'before');
+ const k=x.bubble.KEY;let injected=false;
+ x.onLocalWrite((key,value)=>{if(key!==LAYOUT_KEY||value!=='after'||injected)return;injected=true;
+   const state=JSON.parse(x.disk.get(k)),a=state.entries.find(r=>r.type==='role'&&r.id==='A');a.values.myBubbleBg='#778899';x.disk.set(k,JSON.stringify(state));x.setFailure(LAYOUT_KEY);
+ });
+ await assert.rejects(x.model.applyOutfit(item,item.scopes,{bubbleTarget:'B'}),/quota/);
+ assert.equal(x.bubble.selected('role','A').myBubbleBg,'#778899');
+ assert.deepEqual(JSON.parse(JSON.stringify(x.bubble.entry('role','B'))),JSON.parse(JSON.stringify(oldB)));
+ assert.equal(x.disk.get('beauty_chat_A'),sourceA);assert.equal(x.disk.get(LAYOUT_KEY),'before');
 });

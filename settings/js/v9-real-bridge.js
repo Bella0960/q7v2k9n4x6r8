@@ -2478,8 +2478,19 @@
     return fontDbOpen().then(function (db) {
       return new Promise(function (resolve, reject) {
         try {
-          var tx = db.transaction('presets', 'readwrite');
-          tx.objectStore('presets').put(record);
+          var tx = db.transaction('presets', 'readwrite'), store = tx.objectStore('presets');
+          store.put(record);
+          var verify = store.get(record.id);
+          verify.onsuccess = function () {
+            var saved = verify.result, valid = saved && saved.id === record.id && saved.binaryStorage === 'bytes-v1' &&
+              saved.mimeType === record.mimeType && saved.format === record.format && saved.byteLength === record.byteLength &&
+              saved.bytes instanceof ArrayBuffer && saved.bytes.byteLength === record.byteLength;
+            if (valid) {
+              var before = new Uint8Array(record.bytes), after = new Uint8Array(saved.bytes);
+              for (var i = 0; i < before.length; i++) { if (before[i] !== after[i]) { valid = false; break; } }
+            }
+            if (!valid) try { tx.abort(); } catch (ignore) {}
+          };
           tx.oncomplete = function () { try { db.close(); } catch (e) {} resolve(true); };
           tx.onerror = function () { try { db.close(); } catch (e) {} reject(tx.error || new Error('IDB_WRITE_FAILED')); };
           tx.onabort = function () { try { db.close(); } catch (e) {} reject(tx.error || new Error('IDB_WRITE_ABORTED')); };
@@ -2514,6 +2525,53 @@
     }).catch(function () {});
   }
 
+  var wallPreviewControllers=new WeakMap();
+  function wallPanelOpen(root){
+    var panel=root.getElementById('wallpaperPage'),host=root.host,screen=host&&host.closest('.screen'),deck=screen&&screen.closest('#deck');
+    return !!panel&&panel.classList.contains('active')&&!global.document.hidden&&(!screen||!screen.inert)&&(!deck||deck.classList.contains('active'));
+  }
+  function wallSlotVisible(root,el){
+    if(!wallPanelOpen(root)||!el||!el.isConnected)return false;
+    var panel=root.getElementById('wallpaperPage'),a=panel.getBoundingClientRect(),b=el.getBoundingClientRect();
+    return b.width>0&&b.height>0&&b.bottom>Math.max(0,a.top)&&b.top<Math.min(global.innerHeight,a.bottom)&&b.right>Math.max(0,a.left)&&b.left<Math.min(global.innerWidth,a.right);
+  }
+  function bindWallSlotPreviews(root){
+    if(wallPreviewControllers.has(root))return;
+    var panel=root.getElementById('wallpaperPage'),host=root.host,screen=host&&host.closest('.screen'),deck=screen&&screen.closest('#deck');
+    if(!panel||!host||typeof global.MutationObserver!=='function')return;
+    var items=new Map(),io=null,frame=0,away=false,running=false;
+    var slots=Array.from(panel.querySelectorAll('[data-slot]')).filter(function(el){return !!WALL_SLOTS[el.dataset.slot];});
+    function release(el){items.delete(el);var thumb=el.querySelector('.wall-thumb');if(thumb)thumb.removeAttribute('src');}
+    function load(el){
+      if(!running||!wallSlotVisible(root,el)){release(el);return;}
+      if(items.has(el))return;
+      var slot=el.dataset.slot,store=mediaStore(),token={};if(!store)return;items.set(el,token);
+      store.getByKey(WALL_SLOTS[slot]).then(function(dataUrl){
+        if(items.get(el)!==token||!running||!wallSlotVisible(root,el))return;
+        if(slot==='chat'){var cfg=getJSON(CHAT_BEAUTY_GLOBAL_KEY,null);if(!cfg||cfg.vars?.chatBg!=='idb-image:'+WALL_SLOTS.chat)dataUrl='';}
+        paintWallSlot(root,slot,dataUrl||'','已保存');
+      }).catch(function(){});
+    }
+    function scan(){frame=0;if(running)slots.forEach(load);}
+    function queue(){if(running&&!frame)frame=global.requestAnimationFrame(scan);}
+    function stop(){running=false;if(io)io.disconnect();io=null;if(frame)global.cancelAnimationFrame(frame);frame=0;
+      panel.removeEventListener('scroll',queue);global.removeEventListener('resize',queue);slots.forEach(release);}
+    function sync(){
+      if(away||!wallPanelOpen(root)){stop();return;}
+      if(running)return;running=true;
+      if(typeof global.IntersectionObserver==='function'){io=new global.IntersectionObserver(function(entries){entries.forEach(function(e){if(!e.isIntersecting)release(e.target);else load(e.target);});},{root:panel,threshold:0});slots.forEach(function(el){io.observe(el);});}
+      else panel.addEventListener('scroll',queue,{passive:true});
+      global.addEventListener('resize',queue,{passive:true});queue();
+    }
+    var routes=new global.MutationObserver(sync);
+    routes.observe(panel,{attributes:true,attributeFilter:['class','aria-hidden']});
+    if(screen)routes.observe(screen,{attributes:true,attributeFilter:['inert']});
+    if(deck)routes.observe(deck,{attributes:true,attributeFilter:['class','inert']});
+    global.document.addEventListener('visibilitychange',sync);
+    global.addEventListener('pagehide',function(){away=true;stop();routes.disconnect();});
+    global.addEventListener('pageshow',function(){away=false;routes.observe(panel,{attributes:true,attributeFilter:['class','aria-hidden']});if(screen)routes.observe(screen,{attributes:true,attributeFilter:['inert']});if(deck)routes.observe(deck,{attributes:true,attributeFilter:['class','inert']});sync();});
+    wallPreviewControllers.set(root,{sync:sync,invalidate:function(slot){var el=slots.find(function(el){return el.dataset.slot===slot;});if(el)items.set(el,{});}});sync();
+  }
   function paintWallSlot(root, slot, dataUrl, savedLabel) {
     var el = root.querySelector('[data-slot="' + slot + '"]');
     if (!el) return;
@@ -2521,7 +2579,7 @@
     var name = el.querySelector('.wall-name');
     var clearBtn = el.querySelector('[data-reset-wall]');
     if (dataUrl) {
-      if (thumb) { thumb.src = dataUrl; thumb.hidden = false; }
+      if (thumb) { if(!root.host||wallSlotVisible(root,el))thumb.src=dataUrl;else thumb.removeAttribute('src');thumb.hidden=false; }
       if (name) name.textContent = savedLabel || '已保存';
       if (clearBtn) clearBtn.hidden = false;
     } else {
@@ -2610,23 +2668,16 @@
     paintDesktop(root);
     var store = mediaStore();
     if (!store) return;
-    Object.keys(WALL_SLOTS).forEach(function (slot) {
-      store.getByKey(WALL_SLOTS[slot]).then(function (dataUrl) {
-        if (!dataUrl) return;
-        if (slot === 'chat') {
-          // 图片存在但配置未引用 → 聊天端不会生效，不得显示「已保存」。
-          var cfg = getJSON(CHAT_BEAUTY_GLOBAL_KEY, null);
-          var token = cfg && cfg.vars && typeof cfg.vars.chatBg === 'string' ? cfg.vars.chatBg : '';
-          if (token !== 'idb-image:' + WALL_SLOTS.chat) return;
-        }
-        paintWallSlot(root, slot, dataUrl, '已保存');
-      }).catch(function () {});
-    });
-    Object.keys(ICON_ROW_MAP).forEach(function (label) {
-      store.getByKey(ICON_IMAGE_PREFIX + ICON_ROW_MAP[label]).then(function (dataUrl) {
-        if (dataUrl) paintIconRow(root, label, true);
-      }).catch(function () {});
-    });
+    bindWallSlotPreviews(root);
+    // The icon archive only displays provenance/status, not bitmap previews.
+    // Its own refresh uses metadata when opened; avoid decoding image bytes here.
+    if (!root.getElementById('iconsPage')) return;
+    if (typeof store.getExistingKeys === 'function') {
+      var labels = Object.keys(ICON_ROW_MAP);
+      store.getExistingKeys(labels.map(function(label){return ICON_IMAGE_PREFIX+ICON_ROW_MAP[label];})).then(function(keys){
+        labels.forEach(function(label){if(keys.indexOf(ICON_IMAGE_PREFIX+ICON_ROW_MAP[label])>=0)paintIconRow(root,label,true);});
+      }).catch(function(){});
+    }
   }
   function saveWallSlot(root, slot, file) {
     var store = mediaStore();
@@ -2640,6 +2691,7 @@
           if (slot === 'chat' && !setGlobalChatBackground('idb-image:' + key)) {
             throw new Error('CONFIG_WRITE_FAILED');
           }
+          wallPreviewControllers.get(root)?.invalidate(slot);
           paintWallSlot(root, slot, dataUrl, '已保存');
           toast(root, WALL_LABELS[slot] + '已保存');
         });
@@ -2657,6 +2709,7 @@
     }).then(function (check) {
       if (check) { toast(root, '壁纸清除失败'); return; }
       if (slot === 'chat') setGlobalChatBackground('');
+      wallPreviewControllers.get(root)?.invalidate(slot);
       paintWallSlot(root, slot, '', '');
       toast(root, WALL_LABELS[slot] + '已清除');
     }).catch(function () { toast(root, '壁纸清除失败 · MEDIA STORE ERROR'); });
@@ -2688,6 +2741,21 @@
       return { id: ICON_ROW_MAP[name], name: name };
     });
     var controls = Object.create(null);
+    // Old signed archive lists a few internal destinations that are not launcher
+    // icons (e.g. contacts/moments). Keep their source and storage, but never
+    // present an upload affordance for a non-existent desktop icon.
+    Array.from(list.querySelectorAll('[data-icon-item]')).forEach(function(row){
+      if (!Object.prototype.hasOwnProperty.call(ICON_ROW_MAP,row.dataset.iconItem)) {
+        row.hidden=true;row.inert=true;row.setAttribute('aria-hidden','true');
+      }
+    });
+    function numberRealIconRows() {
+      var n=0;
+      Array.from(list.querySelectorAll('[data-icon-item]')).forEach(function(row){
+        if(row.hidden||!Object.prototype.hasOwnProperty.call(ICON_ROW_MAP,row.dataset.iconItem))return;
+        var index=row.querySelector('.icon-index');if(index)index.textContent=String(++n).padStart(2,'0');
+      });
+    }
     var revision = 0;
     var loading = null;
     var loaded = false;
@@ -2768,11 +2836,10 @@
       var store = mediaStore();
       if (!store) return Promise.resolve();
       var now = ++revision;
-      return Promise.all(apps.map(function (app) {
-        return store.getByKey(ICON_IMAGE_PREFIX + app.id).then(function (image) {
-          if (now === revision) updateEntry(app, !!image);
-        }).catch(function () {});
-      }));
+      if (typeof store.getExistingKeys === 'function') return store.getExistingKeys(apps.map(function(app){return ICON_IMAGE_PREFIX+app.id;})).then(function(keys){
+        if(now===revision)apps.forEach(function(app){updateEntry(app,keys.indexOf(ICON_IMAGE_PREFIX+app.id)>=0);});
+      }).catch(function(){});
+      return Promise.resolve();
     }
     function restore(app, control) {
       var store = mediaStore(), key = ICON_IMAGE_PREFIX + app.id;
@@ -2819,7 +2886,7 @@
         var owner = doc.querySelector('meta[name="mao-account-role"][content="super_admin"]');
         var items = Array.from(parsed.querySelectorAll('.app-tile[data-drag^="app_"]')).filter(function (tile) {
           var id = tile.dataset.drag;
-          if (!/^app_[a-z0-9_-]+$/.test(id) || seen[id] || (id === 'app_admin_center' && !owner)) return false;
+          if (!/^app_[a-z0-9_-]+$/.test(id) || seen[id] || id === 'app_beauty' || (id === 'app_admin_center' && !owner)) return false;
           if (!tile.querySelector('.app-icon svg')) return false;
           seen[id] = true;
           return true;
@@ -2848,6 +2915,7 @@
           list.appendChild(row);
           attachRestore(app);
         });
+        numberRealIconRows();
         var count = panel.querySelector('.icon-inventory-head strong');
         if (count) count.textContent = String(apps.length);
         var inventoryLabel = panel.querySelector('.icon-inventory-head span');
@@ -2901,6 +2969,7 @@
         '已选 ' + chosen + ' 项' + (pending.length > chosen ? '；其余 ' + (pending.length - chosen) + ' 张不会替换。' : '。'));
     }
     apps.forEach(attachRestore);
+    numberRealIconRows();
     refreshEntries();
     // Even an existing single-file change must refresh the restore affordance.
     var singlePicker = root.getElementById('iconItemFile');
@@ -3021,7 +3090,7 @@
     var id = 'font_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     var record = {
       id: id, name: name.replace(/\.[^.]+$/, ''), type: 'file',
-      format: format, createdAt: Date.now(), blob: file, fileName: name
+      format: format, createdAt: Date.now(), fileName: name
     };
     var validation = new Promise(function (resolve, reject) {
       if (typeof global.FontFace !== 'function' || !global.document) {
@@ -3054,22 +3123,22 @@
     var fontInput = root.getElementById('fontFile');
     if (fontInput) fontInput.disabled = true;
     toast(root, '正在检查字体文件 · 未通过前不会覆盖当前字体');
-    // WebKit can preview a picker-backed File but reject persisting that
-    // temporary file handle to IndexedDB. Store a byte-owned Blob instead.
+    // Persist owned ArrayBuffer bytes, not Blob/File handles: WebKit can decode
+    // the font successfully yet abort the Blob transaction. Rebuild the Blob
+    // only for the active font runtime after the record is durable.
     validation.then(function () {
       return new Promise(function (resolve, reject) {
         try {
           var reader = new FileReader();
           reader.onerror = reader.onabort = function () { reject(new Error('FONT_READ_FAILED')); };
-          reader.onload = function () {
-            try { resolve(new Blob([reader.result], { type: file.type || 'application/octet-stream' })); }
-            catch (e) { reject(new Error('FONT_READ_FAILED')); }
-          };
+          reader.onload = function () { resolve(reader.result); };
           reader.readAsArrayBuffer(file);
         } catch (e) { reject(new Error('FONT_READ_FAILED')); }
       });
-    }).then(function (blob) {
-      record.blob = blob;
+    }).then(function (buffer) {
+      if (!(buffer instanceof ArrayBuffer) || buffer.byteLength !== file.size) throw new Error('FONT_READ_FAILED');
+      record.binaryStorage = 'bytes-v1'; record.bytes = buffer; record.byteLength = buffer.byteLength;
+      record.mimeType = {truetype:'font/ttf',opentype:'font/otf',woff:'font/woff',woff2:'font/woff2'}[format];
     }).then(function () {
       return fontDbPut(record);
     }).then(function () {
@@ -3083,7 +3152,8 @@
       var installed = false;
       try {
         if (runtime) {
-          Promise.resolve(runtime.applyBlob(record.blob, record.format)).catch(function () {});
+          var activeBlob = runtime.recordBlob ? runtime.recordBlob(record) : new Blob([record.bytes], {type:record.mimeType});
+          if (activeBlob) Promise.resolve(runtime.applyBlob(activeBlob, record.format)).catch(function () {});
           installed = !!global.document.getElementById('maomao-global-custom-font-style');
         }
         paintSavedFont(root, record);
@@ -3729,6 +3799,16 @@
     }
     if (key >= '02' && key <= '09') {
       css += '.page,.shell,.subpage{padding-top:calc(84px + env(safe-area-inset-top))!important}';
+      // A standalone workbench destination is not beneath the settings INDEX header.
+      // Preserve the signed inner design; only restore its own safe-area padding.
+      if (key === '05') {
+        var workbenchQuery = new URLSearchParams(global.location.search);
+        var standaloneSub = workbenchQuery.get('sub');
+        if (workbenchQuery.get('workbench') === '1' && (standaloneSub === 'icon-manager' || standaloneSub === 'font-manager')) {
+          var editorId = standaloneSub === 'icon-manager' ? '#iconsPage' : '#fontsPage';
+          css += editorId+'{padding-top:calc(20px + env(safe-area-inset-top,0px))!important;padding-bottom:calc(26px + env(safe-area-inset-bottom,0px))!important;scroll-padding-bottom:calc(26px + env(safe-area-inset-bottom,0px));}';
+        }
+      }
       if (key === '02') css += '.holo-list{max-height:65dvh;overflow:auto}.holo-option{max-width:100%;overflow-wrap:anywhere}.provider-trigger{min-width:0;overflow-wrap:anywhere}';
     }
     if (key >= '10' && key <= '13') css += '.topbar{margin-top:58px!important}';
@@ -3917,8 +3997,15 @@
         window.addEventListener('pageshow', paintAvatarSwitch);
         paintAvatarSwitch();
       }
+      // Signed archive's old preview-only wording predates real persistence.
+      // Keep the original layout and labels' type styles; reflect the actual contract.
+      var fontIntro = root.querySelector('#fontsPage .subnote');
+      if (fontIntro) fontIntro.textContent = '上传有效字体文件后自动保存并应用，刷新仍保留。中文、英文字体与字重选择后点击保存，换页后更新全局字体设置。';
+      var fontFooter = root.querySelector('#fontsPage .subsave span');
+      if (fontFooter) fontFooter.textContent = 'TYPE SETTINGS / GLOBAL';
       // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费
       var fontsSave = root.querySelector('#fontsPage [data-save-close]');
+      if (fontsSave) fontsSave.textContent = '[ SAVE ]';
       if (fontsSave) fontsSave.addEventListener('click', function () {
         var selected = root.querySelectorAll('#fontsPage [data-font].selected');
         var cn = '', latin = '';

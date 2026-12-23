@@ -8,6 +8,10 @@
 <script src="../shared/js/statusbar-control.js"></script>
 <script src="../shared/js/wallpaper-store.js?v=20261026v2"></script>
 <script src="../shared/js/chat-beauty.js?v=20261102v3"></script>
+<script src="../shared/js/chat-bubble-optin.js"></script>
+<script src="../shared/js/beauty-css-live.js"></script>
+<script src="../shared/js/workbench-preview-window.js"></script>
+<script src="../shared/js/workbench-safe-slider.js"></script>
 <link rel="stylesheet" href="../shared/css/chat-beauty-runtime.css?v=20261031v1">
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
@@ -491,16 +495,17 @@
   .header-store-link{margin-left:auto;margin-right:1px;align-self:center;color:#555;text-decoration:none;font:italic 10px Georgia,"Times New Roman",serif;white-space:nowrap;padding:4px 0;border-bottom:1px solid #d7d7da}
   .header-actions{margin-left:12px}
 </style>
+<link rel="stylesheet" href="beauty-editorial.css">
 </head>
 <body>
 <div class="phone">
   <div class="content">
-  <div class="status-bar"><span>4:41</span></div>
+  <div class="status-bar" hidden aria-hidden="true"><span>4:41</span></div>
   <div class="header">
-    <button class="back-btn" onclick="goBack()">
-      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    <button class="back-btn" type="button" aria-label="返回美化工作台" onclick="goBack()">
+      [ BACK ]
     </button>
-    <div class="title">美化</div>
+    <div class="title">高级气泡参数</div>
     <a class="header-store-link" href="../theme-store/theme-store.html" aria-label="打开主题商城">主题商城</a>
     <div class="header-actions">
       <button class="h-act h-act-sub" id="btnLeft" type="button" onclick="leftAction()">恢复默认</button>
@@ -524,6 +529,7 @@
 
     <!-- ============ Tab 1：可视化调节 ============ -->
     <div class="tab-view" id="tabVisual">
+      <div style="display:flex;justify-content:flex-end;margin:8px 22px 4px"><a href="../theme-studio/message-cards.html" style="font:11px serif;color:#777;text-decoration:none;border-bottom:1px solid #bbb;padding:7px 0">消息组件 / 编辑</a></div>
       <div class="vb-preview-bar">
         <div class="vb-preview-modes" id="vbPreviewModes" role="group" aria-label="切换预览模式">
           <div class="vb-preview-mode-buttons">
@@ -590,7 +596,7 @@
         </select>
       </div>
 
-      <div data-mode="basic novel">
+      <details class="vb-quick-folder" open data-mode="basic novel"><summary><span>01</span> 排列与间距</summary><div data-mode="basic novel">
       <div class="vb-slider">
         <div class="vb-slider-head"><span class="vb-name">头像大小</span><span class="vb-val" id="vbAvatarSizeVal">30px</span></div>
         <input type="range" id="vbAvatarSize" min="20" max="64" step="1" value="30">
@@ -615,9 +621,9 @@
         <div class="vb-slider-head"><span class="vb-name">气泡内边距</span><span class="vb-val" id="vbBubblePaddingVal">10px</span></div>
         <input type="range" id="vbBubblePadding" min="5" max="20" step="1" value="10">
       </div>
-      </div>
+      </div></details>
 
-      <div class="vb-colors" data-mode="basic novel">
+      <details class="vb-quick-folder" data-mode="basic novel"><summary><span>02</span> 双方气泡颜色</summary><div class="vb-colors" data-mode="basic novel">
         <div class="vb-color">
           <div class="vb-slider-head"><span class="vb-name">我的气泡 · 底色</span></div>
           <div class="vb-color-row"><input type="color" id="vbMyBg" value="#111111"><span class="vb-color-hex" id="vbMyBgHex">#111111</span></div>
@@ -634,7 +640,7 @@
           <div class="vb-slider-head"><span class="vb-name">对方气泡 · 文字</span></div>
           <div class="vb-color-row"><input type="color" id="vbPartnerColor" value="#111111"><span class="vb-color-hex" id="vbPartnerColorHex">#111111</span></div>
         </div>
-      </div>
+      </div></details>
 
       <section class="vb-advanced">
         <div class="vb-advanced-heading">
@@ -996,20 +1002,21 @@
         </button>
       </div>
       <p class="theme-page-status" id="chatThemeStatus" aria-live="polite">正在读取当前聊天主题…</p>
-      <p class="theme-page-footnote">ARCHIVE V19 · 历史主题与气泡配置已冻结，原始数据保留。</p>
+      <p class="theme-page-footnote">ARCHIVE V19 · 聊天原稿与已保存配置保留。</p>
     </div>
 
     <!-- ============ Tab 2：深度自定义（原有 CSS 预设管理，原样保留） ============ -->
     <div class="tab-view hide" id="tabCss">
     <div class="list-view" id="listView">
+      <div class="css-intro"><span>STYLE / SHEET</span><h2>我的样式</h2><p>保存和应用分离。每份样式独立选择聊天范围。</p></div>
+      <div class="css-scope-list" id="cssScopeList" aria-label="样式作用范围"></div>
       <div class="toolbar">
-        <button class="circle-btn" onclick="document.getElementById('importFile').click()" title="导入CSS文件">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-        </button>
-        <button class="copy-btn" onclick="copyRef()">复制原代码 CSS</button>
+        <button class="circle-btn" type="button" onclick="document.getElementById('importFile').click()" title="导入CSS文件">[ 导入 ]</button>
+        <button class="copy-btn" type="button" onclick="copyRef()">复制原代码 CSS</button>
+        <button class="copy-btn" type="button" id="copySafeTemplate">可用模板</button>
       </div>
       <input type="file" id="importFile" accept=".css,.txt" style="display:none;">
-      <div class="preset-list" id="presetList"><div class="empty">还没有美化预设<br>点下面"新建"开始</div></div>
+      <div class="preset-list" id="presetList"><div class="empty">还没有美化预设<br>点"新建"开始</div></div>
     </div>
     <div class="edit-view" id="editView">
       <div class="field">
@@ -1020,12 +1027,13 @@
         <label>用在哪</label>
         <div class="target-pills" id="targetPills">
           <div class="pill on" data-target="all">聊天全局</div>
-        <div class="pill" data-target="role_1">宝宝</div><div class="pill" data-target="role_2">苏格拉底</div><div class="pill" data-target="role_3">灵感助手</div><div class="pill" data-target="role_1">宝宝</div><div class="pill" data-target="role_2">苏格拉底</div><div class="pill" data-target="role_3">灵感助手</div></div>
+        </div>
       </div>
       <div class="field">
         <label>CSS</label>
-        <textarea id="presetCss" placeholder=".chat-slim-card { border-radius: 10px; }"></textarea>
-        <div class="field-hint">聊天全局会同时作用于聊天列表和聊天详情；角色专属只作用于该角色的聊天详情。点击正在使用的预设可停用。保存前会检查括号、引号和空内容。</div>
+        <textarea id="presetCss" spellcheck="false" placeholder=".msg-body { border-radius: 10px; }"></textarea>
+        <div class="css-checkline"><button type="button" id="cssValidate">[ 检查样式 ]</button><output id="cssCheckResult" role="status"></output></div>
+        <div class="field-hint">保存保留原始代码（64 KiB 以内）；应用时仅执行通过安全检查的聊天样式。</div>
       </div>
     </div>
     </div>
@@ -1043,103 +1051,118 @@ function getPresets(){
     return Array.isArray(value) ? value.filter(function(p){ return p && typeof p === 'object'; }) : [];
   } catch(e){ return []; }
 }
-function setPresets(p){ localStorage.setItem(LIST_KEY, JSON.stringify(p)); }
+function setPresets(p){var old=localStorage.getItem(LIST_KEY),next=JSON.stringify(p);try{localStorage.setItem(LIST_KEY,next);if(localStorage.getItem(LIST_KEY)!==next)throw Error('保存回读不一致');}catch(e){try{if(old===null)localStorage.removeItem(LIST_KEY);else localStorage.setItem(LIST_KEY,old);}catch(_){}throw e;}}
+function editablePresets(){var raw=localStorage.getItem(LIST_KEY);if(raw===null)return [];var v=JSON.parse(raw);if(!Array.isArray(v)||v.some(function(p){return !p||typeof p!=='object'||Array.isArray(p)||typeof p.name!=='string'||typeof p.css!=='string'||typeof p.target!=='string'&&typeof p.target!=='number';}))throw Error('已有配置格式异常，未覆盖或删除原稿');return v;}
 function getActive(){ try { var a = JSON.parse(localStorage.getItem(ACTIVE_KEY)||'{}'); return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; } catch(e){ return {}; } }
 function setActive(o){ localStorage.setItem(ACTIVE_KEY, JSON.stringify(o)); }
 
-function loadRoleOptions(){
-  var box = document.getElementById('targetPills');
+function beautyTargetRoles(){
   var roles = [];
   try { roles = JSON.parse(localStorage.getItem('ai_custom_characters')||'[]'); } catch(e){}
-  if (!Array.isArray(roles)) roles = [];
+  if (!Array.isArray(roles)) return [];
+  var seen = new Set(['all','global','__proto__','prototype','constructor']);
+  var out = [];
   roles.forEach(function(r){
-    var p = document.createElement('div');
+    if (!r || (typeof r.id !== 'string' && typeof r.id !== 'number')) return;
+    var id = String(r.id);
+    if (!id.trim() || id !== id.trim() || seen.has(id)) return;
+    seen.add(id);
+    out.push({id:id,name:String(r.name || r.nickname || id)});
+  });
+  return out;
+}
+function beautyTargets(){
+  var groups=[];try{groups=JSON.parse(localStorage.getItem('phone_groups')||'[]');}catch(e){}
+  if(!Array.isArray(groups))groups=[];
+  var seen=new Set(), items=[{id:'all',name:'聊天全局'}].concat(beautyTargetRoles());
+  items.forEach(function(r){seen.add(r.id)});
+  groups.forEach(function(g){if(!g||typeof g.id!=='string'&&typeof g.id!=='number')return;var id=String(g.id);if(!id.trim()||id!==id.trim()||['__proto__','prototype','constructor'].includes(id))return;var key='group:'+id;if(seen.has(key))return;seen.add(key);items.push({id:key,name:String(g.name||g.groupName||id)+' / 群聊'});});
+  return items;
+}
+function validBeautyTarget(t){return (typeof t==='string'||typeof t==='number')&&beautyTargets().some(function(r){return r.id===String(t)});}
+function cssTarget(t){t=String(t||'');return t==='all'?['global','']:t.indexOf('group:')===0&&!beautyTargetRoles().some(function(r){return r.id===t})?['group',t.slice(6)]:['role',t];}
+function liveCss(){return window.MaoBeautyCSS||null;}
+function liveEntry(t){var api=liveCss(),scope=cssTarget(t);return api?api.entry(scope[0],scope[1]):null;}
+function loadRoleOptions(){
+  var box = document.getElementById('targetPills');
+  var selected = getCurrentTarget();
+  box.replaceChildren();
+  beautyTargets().forEach(function(r){
+    var p = document.createElement('button'); p.type='button';
     p.className = 'pill';
     p.dataset.target = r.id;
     p.textContent = r.name;
+    p.setAttribute('aria-pressed',String(r.id===selected));
+    if (r.id === selected) p.classList.add('on');
     box.appendChild(p);
   });
-  // 胶囊点击
-  box.addEventListener('click', function(e){
+  box.onclick = function(e){
     var pill = e.target.closest('.pill');
-    if (!pill) return;
-    box.querySelectorAll('.pill').forEach(function(x){ x.classList.remove('on'); });
-    pill.classList.add('on');
-  });
+    if (!pill || !box.contains(pill) || !validBeautyTarget(pill.dataset.target)) return;
+    setCurrentTarget(pill.dataset.target);
+  };
 }
 function getCurrentTarget(){
   var on = document.querySelector('#targetPills .pill.on');
-  return on ? on.dataset.target : 'all';
+  return on ? on.dataset.target : null;
 }
 function setCurrentTarget(t){
   document.querySelectorAll('#targetPills .pill').forEach(function(x){
-    x.classList.toggle('on', x.dataset.target === t);
+    var on=x.dataset.target === String(t);x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));
   });
 }
-
 function targetLabel(t){
-  if (t === 'all') return '聊天全局';
-  try {
-    var roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
-    var r = Array.isArray(roles) && roles.find(function(x){ return x.id === t; });
-    return r ? r.name : '角色已不存在';
-  } catch(e){ return '角色已不存在'; }
+  var r=beautyTargets().find(function(x){return x.id===String(t);});return r?r.name:'原作用范围不存在';
 }
-
+var cssScopeFilter='*';
+function renderCssScope(){
+  var box=document.getElementById('cssScopeList'),api=liveCss();if(!box)return;
+  box.replaceChildren();var select=document.createElement('select');select.setAttribute('aria-label','筛选作用范围');select.id='cssScopeFilter';
+  [{id:'*',name:'全部已保存样式'}].concat(beautyTargets()).forEach(function(v){var o=document.createElement('option');o.value=v.id;o.textContent=v.name;select.appendChild(o);});
+  if(!Array.from(select.options).some(function(o){return o.value===cssScopeFilter}))cssScopeFilter='*';select.value=cssScopeFilter;
+  select.onchange=function(){cssScopeFilter=select.value;renderList();};box.appendChild(select);
+  if(cssScopeFilter==='*'||!api)return;
+  var e=liveEntry(cssScopeFilter),scope=cssTarget(cssScopeFilter),status=document.createElement('output');status.textContent=e?(e.enabled?'正在应用：'+e.name:'已停用'):(scope[0]==='global'?'未应用':'跟随全局');box.appendChild(status);
+  function action(label,fn){var b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;box.appendChild(b);}
+  if(e&&e.enabled)action('[ 停用 ]',function(){var r=api.stop(scope[0],scope[1]);showToast(r.ok?'已停用':r.error);renderList();});
+  if(scope[0]!=='global')action('[ 跟随全局 ]',function(){var r=api.inherit(scope[0],scope[1]);showToast(r.ok?'已跟随全局':r.error);renderList();});
+}
 function renderList(){
-  var list = getPresets();
-  var active = getActive();
-  var box = document.getElementById('presetList');
-  if (!list.length) {
-    box.innerHTML = '<div class="empty">还没有美化预设<br>点下面"新建"开始</div>';
-    return;
-  }
-  box.innerHTML = list.map(function(p, i){
-    var isActive = (active[p.target] === p.name);
-    return '<div class="preset-item '+(isActive?'active':'')+'" onclick="usePreset('+i+')">'+
-      '<div class="preset-dot"></div>'+
-      '<div class="preset-info">'+
-        '<div class="preset-name">'+esc(p.name)+'</div>'+
-        '<div class="preset-meta">'+targetLabel(p.target)+(isActive?' · 使用中':'')+'</div>'+
-      '</div>'+
-      '<button class="preset-del" onclick="delPreset(event,'+i+')">×</button>'+
-    '</div>';
-  }).join('');
+  var list = getPresets(), box = document.getElementById('presetList');renderCssScope();box.replaceChildren();
+  function makeAction(text,fn,cls){var b=document.createElement('button');b.type='button';b.textContent=text;b.className=cls||'';b.onclick=fn;return b;}
+  list.forEach(function(p,i){
+    if(cssScopeFilter!=='*'&&String(p.target)!==cssScopeFilter)return;
+    var e=liveEntry(p.target),applied=!!(e&&e.enabled&&e.name===p.name),same=applied&&e.source===p.css;
+    var item=document.createElement('div');item.className='preset-item'+(same?' active':'');
+    var no=document.createElement('span');no.className='preset-index';no.textContent=String(i+1).padStart(2,'0');
+    var info=document.createElement('div');info.className='preset-info';var name=document.createElement('div');name.className='preset-name';name.textContent=p.name;
+    var meta=document.createElement('div');meta.className='preset-meta';meta.textContent=targetLabel(p.target)+(same?' / 已应用':applied?' / 已保存修改，应用仍是上次版本':' / 已保存');info.append(name,meta);
+    var actions=document.createElement('div');actions.className='preset-actions';
+    actions.append(makeAction('[ 编辑 ]',function(){showEdit(i);}),makeAction(same?'[ 停用 ]':'[ 应用 ]',function(){usePreset(i);},'preset-use'),makeAction('[ 删除 ]',function(ev){delPreset(ev,i);},'preset-del'));
+    item.append(no,info,actions);box.appendChild(item);
+  });
+  if(!box.children.length){var empty=document.createElement('p');empty.className='empty';empty.textContent='尚无此范围的样式。可新建或导入。';box.appendChild(empty);}
 }
-function esc(s){
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
-
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function usePreset(i){
-  var list = getPresets();
-  var p = list[i];
-  if (!p) return;
-  var active = getActive();
-  if (active[p.target] === p.name) {
-    delete active[p.target];
-    setActive(active);
-    showToast('已停用这个美化预设');
-  } else {
-    active[p.target] = p.name;
-    setActive(active);
-    showToast('已启用 · 聊天列表与聊天页面下次打开时生效');
-  }
+  var p=getPresets()[i],api=liveCss();if(!p)return;
+  if(!api){showToast('样式引擎未准备好，请重新进入');return;}
+  if(!validBeautyTarget(p.target)){showToast('原作用范围已不存在，请先编辑');return;}
+  var scope=cssTarget(p.target),e=liveEntry(p.target),r=e&&e.enabled&&e.name===p.name&&e.source===p.css?api.stop(scope[0],scope[1]):api.activate(scope[0],scope[1],p.name,p.css);
+  showToast(r.ok?(e&&e.enabled&&e.name===p.name&&e.source===p.css?'已停用样式':'已应用到正式聊天'):(r.error||'无法应用，原样式保持不变'));
   renderList();
 }
-function delPreset(e, i){
-  e.stopPropagation();
-  var list = getPresets();
-  var p = list[i];
-  list.splice(i,1);
-  setPresets(list);
-  var active = getActive();
-  if (active[p.target] === p.name) delete active[p.target];
-  setActive(active);
+function delPreset(e,i){
+  e.stopPropagation();var list;try{list=editablePresets();}catch(err){showToast(err.message);return;}var p=list[i];if(!p||!confirm('删除此样式？'))return;
+  var current=liveEntry(p.target),api=liveCss(),before=localStorage.getItem(LIST_KEY);list.splice(i,1);try{setPresets(list);}catch(err){showToast('删除失败，原记录已保留');return;}
+  if(current&&current.enabled&&current.name===p.name){var scope=cssTarget(p.target),r=api.stop(scope[0],scope[1]);if(!r.ok){try{if(before===null)localStorage.removeItem(LIST_KEY);else localStorage.setItem(LIST_KEY,before);if(localStorage.getItem(LIST_KEY)!==before)throw Error();showToast('未删除，原样式仍在：'+r.error);}catch(err){showToast('停用失败且恢复异常，请先检查存储空间');}return;}}
+  var active=getActive();if(active[p.target]===p.name){delete active[p.target];try{setActive(active);}catch(err){}}
   renderList();
 }
-
 function showEdit(idx){
+  loadRoleOptions();
   editingIndex = idx;
+  document.getElementById('cssCheckResult').textContent='';
   document.getElementById('listView').classList.add('hide');
   document.getElementById('editView').classList.add('show');
   document.getElementById('btnLeft').textContent = '取消';
@@ -1168,6 +1191,7 @@ function leftAction(){
 function goBack(){
   if (document.getElementById('editView').classList.contains('show')) showList();
   else {
+    if(new URLSearchParams(location.search).get('workbench')==='1'){location.href='../theme-studio/workbench.html';return;}
     try {
       var ref = document.referrer ? new URL(document.referrer) : null;
       if (ref && ref.origin === location.origin && /\/index\.html$/.test(ref.pathname) && history.length > 1) {
@@ -1180,6 +1204,7 @@ function goBack(){
 }
 function validatePresetCSS(css){
   if (!css || !css.trim()) return 'CSS 内容是空的，先粘贴或导入样式。';
+  if(new TextEncoder().encode(css).length>65536)return '样式文件不得超过 64 KiB，原稿未修改。';
   var stack = [], quote = '', escaped = false, comment = false;
   for (var i = 0; i < css.length; i++) {
     var ch = css[i], next = css[i + 1];
@@ -1211,52 +1236,40 @@ function savePreset(){
   var name = document.getElementById('presetName').value.trim();
   var css = document.getElementById('presetCss').value;
   var target = getCurrentTarget();
+  if (!validBeautyTarget(target)) { showToast('请明确选择聊天全局或存在的角色'); return; }
   if (!name) { showToast('请先填写预设名称'); return; }
   var cssError = validatePresetCSS(css);
   if (cssError) { showToast(cssError); return; }
 
-  var list = getPresets();
+  var list;try{list=editablePresets();}catch(e){showToast('已有配置格式异常，未覆盖或删除原稿');return;}
   var previous = editingIndex >= 0 ? list[editingIndex] : null;
   var duplicate = list.some(function(p, index){
-    return index !== editingIndex && p.target === target && p.name.trim() === name;
+    return index !== editingIndex && String(p.target) === target && String(p.name || '').trim() === name;
   });
   if (duplicate) { showToast('这个作用范围里已有同名预设，请换个名字'); return; }
 
   if (editingIndex >= 0 && !previous) { showToast('预设不存在，已取消保存'); showList(); return; }
-  if (editingIndex >= 0) list[editingIndex] = { name: name, css: css, target: target };
+  if (editingIndex >= 0) list[editingIndex] = Object.assign({},previous,{ name:name,css:css,target:target });
   else list.push({ name: name, css: css, target: target });
-  setPresets(list);
+  try{setPresets(list);}catch(e){showToast('保存失败，原稿保留，请检查存储空间');return;}
 
   // 仅当原预设已启用时才同步改名；改作用范围则解除旧范围启用状态。
   var active = getActive();
   if (previous && active[previous.target] === previous.name) {
     if (previous.target === target) active[target] = name;
     else delete active[previous.target];
-    setActive(active);
+    try{setActive(active);}catch(e){}
   }
   showToast('已保存预设 · 保存不会自动启用');
   setTimeout(function(){ showList(); }, 350);
 }
 
 async function copyRef(){
-  function extractCss(html){
-    return Array.from(html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi))
-      .map(function(match){ return match[1].trim(); })
-      .filter(Boolean)
-      .join('\n\n');
-  }
   try {
-    var responses = await Promise.all([
-      fetch('../chat/chat/chat.html', { cache: 'no-store' }),
-      fetch('../chat/chat/chat-detail.html', { cache: 'no-store' })
-    ]);
-    if (!responses[0].ok || !responses[1].ok) throw new Error('source CSS unavailable');
-    var html = await Promise.all([responses[0].text(), responses[1].text()]);
-    var listCss = extractCss(html[0]);
-    var detailCss = extractCss(html[1]);
-    if (!listCss && !detailCss) throw new Error('empty source CSS');
-    var text = '/* MAOMAO 原代码 CSS：聊天列表 */\n' + listCss +
-      '\n\n/* MAOMAO 原代码 CSS：聊天详情 */\n' + detailCss;
+    var response = await fetch('chat-source-reference.txt', { cache: 'no-store' });
+    if (!response.ok) throw new Error('source CSS unavailable');
+    var text = await response.text();
+    if (!text.includes('chat/v21/home.html') || !text.includes('chat/v21/r21.html') || !text.includes('#p-chat')) throw new Error('invalid source CSS');
     function fallbackCopy(){
       var ta = document.createElement('textarea');
       ta.value = text;
@@ -1285,8 +1298,8 @@ async function copyRef(){
 }
 function showToast(msg){
   var t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('show');
-  setTimeout(function(){ t.classList.remove('show'); }, 1500);
+  t.textContent = msg; t.classList.add('show');clearTimeout(showToast.timer);
+  showToast.timer=setTimeout(function(){ t.classList.remove('show'); }, 2600);
 }
 
 function removeOldWechatPreset(){
@@ -1303,24 +1316,28 @@ function removeOldWechatPreset(){
   localStorage.removeItem('beauty_wechat_preset_dismissed');
 }
 
-removeOldWechatPreset();
+// Historical presets may have been edited by the owner. Do not auto-delete
+// a saved preset merely because its name matches an old bundled example.
 loadRoleOptions();
 renderList();
 
 // 导入 CSS 文件：读取内容 → 跳到新建编辑页自动填好
-document.getElementById('importFile').addEventListener('change', function(e){
-  var file = e.target.files[0];
-  if (!file) return;
-  var reader = new FileReader();
-  reader.onload = function(ev){
-    showEdit(-1);
-    document.getElementById('presetCss').value = ev.target.result;
-    document.getElementById('presetName').value = file.name.replace(/\.(css|txt)$/,'');
-    showToast('已导入，起个名字保存');
-  };
-  reader.readAsText(file);
-  e.target.value = '';
+document.getElementById('importFile').addEventListener('change', async function(e){
+  var file = e.target.files[0];e.target.value='';if(!file)return;
+  if(!/\.(css|txt)$/i.test(file.name)||file.size>65536){showToast('请选择 64 KiB 以内的 CSS 或 TXT 文件');return;}
+  var before=editingIndex,visible=document.getElementById('editView').classList.contains('show');
+  try{var source=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());if(!source.trim()){showToast('文件为空，未覆盖草稿');return;}
+  if(editingIndex!==before||document.getElementById('editView').classList.contains('show')!==visible){showToast('编辑状态已变更，未覆盖草稿');return;}
+  showEdit(-1);document.getElementById('presetCss').value=source;document.getElementById('presetName').value=file.name.replace(/\.(css|txt)$/i,'').slice(0,20);showToast('已导入原稿，可检查后保存');}
+  catch(err){showToast('文件不是有效的 UTF-8 文本，原稿已保留');}
 });
+document.getElementById('cssValidate').onclick=function(){var out=document.getElementById('cssCheckResult'),api=liveCss();if(!api){out.textContent='样式引擎未准备好';return;}var r=api.compile(document.getElementById('presetCss').value);out.textContent=r.ok?'通过安全检查 / '+r.count+' 项':r.error;};
+document.getElementById('presetCss').addEventListener('input',function(){document.getElementById('cssCheckResult').textContent='';});
+document.getElementById('copySafeTemplate').onclick=async function(){var api=liveCss();if(!api){showToast('样式引擎未准备好');return;}try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw Error();await navigator.clipboard.writeText(api.TEMPLATE);showToast('已复制可用模板');}catch(e){showEdit(-1);document.getElementById('presetName').value='样式模板';document.getElementById('presetCss').value=api.TEMPLATE;showToast('已将可用模板填入草稿');}};
+window.addEventListener('storage',function(e){if(e.key==='beauty_presets'||e.key==='beauty_css_live_v1')renderList();});
+window.addEventListener('pageshow',renderList);
+(function(){function sync(){document.documentElement.classList.toggle('motion-hidden',document.hidden);if(document.hidden){clearTimeout(showToast.timer);document.getElementById('toast').classList.remove('show');}}document.addEventListener('visibilitychange',sync);window.addEventListener('pagehide',function(){document.documentElement.classList.add('motion-hidden');});window.addEventListener('pageshow',sync);sync();})();
+
 </script>
 <script>
 // ====================== Tab 1：可视化调节 ======================
@@ -1331,7 +1348,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
   var scopeSel = document.getElementById('vbScope');
   var currentScope = 'global';
   var draft = null;
-  var activeTab = 'visual';
+  var activeTab = 'visual', visualAway=false, visualObserver=null, visualFrame=0, visualMediaBound=false, visualBgPending=null, visualHydrated=null;
   var VISUAL_PRESET_KEY = 'beauty_visual_presets_v1';
   var VISUAL_PRESET_DELETED_KEY = 'beauty_visual_presets_deleted_v1';
   var wallpaperStore = window.MAOMAOWallpaperStore;
@@ -1365,31 +1382,28 @@ document.getElementById('importFile').addEventListener('change', function(e){
   }
 
   function hydrateDraftBackground(scope) {
-    var targetDraft = draft;
-    if (!targetDraft || !targetDraft.chatBg || !wallpaperStore) return;
-    var value = targetDraft.chatBg;
-
-    if (typeof value === 'string' && value.indexOf('idb-image:') === 0) {
-      targetDraft.__chatBgStoreRef = value;
-      var key = value.slice('idb-image:'.length);
-      wallpaperStore.getByKey(key).then(function (imageData) {
-        if (!imageData || draft !== targetDraft || currentScope !== scope || targetDraft.chatBg !== value) return;
-        targetDraft.chatBg = imageData;
-        targetDraft.__chatBgStoreRef = value;
-        applyPreviewDraft();
-        updateBgHint();
-      }).catch(function () {});
+    var targetDraft=draft;
+    if(!targetDraft||!targetDraft.chatBg||!wallpaperStore||!canShowVisual(previewEl))return;
+    var value=targetDraft.chatBg;
+    if(visualBgPending&&visualBgPending.draft===targetDraft&&visualBgPending.value===value)return;
+    if(typeof value==='string'&&value.indexOf('idb-image:')===0){
+      targetDraft.__chatBgStoreRef=value;
+      var request={draft:targetDraft,value:value};visualBgPending=request;
+      wallpaperStore.getByKey(value.slice('idb-image:'.length)).then(function(imageData){
+        if(visualBgPending!==request||!imageData||draft!==targetDraft||currentScope!==scope||targetDraft.chatBg!==value||!canShowVisual(previewEl))return;
+        visualHydrated={draft:targetDraft,token:value,data:imageData};
+        targetDraft.chatBg=imageData;targetDraft.__chatBgStoreRef=value;
+        applyPreviewDraft();updateBgHint();
+      }).catch(function(){}).finally(function(){if(visualBgPending===request)visualBgPending=null;});
       return;
     }
-
-    if (typeof value === 'string' && value.indexOf('data:image/') === 0) {
-      var owner = rawScopeBg(scope) === value ? scope :
-        (rawScopeBg('global') === value ? 'global' : null);
-      if (owner == null) return;
-      migrateVisualBg(owner, value).then(function (token) {
-        if (draft !== targetDraft || currentScope !== scope || !token) return;
-        targetDraft.__chatBgStoreRef = token;
-      }).catch(function () {});
+    if(typeof value==='string'&&value.indexOf('data:image/')===0&&!targetDraft.__chatBgStoreRef){
+      var owner=rawScopeBg(scope)===value?scope:(rawScopeBg('global')===value?'global':null);if(owner==null)return;
+      var migration={draft:targetDraft,value:value};visualBgPending=migration;
+      migrateVisualBg(owner,value).then(function(token){
+        if(draft!==targetDraft||currentScope!==scope||!token||targetDraft.chatBg!==value)return;
+        targetDraft.__chatBgStoreRef=token;
+      }).catch(function(){}).finally(function(){if(visualBgPending===migration)visualBgPending=null;});
     }
   }
 
@@ -1613,6 +1627,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
     var el = document.getElementById(id);
     if (!el) return;
     el.value = numOr(v, fb);
+    window.MaoWorkbenchSlider?.refresh(el);
     var valEl = document.getElementById(id + 'Val');
     if (valEl) valEl.textContent = el.value + unit;
   }
@@ -1627,8 +1642,58 @@ document.getElementById('importFile').addEventListener('change', function(e){
 
 
   // ---- 高级聊天美化：同一 draft 驱动预览与落盘，左右分区独立 ----
+  function canShowVisual(el) {
+    if(activeTab!=='visual'||visualAway||document.hidden||!el||!el.isConnected)return false;
+    var r=el.getBoundingClientRect(),root=document.querySelector('.content');
+    var clip=root&&root.contains(el)?root.getBoundingClientRect():{top:0,left:0,bottom:innerHeight,right:innerWidth};
+    return r.width>0&&r.height>0&&r.bottom>Math.max(0,clip.top)&&r.top<Math.min(innerHeight,clip.bottom)&&r.right>Math.max(0,clip.left)&&r.left<Math.min(innerWidth,clip.right);
+  }
+  function releasePreviewMedia(){
+    visualBgPending=null;
+    if(visualHydrated&&visualHydrated.draft.chatBg===visualHydrated.data){visualHydrated.draft.chatBg=visualHydrated.token;}
+    visualHydrated=null;
+    if(previewEl.__chatBeautyObserver){previewEl.__chatBeautyObserver.disconnect();previewEl.__chatBeautyObserver=null;}
+    previewEl.__chatBeautyVars=null;
+    previewEl.querySelectorAll('.chat-beauty-decoration-layer').forEach(function(layer){layer.replaceChildren();layer.removeAttribute('data-signature');});
+    ['--chat-bg-image','--chat-redpacket-image','--chat-transfer-image'].forEach(function(key){previewEl.style.removeProperty(key);});
+  }
+  function updateThumb(el){
+    if(canShowVisual(el)){if(!el.hasAttribute('src'))el.src=el.dataset.previewSource;}
+    else el.removeAttribute('src');
+  }
+  function syncVisualMedia(){
+    visualFrame=0;
+    if(activeTab!=='visual'||visualAway||document.hidden)return;
+    if(canShowVisual(previewEl))applyPreviewDraft();else releasePreviewMedia();
+    document.querySelectorAll('#vbDecorList img[data-preview-source]').forEach(updateThumb);
+  }
+  function queueVisualMedia(){if(!visualFrame&&activeTab==='visual'&&!visualAway&&!document.hidden)visualFrame=requestAnimationFrame(syncVisualMedia);}
+  function stopVisualMedia(){
+    if(visualObserver)visualObserver.disconnect();visualObserver=null;
+    if(visualFrame)cancelAnimationFrame(visualFrame);visualFrame=0;
+    document.querySelector('.content')?.removeEventListener('scroll',queueVisualMedia);
+    window.removeEventListener('resize',queueVisualMedia);visualMediaBound=false;
+    releasePreviewMedia();document.querySelectorAll('#vbDecorList img[data-preview-source]').forEach(function(img){img.removeAttribute('src');});
+  }
+  function bindVisualMedia(){
+    if(activeTab!=='visual'||visualAway||document.hidden)return;
+    if(visualObserver)visualObserver.disconnect();visualObserver=null;
+    if(typeof IntersectionObserver==='function'){
+      visualObserver=new IntersectionObserver(function(entries){entries.forEach(function(e){
+        if(e.target===previewEl){if(e.isIntersecting&&canShowVisual(previewEl))applyPreviewDraft();else releasePreviewMedia();}
+        else if(e.isIntersecting)updateThumb(e.target);else e.target.removeAttribute('src');
+      });},{threshold:0});visualObserver.observe(previewEl);
+      document.querySelectorAll('#vbDecorList img[data-preview-source]').forEach(function(img){visualObserver.observe(img);});
+    }else if(!visualMediaBound)document.querySelector('.content')?.addEventListener('scroll',queueVisualMedia,{passive:true});
+    if(!visualMediaBound)window.addEventListener('resize',queueVisualMedia,{passive:true});
+    visualMediaBound=true;queueVisualMedia();
+  }
+  window.addEventListener('pagehide',function(){visualAway=true;stopVisualMedia();});
+  window.addEventListener('pageshow',function(){visualAway=false;bindVisualMedia();});
+  document.addEventListener('visibilitychange',function(){if(document.hidden)stopVisualMedia();else bindVisualMedia();});
   function applyPreviewDraft() {
-    if (!draft) return;
+    if (!draft || !canShowVisual(previewEl)) return;
+    hydrateDraftBackground(currentScope);
     try { ChatBeauty.applyVars(draft, previewEl); } catch (e) {}
     previewEl.classList.toggle('time-above', draft.messageTimePosition === 'above');
     previewEl.classList.toggle('time-side', draft.messageTimePosition === 'side');
@@ -1650,6 +1715,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
     var n = value === '' || value === null || value === undefined ? fallback : Number(value);
     if (isNaN(n)) n = fallback;
     el.value = String(n);
+    window.MaoWorkbenchSlider?.refresh(el);
     var out = document.getElementById(id + 'Val');
     if (out) out.textContent = n + unit;
   }
@@ -1717,6 +1783,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
       var out = document.getElementById(item.type === 'Fill' ? 'vbSideFillHex' : 'vbSideBorderHueHex');
       hue.value = String(hsl.h);
       tone.value = String(hsl.l);
+      window.MaoWorkbenchSlider?.refresh(hue);window.MaoWorkbenchSlider?.refresh(tone);
       tone.style.setProperty('--vb-tone-hue', 'hsl(' + hsl.h + ',72%,50%)');
       if (out) out.textContent = toHex(item.value, '#111111').toUpperCase();
     });
@@ -1782,7 +1849,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
     var bs = document.getElementById('vbSideBorderStyle');
     if (bs) bs.value = draft[prefix + 'BorderStyle'] || 'solid';
     var lh = document.getElementById('vbSideLineHeight');
-    if (lh) { lh.value = numOr(draft[prefix + 'LineHeight'], 1.4); var lhOut = document.getElementById('vbSideLineHeightVal'); if (lhOut) lhOut.textContent = lh.value; }
+    if (lh) { lh.value = numOr(draft[prefix + 'LineHeight'], 1.4); window.MaoWorkbenchSlider?.refresh(lh); var lhOut = document.getElementById('vbSideLineHeightVal'); if (lhOut) lhOut.textContent = lh.value; }
     // 阴影
     var sv = document.getElementById('vbSideShadowVisible');
     if (sv) sv.checked = draft[prefix + 'ShadowVisible'] === true;
@@ -1915,6 +1982,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
   function renderDecorations() {
     var host = document.getElementById('vbDecorList');
     if (!host || !draft) return;
+    host.querySelectorAll('input[type=range]').forEach(function(el){window.MaoWorkbenchSlider?.cancel(el);});
     host.textContent = '';
     var prefix = getSidePrefix();
     var list = Array.isArray(draft[prefix + 'Decorations']) ? draft[prefix + 'Decorations'] : [];
@@ -1923,14 +1991,14 @@ document.getElementById('importFile').addEventListener('change', function(e){
       empty.className = 'vb-empty-note';
       empty.textContent = '尚未添加装饰图片';
       host.appendChild(empty);
-      return;
+      bindVisualMedia();return;
     }
     list.forEach(function (item, index) {
       var card = document.createElement('div');
       card.className = 'vb-decor-item';
       var thumb = document.createElement('img');
       thumb.className = 'vb-decor-thumb';
-      thumb.src = item.url;
+      thumb.dataset.previewSource = item.url;
       thumb.alt = '';
       var body = document.createElement('div');
       body.className = 'vb-decor-item-body';
@@ -1975,7 +2043,9 @@ document.getElementById('importFile').addEventListener('change', function(e){
       card.appendChild(body);
       card.appendChild(remove);
       host.appendChild(card);
+      card.querySelectorAll('input[type=range]').forEach(function(el){window.MaoWorkbenchSlider?.install(el);});
     });
+    bindVisualMedia();
   }
 
   // 选侧后切换的是同一份 draft 的对应字段；颜色/范围变化会立即进入共同预览。
@@ -2202,9 +2272,10 @@ document.getElementById('importFile').addEventListener('change', function(e){
   });
 
   function loadVisualScope(scope) {
+    releasePreviewMedia();
     currentScope = scope;
     try {
-      draft = ChatBeauty.resolve(scope === 'global' ? null : scope);
+      draft = window.MaoBubbleStyle?.draft(scope==='global'?'global':'role',scope==='global'?'':scope)||ChatBeauty.resolve(scope === 'global' ? null : scope);
     } catch (e) {
       draft = {};
       console.warn('ChatBeauty.resolve failed, using empty draft:', e.message);
@@ -2223,7 +2294,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
     updateBgHint();
     updateScopeHint();
     applyPreviewDraft();
-    hydrateDraftBackground(scope);
+    bindVisualMedia();
   }
 
   function updateBgHint() {
@@ -2371,7 +2442,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
     var targetDraft = draft;
     var bgValue = targetDraft && typeof targetDraft.chatBg === 'string' ? targetDraft.chatBg : '';
     var bgRef = targetDraft && targetDraft.__chatBgStoreRef ? targetDraft.__chatBgStoreRef : '';
-    var globalVars = scope !== 'global' ? ChatBeauty.resolve(null) : null;
+    var globalVars = scope !== 'global' ? (window.MaoBubbleStyle?.draft('global')||ChatBeauty.resolve(null)) : null;
 
     var inheritedGlobalBg = scope !== 'global' && bgValue && globalVars && (
       (bgRef && bgRef === globalVars.chatBg) || bgValue === globalVars.chatBg
@@ -2385,7 +2456,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
       });
 
       if (scope !== 'global') {
-        var g = ChatBeauty.resolve(null);
+        var g = window.MaoBubbleStyle?.draft('global')||ChatBeauty.resolve(null);
         VISUAL_FIELDS.forEach(function (k) {
           var same = k === 'chatBg'
             ? (!payload.chatBg || payload.chatBg === g.chatBg || (bgRef && bgRef === g.chatBg))
@@ -2394,6 +2465,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
         });
         var hasDiff = VISUAL_FIELDS.some(function (k) { return payload[k] !== null; });
         if (!hasDiff) {
+          if(!window.MaoBubbleStyle?.clear('role',scope)){showToast('恢复失败，请检查存储权限');return;}
           ChatBeauty.reset(scope);
           if (wallpaperStore && typeof wallpaperStore.removeByKey === 'function') {
             wallpaperStore.removeByKey(visualBgKey(scope)).catch(function () {});
@@ -2404,7 +2476,8 @@ document.getElementById('importFile').addEventListener('change', function(e){
         }
       }
 
-      var ok = ChatBeauty.save(scope, payload);
+      var typedDraft=Object.assign({},targetDraft,{chatBg:payload.chatBg||''});
+      var ok = window.MaoBubbleStyle?.applyDraft(scope==='global'?'global':'role',scope==='global'?'':scope,typedDraft,payload);
       if (ok) {
         targetDraft.__chatBgStoreRef = payload.chatBg || (inheritedGlobalBg && globalVars ? globalVars.chatBg : '');
         if (!payload.chatBg && wallpaperStore && typeof wallpaperStore.removeByKey === 'function') {
@@ -2443,6 +2516,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
   function resetVisualScope() {
     if (currentScope === 'global' && !confirm('确定恢复默认外观？当前的全局配置会被清除。')) return;
     var scope = currentScope;
+    if(!window.MaoBubbleStyle?.clear(scope==='global'?'global':'role',scope==='global'?'':scope)){showToast('恢复失败，请检查存储权限');return;}
     ChatBeauty.reset(scope);
     if (wallpaperStore && typeof wallpaperStore.removeByKey === 'function') {
       wallpaperStore.removeByKey(visualBgKey(scope)).catch(function () {});
@@ -2452,7 +2526,9 @@ document.getElementById('importFile').addEventListener('change', function(e){
   }
 
   // ---- Tab 切换（联动底部按钮含义） ----
+  var beautyPreviewWindow=null;
   function switchTab(tab) {
+    if(tab!=='visual'){if(beautyPreviewWindow)beautyPreviewWindow.dock();stopVisualMedia();}
     activeTab = tab;
     var contentEl = document.querySelector('.content');
     if (contentEl) contentEl.scrollTop = 0;
@@ -2465,7 +2541,12 @@ document.getElementById('importFile').addEventListener('change', function(e){
     var headerActions = document.querySelector('.header-actions');
     var pageTitle = document.querySelector('.header .title');
     if (headerActions) headerActions.style.display = tab === 'theme' ? 'none' : '';
-    if (pageTitle) pageTitle.textContent = tab === 'theme' ? '主题美化' : '美化';
+    // The original CSS New/Cancel action is otherwise permanently hidden by .h-act-sub.
+    // Keep the visual tab's approved layout and its existing preset action unchanged.
+    document.getElementById('btnLeft').style.display = tab === 'css' ? 'inline-block' : '';
+    if (pageTitle) pageTitle.textContent = tab === 'theme' ? '主题美化' : tab === 'css' ? '深度 CSS' : '高级气泡参数';
+    document.body.dataset.beautyPanel=tab;
+    document.getElementById('btnPreset').textContent=tab==='css'?'气泡预设':'预设';
     if (tab === 'visual') {
       document.getElementById('btnLeft').textContent = '恢复默认';
       document.getElementById('btnRight').textContent = '保存配置';
@@ -2537,15 +2618,24 @@ document.getElementById('importFile').addEventListener('change', function(e){
     if (activeTab === 'visual') { resetVisualScope(); return; }
     _leftAction();
   };
-  rightAction = function () { if (activeTab === 'visual') saveVisual(); else if (activeTab === 'css') savePreset(); };
+  rightAction = function () {
+    if (activeTab === 'visual') saveVisual();
+    else if (activeTab === 'css') {
+      if (!document.getElementById('editView').classList.contains('show')) { showToast('请先新建或导入美化预设'); return; }
+      savePreset();
+    }
+  };
 
   // 初始化：使用真实角色 ID；若通过聊天上下文带入 roleId，则直接打开该角色专属配置。
-  try { loadVisualScope(populateVisualScopeOptions()); } catch (e) { console.warn('loadVisualScope skipped:', e.message); }
-  try { switchTab('visual'); } catch (e) { console.warn('switchTab skipped:', e.message); }
+  try { currentScope=populateVisualScopeOptions(); } catch (e) { console.warn('loadVisualScope skipped:', e.message); }
+  try { switchTab(new URLSearchParams(location.search).get('panel')==='css'?'css':'visual'); } catch (e) { console.warn('switchTab skipped:', e.message); }
+
+  if(window.MaoWorkbenchPreview)beautyPreviewWindow=window.MaoWorkbenchPreview.install({preview:'#vbPreview',controls:'#vbPreviewModes'});
 
   // ===== 自绘滑条：替代原生 range，确保所有 WebView 都能触摸拖动 =====
   (function () {
     var ranges = document.querySelectorAll('input[type=range]');
+    if(window.MaoWorkbenchSlider){ranges.forEach(function(inp){window.MaoWorkbenchSlider.install(inp);});return;}
     ranges.forEach(function (inp) {
       // 读取原生 input 的高度（在隐藏前）
       var inpH = inp.offsetHeight || (window.matchMedia('(max-width:420px)').matches ? 44 : 22);

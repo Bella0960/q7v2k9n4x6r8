@@ -1,0 +1,9 @@
+/* Short entry and folder movement only; never animate live preview geometry. */
+@keyframes wbInnerReveal{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:none}}
+.card-heading,.cw-heading,.section-heading{animation:wbInnerReveal .28s cubic-bezier(.22,.8,.3,1) both}
+.card-section[open]>.card-fields,.cw-section[open]>.cw-fields{animation:wbInnerReveal .23s cubic-bezier(.22,.8,.3,1) both}
+.card-nav a,.cw-nav a,.card-actions button,.cw-actions button,.studio-component-links a{transition:color .18s ease,opacity .18s ease}
+.card-nav a:active,.cw-nav a:active,.card-actions button:active,.cw-actions button:active,.studio-component-links a:active{opacity:.6}
+html.wb-inner-hidden .card-heading,html.wb-inner-hidden .cw-heading,html.wb-inner-hidden .section-heading,html.wb-inner-hidden .card-section[open]>.card-fields,html.wb-inner-hidden .cw-section[open]>.cw-fields,html.wb-inner-hidden .field-folder[open]>.field-folder-grid{animation:none!important;transition:none!important}
+html.wb-inner-hidden .card-nav a,html.wb-inner-hidden .cw-nav a,html.wb-inner-hidden .card-actions button,html.wb-inner-hidden .cw-actions button,html.wb-inner-hidden .studio-component-links a{transition:none!important}
+@media(prefers-reduced-motion:reduce){.card-heading,.cw-heading,.section-heading,.card-section[open]>.card-fields,.cw-section[open]>.cw-fields,.field-folder[open]>.field-folder-grid{animation:none!important}.card-nav a,.cw-nav a,.card-actions button,.cw-actions button,.studio-component-links a{transition:none!important}}

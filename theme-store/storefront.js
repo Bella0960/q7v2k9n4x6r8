@@ -3,6 +3,8 @@
 'use strict';
 const model=global.MAOMAOMarketCollection;
 let api,section='discover',mineTab='favorites',overlay,focusBefore,openerEl,previewTone='light',previewPage='detail';
+// A workbench link can open the existing local outfits, without copying or migrating them.
+try{const tab=new URLSearchParams(global.location.search).get('tab');if(['favorites','outfits','creations','using'].includes(tab))mineTab=tab;}catch(_){}
 // Reuse one parsed collection snapshot for the whole render pass; invalidated on every fresh render.
 let favCache=null;
 function readCache(){if(!favCache)favCache=model.read();return favCache;}
@@ -57,7 +59,7 @@ function discover(){
 }
 const categories=[
  ['整套主题',[['themes','完整主题','聊天外观与适配范围']]],
- ['聊天档案',[['beauty','历史美化档案','原有外观参数与素材保留，不覆盖 V19']]],
+ ['聊天档案',[['studio','美化工作台','在同一个工作台制作和保存作品'],['bubbles','聊天气泡','预设应用与恢复原稿']]],
  ['桌面美化',[['appearance','桌面美化','桌面外观与照片上传'],['wallpapers','壁纸','原创壁纸与自己的图片'],['widgets','小组件','时钟、照片墙、待办等 12 项'],['icons','图标','单个图标与整套图标预设']]],
  ['文字与字体',[['fonts','字体','系统、文件及链接字体']]]
 ];
@@ -232,26 +234,38 @@ async function handle(action,id){
 }
 let pending=false;
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sf]');if(!b)return;ev.preventDefault();if(pending)return;pending=true;openerEl=b;b.disabled=true;try{await handle(b.dataset.sf,b.dataset.id);}catch(error){if(overlay)overlay.querySelector('.sf-error').textContent=error.message;else api.toast(error.message);}finally{pending=false;b.disabled=false;openerEl=null;}});
-// Pause the floating art on cards scrolled out of the visible rail; keep the motion where it is seen.
-let animIO=null,animMO=null;
+// A featured scene only moves once on entering view. Hide/leave stops
+// animation + observation synchronously. No repeating work.
+let animIO=null,animMO=null,animFrame=0,animAway=false,animActive=false,animScroll=null;
 const animWatched=new Set();
 function trackFeaturedAnimation(){
- if(!('IntersectionObserver' in global)||animIO)return;
- const content=document.getElementById('storeContent');if(!content)return;
- animIO=new IntersectionObserver(entries=>{for(const en of entries)en.target.classList.toggle('is-offscreen',!en.isIntersecting);},{root:content,threshold:0});
+ if(animActive||animAway||document.hidden)return;
+ const content=document.getElementById('storeContent');if(!content||!document.documentElement||typeof content.getBoundingClientRect!=='function')return;
+ animActive=true;document.documentElement.classList.remove('sf-motion-hidden');
+ const visible=el=>{const a=content.getBoundingClientRect(),b=el.getBoundingClientRect(),rail=el.closest('.sf-featured'),r=rail?rail.getBoundingClientRect():a;
+  return b.width>0&&b.height>0&&b.bottom>Math.max(0,a.top,r.top)&&b.top<Math.min(innerHeight,a.bottom,r.bottom)&&b.right>Math.max(0,a.left,r.left)&&b.left<Math.min(innerWidth,a.right,r.right);};
+ const update=el=>{const yes=animActive&&!document.hidden&&visible(el);el.classList.toggle('is-offscreen',!yes);el.classList.toggle('sf-motion-ready',yes);};
+ if(typeof global.IntersectionObserver==='function')animIO=new IntersectionObserver(entries=>{if(animActive)entries.forEach(en=>{if(!en.isIntersecting){en.target.classList.remove('sf-motion-ready');en.target.classList.add('is-offscreen');}else update(en.target);});},{root:content,threshold:0});
  const resync=()=>{
-   // Targets detached by a full innerHTML replacement must be released, not retained by the observer.
-   for(const el of [...animWatched]){
-     if(!el.isConnected||!content.contains(el)){animIO.unobserve(el);animWatched.delete(el);}
-   }
-   content.querySelectorAll('.sf-feature-scene').forEach(el=>{
-     if(!animWatched.has(el)){animWatched.add(el);animIO.observe(el);}
-   });
+   if(!animActive||document.hidden)return;
+   for(const el of [...animWatched])if(!el.isConnected||!content.contains(el)){animIO?.unobserve(el);animWatched.delete(el);}
+   content.querySelectorAll('.sf-feature-scene').forEach(el=>{if(!animWatched.has(el)){animWatched.add(el);if(animIO)animIO.observe(el);update(el);}});
  };
  resync();
- animMO=new MutationObserver(resync);
- animMO.observe(content,{childList:true});
+ if(!animIO){animScroll=()=>{if(!animFrame&&animActive&&!document.hidden)animFrame=requestAnimationFrame(()=>{animFrame=0;animWatched.forEach(update);});};
+  content.addEventListener('scroll',animScroll,{capture:true,passive:true});global.addEventListener('resize',animScroll,{passive:true});}
+ if(typeof MutationObserver==='function'){animMO=new MutationObserver(resync);animMO.observe(content,{childList:true});}
 }
+function stopFeaturedAnimation(){
+ animActive=false;document.documentElement.classList.add('sf-motion-hidden');
+ if(animIO)animIO.disconnect();if(animMO)animMO.disconnect();animIO=animMO=null;
+ if(animFrame)cancelAnimationFrame(animFrame);animFrame=0;
+ if(animScroll){document.getElementById('storeContent')?.removeEventListener('scroll',animScroll,true);global.removeEventListener('resize',animScroll);animScroll=null;}
+ for(const el of animWatched){el.classList.remove('sf-motion-ready');el.classList.add('is-offscreen');}animWatched.clear();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFeaturedAnimation();else trackFeaturedAnimation();});
+global.addEventListener?.('pagehide',()=>{animAway=true;stopFeaturedAnimation();});
+global.addEventListener?.('pageshow',()=>{animAway=false;trackFeaturedAnimation();});
 function animWatchedCount(){return animWatched.size;}
 global.MAOMAOStorefront={init(adapter){api=adapter;trackFeaturedAnimation();},render(category){favCache=null;section=category;const nav=document.getElementById('categoryNav');nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.category===(['bubbles','fonts','wallpapers','widgets'].includes(category)?'categories':category);b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false');});try{if(category==='discover')return discover();if(category==='themes')return themes();if(category==='categories')return categoryView();if(category==='mine')return mine();}catch(error){return '<p class="sf-error">'+e(error.message)+'</p>';}return null;},svg,_animWatchedCount:animWatchedCount};
 })(window);

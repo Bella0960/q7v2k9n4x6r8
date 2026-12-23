@@ -232,7 +232,39 @@
         if (previous && previous !== nextUrl) releaseObjectUrlLater(previous);
     }
 
+    // Existing browsers can decode a local Blob yet WebKit may abort an IDB
+    // transaction while preparing Blob/File data. New records store owned
+    // ArrayBuffer bytes; old Blob-based presets still load without migration.
+    var FONT_FILE_LIMIT = 30 * 1024 * 1024;
+    var FONT_MIME = {truetype:'font/ttf',opentype:'font/otf',woff:'font/woff',woff2:'font/woff2'};
+    function recordBlob(record) {
+        if (!record || record.type !== 'file') return null;
+        if (record.binaryStorage === 'bytes-v1') {
+            var format = record.format;
+            if (!Object.prototype.hasOwnProperty.call(FONT_MIME, format) || record.mimeType !== FONT_MIME[format] ||
+                !(record.bytes instanceof ArrayBuffer) || record.bytes.byteLength !== record.byteLength ||
+                record.byteLength <= 0 || record.byteLength > FONT_FILE_LIMIT) return null;
+            try { return new Blob([record.bytes], {type:record.mimeType}); } catch (e) { return null; }
+        }
+        return record.blob && record.blob instanceof Blob && record.blob.size > 0 && record.blob.size <= FONT_FILE_LIMIT ? record.blob : null;
+    }
+    function recordBytes(blob, format) {
+        if (!blob || !blob.size || blob.size > FONT_FILE_LIMIT || !Object.prototype.hasOwnProperty.call(FONT_MIME, format)) return Promise.reject(new Error('FONT_FILE_INVALID'));
+        var read = typeof blob.arrayBuffer === 'function' ? blob.arrayBuffer() : new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function () { resolve(reader.result); };
+            reader.onerror = reader.onabort = function () { reject(new Error('FONT_READ_FAILED')); };
+            reader.readAsArrayBuffer(blob);
+        });
+        return read.then(function (buffer) {
+            if (!(buffer instanceof ArrayBuffer) || buffer.byteLength !== blob.size) throw new Error('FONT_READ_FAILED');
+            return {binaryStorage:'bytes-v1',bytes:buffer,byteLength:buffer.byteLength,mimeType:FONT_MIME[format]};
+        });
+    }
+
     window.MAOMAOFontRuntime = {
+        recordBlob: recordBlob,
+        recordBytes: recordBytes,
         applyUrl: function (url, format) {
             applyFontSource(url, format);
             replaceObjectUrl('');
@@ -360,9 +392,10 @@
                         lastLoadedFontKey = sourceKey;
                         return;
                     }
-                    if (record.type === 'file' && record.blob) {
-                        /* 兼容旧预设：先立即应用，后台将 Blob 预热进 Cache Storage。 */
-                        window.MAOMAOFontRuntime.applyBlob(record.blob, record.format || 'truetype');
+                    var localBlob = recordBlob(record);
+                    if (localBlob) {
+                        /* 文件字节仅在恢复活动字体时重建 Blob，兼容已有旧 Blob 预设。 */
+                        window.MAOMAOFontRuntime.applyBlob(localBlob, record.format || 'truetype');
                     } else if (record.type === 'url' && record.url) {
                         window.MAOMAOFontRuntime.applyUrl(record.url, record.format || 'woff');
                     } else {

@@ -8,6 +8,7 @@
     <script src="../shared/js/native-feel.js"></script>
     <script src="../shared/js/statusbar-control.js"></script>
     <script src="../shared/js/wallpaper-store.js?v=20261026v2"></script>
+    <script src="js/icon-batch.js"></script>
     <link rel="stylesheet" href="css/settings.css">
     <link rel="stylesheet" href="../shared/css/mobile-fit.css">
     <style>
@@ -50,6 +51,17 @@
       .icon-btns button:active { opacity: 0.6; }
       .icon-btns button.restore { color: #c0392b; border-color: rgba(192,57,43,0.3); }
       .tip { font-size: 12px; color: var(--aux, #888); padding: 0 4px 12px; line-height: 1.6; }
+      .icon-batch-entry { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 4px 14px; font-size:12px; }
+      .icon-batch-entry button,.icon-batch-panel button { border:1px solid rgba(128,128,128,.35); background:transparent; color:var(--text,#111); padding:8px 12px; font:inherit; border-radius:0; min-height:36px; }
+      .icon-batch-entry button:disabled,.icon-batch-panel button:disabled { opacity:.45; }
+      .icon-batch-panel[hidden] { display:none; }
+      .icon-batch-panel { margin:0 4px 16px; padding:14px 0; border-top:1px solid rgba(128,128,128,.25); border-bottom:1px solid rgba(128,128,128,.25); color:var(--text,#111); font-size:12px; }
+      .icon-batch-panel p { font-size:11px; line-height:1.7; color:var(--aux,#888); margin:6px 0 10px; overflow-wrap:anywhere; }
+      .icon-batch-panel .icon-batch-rows { max-height:40vh; overflow-y:auto; overscroll-behavior:contain; }
+      .icon-batch-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; align-items:center; padding:9px 0; border-bottom:1px solid rgba(128,128,128,.15); }
+      .icon-batch-row span { overflow-wrap:anywhere; font-size:12px; }
+      .icon-batch-row select { color:var(--text,#111); background:transparent; min-width:0; width:100%; max-width:100%; border:0; border-bottom:1px solid rgba(128,128,128,.35); font:inherit; padding:8px 0; }
+      .icon-batch-actions { display:flex; justify-content:space-between; gap:8px; margin-top:12px; }
       .icon-presets-card { gap: 12px; padding: 14px; }
       .icon-preset-current { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
       .icon-preset-current-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -106,6 +118,18 @@
         <main class="content">
             <div class="group-title">APP ICONS</div>
             <p class="tip">点右边「更换」上传一张图片作为该应用图标；点「恢复」回到默认图标。设置完返回桌面即可看到。</p>
+            <div class="icon-batch-entry"><span>批量导入 · BATCH</span><button type="button" id="iconBatchOpen" disabled>选择多张图片</button></div>
+            <input type="file" id="iconBatchFiles" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple hidden>
+            <section class="icon-batch-panel" id="iconBatchPanel" aria-label="批量上传图标" hidden>
+                <p>命名为应用 ID（如 app_chat.png）或唯一中文应用名即可自动匹配；也可在下方修改。最多 64 张，每次仅替换选中的应用。</p>
+                <div class="icon-batch-rows" id="iconBatchRows"></div>
+                <p id="iconBatchStatus" role="status"></p>
+                <div class="icon-batch-actions">
+                    <button type="button" id="iconBatchCancel">取消</button>
+                    <button type="button" id="iconBatchConfirm" disabled>确认导入</button>
+                </div>
+            </section>
+            <p class="tip" id="iconBatchFeedback" role="status"></p>
             <section class="card" id="iconList"></section>
 
             <div class="group-title">图标套装</div>
@@ -146,7 +170,9 @@
           elements.forEach(function (element) {
             var id = String(element.getAttribute('data-drag') || '').trim();
             if (!/^app_[a-z0-9_-]+$/i.test(id) || seen[id]) return;
-            if (id === 'app_admin_center' && !creator) return;
+            // The desktop merges the old chat beauty shortcut into the workbench. Keep its
+            // stored images/presets; never display or rewrite an inactive launcher.
+            if (id === 'app_beauty' || (id === 'app_admin_center' && !creator)) return;
 
             var nameNode = element.querySelector('.app-name');
             var name = nameNode ? nameNode.textContent.trim() : '';
@@ -181,6 +207,98 @@
       var presetFeedbackEl = document.getElementById('iconPresetFeedback');
       var presetBusy = false;
       var iconRowRefs = Object.create(null);
+      var batchOpen = document.getElementById('iconBatchOpen');
+      var batchInput = document.getElementById('iconBatchFiles');
+      var batchPanel = document.getElementById('iconBatchPanel');
+      var batchRowsEl = document.getElementById('iconBatchRows');
+      var batchStatus = document.getElementById('iconBatchStatus');
+      var batchFeedback = document.getElementById('iconBatchFeedback');
+      var batchConfirm = document.getElementById('iconBatchConfirm');
+      var batchCancel = document.getElementById('iconBatchCancel');
+      var batchRows = [], batchRun = 0, batchPreparing = false, batchWriting = false, manualBusy = false, batchAbort = null;
+      function accountIdentity() {
+        var scope = window.__MAO_ACCOUNT_SCOPE__;
+        var meta = document.querySelector('meta[name="mao-account-id"]');
+        if (scope) return scope.ready === true && scope.accountId && (!meta || meta.content===String(scope.accountId)) ? String(scope.accountId) : null;
+        return meta ? null : '';
+      }
+      function updateBatchValidation() {
+        var issue = MaoIconBatch.validateTargets(batchRows, APPS);
+        batchStatus.textContent = issue || ('已匹配 '+batchRows.length+' 张；确认后一次保存，不影响其他图标。');
+        batchConfirm.disabled = !!issue || batchPreparing || batchWriting;
+      }
+      function endBatch(message) {
+        batchRun++;
+        if(batchAbort){batchAbort.abort();batchAbort=null;}
+        batchRows=[];
+        batchInput.value='';
+        batchRowsEl.replaceChildren();
+        batchPanel.hidden=true;
+        scheduleVisiblePreviews();
+        batchPreparing=false;
+        batchWriting=false;
+        setPresetBusy(false);
+        batchFeedback.textContent=message || '';
+      }
+      function showBatch(files) {
+        if (presetBusy || manualBusy) return;
+        batchFeedback.textContent='';
+        try { MaoIconBatch.validateFiles(files); }
+        catch(error) { batchInput.value=''; batchFeedback.textContent=error.message; return; }
+        batchRows=files.map(function(file){return {file:file,target:MaoIconBatch.inferTarget(file.name,APPS)};});
+        batchRowsEl.replaceChildren();
+        batchRows.forEach(function(item,index){
+          var label=document.createElement('label');
+          label.className='icon-batch-row';
+          var name=document.createElement('span'); name.textContent=item.file.name;
+          var select=document.createElement('select'); select.setAttribute('aria-label','匹配 '+item.file.name+' '+(index+1));
+          var empty=document.createElement('option'); empty.value=''; empty.textContent='选择应用'; select.appendChild(empty);
+          APPS.forEach(function(app){
+            var option=document.createElement('option'); option.value=app.id; option.textContent=app.name+' · '+app.id; select.appendChild(option);
+          });
+          select.value=item.target;
+          select.addEventListener('change',function(){item.target=select.value; updateBatchValidation();});
+          label.append(name,select); batchRowsEl.appendChild(label);
+        });
+        batchPanel.hidden=false;
+        scheduleVisiblePreviews();
+        batchCancel.disabled=false;
+        setPresetBusy(true);
+        updateBatchValidation();
+      }
+      batchOpen.addEventListener('click',function(){if(!presetBusy&&!manualBusy){batchInput.value='';batchInput.click();}});
+      batchInput.addEventListener('change',function(){var files=Array.from(batchInput.files);if(files.length)showBatch(files);});
+      batchCancel.addEventListener('click',function(){if(!batchWriting)endBatch('已取消，原图标未修改。');});
+      batchConfirm.addEventListener('click',async function(){
+        if(batchPreparing||batchWriting||MaoIconBatch.validateTargets(batchRows,APPS))return;
+        var owner=accountIdentity();
+        if(owner===null) {endBatch('账号尚未就绪，请刷新后重试。');return;}
+        var run=++batchRun, ownerScope=window.__MAO_ACCOUNT_SCOPE__, committed=false;
+        var rows=batchRows.map(function(r){return {file:r.file,target:r.target};});
+        var current=function(){return run===batchRun && accountIdentity()===owner && window.__MAO_ACCOUNT_SCOPE__===ownerScope && !document.hidden;};
+        batchPreparing=true;batchConfirm.disabled=true;
+        batchAbort=new AbortController();
+        batchRowsEl.querySelectorAll('select').forEach(function(select){select.disabled=true;});
+        try {
+          if(!store || typeof store.saveDesktopIconBatch!=='function')throw new Error('批量图标存储暂不可用');
+          var entries=await MaoIconBatch.prepare(rows,APPS,current,function(i,total){batchStatus.textContent='准备图片 '+(i+1)+' / '+total;},null,batchAbort.signal);
+          if(!current())throw new Error('已取消');
+          batchWriting=true; batchCancel.disabled=true;
+          batchStatus.textContent='正在一次保存 '+entries.length+' 张图标…';
+          await store.saveDesktopIconBatch(entries);
+          committed=true;
+          if(accountIdentity()===owner && window.__MAO_ACCOUNT_SCOPE__===ownerScope){
+            if(!writeActivePresetId('')) setPresetFeedback('已保存图标，但套装标记未能更新，请重新打开图标设置。');
+            rows.forEach(function(row,i){var app=APPS.find(function(a){return a.id===row.target;});if(app)paintIconRow(app,entries[i].dataUrl);});
+            afterManualIconChange();
+          }
+          endBatch('成功导入 '+entries.length+' 张图标，其他图标未修改。');
+        } catch(error){
+          if(run!==batchRun)return;
+          endBatch(committed?'图标已保存，页面更新失败，请重新打开图标设置。':(error&&error.message?error.message:'导入失败')+'；本次图标未修改。');
+        }
+      });
+      document.addEventListener('visibilitychange',function(){if(document.hidden&&batchPreparing&&!batchWriting)endBatch('已暂停并取消本次导入，原图标未修改。');});
 
       function createDefaultIconSvg(app) {
         var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -190,36 +308,117 @@
         return svg;
       }
 
-      function paintIconRow(app, dataUrl) {
-        var refs = iconRowRefs[app.id];
-        if (!refs) return;
+      var previewRoot = document.querySelector('.content');
+      var previewObserver = null, previewFrame = 0, previewsPaused = document.hidden;
+      var labelRevision = 0, labelDirty = true, labelPending = false;
+      function isPreviewVisible(element) {
+        if (previewsPaused || document.hidden || !element || !element.isConnected) return false;
+        var area = previewRoot.getBoundingClientRect(), rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 &&
+          rect.bottom > Math.max(area.top, 0) && rect.top < Math.min(area.bottom, window.innerHeight) &&
+          rect.right > Math.max(area.left, 0) && rect.left < Math.min(area.right, window.innerWidth);
+      }
+      function displayIconRow(app, refs, dataUrl) {
         refs.preview.textContent = '';
+        refs.preview.style.backgroundImage = '';
         if (dataUrl) {
-          refs.preview.style.backgroundImage = 'url("' + dataUrl + '")';
+          if (isPreviewVisible(refs.preview)) refs.preview.style.backgroundImage = 'url("' + dataUrl + '")';
           refs.state.textContent = '已自定义';
         } else {
-          refs.preview.style.backgroundImage = '';
-          refs.preview.appendChild(createDefaultIconSvg(app));
+          if (isPreviewVisible(refs.preview)) refs.preview.appendChild(createDefaultIconSvg(app));
           refs.state.textContent = '默认图标';
         }
       }
-
+      // Explicit writes win against any pending lazy read from the previous state.
+      function paintIconRow(app, dataUrl) {
+        var refs = iconRowRefs[app.id];
+        if (!refs) return;
+        refs.revision++;
+        refs.visible = isPreviewVisible(refs.preview);
+        displayIconRow(app, refs, dataUrl);
+      }
       function refreshIconRow(app) {
-        if (!store || typeof store.getByKey !== 'function') return Promise.resolve('');
-        return store.getByKey(KEY_PREFIX + app.id).then(function (dataUrl) {
-          paintIconRow(app, dataUrl || '');
-          return dataUrl || '';
+        var refs = iconRowRefs[app.id];
+        var owner = accountIdentity(), scope = window.__MAO_ACCOUNT_SCOPE__;
+        var rev = ++refs.revision;
+        if (!store || typeof store.getByKey !== 'function' || owner === null) return;
+        store.getByKey(KEY_PREFIX + app.id).then(function(dataUrl){
+          if (refs.revision !== rev || !refs.visible || !isPreviewVisible(refs.preview) ||
+              accountIdentity() !== owner || window.__MAO_ACCOUNT_SCOPE__ !== scope) return;
+          displayIconRow(app, refs, dataUrl || '');
+        }).catch(function(){
+          if (refs.revision === rev && refs.visible && isPreviewVisible(refs.preview) &&
+              accountIdentity() === owner && window.__MAO_ACCOUNT_SCOPE__ === scope) refs.state.textContent = '暂不可用';
         });
+      }
+      function updateIconVisibility(app) {
+        var refs = iconRowRefs[app.id], visible = isPreviewVisible(refs.preview);
+        if (refs.visible === visible) return;
+        refs.visible = visible;
+        if (visible) refreshIconRow(app);
+        else {
+          refs.revision++;
+          // The data URL is not retained in the preview or a JavaScript cache.
+          refs.preview.style.backgroundImage = '';
+          refs.preview.replaceChildren();
+        }
+      }
+      function checkVisiblePreviews() {
+        previewFrame = 0;
+        if (previewsPaused || document.hidden) return;
+        APPS.forEach(updateIconVisibility);
+        updateVisiblePresetLabel();
+      }
+      function scheduleVisiblePreviews() {
+        if (!previewFrame && !previewsPaused && !document.hidden) previewFrame = requestAnimationFrame(checkVisiblePreviews);
+      }
+      function suspendPreviews() {
+        previewsPaused = true;
+        if (previewFrame) cancelAnimationFrame(previewFrame);
+        previewFrame = 0;
+        APPS.forEach(updateIconVisibility);
+        labelRevision++;
+        labelPending = false;
+      }
+      function resumePreviews() {
+        if (document.hidden) return;
+        previewsPaused = false;
+        // One cancellable geometry check also covers WebKit's delayed IO resume.
+        scheduleVisiblePreviews();
+      }
+      function setupPreviewVisibility() {
+        if (typeof window.IntersectionObserver === 'function') {
+          previewObserver = new IntersectionObserver(function(entries){
+            if (previewsPaused || document.hidden) return;
+            entries.forEach(function(entry){
+              if (entry.target === currentPresetNameEl) updateVisiblePresetLabel();
+              else {
+                var refs=iconRowRefs[entry.target.dataset.id];
+                if(refs)updateIconVisibility(refs.app);
+              }
+            });
+          }, {root: previewRoot, threshold: 0});
+          APPS.forEach(function(app){previewObserver.observe(iconRowRefs[app.id].preview);});
+          previewObserver.observe(currentPresetNameEl);
+        } else {
+          previewRoot.addEventListener('scroll',scheduleVisiblePreviews,{passive:true});
+          window.addEventListener('scroll',scheduleVisiblePreviews,{passive:true});
+        }
+        window.addEventListener('resize',scheduleVisiblePreviews,{passive:true});
+        document.addEventListener('visibilitychange',function(){if(document.hidden)suspendPreviews();else resumePreviews();});
+        window.addEventListener('pagehide',suspendPreviews);
+        window.addEventListener('pageshow',resumePreviews);
+        scheduleVisiblePreviews();
       }
 
       function renderRow(app) {
         var row = document.createElement('div');
         row.className = 'icon-row';
+        row.dataset.iconApp = app.id;
 
         var preview = document.createElement('div');
         preview.className = 'icon-preview';
         preview.dataset.id = app.id;
-        preview.appendChild(createDefaultIconSvg(app));
 
         var info = document.createElement('div');
         info.className = 'icon-info';
@@ -231,7 +430,7 @@
         var state = document.createElement('div');
         state.className = 'icon-state';
         state.dataset.state = '';
-        state.textContent = '默认图标';
+        state.textContent = '待读取';
 
         info.appendChild(name);
         info.appendChild(state);
@@ -256,15 +455,15 @@
         row.appendChild(info);
         row.appendChild(actions);
 
-        iconRowRefs[app.id] = { preview: preview, state: state };
-        refreshIconRow(app);
+        iconRowRefs[app.id] = { app:app,row:row,preview:preview,state:state,visible:false,revision:0 };
 
         changeButton.addEventListener('click', function () {
+          if(presetBusy || manualBusy)return;
           var fi = document.createElement('input');
           fi.type = 'file';
           fi.accept = 'image/*';
           fi.onchange = function () {
-            if (!fi.files[0]) return;
+            if (!fi.files[0] || presetBusy || manualBusy) return;
             var file = fi.files[0];
             if (!/^image\//.test(file.type)) { alert('请选择图片文件'); return; }
             var img = new Image();
@@ -275,6 +474,7 @@
               alert('图片读取失败，请换一张');
               return;
             }
+            manualBusy=true; setPresetBusy(true);
             var objectUrlReleased = false;
             function releaseImageUrl() {
               if (objectUrlReleased) return;
@@ -306,13 +506,15 @@
                   afterManualIconChange();
                 }).catch(function (err) {
                   alert('保存失败：' + (err && err.message ? err.message : err));
-                });
+                }).finally(function(){manualBusy=false;setPresetBusy(false);});
               } catch (error) {
+                manualBusy=false;setPresetBusy(false);
                 alert('图片处理失败：' + (error && error.message ? error.message : error));
               }
             };
             img.onerror = function () {
               releaseImageUrl();
+              manualBusy=false;setPresetBusy(false);
               alert('图片读取失败，请换一张');
             };
             img.src = url;
@@ -321,13 +523,15 @@
         });
 
         restoreButton.addEventListener('click', function () {
+          if(presetBusy || manualBusy)return;
+          manualBusy=true;setPresetBusy(true);
           store.removeByKey(KEY_PREFIX + app.id).then(function () {
             writeActivePresetId('');
             paintIconRow(app, '');
             afterManualIconChange();
           }).catch(function () {
             alert('恢复失败');
-          });
+          }).finally(function(){manualBusy=false;setPresetBusy(false);});
         });
 
         listEl.appendChild(row);
@@ -379,6 +583,8 @@
 
       function setPresetBusy(busy) {
         presetBusy = !!busy;
+        batchOpen.disabled=presetBusy || !APPS.length;
+        listEl.querySelectorAll('.icon-btns button').forEach(function(b){b.disabled=presetBusy;});
         if (savePresetBtn) savePresetBtn.disabled = presetBusy;
         if (resetAllIconsBtn) resetAllIconsBtn.disabled = presetBusy;
         if (presetNameInput) presetNameInput.disabled = presetBusy;
@@ -413,19 +619,42 @@
       }
 
       function syncCurrentPresetLabel() {
-        if (!currentPresetNameEl) return;
+        labelRevision++;
+        labelDirty = true;
+        labelPending = false;
         var activeId = getActivePresetId();
-        var activePreset = readPresetList().find(function (item) { return item.id === activeId; });
+        var activePreset = readPresetList().find(function(item){return item.id === activeId;});
         if (activePreset) {
           currentPresetNameEl.textContent = activePreset.name;
+          labelDirty = false;
+        } else {
+          currentPresetNameEl.textContent = '待读取';
+          updateVisiblePresetLabel();
+        }
+      }
+
+      async function updateVisiblePresetLabel() {
+        if (!isPreviewVisible(currentPresetNameEl)) {
+          if (labelPending) { labelRevision++; labelPending=false; }
           return;
         }
-        readCurrentIconSnapshot().then(function (snapshot) {
-          var hasCustom = snapshot.some(function (item) { return !!item.dataUrl; });
+        if (!labelDirty || labelPending) return;
+        var rev=++labelRevision, owner=accountIdentity(), scope=window.__MAO_ACCOUNT_SCOPE__;
+        if(owner===null)return;
+        function current(){return labelRevision===rev && accountIdentity()===owner &&
+          window.__MAO_ACCOUNT_SCOPE__===scope && isPreviewVisible(currentPresetNameEl);}
+        labelPending=true;
+        try {
+          // Read-only presence query provided by the shared icon store; never decode
+          // every image just to show the name of the current set.
+          var existing = await store.getExistingKeys(APPS.map(function(app){return KEY_PREFIX+app.id;}));
+          var hasCustom = existing.length > 0;
+          if(!current())return;
           currentPresetNameEl.textContent = hasCustom ? '自定义图标' : '系统默认';
-        }).catch(function () {
-          currentPresetNameEl.textContent = '自定义图标';
-        });
+          labelDirty=false;
+        } catch(error){
+          if(current()){currentPresetNameEl.textContent='暂不可用';labelDirty=false;}
+        } finally {if(labelRevision===rev)labelPending=false;}
       }
 
       function renderPresetList() {
@@ -669,6 +898,8 @@
           APPS = apps;
           listEl.textContent = '';
           APPS.forEach(renderRow);
+          setupPreviewVisibility();
+          batchOpen.disabled=false;
           savePresetBtn.disabled = false;
           resetAllIconsBtn.disabled = false;
           presetNameInput.disabled = false;
@@ -689,5 +920,6 @@
 
       initializeIconSettings();
     </script>
+<script src="../shared/js/workbench-return.js"></script>
 </body>
 </html>

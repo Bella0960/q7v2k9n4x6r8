@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 import { transpileChrome61 } from './scripts/transpile-chrome61.mjs';
+import { BEAUTY_SOURCE_REFERENCE_PATH, buildBeautySourceReference } from './scripts/beauty-source-reference.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 let resolvedBase = './';
@@ -79,6 +80,20 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 export default defineConfig({
   base: './',
   plugins: [previewReleaseContract(), {
+    name: 'mao-chat-beauty-static-reference',
+    configureServer(server) {
+      server.middlewares.use((req,res,next)=>{
+        if (String(req.url||'').split('?')[0] !== '/'+BEAUTY_SOURCE_REFERENCE_PATH) return next();
+        res.setHeader('Content-Type','text/plain; charset=utf-8');
+        res.setHeader('Cache-Control','no-store');
+        try { res.end(buildBeautySourceReference(__dirname)); }
+        catch (_) { res.statusCode=500; res.end('Reference unavailable'); }
+      });
+    },
+    generateBundle(){
+      this.emitFile({type:'asset',fileName:BEAUTY_SOURCE_REFERENCE_PATH,source:buildBeautySourceReference(__dirname)});
+    }
+  }, {
     name: 'mao-chrome61-compat',
     apply: 'build',
     transformIndexHtml: {

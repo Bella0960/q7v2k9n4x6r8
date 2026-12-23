@@ -13,8 +13,8 @@
   // Keep the signed document untouched. Load the existing clients alongside this bridge.
   if ((isR21 || isR34) && document.currentScript) {
     var base = document.currentScript.src;
-    var clients = isR21 ? ['phone/chat-regex-policy','chat-prefs','haptics','sound-system','wallpaper-store','chat-beauty','chat-v21-beauty'] :
-      ['wallpaper-store','font-loader','appearance-runtime'];
+    var clients = isR21 ? ['phone/chat-regex-policy','chat-prefs','haptics','sound-system','wallpaper-store','chat-beauty','message-card-style','beauty-css-live','chat-v21-beauty'] :
+      ['wallpaper-store','font-loader','appearance-runtime','beauty-css-live'];
     if (isR34) {
       var link = document.createElement('link');
       link.rel = 'stylesheet';
@@ -965,6 +965,7 @@
         window.MAOMAOV21Beauty.install(runtime);
         window.MAOMAOV21Beauty.apply(runtime);
       }
+      if(window.MaoBeautyCSS&&runtime)window.MaoBeautyCSS.install(runtime);
       applySettingsBackground();
     }
     if (document.readyState === 'complete') applySettingsClients();

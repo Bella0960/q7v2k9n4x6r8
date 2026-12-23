@@ -80,13 +80,13 @@ try {
         req.onsuccess = () => {
             const db = req.result, tx = db.transaction('presets', 'readonly');
             const get = tx.objectStore('presets').get(id);
-            get.onsuccess = () => resolve([get.result.fileName, get.result.blob.size, db.name]);
+            get.onsuccess = () => { const r=get.result; resolve([r.fileName, r.bytes instanceof ArrayBuffer ? r.bytes.byteLength : r.blob?.size, db.name, r.binaryStorage, r.mimeType]); };
             get.onerror = () => reject(get.error);
             tx.oncomplete = () => db.close();
         };
         req.onerror = () => reject(req.error);
     }), activeId);
-    assert.deepEqual(record, [font.name, font.buffer.length, '__mao_account_v1__' + account + '__maomao-font-presets']);
+    assert.deepEqual(record, [font.name, font.buffer.length, '__mao_account_v1__' + account + '__maomao-font-presets', 'bytes-v1', 'font/ttf']);
 
     await page.goto(server.origin + library, { waitUntil: 'load' });
     await page.waitForFunction(id => document.getElementById('fontPresetSelect')?.value === id, activeId);

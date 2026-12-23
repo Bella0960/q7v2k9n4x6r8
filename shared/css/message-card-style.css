@@ -1,0 +1,198 @@
+/* Account opt-in only. Native transaction and playback content stays untouched. */
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer),
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer){background-color:var(--mao-card-redpacket-background);color:var(--mao-card-redpacket-color);font-size:var(--mao-card-redpacket-font-size);width:var(--mao-card-redpacket-width);border-radius:var(--mao-card-redpacket-radius);border-color:var(--mao-card-redpacket-border-color);border-width:var(--mao-card-redpacket-border-width);border-style:var(--mao-card-redpacket-border-style);padding:var(--mao-card-redpacket-padding);max-width:100%;box-sizing:border-box;height:auto;min-height:82px}
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .ptop,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .ptop{color:var(--mao-card-redpacket-title-color)}
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .amount,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .amount{color:var(--mao-card-redpacket-amount-color)}
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .amount,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .amount{font-size:var(--mao-card-redpacket-amount-size)}
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .pfoot,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .pfoot{color:var(--mao-card-redpacket-status-color)}
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .pfoot>span,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .pfoot>span{color:var(--mao-card-redpacket-status-color)}
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer{background-color:var(--mao-card-transfer-background);color:var(--mao-card-transfer-color);font-size:var(--mao-card-transfer-font-size);width:var(--mao-card-transfer-width);border-radius:var(--mao-card-transfer-radius);border-color:var(--mao-card-transfer-border-color);border-width:var(--mao-card-transfer-border-width);border-style:var(--mao-card-transfer-border-style);padding:var(--mao-card-transfer-padding);max-width:100%;box-sizing:border-box;height:auto;min-height:82px}
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .ptop,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .ptop{color:var(--mao-card-transfer-title-color)}
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .amount,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .amount{color:var(--mao-card-transfer-amount-color)}
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .amount,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .amount{font-size:var(--mao-card-transfer-amount-size)}
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .pfoot,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .pfoot{color:var(--mao-card-transfer-status-color)}
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .pfoot>span,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .pfoot>span{color:var(--mao-card-transfer-status-color)}
+html[data-mao-card-custom~="gift"] #p-chat .ticket.gift-ticket,
+html[data-mao-card-custom~="gift"] #mao-card-preview .ticket.gift-ticket{background-color:var(--mao-card-gift-background);color:var(--mao-card-gift-color);font-size:var(--mao-card-gift-font-size);width:var(--mao-card-gift-width);border-radius:var(--mao-card-gift-radius);border-color:var(--mao-card-gift-border-color);border-width:var(--mao-card-gift-border-width);border-style:var(--mao-card-gift-border-style);padding:var(--mao-card-gift-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="gift"] #p-chat .ticket.gift-ticket .ticket-title,
+html[data-mao-card-custom~="gift"] #mao-card-preview .ticket.gift-ticket .ticket-title{color:var(--mao-card-gift-title-color)}
+html[data-mao-card-custom~="gift"] #p-chat .ticket.gift-ticket .ticket-main,
+html[data-mao-card-custom~="gift"] #mao-card-preview .ticket.gift-ticket .ticket-main{font-size:var(--mao-card-gift-font-size)}
+html[data-mao-card-custom~="gift"] #p-chat .ticket.gift-ticket .ticket-foot,
+html[data-mao-card-custom~="gift"] #mao-card-preview .ticket.gift-ticket .ticket-foot{color:var(--mao-card-gift-status-color)}
+html[data-mao-card-custom~="gift"] #p-chat .ticket.gift-ticket .ticket-foot>span,
+html[data-mao-card-custom~="gift"] #mao-card-preview .ticket.gift-ticket .ticket-foot>span{color:var(--mao-card-gift-status-color)}
+html[data-mao-card-custom~="family"] #p-chat .ticket.family,
+html[data-mao-card-custom~="family"] #mao-card-preview .ticket.family{background-color:var(--mao-card-family-background);color:var(--mao-card-family-color);font-size:var(--mao-card-family-font-size);width:var(--mao-card-family-width);border-radius:var(--mao-card-family-radius);border-color:var(--mao-card-family-border-color);border-width:var(--mao-card-family-border-width);border-style:var(--mao-card-family-border-style);padding:var(--mao-card-family-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="family"] #p-chat .ticket.family .ticket-title,
+html[data-mao-card-custom~="family"] #mao-card-preview .ticket.family .ticket-title{color:var(--mao-card-family-title-color)}
+html[data-mao-card-custom~="family"] #p-chat .ticket.family .ticket-main,
+html[data-mao-card-custom~="family"] #mao-card-preview .ticket.family .ticket-main{font-size:var(--mao-card-family-font-size)}
+html[data-mao-card-custom~="family"] #p-chat .ticket.family .ticket-foot,
+html[data-mao-card-custom~="family"] #mao-card-preview .ticket.family .ticket-foot{color:var(--mao-card-family-status-color)}
+html[data-mao-card-custom~="family"] #p-chat .ticket.family .ticket-foot>span,
+html[data-mao-card-custom~="family"] #mao-card-preview .ticket.family .ticket-foot>span{color:var(--mao-card-family-status-color)}
+html[data-mao-card-custom~="voice"] #p-chat .voice-note,
+html[data-mao-card-custom~="voice"] #mao-card-preview .voice-note{background-color:var(--mao-card-voice-background);color:var(--mao-card-voice-color);font-size:var(--mao-card-voice-font-size);width:var(--mao-card-voice-width);border-radius:var(--mao-card-voice-radius);border-color:var(--mao-card-voice-border-color);border-width:var(--mao-card-voice-border-width);border-style:var(--mao-card-voice-border-style);padding:var(--mao-card-voice-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="voice"] #p-chat .r11-voice-transcript,
+html[data-mao-card-custom~="voice"] #mao-card-preview .r11-voice-transcript{color:var(--mao-card-voice-transcript-color);font-size:var(--mao-card-voice-transcript-size)}
+html[data-mao-card-custom~="heart"] #p-chat .inner-voice,
+html[data-mao-card-custom~="heart"] #mao-card-preview .inner-voice{background-color:var(--mao-card-heart-background);color:var(--mao-card-heart-color);font-size:var(--mao-card-heart-font-size);width:var(--mao-card-heart-width);border-radius:var(--mao-card-heart-radius);border-color:var(--mao-card-heart-border-color);border-width:var(--mao-card-heart-border-width);border-style:var(--mao-card-heart-border-style);padding:var(--mao-card-heart-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="heart"] #p-chat .chat-heart-entry,
+html[data-mao-card-custom~="heart"] #mao-card-preview .chat-heart-entry{color:var(--mao-card-heart-entry-color);font-size:var(--mao-card-heart-entry-size)}
+html[data-mao-card-custom~="heart"] #overlay #specialVoice{background-color:var(--mao-card-heart-background);color:var(--mao-card-heart-color);font-size:var(--mao-card-heart-font-size);border-radius:var(--mao-card-heart-radius);padding:var(--mao-card-heart-padding)}
+html[data-mao-card-custom~="file"] #p-chat .ticket.file-ticket,
+html[data-mao-card-custom~="file"] #mao-card-preview .ticket.file-ticket{background-color:var(--mao-card-file-background);color:var(--mao-card-file-color);font-size:var(--mao-card-file-font-size);width:var(--mao-card-file-width);border-radius:var(--mao-card-file-radius);border-color:var(--mao-card-file-border-color);border-width:var(--mao-card-file-border-width);border-style:var(--mao-card-file-border-style);padding:var(--mao-card-file-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="file"] #p-chat .ticket.file-ticket .ticket-title,
+html[data-mao-card-custom~="file"] #mao-card-preview .ticket.file-ticket .ticket-title{color:var(--mao-card-file-title-color)}
+html[data-mao-card-custom~="file"] #p-chat .ticket.file-ticket .ticket-main,
+html[data-mao-card-custom~="file"] #mao-card-preview .ticket.file-ticket .ticket-main{font-size:var(--mao-card-file-font-size)}
+html[data-mao-card-custom~="file"] #p-chat .ticket.file-ticket .ticket-foot,
+html[data-mao-card-custom~="file"] #mao-card-preview .ticket.file-ticket .ticket-foot{color:var(--mao-card-file-status-color)}
+html[data-mao-card-custom~="file"] #p-chat .ticket.file-ticket .ticket-foot>span,
+html[data-mao-card-custom~="file"] #mao-card-preview .ticket.file-ticket .ticket-foot>span{color:var(--mao-card-file-status-color)}
+html[data-mao-card-custom~="music"] #p-chat .ticket.music-ticket,
+html[data-mao-card-custom~="music"] #mao-card-preview .ticket.music-ticket{background-color:var(--mao-card-music-background);color:var(--mao-card-music-color);font-size:var(--mao-card-music-font-size);width:var(--mao-card-music-width);border-radius:var(--mao-card-music-radius);border-color:var(--mao-card-music-border-color);border-width:var(--mao-card-music-border-width);border-style:var(--mao-card-music-border-style);padding:var(--mao-card-music-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="music"] #p-chat .ticket.music-ticket .ticket-title,
+html[data-mao-card-custom~="music"] #mao-card-preview .ticket.music-ticket .ticket-title{color:var(--mao-card-music-title-color)}
+html[data-mao-card-custom~="music"] #p-chat .ticket.music-ticket .ticket-main,
+html[data-mao-card-custom~="music"] #mao-card-preview .ticket.music-ticket .ticket-main{font-size:var(--mao-card-music-font-size)}
+html[data-mao-card-custom~="music"] #p-chat .ticket.music-ticket .ticket-foot,
+html[data-mao-card-custom~="music"] #mao-card-preview .ticket.music-ticket .ticket-foot{color:var(--mao-card-music-status-color)}
+html[data-mao-card-custom~="music"] #p-chat .ticket.music-ticket .ticket-foot>span,
+html[data-mao-card-custom~="music"] #mao-card-preview .ticket.music-ticket .ticket-foot>span{color:var(--mao-card-music-status-color)}
+html[data-mao-card-custom~="location"] #p-chat .location-slip,
+html[data-mao-card-custom~="location"] #mao-card-preview .location-slip{background-color:var(--mao-card-location-background);color:var(--mao-card-location-color);font-size:var(--mao-card-location-font-size);width:var(--mao-card-location-width);border-radius:var(--mao-card-location-radius);border-color:var(--mao-card-location-border-color);border-width:var(--mao-card-location-border-width);border-style:var(--mao-card-location-border-style);padding:var(--mao-card-location-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="anniversary"] #p-chat .anniversary,
+html[data-mao-card-custom~="anniversary"] #mao-card-preview .anniversary{background-color:var(--mao-card-anniversary-background);color:var(--mao-card-anniversary-color);font-size:var(--mao-card-anniversary-font-size);width:var(--mao-card-anniversary-width);border-radius:var(--mao-card-anniversary-radius);border-color:var(--mao-card-anniversary-border-color);border-width:var(--mao-card-anniversary-border-width);border-style:var(--mao-card-anniversary-border-style);padding:var(--mao-card-anniversary-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="narration"] #p-chat .narration,
+html[data-mao-card-custom~="narration"] #mao-card-preview .narration{background-color:var(--mao-card-narration-background);color:var(--mao-card-narration-color);font-size:var(--mao-card-narration-font-size);width:var(--mao-card-narration-width);border-radius:var(--mao-card-narration-radius);border-color:var(--mao-card-narration-border-color);border-width:var(--mao-card-narration-border-width);border-style:var(--mao-card-narration-border-style);padding:var(--mao-card-narration-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="poll"] #p-chat .interaction-paper.mao-card-poll,
+html[data-mao-card-custom~="poll"] #mao-card-preview .interaction-paper.mao-card-poll{background-color:var(--mao-card-poll-background);color:var(--mao-card-poll-color);font-size:var(--mao-card-poll-font-size);width:var(--mao-card-poll-width);border-radius:var(--mao-card-poll-radius);border-color:var(--mao-card-poll-border-color);border-width:var(--mao-card-poll-border-width);border-style:var(--mao-card-poll-border-style);padding:var(--mao-card-poll-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="chain"] #p-chat .interaction-paper.mao-card-chain,
+html[data-mao-card-custom~="chain"] #mao-card-preview .interaction-paper.mao-card-chain{background-color:var(--mao-card-chain-background);color:var(--mao-card-chain-color);font-size:var(--mao-card-chain-font-size);width:var(--mao-card-chain-width);border-radius:var(--mao-card-chain-radius);border-color:var(--mao-card-chain-border-color);border-width:var(--mao-card-chain-border-width);border-style:var(--mao-card-chain-border-style);padding:var(--mao-card-chain-padding);max-width:100%;box-sizing:border-box;height:auto}
+html[data-mao-card-custom~="image"] #p-chat .paperpic,
+html[data-mao-card-custom~="image"] #mao-card-preview .paperpic{background-color:var(--mao-card-image-background);border:var(--mao-card-image-border-width) solid var(--mao-card-image-border-color);border-radius:var(--mao-card-image-radius);padding:var(--mao-card-image-padding);max-width:100%;box-sizing:border-box}
+html[data-mao-card-custom~="image"] #p-chat .paperpic .photo,
+html[data-mao-card-custom~="image"] #mao-card-preview .paperpic .photo{width:var(--mao-card-image-width)!important;max-width:100%;height:calc(var(--mao-card-image-width)*2/3)!important;aspect-ratio:3/2;opacity:var(--mao-card-image-opacity);border-radius:var(--mao-card-image-radius)}
+html[data-mao-card-custom~="sticker"] #p-chat .sticker-image,
+html[data-mao-card-custom~="sticker"] #mao-card-preview .sticker-image{width:var(--mao-card-sticker-width);max-width:100%;height:auto;max-height:180px;object-fit:contain;opacity:var(--mao-card-sticker-opacity);border-radius:var(--mao-card-sticker-radius)}
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .pfoot,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .pfoot{flex-wrap:wrap;gap:4px;white-space:normal;overflow-wrap:anywhere}
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .pfoot,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .pfoot{flex-wrap:wrap;gap:4px;white-space:normal;overflow-wrap:anywhere}
+
+html[data-mao-card-custom~="card"] #p-chat .b2-slip.mao-card-card,
+html[data-mao-card-custom~="card"] #mao-card-preview .b2-slip.mao-card-card{background-color:var(--mao-card-card-background);color:var(--mao-card-card-color);font-size:var(--mao-card-card-font-size);width:var(--mao-card-card-width);border-radius:var(--mao-card-card-radius);border-color:var(--mao-card-card-border-color);border-width:var(--mao-card-card-border-width);border-style:var(--mao-card-card-border-style);padding:var(--mao-card-card-padding);max-width:100%;box-sizing:border-box;height:auto;overflow-wrap:anywhere}
+
+html[data-mao-card-custom~="todo"] #p-chat .b2-slip.mao-card-todo,
+html[data-mao-card-custom~="todo"] #mao-card-preview .b2-slip.mao-card-todo{background-color:var(--mao-card-todo-background);color:var(--mao-card-todo-color);font-size:var(--mao-card-todo-font-size);width:var(--mao-card-todo-width);border-radius:var(--mao-card-todo-radius);border-color:var(--mao-card-todo-border-color);border-width:var(--mao-card-todo-border-width);border-style:var(--mao-card-todo-border-style);padding:var(--mao-card-todo-padding);max-width:100%;box-sizing:border-box;height:auto;overflow-wrap:anywhere}
+
+html[data-mao-card-custom~="momentShare"] #p-chat .b2-slip.mao-card-momentShare,
+html[data-mao-card-custom~="momentShare"] #mao-card-preview .b2-slip.mao-card-momentShare{background-color:var(--mao-card-momentShare-background);color:var(--mao-card-momentShare-color);font-size:var(--mao-card-momentShare-font-size);width:var(--mao-card-momentShare-width);border-radius:var(--mao-card-momentShare-radius);border-color:var(--mao-card-momentShare-border-color);border-width:var(--mao-card-momentShare-border-width);border-style:var(--mao-card-momentShare-border-style);padding:var(--mao-card-momentShare-padding);max-width:100%;box-sizing:border-box;height:auto;overflow-wrap:anywhere}
+
+html[data-mao-card-custom~="gameResult"] #p-chat .b2-slip.mao-card-gameResult,
+html[data-mao-card-custom~="gameResult"] #mao-card-preview .b2-slip.mao-card-gameResult{background-color:var(--mao-card-gameResult-background);color:var(--mao-card-gameResult-color);font-size:var(--mao-card-gameResult-font-size);width:var(--mao-card-gameResult-width);border-radius:var(--mao-card-gameResult-radius);border-color:var(--mao-card-gameResult-border-color);border-width:var(--mao-card-gameResult-border-width);border-style:var(--mao-card-gameResult-border-style);padding:var(--mao-card-gameResult-padding);max-width:100%;box-sizing:border-box;height:auto;overflow-wrap:anywhere}
+
+
+html[data-mao-card-custom~="gift"] #p-chat .ticket.gift-ticket .ticket-main,
+html[data-mao-card-custom~="gift"] #mao-card-preview .ticket.gift-ticket .ticket-main{color:var(--mao-card-gift-color)}
+
+html[data-mao-card-custom~="family"] #p-chat .ticket.family .ticket-main,
+html[data-mao-card-custom~="family"] #mao-card-preview .ticket.family .ticket-main{color:var(--mao-card-family-color)}
+
+html[data-mao-card-custom~="file"] #p-chat .ticket.file-ticket .ticket-main,
+html[data-mao-card-custom~="file"] #mao-card-preview .ticket.file-ticket .ticket-main{color:var(--mao-card-file-color)}
+
+html[data-mao-card-custom~="music"] #p-chat .ticket.music-ticket .ticket-main,
+html[data-mao-card-custom~="music"] #mao-card-preview .ticket.music-ticket .ticket-main{color:var(--mao-card-music-color)}
+
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .ptop,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .ptop{font-size:var(--mao-card-redpacket-font-size)}
+
+html[data-mao-card-custom~="redpacket"] #p-chat .packet:not(.transfer) .pfoot,
+html[data-mao-card-custom~="redpacket"] #mao-card-preview .packet:not(.transfer) .pfoot{font-size:var(--mao-card-redpacket-font-size)}
+
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .ptop,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .ptop{font-size:var(--mao-card-transfer-font-size)}
+
+html[data-mao-card-custom~="transfer"] #p-chat .packet.transfer .pfoot,
+html[data-mao-card-custom~="transfer"] #mao-card-preview .packet.transfer .pfoot{font-size:var(--mao-card-transfer-font-size)}
+
+html[data-mao-card-custom~="location"] #p-chat .loc-title,
+html[data-mao-card-custom~="location"] #mao-card-preview .loc-title{color:var(--mao-card-location-color);font-size:var(--mao-card-location-font-size)}
+
+html[data-mao-card-custom~="anniversary"] #p-chat .anni-label,
+html[data-mao-card-custom~="anniversary"] #mao-card-preview .anni-label{color:var(--mao-card-anniversary-color);font-size:var(--mao-card-anniversary-font-size)}
+
+html[data-mao-card-custom~="card"] #p-chat .b2-slip.mao-card-card .b2-main,
+html[data-mao-card-custom~="card"] #mao-card-preview .b2-slip.mao-card-card .b2-main{color:var(--mao-card-card-color);font-size:var(--mao-card-card-font-size)}
+
+html[data-mao-card-custom~="todo"] #p-chat .b2-slip.mao-card-todo .b2-main,
+html[data-mao-card-custom~="todo"] #mao-card-preview .b2-slip.mao-card-todo .b2-main{color:var(--mao-card-todo-color);font-size:var(--mao-card-todo-font-size)}
+
+html[data-mao-card-custom~="momentShare"] #p-chat .b2-slip.mao-card-momentShare .b2-main,
+html[data-mao-card-custom~="momentShare"] #mao-card-preview .b2-slip.mao-card-momentShare .b2-main{color:var(--mao-card-momentShare-color);font-size:var(--mao-card-momentShare-font-size)}
+
+html[data-mao-card-custom~="gameResult"] #p-chat .b2-slip.mao-card-gameResult .b2-main,
+html[data-mao-card-custom~="gameResult"] #mao-card-preview .b2-slip.mao-card-gameResult .b2-main{color:var(--mao-card-gameResult-color);font-size:var(--mao-card-gameResult-font-size)}
+
+html[data-mao-card-images~="redpacket"] #p-chat .packet:not(.transfer),
+html[data-mao-card-images~="redpacket"] #mao-card-preview .packet:not(.transfer){background-image:linear-gradient(var(--mao-card-redpacket-image-veil),var(--mao-card-redpacket-image-veil)),var(--mao-card-redpacket-image-url);background-position:var(--mao-card-redpacket-image-x) var(--mao-card-redpacket-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="redpacket"] #p-chat .packet:not(.transfer) .amount,
+html[data-mao-card-images~="redpacket"] #p-chat .packet:not(.transfer) .pfoot>span:last-child,
+html[data-mao-card-images~="redpacket"] #mao-card-preview .packet:not(.transfer) .amount,
+html[data-mao-card-images~="redpacket"] #mao-card-preview .packet:not(.transfer) .pfoot>span:last-child{background-color:var(--mao-card-redpacket-solid-background);color:var(--mao-card-redpacket-status-color)}
+html[data-mao-card-images~="transfer"] #p-chat .packet.transfer,
+html[data-mao-card-images~="transfer"] #mao-card-preview .packet.transfer{background-image:linear-gradient(var(--mao-card-transfer-image-veil),var(--mao-card-transfer-image-veil)),var(--mao-card-transfer-image-url);background-position:var(--mao-card-transfer-image-x) var(--mao-card-transfer-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="transfer"] #p-chat .packet.transfer .amount,
+html[data-mao-card-images~="transfer"] #p-chat .packet.transfer .pfoot>span:last-child,
+html[data-mao-card-images~="transfer"] #mao-card-preview .packet.transfer .amount,
+html[data-mao-card-images~="transfer"] #mao-card-preview .packet.transfer .pfoot>span:last-child{background-color:var(--mao-card-transfer-solid-background);color:var(--mao-card-transfer-status-color)}
+html[data-mao-card-images~="gift"] #p-chat .ticket.gift-ticket,
+html[data-mao-card-images~="gift"] #mao-card-preview .ticket.gift-ticket{background-image:linear-gradient(var(--mao-card-gift-image-veil),var(--mao-card-gift-image-veil)),var(--mao-card-gift-image-url);background-position:var(--mao-card-gift-image-x) var(--mao-card-gift-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="family"] #p-chat .ticket.family,
+html[data-mao-card-images~="family"] #mao-card-preview .ticket.family{background-image:linear-gradient(var(--mao-card-family-image-veil),var(--mao-card-family-image-veil)),var(--mao-card-family-image-url);background-position:var(--mao-card-family-image-x) var(--mao-card-family-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="voice"] #p-chat .voice-note,
+html[data-mao-card-images~="voice"] #mao-card-preview .voice-note{background-image:linear-gradient(var(--mao-card-voice-image-veil),var(--mao-card-voice-image-veil)),var(--mao-card-voice-image-url);background-position:var(--mao-card-voice-image-x) var(--mao-card-voice-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="heart"] #p-chat .inner-voice,
+html[data-mao-card-images~="heart"] #mao-card-preview .inner-voice,
+html[data-mao-card-images~="heart"] #overlay #specialVoice{background-image:linear-gradient(var(--mao-card-heart-image-veil),var(--mao-card-heart-image-veil)),var(--mao-card-heart-image-url);background-position:var(--mao-card-heart-image-x) var(--mao-card-heart-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="file"] #p-chat .ticket.file-ticket,
+html[data-mao-card-images~="file"] #mao-card-preview .ticket.file-ticket{background-image:linear-gradient(var(--mao-card-file-image-veil),var(--mao-card-file-image-veil)),var(--mao-card-file-image-url);background-position:var(--mao-card-file-image-x) var(--mao-card-file-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="music"] #p-chat .ticket.music-ticket,
+html[data-mao-card-images~="music"] #mao-card-preview .ticket.music-ticket{background-image:linear-gradient(var(--mao-card-music-image-veil),var(--mao-card-music-image-veil)),var(--mao-card-music-image-url);background-position:var(--mao-card-music-image-x) var(--mao-card-music-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="location"] #p-chat .location-slip,
+html[data-mao-card-images~="location"] #mao-card-preview .location-slip{background-image:linear-gradient(var(--mao-card-location-image-veil),var(--mao-card-location-image-veil)),var(--mao-card-location-image-url);background-position:var(--mao-card-location-image-x) var(--mao-card-location-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="anniversary"] #p-chat .anniversary,
+html[data-mao-card-images~="anniversary"] #mao-card-preview .anniversary{background-image:linear-gradient(var(--mao-card-anniversary-image-veil),var(--mao-card-anniversary-image-veil)),var(--mao-card-anniversary-image-url);background-position:var(--mao-card-anniversary-image-x) var(--mao-card-anniversary-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="narration"] #p-chat .narration,
+html[data-mao-card-images~="narration"] #mao-card-preview .narration{background-image:linear-gradient(var(--mao-card-narration-image-veil),var(--mao-card-narration-image-veil)),var(--mao-card-narration-image-url);background-position:var(--mao-card-narration-image-x) var(--mao-card-narration-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="poll"] #p-chat .interaction-paper.mao-card-poll,
+html[data-mao-card-images~="poll"] #mao-card-preview .interaction-paper.mao-card-poll{background-image:linear-gradient(var(--mao-card-poll-image-veil),var(--mao-card-poll-image-veil)),var(--mao-card-poll-image-url);background-position:var(--mao-card-poll-image-x) var(--mao-card-poll-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="chain"] #p-chat .interaction-paper.mao-card-chain,
+html[data-mao-card-images~="chain"] #mao-card-preview .interaction-paper.mao-card-chain{background-image:linear-gradient(var(--mao-card-chain-image-veil),var(--mao-card-chain-image-veil)),var(--mao-card-chain-image-url);background-position:var(--mao-card-chain-image-x) var(--mao-card-chain-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="card"] #p-chat .b2-slip.mao-card-card,
+html[data-mao-card-images~="card"] #mao-card-preview .b2-slip.mao-card-card{background-image:linear-gradient(var(--mao-card-card-image-veil),var(--mao-card-card-image-veil)),var(--mao-card-card-image-url);background-position:var(--mao-card-card-image-x) var(--mao-card-card-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="todo"] #p-chat .b2-slip.mao-card-todo,
+html[data-mao-card-images~="todo"] #mao-card-preview .b2-slip.mao-card-todo{background-image:linear-gradient(var(--mao-card-todo-image-veil),var(--mao-card-todo-image-veil)),var(--mao-card-todo-image-url);background-position:var(--mao-card-todo-image-x) var(--mao-card-todo-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="momentShare"] #p-chat .b2-slip.mao-card-momentShare,
+html[data-mao-card-images~="momentShare"] #mao-card-preview .b2-slip.mao-card-momentShare{background-image:linear-gradient(var(--mao-card-momentShare-image-veil),var(--mao-card-momentShare-image-veil)),var(--mao-card-momentShare-image-url);background-position:var(--mao-card-momentShare-image-x) var(--mao-card-momentShare-image-y);background-size:cover;background-repeat:no-repeat}
+html[data-mao-card-images~="gameResult"] #p-chat .b2-slip.mao-card-gameResult,
+html[data-mao-card-images~="gameResult"] #mao-card-preview .b2-slip.mao-card-gameResult{background-image:linear-gradient(var(--mao-card-gameResult-image-veil),var(--mao-card-gameResult-image-veil)),var(--mao-card-gameResult-image-url);background-position:var(--mao-card-gameResult-image-x) var(--mao-card-gameResult-image-y);background-size:cover;background-repeat:no-repeat}
+
+html[data-mao-card-images~="redpacket"] #p-chat .packet:not(.transfer) .amount,
+html[data-mao-card-images~="redpacket"] #mao-card-preview .packet:not(.transfer) .amount{color:var(--mao-card-redpacket-amount-color)}
+html[data-mao-card-images~="transfer"] #p-chat .packet.transfer .amount,
+html[data-mao-card-images~="transfer"] #mao-card-preview .packet.transfer .amount{color:var(--mao-card-transfer-amount-color)}

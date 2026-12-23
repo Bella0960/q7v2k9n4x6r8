@@ -103,7 +103,7 @@ test('V19 native chat structure stays separate from the isolated workbench sampl
     assert.ok(real.includes(fragment),'V19 product structure missing: '+fragment);
   assert.doesNotMatch(real,/class="[^"]*\b(?:floating-music-card|arch-avatar-bridge|user-id-text)\b[^"]*"/);
   assert.doesNotMatch(studioHTML,/class="[^"]*\b(?:mock-music-card|mock-profile-stage|mock-profile-avatar|mock-user-handle)\b[^"]*"/);
-  for(const fragment of ['mock-home-features','mock-cover','mock-share-cover','mock-list-stage','mock-conversation-heading','今日碎片','分享时刻','最近对话','mock-card chat-slim-card','chat-title-row','chat-last-msg','mock-detail-header chat-header','mock-messages chat-stage'])
+  for(const fragment of ['mock-home-features','mock-cover','mock-share-cover','mock-list-stage','mock-conversation-heading','CHATS','CONTACTS','MOMENTS','[ RETURN TO DESKTOP ]','Write something…','[ GEN |','mock-card chat-slim-card','chat-title-row','chat-last-msg','mock-detail-header chat-header','mock-messages chat-stage'])
     assert.ok(studioHTML.includes(fragment),'isolated workbench sample missing: '+fragment);
   const studioCSS = read('theme-studio/studio.css');
   assert.match(studioCSS,/\.mock-wechat-header:not\(\[hidden\]\)\+\.mock-home-features\{display:none\}/);
@@ -149,4 +149,12 @@ test('retired music and subtitle values remain backward-compatible without reviv
   assert.equal(app.api.read().list.musicBg, '#aabbcc');
   assert.equal(app.api.read().list.musicText, '#112233');
   assert.equal(app.api.read().list.headerSubText, '#667788');
+});
+test('contact name positions are explicit independent enums and reject arbitrary CSS',()=>{
+ const {api}=boot();
+ for(const group of ['list','detail']) {
+  for(const x of ['left','center','right'])assert.equal(api.clean(group,{nameAlign:x}).nameAlign,x);
+  assert.equal(api.clean(group,{nameAlign:'url(https://example.invalid/)'}).nameAlign,'left');
+ }
+ const state=api.read();state.list.nameAlign='right';state.detail.nameAlign='center';assert.equal(api.save(state),true);assert.equal(api.read().list.nameAlign,'right');assert.equal(api.read().detail.nameAlign,'center');assert.equal(api.read().liveEnabled.list,false);
 });

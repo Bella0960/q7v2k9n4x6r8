@@ -275,7 +275,7 @@
 
                 // Opt-in safe local image writers avoid unsupported native Blob writes on some WebKit ports.
                 // R21 PNG/JPEG/WebP uploads opt in; other chat-media and existing Blob records stay unchanged.
-                var compatible = ((opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
+                var compatible = (opts.ownerType === 'theme-studio' || (opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
                     /^image\/(png|jpeg|webp)$/.test(mimeType);
                 return (compatible ? blob.arrayBuffer() : Promise.resolve(blob)).then(function(payload) {
                 return _openDB().then(function (db) {

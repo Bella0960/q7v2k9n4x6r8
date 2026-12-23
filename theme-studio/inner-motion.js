@@ -1,0 +1,1 @@
+(function(){'use strict';function sync(){document.documentElement.classList.toggle('wb-inner-hidden',document.hidden);}document.addEventListener('visibilitychange',sync);window.addEventListener('pagehide',function(){document.documentElement.classList.add('wb-inner-hidden');});window.addEventListener('pageshow',sync);sync();})();

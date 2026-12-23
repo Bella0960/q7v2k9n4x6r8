@@ -1,0 +1,16 @@
+/* The exact same specimen is rendered in the editor and on the actual desktop. */
+.mao-custom-widget.ds-widget{grid-column:span var(--cw-cols,2)!important;grid-row:span var(--cw-rows,2)!important;position:relative;min-width:0;min-height:0;padding:0;background:none;border:none;box-shadow:none;border-radius:0;overflow:visible;align-self:stretch}
+.mao-custom-specimen{display:flex;flex-direction:column;position:relative;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--cw-bg,#f7f7f7);color:var(--cw-ink,#222);border-radius:var(--cw-radius,2px);font-family:'Songti SC',STSong,'Noto Serif CJK SC',SimSun,serif;font-size:var(--cw-size,13px);line-height:1.45;text-align:var(--cw-align,left);border:1px solid var(--cw-line,#c0c0c0)}
+.mao-cw-text{min-width:0;min-height:0;padding:var(--cw-padding,8px);display:flex;flex-direction:column;justify-content:center;gap:3px;flex:1;overflow:hidden}
+.mao-cw-index{font:9px/1.35 'Courier New',monospace;letter-spacing:.6px;overflow-wrap:anywhere;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;opacity:.74}
+.mao-cw-title{font-size:1.13em;font-weight:400;overflow-wrap:anywhere;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mao-cw-body{font-size:1em;font-weight:400;overflow-wrap:anywhere;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;margin:0;opacity:.85}
+.mao-cw-photo{background-color:color-mix(in srgb,var(--cw-bg,#f7f7f7) 88%,var(--cw-line,#c0c0c0));background-size:cover;background-position:50% var(--cw-position,50%);flex:1 1 50%;min-width:0;min-height:0}
+.mao-custom-specimen[data-cw-template=split][data-cw-width="4"]{flex-direction:row}.mao-custom-specimen[data-cw-template=split] .mao-cw-body{-webkit-line-clamp:2}
+.mao-custom-specimen[data-cw-template=photo] .mao-cw-photo{height:100%;flex:1}.mao-cw-photo-caption{padding:5px var(--cw-padding,8px);font:9px/1.4 'Courier New',monospace;letter-spacing:.4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Split specimens must reserve whole text lines rather than flex-shrinking glyphs. */
+.mao-cw-text{justify-content:flex-start;gap:2px}
+.mao-cw-index,.mao-cw-title,.mao-cw-body{flex-shrink:0}
+.mao-custom-specimen[data-cw-template=split][data-cw-width="2"] .mao-cw-photo{flex:0 0 33%;min-height:24px}
+.mao-custom-specimen[data-cw-template=split][data-cw-width="2"] .mao-cw-title{-webkit-line-clamp:1;line-height:1.3}
+.mao-custom-specimen[data-cw-template=split][data-cw-width="2"] .mao-cw-body{line-height:1.4;-webkit-line-clamp:2}

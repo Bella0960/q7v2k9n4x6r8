@@ -161,6 +161,47 @@
     }).catch(function () { return false; });
   }
 
+  // A legacy migration must never overwrite a newer real IDB image. The compare,
+  // write and read of the current record are performed in one readwrite transaction;
+  // no fire-and-forget overwrite, and no unconditional deletion after a late result.
+  function migrateLegacyIfCurrent(key, legacy, generation) {
+    var stamp = 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
+    function stillCurrent() {
+      return !isDeleted(key) && generation === (migrationGen[key] || 0) && readLegacy(key) === legacy;
+    }
+    function actualValue(record) { return typeof record === 'string' ? record : (record && record.dataUrl) || ''; }
+    // If a deletion/local change wins in another document immediately after the
+    // migration commits, undo only this exact migrated record, never a newer image.
+    function finishLate() {
+      return openDB().then(function(db){return new Promise(function(resolve,reject){
+        var tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),req=store.get(key),actual='';
+        req.onsuccess=function(){var row=req.result;actual=actualValue(row);if(row&&row.migrationToken===stamp&&!stillCurrent()){
+          store.delete(key);actual=isDeleted(key)?'':readLegacy(key);
+        }};
+        req.onerror=function(){reject(req.error||new Error('Wallpaper migration cleanup read failed'));};
+        tx.oncomplete=function(){resolve(actual);};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Wallpaper migration cleanup failed'));};
+      });});
+    }
+    return openDB().then(function (db) {return new Promise(function(resolve,reject){
+      var tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),req=store.get(key),migrated=false,actual='';
+      req.onsuccess=function(){
+        actual=actualValue(req.result);
+        if(actual)return; // A real write from another tab/package already won.
+        if(!stillCurrent()){actual=isDeleted(key)?'':readLegacy(key);return;}
+        var put=store.put({dataUrl:legacy,updatedAt:Date.now(),migrationToken:stamp},key);migrated=true;actual=legacy;
+        put.onerror=function(){reject(put.error||new Error('Wallpaper migration write failed'));};
+      };
+      req.onerror=function(){reject(req.error||new Error('Wallpaper migration read failed'));};
+      tx.oncomplete=function(){
+        if(migrated&&!stillCurrent()){finishLate().then(resolve,reject);return;}
+        // Only remove the legacy bytes when they are still the same bytes we copied.
+        if(migrated&&stillCurrent())removeLegacyQuietly(key);
+        resolve(actual);
+      };
+      tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Wallpaper migration aborted'));};
+    });});
+  }
+
   /* 按独立 key 读取图片。旧的 localStorage 图片会在成功后迁移到 IndexedDB。
      已明确删除的 key 不得被迟到的旧副本迁移“复活”。 */
   function getByKey(key) {
@@ -174,20 +215,33 @@
       }
       var legacy = readLegacy(key);
       if (!legacy || isDeleted(key)) return '';
-      writeDB(key, legacy).then(function () {
-        // 迁移写盘期间用户执行了删除：以删除操作为准，清掉刚写入的副本。
-        if (isDeleted(key) || generation !== (migrationGen[key] || 0)) {
-          return deleteDBQuietly(key);
-        }
-        return true;
-      }).catch(function () {});
-      return legacy;
+      return migrateLegacyIfCurrent(key,legacy,generation).catch(function(){
+        // A failed migration must preserve its legacy value, and must not hide a
+        // successfully committed IDB image if a concurrent writer actually won.
+        return readDB(key).catch(function(){return '';}).then(function(saved){return saved||(isDeleted(key)?'':readLegacy(key));});
+      });
     }).catch(function () {
       if (isDeleted(key)) {
         removeLegacyQuietly(key);
         return '';
       }
       return readLegacy(key);
+    });
+  }
+
+  // Read-only exact-key existence list for large icon galleries. IDB getKey/count
+  // does not clone image payloads, and legacy existence never triggers migration.
+  function getExistingKeys(keys) {
+    if(!Array.isArray(keys)||keys.length>160||keys.some(function(k){return typeof k!=='string'||!k||k.length>256;})||new Set(keys).size!==keys.length)
+      return Promise.reject(new Error('Invalid wallpaper key selection'));
+    if(!keys.length)return Promise.resolve([]);
+    return openDB().then(function(db){return new Promise(function(resolve,reject){
+      var tx=db.transaction(STORE_NAME,'readonly'),store=tx.objectStore(STORE_NAME),found=new Set();
+      keys.forEach(function(k){var byKey=typeof store.getKey==='function',req=byKey?store.getKey(k):store.count(k);req.onsuccess=function(){if(byKey?req.result!==undefined:req.result>0)found.add(k);};req.onerror=function(){reject(req.error||new Error('Wallpaper key check failed'));};});
+      tx.oncomplete=function(){resolve(keys.filter(function(k){return found.has(k)||!isDeleted(k)&&!!readLegacy(k);}));};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Wallpaper key check aborted'));};
+    });}).catch(function(error){
+      if(error&&error.code==='WALLPAPER_DB_UNAVAILABLE'||!('indexedDB' in window))return keys.filter(function(k){return !isDeleted(k)&&!!readLegacy(k);});
+      throw error;
     });
   }
 
@@ -367,6 +421,7 @@
     applyTone: applyTone,
     key: WALLPAPER_KEY,
     getByKey: getByKey,
+    getExistingKeys: getExistingKeys,
     // New sticker imports must never fall back to a localStorage image.
     saveStickerImage: function (key, dataUrl) {
       if (!/^sticker_media_sticker_[a-z0-9_]+$/i.test(key) || !/^data:image\//i.test(dataUrl)) {

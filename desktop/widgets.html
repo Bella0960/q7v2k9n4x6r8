@@ -7,6 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>挂件管理</title>
+    <script src="../shared/js/custom-desktop-widgets.js"></script>
+
     <style>
       /* ===== 挂件管理页：黑白灰杂志风 ===== */
       * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
@@ -160,7 +162,8 @@
       }
       .w-btn:active { opacity: 0.75; }
     </style>
-  </head>
+  <link rel="stylesheet" href="widgets-workbench.css">
+</head>
   <body>
     <header class="page-header">
       <button class="back-btn" type="button" onclick="location.href='../index.html'" aria-label="返回桌面">
@@ -175,6 +178,7 @@
 
     <p class="page-note">在桌面上添加或移除挂件。添加后回到桌面即可看到；移除的挂件可随时再加回来。</p>
 
+    <p style="margin:0 20px 12px;text-align:right"><a class="w-custom-create" href="../theme-studio/widget-studio.html" style="font:12px/1.6 serif;color:#333;text-decoration:none;border-bottom:1px solid #b5b5b5;padding:3px 0">[ + ] 制作自定义组件</a></p>
     <ul class="widget-list" id="widgetList"></ul>
 
     <script>
@@ -210,14 +214,18 @@
         var FALLBACK_LAYOUT = {
           v: 14,
           pages: [
-            ['clock-lg', 'app_inspect', 'app_worldbook', 'app_memory', 'app_forum', 'duo', 'photowall', 'app_wallet', 'app_music', 'app_beauty', 'app_theme_store'],
-            ['app_characters', 'app_footprint', 'app_settings', 'app_tutorial', 'app_finance', 'app_takeout', 'app_couple', 'app_growth', 'app_companion', 'app_games', 'app_cafe', 'app_live_room', 'app_poster'],
+            ['clock-lg', 'app_inspect', 'app_worldbook', 'app_memory', 'app_forum', 'duo', 'photowall', 'app_wallet', 'app_music', 'app_theme_studio', 'app_theme_store'],
+            ['app_characters', 'app_encounter', 'app_footprint', 'app_settings', 'app_tutorial', 'app_finance', 'app_takeout', 'app_couple', 'app_growth', 'app_companion', 'app_games', 'app_luckroom', 'app_cafe', 'app_live_room', 'app_poster'],
             ['app_library', 'app_envelope', 'app_diary', 'app_novelstudio', 'app_dreamtravel', 'app_date']
           ],
           dock: ['app_chat', 'app_shop'],
           removed: ['image', 'postcard', 'polaroid', 'dialog', 'music', 'clock', 'todo', 'calendar', 'countdown', 'note', 'social', 'triple', 'ins', 'profile', 'stack']
         };
         var catalogById = {};
+        // Only validated definitions are exposed as custom items; user text always uses textContent.
+        var customApi = window.MAOCustomWidgets;
+        var customState = customApi && customApi.read();
+        if (customState) customState.widgets.forEach(function(w){CATALOG.push({id:w.id,name:w.name,cols:w.cols,rows:w.rows,desc:'自定义组件',custom:true});});
         CATALOG.forEach(function (widget) { catalogById[widget.id] = widget; });
         var highlightDone = false;
         var noteEl = document.querySelector('.page-note');
@@ -274,7 +282,7 @@
 
         function dimensions(id) {
           var item = catalogById[id];
-          return item ? [Math.min(4, item.cols), Math.min(MAX_ROWS, item.rows)] : [1, 1];
+          return item ? [Math.min(4, item.cols), Math.min(MAX_ROWS, item.rows)] : customApi && customApi.validId(id) ? [4,2] : [1, 1];
         }
 
         // Simulate grid-auto-flow: row with no dense packing: a candidate must fit
@@ -309,6 +317,10 @@
         }
 
         function addWidget(layout, id) {
+          if (customApi && customApi.validId(id)) {
+            var rawLayout;try{rawLayout=localStorage.getItem(LS_KEY);}catch(e){showStatus('桌面布局读取失败，未修改记录。');return false;}
+            if(rawLayout!==null&&!isValidLayout(parseLayout(LS_KEY))){showStatus('桌面布局需要先恢复，原有记录未被覆盖。');return false;}
+          }
           if (!layout || isOnDesktop(layout, id)) return true;
           var placed = false;
           for (var i = 0; i < layout.pages.length; i++) {
@@ -365,7 +377,12 @@
 
             var meta = document.createElement('span');
             meta.className = 'w-meta';
-            meta.innerHTML = '<span class="w-name"><span class="w-size">' + w.cols + '×' + w.rows + '</span> ' + w.name + '</span><span class="w-desc">' + w.desc + '</span>';
+            var name = document.createElement('span'); name.className='w-name';
+            var size = document.createElement('span'); size.className='w-size'; size.textContent=w.cols+'×'+w.rows;
+            name.appendChild(size); name.appendChild(document.createTextNode(' '+w.name));
+            var desc = document.createElement('span'); desc.className='w-desc';desc.textContent=w.desc;
+            meta.appendChild(name);meta.appendChild(desc);
+            if(w.custom){var edit=document.createElement('a');edit.href='../theme-studio/widget-studio.html?id='+encodeURIComponent(w.id);edit.textContent='[ EDIT ]';edit.style.cssText='font:10px Courier New,monospace;color:#777;text-decoration:none;min-height:28px;padding-top:5px;display:inline-block';meta.appendChild(edit);}
 
             var state = document.createElement('span');
             state.className = 'w-state';
@@ -402,16 +419,18 @@
           var target = listEl.querySelector('[data-widget="' + id + '"]');
           if (!target) return;
           var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-          target.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+          target.scrollIntoView({ block: 'center', behavior: reduce || /^cw_[0-9a-f]{24}$/.test(id) ? 'auto' : 'smooth' });
           target.classList.add('is-target');
           window.setTimeout(function () {
             target.classList.remove('is-target');
           }, 1600);
         }
 
+        var context=new URLSearchParams(location.search);if(context.get('from')==='widget-studio'){document.body.classList.add('from-workbench');var back=document.querySelector('.back-btn');back.setAttribute('aria-label','返回组件制作');back.onclick=function(){location.href='../theme-studio/widget-studio.html'+(context.get('widget')?'?id='+encodeURIComponent(context.get('widget')):'');};back.querySelector('svg')?.setAttribute('hidden','');back.querySelector('.back-txt').textContent='[ BACK ]';}
         render();
       })();
     </script>
   <script src="../shared/js/home-indicator.js?v=20261023v1"></script>
+<script src="../shared/js/workbench-return.js"></script>
 </body>
 </html>

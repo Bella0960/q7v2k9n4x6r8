@@ -47,7 +47,9 @@ test('storefront keeps a four-tab top level; only Archive V19 remains an active 
  assert.match(store,/if\(id!=='default'\)/);
  assert.match(store,/ChatBeauty\.setThemePreset\(id\)/);
  assert.match(store,/function applyBubblePreset\(id\)/);
- assert.match(store,/ChatBeauty\.save\(scope,payload\)/);
+ // The explicit opt-in renderer is now the actual persistence path; the legacy visual theme remains frozen.
+ assert.match(store,/MaoBubbleStyle\.applyDraft\(target\.type,target\.id,preset\.data\|\|\{\},true\)/);
+ assert.match(store,/MaoBubbleStyle\.clear\(target\.type,target\.id\)/);
  assert.match(themeEngine,/NS\.setThemePreset = function \(theme\)/);
  assert.match(store,/theme-art-atmosphere/);
  assert.match(extension,/renderThemeFeature:renderThemeFeature/);
@@ -126,7 +128,7 @@ test('store HTML loads actual runtime assets and only adjusts the atmosphere fea
  assert.match(store,/atmosphere-icons\.js\?v=/);
  assert.match(store,/market-expansion\.js\?v=/);
  assert.match(store,/market-expansion\.css\?v=/);
- assert.match(store,/currentCategory='discover'/);
+ assert.match(store,/currentCategory=new URLSearchParams\(location\.search\)\.get\('category'\)==='mine'\?'mine':'discover'/);
  assert.match(store,/market\.renderWidgets\(\)/);
  assert.match(store,/market\.renderWallpapers\(\)/);
  assert.match(store,/market\.applyWallpaper\(id\)/);

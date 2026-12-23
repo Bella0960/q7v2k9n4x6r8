@@ -1,0 +1,147 @@
+/* Explicit, account-scoped text-bubble overrides for Archive V19. */
+(function (global) {
+  'use strict';
+  var KEY = 'beauty_v21_bubble_optin_v1';
+  var SIDES = ['myBubble', 'partnerBubble'];
+  var FIELDS = ['Bg', 'Color', 'Opacity', 'RadiusTL', 'RadiusTR', 'RadiusBR', 'RadiusBL'];
+  var own = Object.prototype.hasOwnProperty;
+  function object(value) { return value && typeof value === 'object' && !Array.isArray(value); }
+  function scope(type, id) {
+    if (type === 'global') return {type:'global', id:''};
+    if (type !== 'role' && type !== 'group') return null;
+    if (typeof id !== 'string' && typeof id !== 'number') return null;
+    id = String(id);
+    if (!id || id !== id.trim() || id.length > 256 || ['global','all','__proto__','constructor','prototype'].indexOf(id) >= 0) return null;
+    return {type:type,id:id};
+  }
+  function normalize(data) {
+    if (!object(data)) return null;
+    var result = {};
+    for (var prefix of SIDES) for (var field of FIELDS) {
+      var key = prefix + field;
+      if (!own.call(data,key)) return null;
+      var value = data[key];
+      if (field === 'Bg' || field === 'Color') {
+        if (typeof value !== 'string' || !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value)) return null;
+        value = value.length === 4 ? '#' + value.slice(1).split('').map(function(c){return c+c;}).join('') : value;
+        result[key] = value.toUpperCase();
+      } else {
+        // Existing visual controls allow 0–36px. The legacy thin-line preset uses 0% opacity.
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > (field === 'Opacity' ? 100 : 36)) return null;
+        result[key] = value;
+      }
+    }
+    return result;
+  }
+  var extraRange={avatarSize:[20,64],avatarRadius:[0,50],bubbleGap:[0,40],bubbleGapX:[0,30],bubbleMaxWidth:[40,95],bubblePadding:[2,28]};
+  var sideRanges={Padding:[2,28],FontSize:[8,28],TailSize:[0,16],LineHeight:[1,2.4],BorderWidth:[0,6],ShadowX:[-20,20],ShadowY:[-20,20],ShadowBlur:[0,40],ShadowSpread:[-10,20]};
+  function normalizeExtras(data){
+    if(data===undefined||data===null)return {};
+    if(!object(data))return null;var out={};
+    var ranges=Object.assign({},extraRange);
+    SIDES.forEach(function(side){Object.keys(sideRanges).forEach(function(key){ranges[side+key]=sideRanges[key];});});
+    for(var key of Object.keys(ranges))if(own.call(data,key)){
+      var n=data[key],r=ranges[key];if(typeof n!=='number'||!Number.isFinite(n)||n<r[0]||n>r[1])return null;out[key]=n;
+    }
+    for(var side of SIDES){
+      for(var field of ['BorderColor','ShadowColor']){var k=side+field;if(!own.call(data,k))continue;var v=data[k];if(typeof v!=='string'||!/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/.test(v))return null;out[k]=v;}
+      for(var field of ['FontFamily','BorderStyle']){var k=side+field;if(!own.call(data,k))continue;var v=data[k];if(!(field==='FontFamily'?['system','serif','mono']:['solid','dashed','dotted','double','none']).includes(v))return null;out[k]=v;}
+      var k=side+'ShadowVisible';if(own.call(data,k)){if(typeof data[k]!=='boolean')return null;out[k]=data[k];}
+    }
+    return out;
+  }
+  function ready() { var a = global.__MAO_ACCOUNT_SCOPE__; return !a || a.ready === true; }
+  function load() {
+    if (!ready()) return null;
+    try {
+      var raw = global.localStorage.getItem(KEY);
+      if (raw === null) return {raw:null,list:[]};
+      var record = JSON.parse(raw);
+      if (!object(record) || record.v !== 1 || !Array.isArray(record.entries)) return null;
+      var seen = new Set(), list = [];
+      for (var row of record.entries) {
+        if (!object(row)) return null;
+        var target = scope(row.type,row.id), values = row.values===null?null:normalize(row.values),extras=normalizeExtras(row.extras);
+        if (!target || target.id !== row.id || (row.values!==null&&!values)||!extras) return null;
+        var identity=JSON.stringify([target.type,target.id]);
+        if (seen.has(identity)) return null;
+        seen.add(identity);list.push({type:target.type,id:target.id,values:values,extras:extras});
+      }
+      return {raw:raw,list:list};
+    } catch (_) { return null; }
+  }
+  function find(list,target) { return list.find(function(row){return row.type===target.type&&row.id===target.id;}); }
+  function entry(type,id) { var target=scope(type,id), state=load(); return target&&state ? find(state.list,target)||null : null; }
+  function selected(type,id) { var row=entry(type,id);return row?row.values:null; }
+  function canRestore(type,id) {
+    var target=scope(type,id),state=load();if(!target||!state)return false;var row=find(state.list,target);if(row)return !!row.values;
+    if(target.type==='group')return false;
+    try{var cfg=JSON.parse(global.localStorage.getItem(target.type==='global'?'beauty_chat_global_v1':'beauty_chat_'+target.id)||'null');var v=cfg&&cfg.vars;if(!object(v))return false;return SIDES.some(function(side){return FIELDS.concat(['Radius']).some(function(f){return own.call(v,side+f)&&v[side+f]!==null&&v[side+f]!=='';});});}catch(_){return false;}
+  }
+  function resolve(type,id) {
+    var target=scope(type,id), state=load();if(!target||!state)return null;
+    var row=find(state.list,target);if(row&&row.values)return row.values;row=find(state.list,{type:'global',id:''});return row?row.values:null;
+  }
+  function draft(type,id){
+    var target=scope(type,id), state=load();if(!target||!state||!global.ChatBeauty||!global.ChatBeauty.getDefaults)return null;
+    var defaults=global.ChatBeauty.getDefaults(),out=Object.assign({},defaults);
+    function add(t){
+      var row=find(state.list,t),raw=null;
+      if(t.type!=='group')try{var cfg=JSON.parse(global.localStorage.getItem(t.type==='global'?'beauty_chat_global_v1':'beauty_chat_'+t.id)||'null');raw=cfg&&cfg.vars;}catch(_){}
+      if(object(raw))Object.keys(raw).forEach(function(k){
+        if(!own.call(defaults,k)||raw[k]===null||raw[k]===''||row&&row.values===null&&SIDES.some(function(side){return FIELDS.concat(['Radius','RadiusSize']).some(function(f){return k===side+f;});}))return;
+        out[k]=raw[k];
+      });
+      if(row&&row.values)Object.assign(out,row.values,row.extras||{});
+    }
+    add({type:'global',id:''});if(target.type!=='global')add(target);
+    SIDES.forEach(function(side){out[side+'RadiusSize']=out[side+'RadiusTL'];out[side+'Radius']=['RadiusTL','RadiusTR','RadiusBR','RadiusBL'].map(function(f){return out[side+f]+'px';}).join(' ');});return out;
+  }
+  function prepareDraft(type,id,partial){
+    if(!object(partial))return null;var base=draft(type,id);if(!base)return null;
+    var merged=Object.assign({},base,partial);
+    SIDES.forEach(function(side){
+      if(own.call(partial,side+'RadiusSize')&&!['TL','TR','BR','BL'].some(function(c){return own.call(partial,side+'Radius'+c);})){
+        ['TL','TR','BR','BL'].forEach(function(c){merged[side+'Radius'+c]=Number(partial[side+'RadiusSize']);});
+      }
+      ['Bg','Color'].forEach(function(k){var key=side+k;if(merged[key]==='var(--at-ink, #202020)')merged[key]='#202020';});
+    });
+    var values=normalize(merged),extras=normalizeExtras(partial);return values&&extras?{values:values,extras:extras}:null;
+  }
+  function applyDraft(type,id,partial,retainLegacy){
+    var prepared=prepareDraft(type,id,partial), target=scope(type,id);if(!prepared||!target)return false;
+    // Keep fields that are not yet formal rendering parameters editable on their original key.
+    // The shared typed record remains the only owner of newly applied formal values.
+    if(!retainLegacy||target.type==='group'||!global.ChatBeauty)return apply(type,id,prepared.values,prepared.extras);
+    var oldKey=target.type==='global'?'beauty_chat_global_v1':'beauty_chat_'+target.id;
+    var oldRaw,newRaw,legacy={},legacyDraft=object(retainLegacy)?retainLegacy:partial;
+    try {oldRaw=global.localStorage.getItem(oldKey);newRaw=global.localStorage.getItem(KEY);}catch(_){return false;}
+    try{
+      var cfg=oldRaw===null?{v:1,vars:{}}:JSON.parse(oldRaw);if(!object(cfg)||cfg.v!==1||!object(cfg.vars))return false;
+      var defaults=global.ChatBeauty.getDefaults();
+      Object.keys(legacyDraft).forEach(function(k){if(own.call(defaults,k)&&!own.call(prepared.values,k)&&!own.call(prepared.extras,k)&&!SIDES.some(function(s){return k===s+'Radius'||k===s+'RadiusSize';})&&k!=='themePreset')legacy[k]=legacyDraft[k];});
+      if(Object.keys(legacy).length&&!global.ChatBeauty.save(target.type==='global'?'global':target.id,legacy))throw new Error('draft storage');
+      if(!apply(type,id,prepared.values,prepared.extras))throw new Error('opt-in storage');
+      return true;
+    }catch(_){try{restore(oldKey,oldRaw);}catch(e){}try{restore(KEY,newRaw);}catch(e){}return false;}
+  }
+  function restore(key,raw) { if(raw===null)global.localStorage.removeItem(key);else global.localStorage.setItem(key,raw);return global.localStorage.getItem(key)===raw; }
+  function update(type,id,data,extraPayload) {
+    var target=scope(type,id), value=data===null?null:normalize(data), state=load(),extras=normalizeExtras(extraPayload);
+    if(!target||!state||!extras||(data!==null&&!value))return false;
+    var next=state.list.filter(function(row){return row.type!==target.type||row.id!==target.id;});
+    // An explicit stop marker suppresses only the old scoped text colors/radius, preserving legacy data.
+    // Extended properties of a newly applied preset live in this record and therefore stop together.
+    next.push({type:target.type,id:target.id,values:value,extras:value?extras:{}});
+    var serialized=JSON.stringify({v:1,entries:next});
+    try {
+      global.localStorage.setItem(KEY,serialized);
+      if(global.localStorage.getItem(KEY)!==serialized)throw new Error('opt-in readback');
+    }catch(_){try{restore(KEY,state.raw);}catch(e){}return false;}
+    try{global.dispatchEvent(new global.CustomEvent('mao:bubble-optin-change'));}catch(_){}
+    return true;
+  }
+  function apply(type,id,data,extraPayload){return update(type,id,data,object(extraPayload)?extraPayload:undefined);}
+  function clear(type,id){return update(type,id,null);}
+  global.MaoBubbleStyle=Object.freeze({KEY:KEY,normalize:normalize,normalizeExtras:normalizeExtras,entry:entry,selected:selected,canRestore:canRestore,resolve:resolve,draft:draft,prepareDraft:prepareDraft,applyDraft:applyDraft,apply:apply,clear:clear,ready:ready});
+})(typeof window==='undefined'?globalThis:window);

@@ -122,11 +122,11 @@
           'beauty_visual_presets_deleted_v1','maomao_chat_theme_preset',
           'maomao_theme_store_owned_v1','maomao_market_collection_v1',
           'maomao_chat_list_theme_preset_v1','maomao_atmosphere_tone_v1','active_font_preset_id',
-          'custom_font_url','custom_css','chat_list_cover_v1'],
+          'custom_font_url','custom_css','chat_list_cover_v1','font_size_global','font_size','custom_font_color'],
         prefixes: ['beauty_', 'maomao_theme_', 'maomao_market_', 'market_',
           'home_icon_', 'wallpaper_', 'chat_bg_', 'theme_', 'custom_font_',
           'liquid_glass_','home_wallpaper_','statusbar_'],
-        databases: ['maomao-media-store', 'maomao-font-presets', 'maomao-assets']
+        databases: ['maomao-media-store', 'maomao-font-presets', 'maomao-assets', 'maomao-theme-package-fonts']
     });
     register({
         id: 'characters', label: '角色、记忆与世界书',

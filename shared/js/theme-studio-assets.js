@@ -3,6 +3,8 @@
    Stable API: upload(file,slot), resolve(id), apply(shell,group,config); no cross-app effects. */
 (function(global) {
   'use strict';
+  if(global.MAOMAOThemeStudioAssets)return;
+  var cardSlots=new Set(['redpacket','transfer','gift','family','voice','heart','file','music','location','anniversary','narration','poll','chain','card','todo','momentShare','gameResult'].map(function(k){return 'cards.'+k+'Image';}));
   var slots={
     'list.coverImage':{flag:'data-ts-list-cover',css:'--ts-list-cover-image'},
     'list.listImage':{flag:'data-ts-list-paper',css:'--ts-list-paper-image'},
@@ -41,12 +43,12 @@
     });
   }
   function upload(file,slot){
-    if(!slots[slot])return Promise.reject(new Error('未知的图片位置'));
+    if(!Object.prototype.hasOwnProperty.call(slots,slot)&&!cardSlots.has(slot)&&!(typeof slot==='string'&&/^widgets\.cw_[a-f0-9]{24}\.image$/.test(slot)))return Promise.reject(new Error('未知的图片位置'));
     if(!file||!/^image\/(?:png|jpeg|webp)$/.test(file.type||''))return Promise.reject(new Error('请导入 PNG、JPG 或 WebP 图片'));
     if(file.size>8*1024*1024)return Promise.reject(new Error('原图片最多 8MB'));
     return decodeAndResize(file).then(function(blob){
       return media().putBlob(blob,{type:'image',mimeType:blob.type,
-        ownerType:'theme-studio',ownerId:slot});
+        ownerType:'theme-studio',ownerId:slot,binaryStorage:'bytes-v1'});
     }).then(function(result){
       if(!result || !result.ok || !valid(result.value && result.value.assetId))
         throw new Error('图片写入失败，请检查手机存储空间');

@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../settings/js/v9-real-bridge.js',import.meta.url),'utf8');
+const beauty=readFileSync(new URL('../beauty/beauty.html',import.meta.url),'utf8');
+test('R3 root hydration does not load unrelated wallpapers; explicit panel lifecycle owns reads',()=>{
+ const hydrate=source.slice(source.indexOf('  function hydrate05('),source.indexOf('  function saveWallSlot('));
+ assert.doesNotMatch(hydrate,/getByKey\(WALL_SLOTS/);
+ assert.match(hydrate,/bindWallSlotPreviews\(root\)/);
+ const controller=source.slice(source.indexOf('  function wallPanelOpen('),source.indexOf('  function paintWallSlot('));
+ assert.match(controller,/panel.classList.contains\('active'\)/);
+ assert.match(controller,/screen.inert/);
+ assert.match(controller,/deck.classList.contains\('active'\)/);
+ assert.match(controller,/items.get\(el\)!==token/);
+ assert.match(controller,/removeAttribute\('src'\)/);
+ assert.match(controller,/pagehide/);
+ assert.match(source,/wallPreviewControllers.get\(root\)\?\.invalidate\(slot\)/);
+});
+test('deep CSS does not eagerly load visual draft, visual previews release and dynamic sliders are installed',()=>{
+ const setup=beauty.slice(beauty.indexOf('  // 初始化：使用真实角色 ID'),beauty.indexOf('  // ===== 自绘滑条'));
+ assert.doesNotMatch(setup,/loadVisualScope\(populateVisualScopeOptions\(\)\)/);
+ assert.match(setup,/currentScope=populateVisualScopeOptions/);
+ const media=beauty.slice(beauty.indexOf('  function canShowVisual('),beauty.indexOf('  function getSidePrefix('));
+ assert.match(media,/activeTab!=='visual'/);
+ assert.match(media,/document.hidden/);
+ assert.match(media,/__chatBeautyObserver.disconnect\(\)/);
+ assert.match(media,/visualHydrated.draft.chatBg=visualHydrated.token/);
+ assert.match(media,/removeAttribute\('src'\)/);
+ assert.match(media,/hydrateDraftBackground\(currentScope\)/);
+ const decorations=beauty.slice(beauty.indexOf('  function renderDecorations('),beauty.indexOf('  // 选侧'));
+ assert.doesNotMatch(decorations,/thumb.src\s*=/);
+ assert.match(decorations,/MaoWorkbenchSlider\?\.cancel/);
+ assert.match(decorations,/MaoWorkbenchSlider\?\.install/);
+});

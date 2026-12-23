@@ -56,13 +56,12 @@ try{
     assert.ok(await page.locator('#editorFields input').count()>=8);
     // The gallery preview is an inert reconstruction of the existing native chat home.
     await page.locator('[data-tab="list"]').click();
-    await page.locator('#previewMode').selectOption('wechat');
-    assert.equal(await page.locator('#mockWechatHeader').isVisible(),true);
-    assert.equal(await page.locator('#mockNativeHeader').isVisible(),false);
-    await page.locator('#previewMode').selectOption('native');
+    assert.equal(await page.locator('#previewSwitch').isVisible(),false);
+    assert.equal(await page.locator('#mockWechatHeader').isVisible(),false);
     assert.equal(await page.locator('#mockNativeHeader').isVisible(),true);
-    assert.equal(await page.locator('.mock-music-card').isVisible(),true);
-    assert.equal(await page.locator('.mock-profile-avatar').isVisible(),true);
+    assert.equal(await page.locator('.mock-archive-tabs').isVisible(),true);
+    assert.equal(await page.locator('#mockCover').isVisible(),true);
+    assert.equal(await page.locator('.mock-music-card,.mock-profile-avatar').count(),0,'removed legacy preview widgets are not faked');
     // A generated synthetic canvas image: no private user assets or photo fixtures.
     const imageData=await page.evaluate(()=>{
       const canvas=document.createElement('canvas');

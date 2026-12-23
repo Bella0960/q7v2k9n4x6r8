@@ -114,7 +114,7 @@ try {
     assert.equal(await page.locator('#beautyOpacityValue').textContent(), '85%');
     await page.locator('#sub-chat-beauty .sub-save').click();
     const resolved = await page.evaluate(() => {
-      const value = ChatBeauty.resolve();
+      const value = MaoBubbleStyle.selected('global');
       return {tl: value.myBubbleRadiusTL, br: value.partnerBubbleRadiusBR, opacity: value.myBubbleOpacity,
         mine: value.myBubbleBg.toLowerCase(), other: value.partnerBubbleBg.toLowerCase()};
     });

@@ -70,6 +70,8 @@
 <script src="shared/js/haptics.js"></script>
     <link rel="stylesheet" href="shared/css/color-mode.css">
     <link rel="stylesheet" href="desktop/css/styles.css?v=20261124-motion1">
+    <link rel="stylesheet" href="shared/css/custom-desktop-widgets.css">
+    <script src="shared/js/custom-desktop-widgets.js"></script>
   <link rel="stylesheet" href="shared/css/mobile-fit.css?v=20261106-home-layout2">
     <link rel="stylesheet" href="shared/vendor/liquid-glass/liquid-glass.css?v=1.2.0">
     <script>window.LiquidGlassConfig = { selector: '.maomao-liquid-glass-icon:not([data-home-drag-ghost])', deferDuring: 'body.maomao-home:is(.home-editing,.home-dragging,.home-paging):not(.lg-controls-open)', preset: 'ios26', refraction: window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'off' : 'auto', maxRefractive: 2, maxRefractiveAreaRatio: 0.12, observe: true, debug: false };</script>
@@ -178,11 +180,11 @@
                   <span class="ds-del" title="移除">×</span>
                 </button>
 
-                <button class="app-card app-tile" type="button" data-href="theme-studio/theme-studio.html" data-drag="app_theme_studio" data-name="主题工作台" title="主题工作台">
+                <button class="app-card app-tile" type="button" data-href="theme-studio/workbench.html" data-drag="app_theme_studio" data-name="美化工作台" title="美化工作台">
                   <span class="app-icon">
                     <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/berry-white.svg" width="32" height="32"/></svg>
                   </span>
-                  <span class="app-name">主题工作台</span>
+                  <span class="app-name">美化工作台</span>
                   <span class="ds-del" title="移除">×</span>
                 </button>
 
@@ -781,8 +783,8 @@
         return {
           v: 14,
           pages: [
-            ['clock-lg', 'app_inspect', 'app_worldbook', 'app_memory', 'app_forum', 'duo', 'photowall', 'app_wallet', 'app_music', 'app_beauty', 'app_theme_store'],
-            ['app_characters', 'app_encounter', 'app_footprint', 'app_settings', 'app_tutorial', 'app_theme_studio', 'app_finance', 'app_takeout', 'app_couple', 'app_growth', 'app_companion', 'app_games', 'app_luckroom', 'app_cafe', 'app_live_room', 'app_poster'],
+            ['clock-lg', 'app_inspect', 'app_worldbook', 'app_memory', 'app_forum', 'duo', 'photowall', 'app_wallet', 'app_music', 'app_theme_studio', 'app_theme_store'],
+            ['app_characters', 'app_encounter', 'app_footprint', 'app_settings', 'app_tutorial', 'app_finance', 'app_takeout', 'app_couple', 'app_growth', 'app_companion', 'app_games', 'app_luckroom', 'app_cafe', 'app_live_room', 'app_poster'],
             ['app_library', 'app_envelope', 'app_diary', 'app_novelstudio', 'app_dreamtravel', 'app_date']
           ],
           dock: ['app_chat', 'app_shop'],
@@ -833,6 +835,48 @@
       }
 
       var currentLayout = loadLayout();
+
+      // Register user-created specimens before legacy layout filtering; absent definitions
+      // receive a recoverable placeholder instead of silently losing their saved placement.
+      (function registerCustomDesktopWidgets() {
+        var api = window.MAOCustomWidgets;
+        if (!api || !api.account()) return;
+        var state = api.read(), defs = new Map((state ? state.widgets : []).map(function(w){return [w.id,w];}));
+        var ids = new Set(api.placementIds(currentLayout));
+        if (!ids.size) return;
+        var placedIds = new Set((currentLayout.pages||[]).flat().concat(currentLayout.dock||[]));
+        var shelf = getShelf(), nodes = [];
+        ids.forEach(function(id){ var node = placedIds.has(id) && defs.has(id) ? api.desktopNode(defs.get(id)) : api.placeholder(id); if(node){shelf.appendChild(node);nodes.push(node);} });
+        if(nodes.some(function(node){var picture=node.querySelector('[data-cw-asset]');return picture && picture.dataset.cwAsset;})) {
+          var visibleAssets = api.watch();
+          visibleAssets.attachShelf(shelf);
+          nodes.forEach(function(node){visibleAssets.add(node);});
+        }
+      })();
+
+      // The owner merged message beauty and theme studio into one workbench.
+      // Preserve the original layout bytes once, preserve the existing studio position if present,
+      // otherwise replace the old beauty tile in-place; no other app/widget/dock order changes.
+      (function mergeBeautyWorkbench(){
+        var oldId='app_beauty',newId='app_theme_studio';
+        var active=(currentLayout.pages||[]).concat([currentLayout.dock||[]]);
+        var legacy=active.some(function(a){return a.indexOf(oldId)>=0;})||(currentLayout.removed||[]).indexOf(oldId)>=0;
+        if(legacy){
+          try{var raw=localStorage.getItem(LS_KEY),backup='ds_layout_v14_before_workbench_merge_v1';if(raw!==null&&localStorage.getItem(backup)===null)localStorage.setItem(backup,raw);}catch(e){}
+          var hasNew=active.some(function(a){return a.indexOf(newId)>=0;});
+          var hadOldActive=active.some(function(a){return a.indexOf(oldId)>=0;});
+          var inserted=hasNew;
+          function merge(ids){return (ids||[]).reduce(function(out,id){if(id===oldId){if(!inserted){out.push(newId);inserted=true;}}else out.push(id);return out;},[]);}
+          currentLayout.pages=(currentLayout.pages||[]).map(merge);currentLayout.dock=merge(currentLayout.dock);
+          var wasRemoved=(currentLayout.removed||[]).indexOf(oldId)>=0;
+          currentLayout.removed=(currentLayout.removed||[]).filter(function(id){return id!==oldId&&(!hadOldActive||id!==newId);});
+          if(!inserted&&wasRemoved&&currentLayout.removed.indexOf(newId)<0)currentLayout.removed.push(newId);
+          saveLayout(currentLayout);
+        }
+        // Keep the previous page and icon resource in the project, but not a duplicate desktop app.
+        var oldTile=document.querySelector('[data-drag="'+oldId+'"]');if(oldTile)oldTile.remove();
+      })();
+
 
       // 迁移旧桌面布局：通话/通讯录归入聊天应用，不再作为 Dock 独立应用。
       // 仅过滤已经移除的入口 ID，保留其他应用和用户自定义排列，不清空整个布局。
@@ -892,10 +936,10 @@
           || (currentLayout.dock || []).indexOf(id) !== -1
           || (currentLayout.removed || []).indexOf(id) !== -1;
         if (exists) return;
-        var pageIndex = (currentLayout.pages || []).findIndex(function (page) { return page.indexOf('app_beauty') !== -1; });
+        var pageIndex = (currentLayout.pages || []).findIndex(function (page) { return page.indexOf('app_theme_studio') !== -1; });
         if (pageIndex < 0) pageIndex = 0;
         while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
-        var beautyIndex = currentLayout.pages[pageIndex].indexOf('app_beauty');
+        var beautyIndex = currentLayout.pages[pageIndex].indexOf('app_theme_studio');
         currentLayout.pages[pageIndex].splice(beautyIndex >= 0 ? beautyIndex + 1 : currentLayout.pages[pageIndex].length, 0, id);
         saveLayout(currentLayout);
       })();

@@ -1,0 +1,150 @@
+/* Studio atlas: static image composition + finite entry movement. */
+.heading.cover-b{padding:26px 0 15px}
+.cover-b .cover-kicker{font:8px/1.3 var(--mono);letter-spacing:1.7px;margin-bottom:12px}
+.cover-b .cover-head{display:block}
+.cover-b h1{font:26px/1.35 var(--serif);letter-spacing:1.3px;text-align:left;margin:0;white-space:nowrap}
+.cover-b h1 span,.cover-b h1 span:last-child{display:inline;font:inherit;letter-spacing:inherit;margin:0}
+.atlas-wordmark{position:relative;font:700 52px/.83 Arial,'Helvetica Neue',sans-serif;letter-spacing:-3.5px;margin:15px 0 0;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.atlas-wordmark span{display:block}.atlas-wordmark span:nth-child(2){align-self:flex-end}
+.atlas-wordmark span:first-child{animation:wordLeft .62s cubic-bezier(.23,.85,.3,1) both}.atlas-wordmark span:nth-child(2){animation:wordRight .7s .08s cubic-bezier(.23,.85,.3,1) both}
+.atlas-wordmark::after{content:"";height:1px;background:#bbb;position:absolute;left:0;right:0;top:50%;transform-origin:left;animation:atlasRule .65s .1s ease both;z-index:-1}
+.cover-b .intro{font:11px/1.7 var(--serif);letter-spacing:.3px;margin:12px 0 0;max-width:none}
+.contents-spread{position:relative;display:block;min-height:407px;padding:0;margin-top:7px;border:0;isolation:isolate}
+.atlas-art{position:absolute;z-index:-1;inset:0 0 auto;height:401px;pointer-events:none;overflow:hidden}
+.atlas-art .atlas-base{position:absolute;width:95%;height:100%;left:3%;object-fit:cover;object-position:61% 50%;filter:grayscale(1) contrast(1.15);opacity:.19;mix-blend-mode:multiply;mask-image:radial-gradient(ellipse 72% 67% at 54% 54%,#000 40%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 72% 67% at 54% 54%,#000 40%,transparent 100%);animation:atlasPhoto .95s .15s cubic-bezier(.2,.8,.2,1) both}
+.atlas-art svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.atlas-art svg .trunk{fill:none;stroke:#878787;stroke-width:.65;stroke-linecap:round;stroke-dasharray:800;stroke-dashoffset:0;animation:atlasTrace 1.08s .1s ease-out both}
+.atlas-art svg .twig{fill:none;stroke:#aaa;stroke-width:.45}
+.atlas-fragment{position:absolute;display:block;background-image:var(--atlas-image);background-size:285% auto;background-repeat:no-repeat;filter:grayscale(1) contrast(1.12);opacity:.85;mix-blend-mode:multiply;animation:atlasFragment .54s .45s cubic-bezier(.2,.8,.2,1) both}
+.atlas-fragment.f1{width:65px;height:68px;left:57%;top:14%;background-position:10% 23%}
+.atlas-fragment.f2{width:58px;height:65px;left:13%;top:47%;background-position:52% 50%;animation-delay:.58s}
+.atlas-fragment.f3{width:75px;height:54px;left:64%;top:72%;background-position:96% 50%;animation-delay:.71s}
+.contents-spread .group:nth-child(n){position:absolute;padding:0;margin:0;min-width:0;max-width:48%}
+.contents-spread .group:nth-child(1){top:18px;left:0;width:45%}
+.contents-spread .group:nth-child(2){top:156px;right:0;width:42%}
+.contents-spread .group:nth-child(3){top:294px;left:6px;width:52%}
+.group-title{display:grid;grid-template-columns:22px minmax(0,1fr);grid-template-areas:"num name" "brief brief" "count count";gap:6px 5px;align-items:baseline;padding:5px 0 10px;min-height:0;animation:atlasLabel .48s .43s cubic-bezier(.2,.85,.3,1) both}
+.group:nth-child(2) .group-title{animation-delay:.58s}.group:nth-child(3) .group-title{animation-delay:.73s}
+.group-index{font:11px/1.3 var(--mono);letter-spacing:.6px;color:var(--accent)}
+.group-name{font:17px/1.5 var(--serif);letter-spacing:.5px;border:0;padding:0;margin:0;text-shadow:0 0 6px var(--paper)}
+.group-name small{display:block;font:8px/1.4 var(--mono);letter-spacing:.7px;margin-top:5px;color:#777}
+.group-brief{font:11px/1.75 var(--serif);margin-top:5px;color:#666;text-shadow:0 0 9px var(--paper)}
+.group-count{font:8px/1.4 var(--mono);color:#aaa;padding-top:4px;align-self:start}
+.group-title:active{transform:translateX(2px);color:var(--accent)}
+.index-colophon{position:absolute;right:0;bottom:0;padding:0;text-align:right;letter-spacing:1px;color:#999}
+.index-colophon strong{display:block;font:8px/1.3 var(--mono);color:#999;margin:0 0 4px}
+.index-colophon span{font:9px var(--serif)}
+.contents-spread.is-open{min-height:0;padding:0}
+.contents-spread.is-open .atlas-art{display:none}
+.contents-spread.is-open>.group[open]{position:static;width:100%;max-width:none;padding:10px 0 0;margin:0}
+.contents-spread.is-open>.group[open]>.group-title{display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"num name count";animation:atlasLabel .25s ease both;gap:9px;align-items:baseline;padding:5px 0 15px;border-bottom:1px solid #ddd}
+.contents-spread.is-open .group[open] .group-index{font:14px var(--mono)}
+.contents-spread.is-open .group[open] .group-name{font-size:18px}
+.contents-spread.is-open .group[open] .group-brief{display:none}
+.footer{margin-top:auto;justify-content:flex-end}.footer span:first-child{display:none}
+@keyframes wordLeft{from{opacity:0;transform:translateX(-15px);clip-path:inset(0 100% 0 0)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0)}}
+@keyframes wordRight{from{opacity:0;transform:translateX(15px);clip-path:inset(0 0 0 100%)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0)}}
+@keyframes atlasRule{from{opacity:0;transform:scaleX(0)}to{opacity:1;transform:scaleX(1)}}
+@keyframes atlasPhoto{from{opacity:0;clip-path:inset(100% 0 0 0)}to{opacity:.19;clip-path:inset(0)}}
+@keyframes atlasTrace{from{stroke-dashoffset:800;opacity:.2}to{stroke-dashoffset:0;opacity:1}}
+@keyframes atlasFragment{from{opacity:0;transform:translateY(7px) scale(.94)}to{opacity:.85;transform:none}}
+@keyframes atlasLabel{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(max-width:360px){.atlas-wordmark{font-size:46px}.group-name{font-size:15px}.group-name small{font-size:7px}.contents-spread .group:nth-child(2){width:44%}}
+@media(prefers-reduced-motion:reduce){.atlas-wordmark span,.atlas-wordmark::after,.atlas-art .atlas-base,.atlas-art svg .trunk,.atlas-fragment,.group-title,.contents-spread.is-open>.group[open]>.group-title{animation:none!important;transition:none!important}}
+/* Real chapter order stays 01 → 02 → 03; graphic layer is not an index child. */
+.contents-spread>details.group:nth-of-type(n){position:absolute;padding:0;margin:0;min-width:0;max-width:48%;width:auto}
+.contents-spread>details.group:nth-of-type(1){top:18px;left:0;right:auto;width:45%}
+.contents-spread>details.group:nth-of-type(2){top:156px;left:auto;right:0;width:42%}
+.contents-spread>details.group:nth-of-type(3){top:294px;left:6px;right:auto;width:52%}
+.contents-spread>details.group:nth-of-type(1) .group-title{animation-delay:.43s}.contents-spread>details.group:nth-of-type(2) .group-title{animation-delay:.58s}.contents-spread>details.group:nth-of-type(3) .group-title{animation-delay:.73s}
+.contents-spread.is-open>details.group[open]{position:static;max-width:none;width:100%;padding:10px 0 0;margin:0}
+.group-name{font-size:18px;color:#111}.group-brief{color:#555}
+@media(max-width:360px){.group-name{font-size:16px}.contents-spread>details.group:nth-of-type(2){width:44%}}
+/* Second art direction: one continuous engraving, offset type, an editorial focal point. */
+.heading.cover-b{padding:23px 0 12px}
+.cover-b .cover-kicker{margin-bottom:18px}
+.cover-b h1{font-size:22px;letter-spacing:2px}
+.atlas-wordmark{margin:18px 0 0;gap:0;font-size:clamp(55px,17.5vw,83px);line-height:.87;letter-spacing:-5px}
+.atlas-wordmark span:nth-child(2){font:italic 400 clamp(65px,20vw,92px)/.86 Georgia,'Times New Roman',serif;letter-spacing:-5px;text-transform:lowercase;margin-top:-4px;align-self:flex-end;padding-right:4px}
+.atlas-wordmark::after{display:none}
+.cover-b .intro{font-size:11px;margin:11px 0 0;color:#777}
+.contents-spread{min-height:474px;margin-top:4px}
+.atlas-art{height:465px;overflow:hidden}
+.atlas-art .atlas-base{width:119%;height:109%;left:-11%;top:-7%;object-fit:cover;object-position:center;filter:grayscale(1) contrast(1.39) brightness(1.18);opacity:.67;mix-blend-mode:multiply;mask-image:radial-gradient(ellipse 39% 42% at 52% 52%,#000 54%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 39% 42% at 52% 52%,#000 54%,transparent 100%);animation:atlasEngrave .97s .18s cubic-bezier(.2,.8,.2,1) both}
+.atlas-art svg{opacity:.43;transform:scale(.95);transform-origin:center center}
+.atlas-art .atlas-fragment{display:none}
+.atlas-art:after{content:'';position:absolute;width:66%;height:78%;border:1px solid #b5b5b5;left:18%;top:8%;border-radius:49%;transform:rotate(-25deg);opacity:.7;animation:orbitIn .8s .2s both}
+.contents-spread>details.group:nth-of-type(1){top:13px;left:0;width:43%}
+.contents-spread>details.group:nth-of-type(2){top:181px;right:0;width:40%}
+.contents-spread>details.group:nth-of-type(3){top:353px;left:0;width:50%}
+.group-title{padding:8px 0 12px;gap:4px 5px;grid-template-columns:25px minmax(0,1fr);position:relative;text-shadow:0 0 7px #f7f7f7,0 0 5px #f7f7f7}
+.group-title:before{content:'';position:absolute;top:2px;width:32px;height:1px;background:#886060;animation:atlasRule .6s .35s both}
+.group-name{font-size:20px;line-height:1.3;letter-spacing:.6px}
+.group-name small{font-size:9px;color:#575757;margin-top:6px;letter-spacing:.4px}
+.group-brief{font-size:11px;line-height:1.8;color:#555;margin-top:11px}
+.group-count{color:#777;font-size:8px}
+.index-colophon{bottom:7px;text-align:right;color:#777}
+.index-colophon strong{font-size:9px;color:#777}
+.footer{padding-top:2px;margin-top:auto}
+.contents-spread.is-open .group-title:before{display:none}
+@keyframes atlasEngrave{from{opacity:0;transform:scale(1.04);clip-path:inset(0 0 100% 0)}to{opacity:.67;transform:none;clip-path:inset(0)}}
+@keyframes orbitIn{from{opacity:0;transform:rotate(-39deg) scale(.89)}to{opacity:.7;transform:rotate(-25deg)}}
+@media(max-width:360px){.group-name{font-size:18px}.group-name small{font-size:8px}.atlas-wordmark{letter-spacing:-4px}.atlas-wordmark span:nth-child(2){letter-spacing:-4px}}
+@media(prefers-reduced-motion:reduce){.atlas-art:after,.group-title:before{animation:none!important}}
+.contents-spread>details.group:nth-of-type(2)>.group-title{isolation:isolate}
+.contents-spread>details.group:nth-of-type(2)>.group-title:after{content:'';position:absolute;z-index:-1;inset:-16px -3px -8px -24px;pointer-events:none;background:radial-gradient(ellipse at 73% 47%,rgba(247,247,247,.95) 20%,rgba(247,247,247,.77) 50%,rgba(247,247,247,0) 79%)}
+.contents-spread.is-open>details.group:nth-of-type(2)>.group-title:after{display:none}
+
+.atlas-art .atlas-base{width:120%;height:83%;left:-8%;top:7%;object-fit:cover;object-position:78% 65%;filter:grayscale(1) contrast(1.18) brightness(.99);opacity:.89;mask-image:radial-gradient(ellipse 44% 48% at 52% 56%,#000 55%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 44% 48% at 52% 56%,#000 55%,transparent 100%);animation:snowReveal 1.05s .15s cubic-bezier(.2,.8,.2,1) both}
+.atlas-art svg{opacity:.12}.atlas-art:after{width:72%;height:65%;left:13%;top:11%;opacity:.36;}
+@keyframes snowReveal{from{opacity:0;transform:translateY(10px) scale(1.02);clip-path:inset(0 0 61% 0)}to{opacity:.89;transform:none;clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){.atlas-art .atlas-base{animation:none!important}}
+/* Fine proportional adjustment of the accepted snowy approach. */
+.heading.cover-b{padding:24px 0 13px}
+.cover-b .cover-kicker{margin-bottom:17px}
+.cover-b h1{font-size:24px;letter-spacing:1.5px}
+.atlas-wordmark{font-size:clamp(53px,16vw,77px);line-height:.88;margin-top:17px;letter-spacing:-4.4px}
+.atlas-wordmark span:nth-child(2){font-size:clamp(60px,18.4vw,87px);margin-top:-2px;letter-spacing:-4px}
+.cover-b .intro{margin-top:13px}
+.contents-spread{min-height:461px;margin-top:7px}
+.atlas-art{height:454px}
+.atlas-art .atlas-base{width:126%;height:91%;left:-12%;top:1%;object-position:80% 80%;filter:grayscale(1) contrast(1.25) brightness(.98);mask-image:radial-gradient(ellipse 45% 48% at 52% 55%,#000 58%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 45% 48% at 52% 55%,#000 58%,transparent 100%)}
+.atlas-art:after{width:72%;height:71%;top:8%;left:13%}
+.contents-spread>details.group:nth-of-type(1){top:20px;left:0;width:46%}
+.contents-spread>details.group:nth-of-type(2){top:176px;right:0;width:42%}
+.contents-spread>details.group:nth-of-type(3){top:332px;left:0;width:49%}
+.group-title{gap:4px 5px;padding:9px 0 12px}
+.group-name{font-size:19px}
+.group-brief{margin-top:9px}
+.index-colophon{bottom:8px}
+.contents-spread.is-open{min-height:0}
+@media(max-width:360px){.group-name{font-size:17px}.atlas-wordmark{letter-spacing:-3.6px}.atlas-wordmark span:nth-child(2){letter-spacing:-3.6px}}
+/* Micro-interactions: finite, local transform/opacity, no repeating work. */
+.cover-b .cover-kicker{animation:folioAppear .45s .05s ease-out both}
+.cover-b h1{animation:folioTitle .55s .08s cubic-bezier(.2,.8,.2,1) both}
+.cover-b .intro{animation:folioAppear .55s .26s ease-out both}
+.atlas-art:after{animation:folioOrbit .9s .18s cubic-bezier(.22,.75,.2,1) both}
+.group-title .group-name,.group-title .group-index{transition:transform .24s cubic-bezier(.2,.8,.2,1),color .18s}
+.group-title:active .group-name{transform:translateX(3px)}
+.group-title:active .group-index{transform:scale(.88);color:#886060}
+.group[open]>.group-title>.group-name{animation:chapterSpring .36s cubic-bezier(.2,.75,.25,1) both}
+.group[open] .entry{animation:folioEntry .31s cubic-bezier(.2,.8,.25,1) both}
+.group[open] .entry:nth-child(2){animation-delay:.045s}
+.group[open] .entry:nth-child(3){animation-delay:.09s}
+.group[open] .entry:nth-child(4){animation-delay:.135s}
+.entry:active .title{transform:translateX(2px)}
+.entry .title{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.index-colophon{animation:folioAppear .45s 1s ease-out both}
+@keyframes folioAppear{from{opacity:0}to{opacity:1}}
+@keyframes folioTitle{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes folioOrbit{from{opacity:0;transform:rotate(-39deg) scale(.90)}to{opacity:.36;transform:rotate(-25deg)}}
+@keyframes chapterSpring{0%{opacity:.38;transform:translateX(-4px)}65%{opacity:1;transform:translateX(2px)}100%{transform:none}}
+@keyframes folioEntry{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+/* Stop all entrance/interaction animations immediately during hidden state. */
+html.motion-hidden .shell *,html.motion-hidden .shell *:before,html.motion-hidden .shell *:after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){.shell *,.shell *:before,.shell *:after{animation:none!important;transition:none!important}}
+.index-colophon{animation-duration:.32s;animation-delay:.78s}
+.contents-spread.is-open .group-title:before{display:none;content:none;animation:none!important}
+/* WebKit may retain a pseudo-element animation even when display:none. */
+.atlas-wordmark::after{display:none;content:none;animation:none!important}
+.contents-spread.is-open .atlas-art,.contents-spread.is-open .atlas-art *,.contents-spread.is-open .atlas-art::after,.contents-spread.is-open>.index-colophon,.contents-spread.is-open>.group:not([open]),.contents-spread.is-open>.group:not([open]) *,.contents-spread.is-open>.group:not([open]) *::before,.contents-spread.is-open>.group:not([open]) *::after{animation:none!important;transition:none!important}

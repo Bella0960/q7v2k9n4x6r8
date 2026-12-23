@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F7F7F7">
+<title>桌面组件 · 美化工作台</title>
+<link rel="stylesheet" href="../shared/css/mobile-fit.css">
+<link rel="stylesheet" href="../shared/css/custom-desktop-widgets.css">
+<link rel="stylesheet" href="widget-studio.css">
+<script defer src="../shared/js/custom-desktop-widgets.js"></script>
+<script defer src="../shared/js/workbench-preview-window.js"></script>
+<script defer src="widget-studio.js"></script>
+<link rel="stylesheet" href="inner-motion.css">
+<script defer src="inner-motion.js"></script>
+</head><body>
+<div class="cw-studio">
+<header class="cw-nav"><a href="workbench.html" aria-label="返回美化工作台">[ BACK ]</a><span>ATELIER / DESKTOP</span><a href="../desktop/widgets.html?from=widget-studio">[ 管理 ]</a></header>
+<main class="cw-scroll">
+<section class="cw-heading"><div><span>OBJECT / 01</span><h1>桌面组件</h1></div><small>制作 · 收藏<br>尺寸与材质</small></section>
+<div class="cw-file"><label for="cwChoose">作品</label><select id="cwChoose"><option value="">新建组件</option></select><button id="cwNew" type="button">[ 新建 ]</button></div>
+<section class="cw-sheet">
+<div class="cw-preview-caption" id="cwPreviewControls"><span>SPECIMEN</span><span id="cwSizeMark">02 × 02</span></div>
+<div class="cw-preview-layout"><div class="cw-vertical-label">DESKTOP / ACTUAL STYLE</div><div class="cw-preview" id="cwPreview" aria-label="组件实时样式预览"></div></div>
+</section>
+<div class="cw-status-row"><span id="cwEditState">未保存</span><a href="../desktop/widgets.html?from=widget-studio" id="cwPlacementLink">桌面挂件管理</a></div>
+<details class="cw-section" open><summary><span>01</span>形式与内容</summary><div class="cw-fields">
+<label for="cwName">作品名</label><input id="cwName" maxlength="30" autocomplete="off">
+<label for="cwTemplate">构图</label><select id="cwTemplate"><option value="split">图文组合</option><option value="text">纯文字</option><option value="photo">照片</option></select>
+<label for="cwCols">尺寸</label><select id="cwCols"><option value="2">2 × 2</option><option value="4">4 × 2</option></select>
+<label for="cwTitle">标题</label><input id="cwTitle" maxlength="40" placeholder="写下标题" autocomplete="off">
+<label for="cwCaption">标注</label><input id="cwCaption" maxlength="60" placeholder="日期或说明" autocomplete="off">
+<label for="cwBody">文字</label><textarea id="cwBody" maxlength="160" rows="3" placeholder="写下想保留的文字"></textarea>
+</div></details>
+<details class="cw-section"><summary><span>02</span>图片与位置</summary><div class="cw-fields">
+<span>本地照片</span><div class="cw-image-actions"><button type="button" id="cwUpload">[ 上传 ]</button><button type="button" id="cwClear">[ 清除 ]</button></div>
+<label for="cwPosition">纵向定位 %</label><input id="cwPosition" type="number" min="0" max="100" step="1" inputmode="numeric">
+<p class="cw-help" id="cwImageState">尚未选择图片。</p><input type="file" id="cwImageFile" accept="image/png,image/jpeg,image/webp" hidden>
+</div></details>
+<details class="cw-section"><summary><span>03</span>纸面与文字</summary><div class="cw-fields">
+<label for="cwBackground">纸面颜色</label><input type="color" id="cwBackground">
+<label for="cwColor">文字颜色</label><input type="color" id="cwColor">
+<label for="cwLine">边缘细线</label><input type="color" id="cwLine">
+<label for="cwAlign">文字对齐</label><select id="cwAlign"><option value="left">靠左</option><option value="center">居中</option><option value="right">靠右</option></select>
+<label for="cwTextSize">字号 px</label><input type="number" id="cwTextSize" min="10" max="18" step="1" inputmode="numeric">
+<label for="cwRadius">边角 px</label><input type="number" id="cwRadius" min="0" max="14" step="1" inputmode="numeric">
+<label for="cwPadding">留白 px</label><input type="number" id="cwPadding" min="4" max="16" step="1" inputmode="numeric">
+</div></details>
+<p class="cw-note">保存作品不会更改桌面。通过挂件管理主动添加到桌面；已在桌面的组件需移除后方可修改尺寸。仅静态图文，不运行后台动画。</p><p class="cw-note" id="cwNotice" role="status" aria-live="polite"></p>
+</main>
+<footer class="cw-actions"><button id="cwRevert" type="button">还原草稿</button><button id="cwSave" type="button">[ 保存作品 ]</button><button id="cwPlace" type="button" disabled>前往添加</button></footer>
+</div></body></html>

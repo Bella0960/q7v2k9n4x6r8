@@ -1,0 +1,30 @@
+/* Opt-in only. Native Mao archive defaults, controls and route styling remain untouched. */
+html[data-mao-live-studio-list="1"] #p-home{background-color:var(--mao-studio-list-stage-bg)}
+html[data-mao-live-studio-list="1"] #p-home .rootnav{background-color:var(--mao-studio-list-header-bg)}
+html[data-mao-live-studio-list="1"] #p-home .rootnav button{color:var(--mao-studio-list-header-text);font-size:var(--mao-studio-list-nav-text-size)}
+html[data-mao-live-studio-list="1"] #p-home>.scroll{background-color:var(--mao-studio-list-list-bg)}
+html[data-mao-live-studio-list="1"] #p-home #homeCover{opacity:var(--mao-studio-list-cover-opacity);background-position:center var(--mao-studio-list-cover-position)}
+html[data-mao-live-studio-list="1"] #p-home .archive-swipe{margin-bottom:var(--mao-studio-list-item-gap);border-bottom:0}
+html[data-mao-live-studio-list="1"] #p-home .archive-swipe .conversation{background-color:var(--mao-studio-list-item-bg);padding:var(--mao-studio-list-item-padding);border-radius:var(--mao-studio-list-item-radius);border:var(--mao-studio-list-item-border-width) solid var(--mao-studio-list-item-border-color)}
+html[data-mao-live-studio-list="1"] #p-home .conversation .name{color:var(--mao-studio-list-text-color);font-size:var(--mao-studio-list-title-size)}
+html[data-mao-live-studio-list="1"] #p-home .conversation .preview{color:var(--mao-studio-list-preview-color);font-size:var(--mao-studio-list-preview-size)}
+html[data-mao-live-studio-list="1"] #p-home .conversation .time{color:var(--mao-studio-list-time-color)}
+html[data-mao-live-studio-list="1"] #p-home .conversation .portrait{width:var(--mao-studio-list-avatar-size)}
+html[data-mao-live-studio-list="1"] #p-home .conversation .portrait .photo{width:var(--mao-studio-list-avatar-size);height:var(--mao-studio-list-avatar-size);border-radius:var(--mao-studio-list-avatar-radius)}
+html[data-mao-live-studio-detail="1"] #p-chat .chat-head{background-color:var(--mao-studio-detail-header-bg);min-height:calc(var(--mao-studio-detail-header-height) + env(safe-area-inset-top,0px))}
+html[data-mao-live-studio-detail="1"] #p-chat .chat-head .name{color:var(--mao-studio-detail-header-text);font-size:var(--mao-studio-detail-header-size)}
+html[data-mao-live-studio-detail="1"] #p-chat:not(.r3-wallpaper-active) .stream{background-color:var(--mao-studio-detail-chat-bg)}
+html[data-mao-live-studio-detail="1"] #p-chat .stream{padding-left:var(--mao-studio-detail-chat-padding);padding-right:var(--mao-studio-detail-chat-padding)}
+html[data-mao-live-studio-detail="1"] #p-chat .date-divider{color:var(--mao-studio-detail-date-color)}
+html[data-mao-live-studio-detail="1"] #p-chat .composer{background-color:var(--mao-studio-detail-composer-bg);padding-left:var(--mao-studio-detail-composer-padding);padding-right:var(--mao-studio-detail-composer-padding)}
+html[data-mao-live-studio-detail="1"] #p-chat #messageInput{background-color:var(--mao-studio-detail-input-bg);border-radius:var(--mao-studio-detail-input-radius)}
+html[data-mao-live-studio-detail="1"] #p-chat #messageInput::placeholder{color:var(--mao-studio-detail-input-text)}
+html[data-mao-live-studio-detail="1"] #p-chat .composer .send{color:var(--mao-studio-detail-send-bg)}
+/* Explicit user image assets are resolved only for the visible opted-in surface. */
+html[data-mao-live-studio-list="1"][data-ts-list-cover="1"] #p-home #homeCover{background-image:var(--ts-list-cover-image)!important;background-size:cover;background-position:center var(--mao-studio-list-cover-position)}
+html[data-mao-live-studio-list="1"][data-ts-list-paper="1"] #p-home>.scroll{background-image:var(--ts-list-paper-image);background-size:cover;background-position:center}
+html[data-mao-live-studio-detail="1"][data-ts-detail-image="1"] #p-chat:not(.r3-wallpaper-active) .stream{background-image:var(--ts-detail-image);background-size:cover;background-position:center var(--mao-studio-detail-chat-image-position)}
+/* Position belongs to the opt-in surface, never changes the signed default. */
+html[data-mao-live-studio-list="1"] #p-home .conversation .data>span:first-child{justify-content:var(--mao-studio-list-name-justify,flex-start)}
+html[data-mao-live-studio-detail="1"] #p-chat .chat-identity{justify-self:var(--mao-studio-detail-name-align,left);text-align:var(--mao-studio-detail-name-align,left)}
+html[data-mao-live-studio-detail="1"] #p-chat .chat-head .name,html[data-mao-live-studio-detail="1"] #p-chat .chat-head .status{text-align:var(--mao-studio-detail-name-align,left)}

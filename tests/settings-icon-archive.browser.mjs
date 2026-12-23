@@ -16,6 +16,11 @@ try {
   const ctx = context;
   // WebKit may expose browser-local blob image loads to route interception.
   await ctx.route(/^https?:\/\//, route => route.request().url().startsWith(server.origin + '/') ? route.continue() : route.abort());
+  await ctx.route('**/shared/js/wallpaper-store.js*',async route=>{
+    const response=await route.fetch();const body=await response.text();
+    await route.fulfill({response,body:body+`
+;(function(){const s=window.MAOMAOWallpaperStore;const get=s.getByKey,keys=s.getExistingKeys;window.__maoIconImageReads=[];window.__maoIconKeyReads=[];s.getByKey=function(k){if(k.startsWith('home_icon_img_'))window.__maoIconImageReads.push(k);return get(k)};s.getExistingKeys=function(k){window.__maoIconKeyReads.push(k.filter(x=>x.startsWith('home_icon_img_')));return keys(k)};})();`});
+  });
   const page = await ctx.newPage();
   page.setDefaultTimeout(12000);
   const settings = '/settings/settings.html?page=05&sub=icon-manager';
@@ -46,8 +51,12 @@ try {
     await page.locator('[data-icon-item="记账"]').waitFor({ state: 'attached' });
   }
   await iconSettings();
-  const catalog = page.locator('#desktopIconList [data-icon-item]');
-  assert.ok(await catalog.count() >= 33);
+  await page.waitForFunction(()=>window.__maoIconKeyReads?.some(keys=>keys.length===31));
+  assert.deepEqual(await page.evaluate(()=>window.__maoIconImageReads),[],'opening original icon archive must not load desktop bitmap bytes');
+  const catalog = page.locator('#desktopIconList [data-icon-item]:visible');
+  assert.equal(await catalog.count(),31,'one visible replace row per real ordinary desktop app');
+  assert.deepEqual(await catalog.locator('.icon-index').allTextContents(),Array.from({length:31},(_,i)=>String(i+1).padStart(2,'0')));
+  for(const name of ['通讯录','动态','桌面','我的','聊天美化'])assert.equal(await page.locator('#desktopIconList [data-icon-item="'+name+'"]:visible').count(),0,'no false desktop replacement: '+name);
   assert.equal(await page.locator('[data-icon-item="管理中心"]').count(), 0);
   const feedback = page.locator('[data-mao-icon-feedback]');
   const picker = page.locator('[data-mao-icon-files]');
@@ -126,12 +135,15 @@ try {
   await iconSettings();
   const ids = await page.locator('.mao-icon-line button[aria-label^="恢复"]').evaluateAll(rows =>
     rows.map(row => row.getAttribute('aria-label').slice(2, -4)));
-  assert.equal(ids.length, 32, 'ordinary account has 32 real customisable entries');
+  assert.equal(ids.length, 31, 'ordinary account has 31 active customisable entries after merging the old shortcut');
+  assert.ok(!ids.includes('聊天美化') && ids.includes('美化工作台'));
+  const legacyIcon=await page.evaluate(async png=>{const v='data:image/png;base64,'+png;await MAOMAOWallpaperStore.saveByKey('home_icon_img_app_beauty',v);return v;},png);
   await picker.setInputFiles(ids.map(name => img(name + '.png')));
-  await apply.filter({ hasText: '应用 32 项' }).waitFor();
+  await apply.filter({ hasText: '应用 31 项' }).waitFor();
   await apply.tap();
-  await feedback.filter({ hasText: '已应用 32 项' }).waitFor({ timeout: 25000 });
-  assert.equal(await page.locator('.mao-icon-line button[aria-label^="恢复"]:visible').count(), 32);
+  await feedback.filter({ hasText: '已应用 31 项' }).waitFor({ timeout: 25000 });
+  assert.equal(await page.locator('.mao-icon-line button[aria-label^="恢复"]:visible').count(), 31);
+  assert.equal(await readIcon('app_beauty'),legacyIcon,'merged hidden historical icon is not overwritten');
   const prior = await readIcon('app_chat');
   const corrupt = { name: '聊天.png', mimeType: 'image/png', buffer: Buffer.from('invalid PNG fixture') };
   await picker.setInputFiles([corrupt, img('音乐.png')]);
