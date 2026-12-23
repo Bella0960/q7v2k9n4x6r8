@@ -273,6 +273,11 @@
                 var assetId = _assetIdFromHash(hash);
                 var size = blob.size;
 
+                // Opt-in safe local image writers avoid unsupported native Blob writes on some WebKit ports.
+                // R21 PNG/JPEG/WebP uploads opt in; other chat-media and existing Blob records stay unchanged.
+                var compatible = ((opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
+                    /^image\/(png|jpeg|webp)$/.test(mimeType);
+                return (compatible ? blob.arrayBuffer() : Promise.resolve(blob)).then(function(payload) {
                 return _openDB().then(function (db) {
                     return new Promise(function (resolve) {
                         var tx = db.transaction([STORES.ASSETS, STORES.BLOBS, STORES.REFS], 'readwrite');
@@ -312,7 +317,7 @@
                                     size: size, ownerType: opts.ownerType, ownerId: opts.ownerId,
                                     createdAt: Date.now(), hash: hash
                                 });
-                                blobs.put({ assetId: assetId, blob: blob });
+                                blobs.put(compatible ? {assetId:assetId,blob:payload,blobStorage:'bytes-v1',mimeType:mimeType} : { assetId: assetId, blob: blob });
                             }
                             var refReq = refs.get(finalAssetId);
                             refReq.onsuccess = function () {
@@ -341,6 +346,7 @@
                         };
                         checkReq.onerror = function () { finishError(checkReq.error); };
                     });
+                });
                 });
             });
         }).catch(function (err) {
@@ -402,8 +408,16 @@
                         resolve({ ok: false, error: { code: _ERR.CORRUPT_DATA,
                             message: 'asset metadata exists but blob missing: ' + assetId, retryable: false } });
                     } else {
+                        var payload = blobRec.blob;
+                        if (blobRec.blobStorage === 'bytes-v1') {
+                            if (!(payload instanceof ArrayBuffer) || payload.byteLength !== assetRec.size ||
+                                !/^image\/(png|jpeg|webp)$/.test(blobRec.mimeType || '') || blobRec.mimeType !== assetRec.mimeType) {
+                                resolve({ok:false,error:{code:_ERR.CORRUPT_DATA,message:'invalid compatible image payload',retryable:false}});return;
+                            }
+                            payload = new Blob([payload], {type:blobRec.mimeType});
+                        }
                         resolve({ ok: true,
-                            value: { asset: assetRec, blob: blobRec.blob },
+                            value: { asset: assetRec, blob: payload },
                             meta: { found: true } });
                     }
                 }

@@ -8,6 +8,10 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['聊天互动 · 拍一拍与戳一戳','beta-chat-poke-1223',/双击聊天头像.*单击仍使用原有资料或心声.*按实际成员.*不另发模型请求/],
+  ['单聊与群聊 · 自然分段','beta-chat-natural-segments-1223',/不再机械按每个句号拆分.*单气泡／多气泡偏好保留.*按实际发言人归属/],
+  ['发图片让角色更换头像','beta-chat-role-avatar-1223',/正常一轮回复.*接受或拒绝.*真实保存成功.*保留原头像/],
+
   ['未读数字由消息变化触发更新','beta-unread-event-driven',/正式账号.*只重新统计发生变化的会话.*返回时核对整体.*原有业务调度不改/],
   ['角色档案导入与多格式导出','beta-role-document-formats',/JSON 结构化卡仍要验证签名.*普通 TXT \/ DOCX 在本机读取正文.*检查后再保存.*签名 JSON、TXT 或 DOCX.*不含私密资料/],
   ['长按编辑正式保存文字与语音','beta-chat-edit-persistence',/长按文字或模拟语音.*1–60 秒整数时长.*重新进入仍在.*失败、取消或切换会话.*不会调用 AI/],
@@ -101,7 +105,18 @@ try {
   if (!await tile.isVisible() || !await tile.evaluate(el => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth)) {
     const pageIndex = await tile.evaluate(el => Number(el.closest('.home-page')?.dataset.page || el.closest('.home-page')?.id.match(/\d+/)?.[0] || 0));
     const dot = page.locator('#dots .dot, .page-dots .dot, .page-dot').nth(pageIndex);
-    if (await dot.count()) await dot.tap();
+    if (await dot.count()) {
+      if (apple) {
+        // Wait for the real launcher page dot to own its hit point. WPE's stable-box
+        // waiter may stall while the dot opacity/position transition settles.
+        const point = await page.waitForFunction(index => {
+          const d=document.querySelectorAll('#dots .dot, .page-dots .dot, .page-dot')[index];
+          if(!d)return null;const r=d.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+          const hit=document.elementFromPoint(x,y);return r.width>0&&r.height>0&&(hit===d||d.contains(hit))?{x,y}:null;
+        },pageIndex);
+        const {x,y}=await point.jsonValue();await page.touchscreen.tap(x,y);
+      } else await dot.tap();
+    }
   }
   if (apple) {
     const point=await page.waitForFunction(()=>{
@@ -130,7 +145,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /设置原有落雪与旋转装饰仅在对应可见页面播放.*直播间后台停止模拟在线数.*真实音乐播放不受影响.*赴约记录数仅在内容变化时更新.*重新打开恢复原效果/);
+  assert.match(await activeText.textContent(), /双击聊天头像.*单击仍使用原有资料或心声.*按实际成员.*不另发模型请求/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

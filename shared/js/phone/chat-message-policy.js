@@ -154,33 +154,99 @@
     return 'm' + String(time) + '-' + turnKey + '-' + String(index);
   }
 
-  // New online replies alone opt into sentence splitting. Stored content,
-  // translations, markup, links and code keep their original identities.
-  function splitNaturalReplyBubbles(parsed, mode) {
-    if (mode === 'single') return parsed;
+  // New replies respect intentional message boundaries, never sentence punctuation.
+  // Temporarily protect structured blocks so their internal newlines/markers
+  // are not interpreted as message boundaries (including a literal translation
+  // marker inside quoted source code). Only the new generation path opts in.
+  function protectReplyBlocks(raw) {
+    var text = String(raw || '');
+    var prefix = '\u0000MAO_BLOCK_';
+    while (text.indexOf(prefix) !== -1) prefix += '_';
+    var blocks = [];
+    var marker = /(^|\n)[ \t]*(`{3,}|~{3,}|[\[{])(?=[^\n]*|$)/g;
+    var output = '', cursor = 0, match;
+    while ((match = marker.exec(text)) !== null) {
+      var start = match.index + match[1].length;
+      var token = match[2], end = -1;
+      if (token.charAt(0) === '`' || token.charAt(0) === '~') {
+        var lineEnd = text.indexOf('\n', marker.lastIndex);
+        var closing = new RegExp('\\n[ \\t]*' + token.charAt(0) + '{' + token.length + ',}[ \\t]*(?=\\n|$)', 'g');
+        closing.lastIndex = lineEnd < 0 ? text.length : lineEnd;
+        var close = closing.exec(text);
+        end = close ? closing.lastIndex : text.length;
+      } else {
+        var openAt = marker.lastIndex - 1;
+        // A marker such as [中译:...] is not JSON.
+        if (token === '[' && !/^\s*(?:["{\[\d-]|true|false|null|\])/.test(text.slice(openAt + 1))) continue;
+        var stack = [token], quoted = false, escaped = false;
+        for (var i = openAt + 1; i < text.length; i++) {
+          var ch = text.charAt(i);
+          if (quoted) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') quoted = false;
+          } else if (ch === '"') quoted = true;
+          else if (ch === '{' || ch === '[') stack.push(ch);
+          else if (ch === '}' || ch === ']') {
+            var opening = stack.pop();
+            if ((ch === '}' ? '{' : '[') !== opening) break;
+            if (!stack.length) {
+              try { JSON.parse(text.slice(openAt, i + 1)); end = i + 1; } catch (_) {}
+              break;
+            }
+          }
+        }
+      }
+      if (end < 0) continue;
+      output += text.slice(cursor, start) + prefix + blocks.length + '\u0000';
+      blocks.push(text.slice(start, end));
+      cursor = end;
+      marker.lastIndex = end;
+    }
+    output += text.slice(cursor);
+    return { text: output, restore: function (value) {
+      return String(value || '').replace(new RegExp(prefix + '(\\d+)\u0000', 'g'), function (_, n) { return blocks[Number(n)]; });
+    } };
+  }
+
+  function parseNaturalReply(raw, mode) {
+    var protectedText = protectReplyBlocks(raw);
+    var text = stripInternalReasoning(protectedText.text);
+    var narrations = [];
+    text = text.replace(/<narratage>([\s\S]*?)<\/narratage>/gi, function (_, body) {
+      if (body.trim()) narrations.push(body.trim());
+      return '';
+    });
+    var segments = splitReplySegments(text.replace(/\r\n/g, '\n'), mode);
     var bubbles = [], translations = [];
-    parsed.bubbles.forEach(function (text, index) {
-      var translation = parsed.translations[index] || '';
-      if (translation || /https?:\/\/|www\.|[<>\[\]`]|(?:^|\n)\s*(?:[-*]|\d+[.)])\s/.test(text) ||
-          (mode !== 'multi' && Array.from(text).length < 12)) {
-        bubbles.push(text); translations.push(translation); return;
+    segments.forEach(function (segment) {
+      var parts = [];
+      var body = segment.replace(TRANSLATION_MARKER_REGEX, function (_, translation) {
+        if (translation.trim()) parts.push(translation.trim());
+        return '';
+      }).trim();
+      if (!body && parts.length && bubbles.length) {
+        var last = translations.length - 1;
+        translations[last] = [translations[last]].concat(parts).filter(Boolean).join('\n');
+      } else if (body) {
+        bubbles.push(body);
+        translations.push(parts.join('\n'));
       }
-      var parts = [], start = 0, match;
-      var boundary = /[。！？!?]+[”’」』）】]*/g;
-      while ((match = boundary.exec(text)) !== null) {
-        var end = match.index + match[0].length;
-        var part = text.slice(start, end).trim();
-        if (part) parts.push(part);
-        start = end;
-      }
-      var tail = text.slice(start).trim();
-      if (tail) parts.push(tail);
-      (parts.length > 1 ? parts : [text]).forEach(function (part) {
-        bubbles.push(part); translations.push('');
-      });
     });
     var merged = mergeReplyBubbles(bubbles, translations, mode, false);
-    return { thinks: parsed.thinks, narrations: parsed.narrations, bubbles: merged.bubbles, translations: merged.translations };
+    return {
+      thinks: [], narrations: narrations.map(protectedText.restore),
+      bubbles: merged.bubbles.map(protectedText.restore),
+      translations: merged.translations.map(protectedText.restore)
+    };
+  }
+
+  function naturalReplyPrompt(mode) {
+    mode = normalizeReplyBubbleMode(mode);
+    var common = '按角色人设、当前情绪与语义决定长短；简短回应可以只有几个字，复杂表达可以是多句完整一条。不要按标点每句拆开，不要机械凑数或统一字数；同一想法、引语、链接、代码及译文应保持完整。';
+    if (mode === 'single') return common + ' 本轮只发一条完整消息。';
+    if (mode === 'multi') return common + ' 有自然独立的发言节点时以换行分隔多条消息，最多5条；没有则一条即可。';
+    return common + ' 仅在自然独立的发言节点用空行（双换行）分隔消息，最多5条；普通单换行仍属同一条。';
   }
 
   // 把一次 AI 回复拆成逐条消息：一个气泡 = 一条消息，身份各自稳定。
@@ -188,10 +254,8 @@
   // 新增字段 turnId / bubbleIndex / bubbleCount 全部是可选的，老记录读取不受影响。
   function buildReplyMessages(rawText, mode, meta) {
     meta = meta && typeof meta === 'object' ? meta : {};
-    var parsed = parseReplyContent(rawText, mode);
-    if (meta.naturalSplit === true && mode !== 'legacy' && !parsed.narrations.length) {
-      parsed = splitNaturalReplyBubbles(parsed, normalizeReplyBubbleMode(mode));
-    }
+    var natural = meta.naturalSplit === true && mode !== 'legacy';
+    var parsed = natural ? parseNaturalReply(rawText, normalizeReplyBubbleMode(mode)) : parseReplyContent(rawText, mode);
     var baseTime = Number(meta.time) || Date.now();
     var turnId = String(meta.turnId || ('t' + baseTime));
     var pass = {};
@@ -234,6 +298,7 @@
         bubbleIndex: index,
         bubbleCount: count
       };
+      if (natural && /\n[ \t]*\n/.test(bubble)) message.naturalBubble = true;
       if (parsed.translations[index]) message.translation = parsed.translations[index];
       Object.keys(pass).forEach(function (key) { message[key] = pass[key]; });
       return message;
@@ -244,7 +309,7 @@
   function getMessageBubbles(message) {
     var mid = String((message && message.mid) || '');
     var raw = String((message && (message.text || message.content)) || '');
-    var parsed = parseReplyContent(raw, 'legacy');
+    var parsed = message && message.naturalBubble === true ? parseNaturalReply(raw, 'single') : parseReplyContent(raw, 'legacy');
     var bubbles = parsed.bubbles;
     var translations = parsed.translations;
     if (!bubbles.length) {
@@ -493,6 +558,8 @@
   global.ChatMessagePolicy = {
     REPLY_BUBBLE_MAX: REPLY_BUBBLE_MAX,
     normalizeReplyBubbleMode: normalizeReplyBubbleMode,
+    naturalReplyPrompt: naturalReplyPrompt,
+    parseNaturalReply: parseNaturalReply,
     splitReplySegments: splitReplySegments,
     stripInternalReasoning: stripInternalReasoning,
     extractMemoryMarkers: extractMemoryMarkers,

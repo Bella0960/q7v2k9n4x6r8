@@ -210,7 +210,7 @@ async function main() {
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     browserLabel = 'msedge';
   } catch (err) {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, executablePath:process.env.CHROMIUM_PATH||undefined });
     browserLabel = 'bundled-chromium (msedge 不可用，已回退)';
   }
   console.log('[browser]', browserLabel);
@@ -300,6 +300,7 @@ async function main() {
     assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key =>
       key.startsWith('chat_stream_checkpoint_bubA:'))), false);
     await page.reload();
+    await page.waitForFunction(()=>typeof window.ensureChatHistoryReady==='function');
     await page.evaluate(() => ensureChatHistoryReady());
     assert.deepEqual((await readHistory(page, 'chat_history_bubA')).map(m => m.text), ['今晚一起玩吗？']);
     results.push('被拒收的人设偏移回复刷新后不从检查点恢复');
@@ -489,7 +490,7 @@ async function main() {
     const titleBefore=await page.locator('#chat-title').textContent();
     assert.equal(await status.getAttribute('data-presence'),'online');
     assert.equal(await status.textContent(),'ARCHIVE / CHAT');
-    mockReplyText='今天阳光很好！我刚刚买了一杯咖啡。等会儿准备去书店。';
+    mockReplyText='今天阳光很好！\n\n我刚刚买了一杯咖啡。\n\n等会儿准备去书店。';
     await gen.click();
     const typing = await page.waitForFunction(()=>{
       const status=document.getElementById('chat-status-sub');

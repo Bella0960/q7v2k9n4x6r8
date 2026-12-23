@@ -5,6 +5,7 @@
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script src="../../shared/js/phone/storage/media-repository.js"></script>
 <script src="../../shared/js/phone/role-avatar-library.js?v=20261117v1"></script>
+<script src="../../shared/js/phone/chat-role-avatar-request.js"></script>
 <script src="../../shared/js/phone/role-sticker-library.js"></script>
 <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
 <script src="../../shared/js/phone/phone_api.js"></script>
@@ -64,7 +65,7 @@ input:not([type=checkbox]):not([type=file]):focus-visible,textarea:focus-visible
 #p-groupSettings .member-actions{display:flex;max-height:0;overflow:hidden;opacity:0;margin:0;pointer-events:none;transition:max-height .5s var(--ease),opacity .35s,margin .4s var(--ease)}#p-groupSettings .member-actions.expanded{max-height:44px;opacity:1;margin:12px 0;pointer-events:auto}
 
 .call-screen.voice .call-top{padding-left:120px}.call-screen.video.typing .mini{transform:scale(.9);opacity:.7}.mini{transition:transform .5s var(--ease),opacity .5s}
-#p-chat .sysnote{animation:appear .5s ease both}.call-msgs p.me{font-weight:600}.call-screen.voice .call-msgs p:not(.me){color:#777}
+#p-chat .sysnote{animation:appear .5s ease both}#p-chat .poke-note{white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;font-size:10px;color:var(--muted);margin-inline:auto;max-width:90%}.call-msgs p.me{font-weight:600}.call-screen.voice .call-msgs p:not(.me){color:#777}
 /* V8: compact, closed settings index; individual folders retain their styles. */
 #p-chatSettings .settings-index-root{border-bottom:0}#p-chatSettings .settings-index-root>.drawer>div>.folder{margin-left:12px}#p-chatSettings .settings-index-root>.drawer>div>.danger-zone{margin-left:12px}
 /* V5: red packet typography and four-tab navigation only */
@@ -199,7 +200,7 @@ button{transition:color .25s var(--route-ease)}.folder-head,.contact-head,.archi
 #p-chat .chat-head .status{text-align:left;margin:0;min-height:20px}
 #p-chat .msg.has-chat-avatar{position:relative;margin-left:34px;max-width:calc(85% - 34px)}
 #p-chat .msg.me.has-chat-avatar{margin-left:0;margin-right:34px}
-.chat-avatar-mini{position:absolute;top:3px;left:-34px;width:26px;height:26px;padding:2px;border:1px solid var(--line);background:transparent}
+.chat-avatar-mini{touch-action:manipulation;position:absolute;top:3px;left:-34px;width:26px;height:26px;padding:2px;border:1px solid var(--line);background:transparent}
 .msg.me .chat-avatar-mini{left:auto;right:-34px}
 .chat-avatar-mini .photo{display:block;width:100%;height:100%;border-radius:0;mask-image:none;-webkit-mask-image:none;filter:grayscale(100%);background-position:center;background-size:cover}
 .chat-heart-entry{font:8px/1.5 var(--serif);color:var(--muted);letter-spacing:1px;min-height:24px;align-self:flex-start}
@@ -373,7 +374,7 @@ create('chat',`<header class="chat-head"><button onclick="backPage()">[ BACK ]</
 const initialMessages=window.__MAO_V21_INITIAL_MESSAGES__||[];
 const r10Drafts=new Map();
 function openChat(name,type,id){if(!name)return;if(name!==state.contact){r10Drafts.set(state.contact,$('#messageInput').value);$('#messageInput').value=r10Drafts.get(name)||''}clearSelection();if(conversationFlags[name]?.deleted)delete conversationFlags[name].deleted;state.contact=name;state.contactType=type||state.contactType||'role';state.contactId=id||((window.__MAO_V21_META__||{})[name]?.id)||'';if(!state.messages[name])state.messages[name]=(state.contactId&&String(state.contactId)===String(window.__MAO_V21_CHAT_ID__))?JSON.parse(JSON.stringify(initialMessages)):[];if(state.page==='chat'){renderChat()}else{go('chat');renderChat()}}
-function chatRowHTML(m,i,portraitSnapshot){if(m.type==='date')return `<div class="date-divider">${esc(m.text)}</div>`;if(m.type==='sys')return `<div class="sysnote">${esc(m.text)}</div>`;if(m.type==='call'&&m.call)return `<div class="msg ${m.from==='me'?'me demo-right':'them demo-left'}" data-archive-message="${i}">
+function chatRowHTML(m,i,portraitSnapshot){if(m.type==='date')return `<div class="date-divider">${esc(m.text)}</div>`;if(m.type==='sys')return `<div class="sysnote${m.poke?' poke-note':''}"${m.poke?' data-poke-mid="'+esc(m.mid)+'"':''}>${esc(m.text)}</div>`;if(m.type==='call'&&m.call)return `<div class="msg ${m.from==='me'?'me demo-right':'them demo-left'}" data-archive-message="${i}">
           <div class="v9">
             <span class="v9-big">${esc(m.call.clock)}</span>
             <span class="v9-meta">
@@ -673,7 +674,7 @@ function clearMoment(){$('#postText').value='';$('#postSub').value='';state.medi
   finish();
   return true;
 }
-create('me',rootnav('me','<button onclick="go(\'settings\')">[ SYSTEM ]</button>')+`<div class="scroll pad"><div class="me-hero"><div class="topline mono muted"><span>ARCHIVE / 01</span><span>EST. 2026</span></div><div class="me-portrait"><button onclick="imageOverlay('una')" style="position:relative;flex-shrink:0"><span class="index">ID:004</span>${pic('una','photo sheet-photo')}<div class="portrait-line"></div></button><div><div class="name">Una.</div><span class="mono muted">@una_04</span><p class="bio">Collecting memories, not things.<span class="sub">静かに、雪のように降り積もる。</span></p></div></div></div><div class="stats me-stats"><div class="stat"><strong>04</strong><small>FRIENDS</small></div><div class="stat"><strong>02</strong><small>MOMENTS</small></div><div class="stat"><strong>03</strong><small>ARCHIVES</small></div></div>${label('SYSTEM ARCHIVE','<button class="mono" onclick="viewProfile(\'Una\');editProfile()">[ EDIT ]</button>')}<div class="timeline">${link('01','我的收藏','FAVORITES','favorites')}${link('02','黑名单','BLOCKED','blocked')}${link('03','隐私与权限','PRIVACY','privacy')}${link('06','资料库','LIBRARY','library')}${folder('07','个人功能','PERSONAL',row('01','我的主页','[ VIEW ]',"viewProfile('Una')")+row('03','摇一摇','[ VIEW ]',"previewSetting('摇一摇','SHAKE')"),false,false)}</div><button class="danger" onclick="go('settings')">SYSTEM & SETTINGS</button></div>`);
+create('me',rootnav('me','<button onclick="go(\'settings\')">[ SYSTEM ]</button>')+`<div class="scroll pad"><div class="me-hero"><div class="topline mono muted"><span>ARCHIVE / 01</span><span>EST. 2026</span></div><div class="me-portrait"><button onclick="imageOverlay('una')" style="position:relative;flex-shrink:0"><span class="index">ID:004</span>${pic('una','photo sheet-photo')}<div class="portrait-line"></div></button><div><div class="name">Una.</div><span class="mono muted">@una_04</span><p class="bio">Collecting memories, not things.<span class="sub">静かに、雪のように降り積もる。</span></p></div></div></div><div class="stats me-stats"><div class="stat"><strong>04</strong><small>FRIENDS</small></div><div class="stat"><strong>02</strong><small>MOMENTS</small></div><div class="stat"><strong>03</strong><small>ARCHIVES</small></div></div>${label('SYSTEM ARCHIVE','<button class="mono" onclick="viewProfile(\'Una\');editProfile()">[ EDIT ]</button>')}<div class="timeline">${link('01','我的收藏','FAVORITES','favorites')}${link('02','黑名单','BLOCKED','blocked')}${link('03','隐私与权限','PRIVACY','privacy')}${link('06','资料库','LIBRARY','library')}${folder('07','个人功能','PERSONAL',row('01','我的主页','[ VIEW ]',"viewProfile('Una')")+row('03','摇一摇','[ VIEW ]',"previewSetting('摇一摇','SHAKE')")+row('04','拍一拍 / 戳一戳','[ EDIT ]',"window.MaoChatPoke.openSettings()"),false,false)}</div><button class="danger" onclick="go('settings')">SYSTEM & SETTINGS</button></div>`);
 create('contacts',rootnav('contacts')+`<div class="scroll pad contacts"><div class="contact-directory">${folder('00','通讯录档案','CONTACT INDEX',row('01','添加角色与人设','[ NEW ]',"openPersona(-1)")+row('02','好友申请','[ 02 NEW ]',"go('contactRequests')")+row('03','分组管理','[ GROUPS ]',"go('contactGroups')"))}</div>${['A','R','U'].map(letter=>`<div class="letter">${letter}</div>${members.filter(m=>m[0][0]===letter).map((m,i)=>`<div class="contact"><button class="contact-head" onclick="toggleContact(this)"><span style="position:relative"><span class="index">0${i+1}</span>${pic(m[3],'photo sheet-photo')}</span><span class="info"><span class="name" style="display:block">${m[0]}</span><span class="mono muted">${m[1]} · <span class="role-label">${m[2]==='YOU'?'YOU':'FRIEND'}</span></span></span><span class="mono muted fold-glyph">+</span></button><div class="drawer"><div><div class="contact-actions"><button onclick="openChat('${m[0]}')">[ 发送消息 ]</button><button onclick="viewProfile('${m[0]}')">[ 查看名片 ]</button><button onclick="openPersona(${members.indexOf(m)})">[ 设定人设 ]</button></div></div></div></div>`).join('')}`).join('')}</div>`);
 function toggleContact(b){let p=b.parentElement,was=p.classList.contains('open');$$('.contact.open').forEach(x=>{x.classList.remove('open');syncDrawer(x)});if(!was)p.classList.add('open');syncDrawer(p)}
 create('addContact',nav('Identity Check')+`<div class="scroll id-search"><input id="idInput" value="@aki_04" placeholder="输入好友 ID"><button class="text-action" onclick="identitySearch()">[ EXECUTE SEARCH ]</button></div>`);
@@ -1815,4 +1816,5 @@ function r12Allowed(m,a){if(!m||['date','sys','typing'].includes(m.type))return 
 </style>
 <script src="../../chat/chat/js/chat-fanwai.js?v=20261116v23"></script>
 <script src="../../shared/js/chat-fanwai-r21.js?v=life1218"></script>
+<script src="../../shared/js/chat-poke-r21.js"></script>
 </body></html>

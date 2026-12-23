@@ -323,7 +323,7 @@ const EXTRACT_FUNCTIONS = [
     'base64PayloadValid', 'base64DecodedLength', 'uniqueStrings',
     'analyzeAssetIntegrity', 'analyzeFontIntegrity', 'analyzeBackupMedia',
     'validateBackupPayload', 'backupValidationMessage',
-    'base64ToBlob', 'blobToBase64', 'idbOpen',
+    'base64ToBytes', 'base64ToBlob', 'blobToBase64', 'idbOpen',
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
     'rpOpen', 'rpWriteSnapshot', 'rpReadSnapshot', 'rpDeleteRole',
     'prepareIndexedDBRestorePoint', 'restoreIndexedDBWithRollback',
