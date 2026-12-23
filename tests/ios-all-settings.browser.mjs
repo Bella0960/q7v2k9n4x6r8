@@ -104,7 +104,9 @@ try{
     assert.ok(frames[0][1]<frames[1][1]&&frames[1][1]<frames[2][1]&&frames[2][1]<frames[3][1]);
     if(!android){
      const live=await page.locator('#deck').getAttribute('data-mao-apple-viewport')==='live';
-     if(live)assert.equal(frames[0][1],0);
+     // The signed Apple foreground starts readable (0.72), not invisible.
+     // The independent rapid-entry test enforces >=.72 to prevent the original blank-screen regression.
+     if(live)assert.equal(frames[0][1],.72);
      else assert.ok(frames[0][1]>=.7);
     }
     // 01's signed header clearance pins :host transform:none!important.

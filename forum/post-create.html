@@ -344,7 +344,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
         }
 
         function getApiConfig() {
-            return _storage ? _storage.getApiConfig() : (function(){ try { var raw = localStorage.getItem('api_settings'); if (raw) { var parsed = JSON.parse(raw); if (parsed) return parsed; } } catch(e) {} return {}; })();
+            return _storage ? _storage.getApiConfig() : {};
         }
 
         function logApiCall(model, status, startTime, errorMsg) {

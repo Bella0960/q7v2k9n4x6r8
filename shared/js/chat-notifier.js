@@ -50,6 +50,42 @@
         var devices = safeJsonParse(safeGet('cloud_devices'));
         return !devices || devices.contact !== false;
     }
+    // Settings 04 narrows local automatic generation only. Keep the previous
+    // quiet-hour rules as an additional safeguard; no permission can authorize
+    // cross-role archives or widen the existing scheduler.
+    function scheduledPolicy(now) {
+        var raw = safeGet('cloud_devices'), cfg = safeJsonParse(raw);
+        if (raw !== null && (!cfg || typeof cfg !== 'object' || Array.isArray(cfg))) return {allowed:false};
+        cfg = cfg || {};
+        var permissions = cfg.permissions;
+        if (permissions != null && (!Array.isArray(permissions) || permissions.length !== 5 ||
+            permissions.some(function(v){return typeof v !== 'boolean';}))) return {allowed:false};
+        var sources = permissions || [true,true,true,true,false];
+        var scope=global.__MAO_ACCOUNT_SCOPE__, declared=global.document?.querySelector?.('meta[name="mao-account-id"]')?.content || '';
+        var account=scope?String(scope.accountId||''):'';
+        var allowed = proactiveGlobalEnabled() && sources[0] && sources[2] &&
+            (!scope||scope.ready===true) && (!declared||declared===account);
+        // Persona and current conversation are identity/continuity prerequisites.
+        // Do not generate a generic or context-free substitute when either is off.
+        function minutes(value) {
+            if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+            return Number(value.slice(0,2))*60+Number(value.slice(3));
+        }
+        var start = minutes(cfg.start), end = minutes(cfg.end);
+        if (cfg.start != null || cfg.end != null) {
+            if (start === null || end === null || start === end) allowed=false;
+            else {
+                var date = new Date(now == null ? Date.now() : now), minute = date.getHours()*60+date.getMinutes();
+                allowed=allowed && Number.isFinite(minute) && (start<end ? minute>=start&&minute<end : minute>=start||minute<end);
+            }
+        }
+        return {allowed:!!allowed,worldbook:sources[1],memory:sources[3],
+            stamp:JSON.stringify([account,cfg.contact!==false,cfg.start||null,cfg.end||null,cfg.policyRevision||null,sources.slice(0,4)])};
+    }
+    function scheduledAllowed(now, stamp) {
+        var policy=scheduledPolicy(now);
+        return policy.allowed && (stamp===undefined || policy.stamp===stamp);
+    }
     function safeImgSrc(u) {
         var s = String(u == null ? '' : u).trim().replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
         if (!s) return '';
@@ -589,7 +625,8 @@
         return scheduledSourcesPromise;
     }
 
-    function buildScheduledSource(roleId, conversation, history, contextText, isGroup) {
+    function buildScheduledSource(roleId, conversation, history, contextText, isGroup, policy) {
+        if (!policy || !policy.allowed) return {ok:false,code:'context-permission'};
         var characters = readCharacters();
         var role = characters.find(function (item) { return item && String(item.id) === String(roleId); });
         if (!role || !global.ChatScheduledRoleContext) return { ok: false, code: 'missing-role' };
@@ -603,7 +640,7 @@
         var userPersona = String(profile.about || profile.persona || '').trim();
         var roleMemories = [];
         try {
-            if (global.PhoneStorage && typeof global.PhoneStorage.getMemories === 'function')
+            if (policy.memory && global.PhoneStorage && typeof global.PhoneStorage.getMemories === 'function')
                 roleMemories = global.PhoneStorage.getMemories(String(roleId)) || [];
         } catch (_) { return {ok:false,code:'memory-read'}; }
         if (!Array.isArray(roleMemories)) return {ok:false,code:'memory-invalid'};
@@ -611,7 +648,7 @@
             role: role, storage: localStorage, history: history,
             currentText: contextText, userName: String(profile.nickname || ''),
             userPersona: userPersona,
-            memories: roleMemories,
+            memories: roleMemories, sourcePermissions:{worldbook:policy.worldbook,memory:policy.memory},
             groupId: isGroup ? String(conversation.id) : '',
             groupMembers: isGroup ? conversation.members : undefined,
             roleLoader: isGroup ? function (id) {
@@ -665,7 +702,7 @@
     }
 
     function chooseProactiveCandidate(now) {
-        if (!proactiveGlobalEnabled()) return null;
+        if (!scheduledAllowed(now)) return null;
         var globalAttemptAt = Number(safeGet('chat_proactive_global_attempt_at')) || 0;
         if (globalAttemptAt && now - globalAttemptAt >= 0 &&
             now - globalAttemptAt < PROACTIVE_GLOBAL_COOLDOWN_MS) return null;
@@ -750,7 +787,7 @@
 
     async function checkProactiveContacts() {
         if (!automaticStorageReady()) return;
-        if (!proactiveGlobalEnabled()) return;
+        if (!scheduledAllowed()) return;
         if (proactiveRequestPending || followUpRequestPending || document.visibilityState === 'hidden' || currentDetailRoleId()) return;
         var now = Date.now();
         var lockAt = Number(safeGet(PROACTIVE_LOCK_KEY)) || 0;
@@ -800,9 +837,11 @@
                 String(currentTime.getHours()).padStart(2, '0') + ':' +
                 String(currentTime.getMinutes()).padStart(2, '0');
 
+            var policy = scheduledPolicy();
+            if (!policy.allowed) return;
             var scheduled = buildScheduledSource(
                 candidate.contact.id, candidate.contact, candidate.history,
-                candidate.latest.text, false
+                candidate.latest.text, false, policy
             );
             if (!scheduled.ok) return;
             var system = scheduled.system + '\n\n' +
@@ -817,6 +856,7 @@
                 content: '请判断现在是否真的有值得主动分享的一件事。若没有，请明确返回 send=false。只按系统要求输出 JSON。'
             });
 
+            if (!scheduledAllowed(undefined,policy.stamp)) return;
             var result = await global.PhoneAPI.completeJSON({
                 messages: messages,
                 usageContext:{feature:'notification',roleId:candidate.contact.id,conversationId:candidate.contact.id},
@@ -826,7 +866,7 @@
             if (!result || result.ok !== true || !result.data || result.data.send !== true) return;
 
             var content = cleanProactiveMessage(result.data.text);
-            if (!proactiveGlobalEnabled()) return;
+            if (!scheduledAllowed(undefined,policy.stamp)) return;
             if (!content || !scheduledReplyMatchesIdentity(scheduled.role, content, false, candidate.latest.text) ||
                 safeGet('chat_proactive_contact_' + candidate.contact.id) !== 'true') return;
             if (document.visibilityState === 'hidden') return;
@@ -840,7 +880,7 @@
                 proactiveContact: true
             };
             var saved = await global.ChatHistoryAtomic.appendIf(candidate.contact.id, newMessage, function (latest) {
-                if (!proactiveGlobalEnabled()) return false;
+                if (!scheduledAllowed(undefined,policy.stamp)) return false;
                 if (document.visibilityState === 'hidden' ||
                     safeGet('chat_proactive_contact_' + candidate.contact.id) !== 'true') return false;
                 var last = newestMeaningfulMessage(latest);
@@ -1067,9 +1107,11 @@
             return;
         }
         var latestText = candidate.lastUser && String(candidate.lastUser.text || candidate.lastUser.content || '') || '';
+        var policy = scheduledPolicy();
+        if (!policy.allowed) return;
         var scheduled = buildScheduledSource(
             role.id, scope === 'group' ? contact.group : contact, candidate.history,
-            latestText, scope === 'group'
+            latestText, scope === 'group', policy
         );
         if (!scheduled.ok) return;
         var prompt = scheduled.system + '\n\n' + global.ChatFollowUpPolicy.buildPrompt({
@@ -1084,12 +1126,14 @@
             role: 'user',
             content: '请根据上面的对话生成这一次追问。不要解释，只返回 JSON。'
         });
+        if (!scheduledAllowed(undefined,policy.stamp)) return;
         var result = await global.PhoneAPI.completeJSON({
             messages: messages,
             usageContext:{feature:'notification',roleId:role.id,conversationId:contact.id},
             temperature: 0.72,
             timeoutMs: 15000
         });
+        if (!scheduledAllowed(undefined,policy.stamp)) return;
         if (!result || result.ok !== true || !result.data) {
             var retryState = readFollowUpState(scope, contact.id);
             retryState.dueAt = Date.now() + 30 * 60 * 1000;
@@ -1112,7 +1156,7 @@
         }
 
         if (scope === 'private' && safeGet('chat_followup_enabled_' + contact.id) !== 'true') return;
-        if (!proactiveGlobalEnabled()) return;
+        if (!scheduledAllowed(undefined,policy.stamp)) return;
         if (scope === 'group') {
             var currentGroup = readGroups().find(function (item) { return item && String(item.id) === String(contact.id); });
             if (!currentGroup || !currentGroup.settings || currentGroup.settings.followUpEnabled !== true) return;
@@ -1130,7 +1174,7 @@
             followUpTopic: candidate.topic
         };
         var saved = await global.ChatHistoryAtomic.appendIf(contact.id, newMessage, function (freshHistory) {
-            if (!proactiveGlobalEnabled()) return false;
+            if (!scheduledAllowed(undefined,policy.stamp)) return false;
             if (global.document.visibilityState === 'hidden') return false;
             if (scope === 'private' && safeGet('chat_followup_enabled_' + contact.id) !== 'true') return false;
             if (scope === 'group') {
@@ -1170,7 +1214,7 @@
     }
     async function checkFollowUpTasks() {
         if (!automaticStorageReady()) return;
-        if (!proactiveGlobalEnabled()) return;
+        if (!scheduledAllowed()) return;
         if (followUpRequestPending || proactiveRequestPending || document.visibilityState === 'hidden') return;
         var now = Date.now();
         var lockAt = Number(safeGet(FOLLOW_UP_LOCK_KEY)) || 0;
@@ -1275,6 +1319,7 @@
 
     /* ---------- 启动 ---------- */
     ChatNotifier.proactiveGlobalEnabled = proactiveGlobalEnabled;
+    ChatNotifier.scheduledPolicy = scheduledPolicy;
     var unreadPollingStarted = false;
     ChatNotifier.start = function () {
         // 聊天详情页不轮询未读角标/主动联系，但仍运行追问调度，

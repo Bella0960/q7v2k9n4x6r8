@@ -68,41 +68,46 @@
 
   /* ---------------- 02 AI 与连接 ---------------- */
 
+  function apiSelectionState() {
+    var raw = getItem('api_profiles_v1'), rawMirror = getItem('api_settings');
+    var rows = getJSON('api_profiles_v1', null), mirror = getJSON('api_settings', null);
+    var activeId = getItem('api_active_profile') || '';
+    var object = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
+    var validRows = Array.isArray(rows) && rows.length > 0 && rows.every(function (row) {
+      return object(row) && (typeof row.id === 'string' || typeof row.id === 'number') && String(row.id).trim();
+    }) && new Set(rows.map(function (r) { return String(r.id); })).size === rows.length;
+    var active = validRows ? rows.find(function (r) { return String(r.id) === activeId; }) : null;
+    // Compare runtime-relevant data rather than object insertion order or timestamps.
+    var keys = ['id','name','provider','baseUrl','apiKey','model','temperature','maxTokens','topP','memoryCount','prompt','replyBubbleMode','bubbleMode','fallbackModels'];
+    var consistent = !!active && object(mirror) && keys.every(function (key) {
+      return JSON.stringify(active[key]) === JSON.stringify(mirror[key]);
+    });
+    return { rows: validRows ? rows : [], activeId: activeId, active: active || null,
+      mirror: object(mirror) ? mirror : {}, raw: raw, rawMirror: rawMirror,
+      validRows: validRows, mirrorValid: rawMirror === null || object(mirror),
+      blocked: !consistent, corrupt: raw !== null && !validRows };
+  }
   function currentApiMirror() {
-    var mirror = getJSON('api_settings', null);
-    if (!mirror || typeof mirror !== 'object' || Array.isArray(mirror)) mirror = {};
-    var profiles = getJSON('api_profiles_v1', null);
-    if (Array.isArray(profiles) && profiles.length) {
-      var activeId = getItem('api_active_profile') || '';
-      var hit = null;
-      for (var i = 0; i < profiles.length; i++) {
-        if (String(profiles[i] && profiles[i].id) === String(activeId)) { hit = profiles[i]; break; }
-      }
-      if (!hit) hit = profiles[0];
-      if (hit && typeof hit === 'object') mirror = Object.assign({}, hit);
-    }
-    return mirror;
+    var state = apiSelectionState();
+    return Object.assign({}, state.active || state.mirror);
   }
 
-  // Bind the form to the profile it displayed, including the legacy first-row fallback.
+  // Bind the displayed form to all three store values. Explicit switching is
+  // allowed in an inconsistent but structurally valid list. Other writes and
+  // paid probes require a coherent selection.
   var displayedProfiles = new WeakMap();
   function profileIdentity() {
-    var profiles = getJSON('api_profiles_v1', null);
-    var active = getItem('api_active_profile') || '';
-    if (!Array.isArray(profiles) || !profiles.length) return JSON.stringify([active, null]);
-    var row = profiles.find(function (item) { return item && String(item.id) === active; });
-    if (!row && active) return null;
-    row = row || profiles[0];
-    return row && row.id != null ? JSON.stringify([active, row]) : null;
+    return JSON.stringify([getItem('api_profiles_v1'),getItem('api_active_profile'),getItem('api_settings')]);
   }
-
-  function profileStillCurrent(root) {
-    var current = profileIdentity();
-    if (current !== null && displayedProfiles.get(root) === current) return true;
-    toast(root, '方案已变化，请重新打开 AI 与连接');
+  function profileStillCurrent(root, allowSelection) {
+    if (displayedProfiles.get(root) !== profileIdentity()) {
+      toast(root, '方案已变化，请重新打开 AI 与连接'); return false;
+    }
+    var state = apiSelectionState();
+    if (!state.blocked || (allowSelection && state.validRows)) return true;
+    toast(root, state.corrupt ? '预设数据异常，原数据已保留，请先恢复有效备份' : '当前预设待确认，请先选择正确的预设');
     return false;
   }
-
 
   // Persist a complete selection, or restore every value already attempted.
   function writeSelection(entries) {
@@ -127,18 +132,16 @@
     }
   }
 
+  var profileSamples = new WeakMap();
   function bindProfiles(root, controls) {
-    var list = root.querySelector('.holo-list'), sample = list.querySelector('.holo-option');
+    var list = root.querySelector('.holo-list'), sample = profileSamples.get(root) || list.querySelector('.holo-option');
+    if (sample) profileSamples.set(root,sample.cloneNode(true));
     var snapshot = getItem('api_profiles_v1');
-    var rows = getJSON('api_profiles_v1', []);
-    if (!Array.isArray(rows) || !rows.length) {
-      // Archived provider defaults are templates. Never persist the sample password.
-      root.querySelectorAll('.holo-option').forEach(function (button) {
-        button.addEventListener('click', function () { root.getElementById('apiSecret').value = ''; });
-      });
-      return;
-    }
+    var state = apiSelectionState(), rows = state.rows;
     list.replaceChildren();
+    var numberLabel = root.getElementById('profileNumber');
+    if (numberLabel) numberLabel.textContent = '';
+    if (!sample || !rows.length) return;
     rows.forEach(function (row,index) {
       if (!row || row.id == null) return;
       var button = sample.cloneNode(true);
@@ -146,10 +149,10 @@
       button.dataset.provider = String(row.id);
       button.querySelector('strong').textContent = row.name || row.provider || 'PROFILE ' + number;
       button.querySelector('small').textContent = 'PROFILE ' + number + ' / ' + (row.model || '—');
-      button.classList.toggle('active',String(row.id) === (getItem('api_active_profile') || String(rows[0].id)));
+      button.classList.toggle('active',!state.blocked && String(row.id) === state.activeId);
       if (button.classList.contains('active')) root.getElementById('profileNumber').textContent = '/ ' + number;
       button.addEventListener('click',function () {
-        if (!profileStillCurrent(root) || snapshot !== getItem('api_profiles_v1')) {
+        if (!profileStillCurrent(root,true) || snapshot !== getItem('api_profiles_v1')) {
           toast(root,'方案已更改，请刷新后重试'); return;
         }
         if (!writeSelection([['api_settings',JSON.stringify(row)],['api_active_profile',String(row.id)]])) {
@@ -168,18 +171,11 @@
   // real profile so profile switching, isolation and runtime reads share the
   // same store. Never seeds a demo key or model.
   function ensureProfiles02() {
-    var rows = getJSON('api_profiles_v1', null);
-    var activeId = getItem('api_active_profile') || '';
-    if (Array.isArray(rows) && rows.length) {
-      var exists = rows.some(function (row) { return row && String(row.id) === String(activeId); });
-      if (!exists) {
-        activeId = String(rows[0].id);
-        setItem('api_active_profile', activeId);
-      }
-      return { rows: rows, activeId: activeId, created: false };
-    }
-    var mirror = getJSON('api_settings', null);
-    var seed = mirror && typeof mirror === 'object' && !Array.isArray(mirror) ? mirror : {};
+    var state = apiSelectionState();
+    // Only an absent list is a legacy installation. An existing malformed or
+    // empty list is evidence to preserve, not an invitation to overwrite it.
+    if (state.raw !== null || !state.mirrorValid) return state;
+    var seed = state.mirror;
     var id = seed.id != null && String(seed.id) ? String(seed.id) : 'p-' + Date.now().toString(36);
     var row = Object.assign({
       name: '我的方案',
@@ -192,10 +188,8 @@
     }, seed, { id: id });
     var list = [row];
     var raw = JSON.stringify(list);
-    var persisted = setItem('api_profiles_v1', raw);
-    setItem('api_active_profile', id);
-    if (getItem('api_settings') == null) setItem('api_settings', JSON.stringify(row));
-    return { rows: list, activeId: id, created: true, persisted: persisted };
+    writeSelection([['api_profiles_v1',raw],['api_settings',JSON.stringify(row)],['api_active_profile',id]]);
+    return apiSelectionState();
   }
 
   // 第五轮 P0-11/12/13：API 预设长按重命名（复用 PAGES 01 原稿 .glass 居中半透明组件）与浮层状态机稳定化。
@@ -260,6 +254,7 @@
 
 `;
   function rewriteProfileName(root, targetId, nextName) {
+    if (!profileStillCurrent(root)) return {ok:false,code:'STALE_PROFILE'};
     var rows = getJSON('api_profiles_v1', null);
     if (!Array.isArray(rows) || !rows.length) return { ok: false, code: 'NO_PROFILES' };
     var target = null;
@@ -273,7 +268,7 @@
       if (!row || String(row.id) !== String(targetId)) return row;
       return Object.assign({}, row, { name: nextName });
     });
-    var activeId = getItem('api_active_profile') || String(rows[0].id);
+    var activeId = getItem('api_active_profile') || '';
     var nextSettings = null;
     try {
       var mirror = getJSON('api_settings', null);
@@ -402,7 +397,7 @@
       if (Array.isArray(rows) && rows.length) {
         var hit = rows.find(function (r) { return r && String(r.id) === String(active); });
         if (hit) return String(hit.id);
-        return String(rows[0].id);
+        return '';
       }
       return active;
     }
@@ -425,7 +420,7 @@
       if (isOpen) {
         if (options.rename) {
           root.querySelectorAll('.holo-option').forEach(function (b) {
-            b.classList.toggle('active', String(b.dataset.provider) === String(getItem('api_active_profile') || activeProfileId()));
+            b.classList.toggle('active', !apiSelectionState().blocked && String(b.dataset.provider) === String(activeProfileId()));
           });
         }
         stabilizeScroll();
@@ -442,7 +437,7 @@
       trigger.setAttribute('aria-expanded', 'true');
       // 立即同步控件状态；不使用重复计时器或叠加 transform。
       root.querySelectorAll('.holo-option').forEach(function (b) {
-        b.classList.toggle('active', String(b.dataset.provider) === String(getItem('api_active_profile') || activeProfileId()));
+        b.classList.toggle('active', !apiSelectionState().blocked && String(b.dataset.provider) === String(activeProfileId()));
       });
       if (options.focus !== false) {
         try { (renameAction.offsetParent ? renameAction : holo.querySelector('.holo-option.active') || holo).focus({ preventScroll: true }); } catch (_) {}
@@ -684,7 +679,7 @@
     profileDrafts.delete(root);
     var draftRow = root.getElementById('profileDraftRow');
     if (draftRow) { draftRow.hidden = true; root.getElementById('profileDraftName').value = ''; }
-    ensureProfiles02();
+    var profileState = ensureProfiles02();
     bindProfiles(root,controls);
     displayedProfiles.set(root, profileIdentity());
     var mirror = currentApiMirror();
@@ -727,6 +722,11 @@
     if (thumb) thumb.style.left = pct + '%';
     if (label) label.textContent = (num(mirror.temperature, 0.7)).toFixed(1);
     if (track) track.setAttribute('aria-valuenow', (num(mirror.temperature, 0.7)).toFixed(1));
+    if (profileState.blocked) {
+      root.getElementById('providerName').textContent = '预设待确认';
+      setPingState(root,profileState.corrupt || !profileState.mirrorValid ? '预设数据异常 · 原数据保留' : '请选择预设 · 当前配置未改动','caution');
+    }
+
   }
 
   function save02(root) {
@@ -767,44 +767,19 @@
       toast(root, '已新增并启用预设，原预设已保留');
       return true;
     }
-    var beforeSettings = getItem('api_settings');
-    var beforeProfiles = getItem('api_profiles_v1');
-    if (beforeProfiles !== null && !Array.isArray(getJSON('api_profiles_v1',null))) { toast(root,'方案数据异常，未保存'); return; }
-    var mirror = currentApiMirror();
-    var next = Object.assign({}, mirror, {
+    var state = apiSelectionState();
+    if (state.blocked) return false;
+    var copy = Object.assign({}, state.active, {
       baseUrl: baseUrl, apiKey: apiKey, model: model,
-      temperature: temperature, maxTokens: tokens
+      temperature: temperature, maxTokens: tokens, updatedAt: new Date().toISOString()
     });
-    if (!setJSON('api_settings', next)) {
-      toast(root, '保存失败：本机存储不可用');
+    var list = state.rows.map(function (row) { return String(row.id) === state.activeId ? copy : row; });
+    if (!writeSelection([['api_profiles_v1', JSON.stringify(list)],['api_settings',JSON.stringify(copy)],['api_active_profile',state.activeId]])) {
+      toast(root, '保存失败，未确认新配置；请检查本机存储');
       return false;
     }
-    ensureProfiles02();
-    var profiles = getJSON('api_profiles_v1', null);
-    if (Array.isArray(profiles) && profiles.length) {
-      var activeId = getItem('api_active_profile') || '';
-      var index = -1;
-      for (var i = 0; i < profiles.length; i++) {
-        if (String(profiles[i] && profiles[i].id) === String(activeId)) { index = i; break; }
-      }
-      if (index < 0) index = 0;
-      var copy = Object.assign({}, profiles[index], {
-        baseUrl: baseUrl, apiKey: apiKey, model: model,
-        temperature: temperature, maxTokens: tokens, updatedAt: new Date().toISOString()
-      });
-      var list = profiles.slice();
-      list[index] = copy;
-      if (!setJSON('api_profiles_v1', list)) {
-        try {
-          if (beforeSettings == null) removeItem('api_settings'); else setItem('api_settings', beforeSettings);
-          if (beforeProfiles != null) setItem('api_profiles_v1', beforeProfiles);
-        } catch (e) {}
-        toast(root, '保存失败，已恢复原配置');
-        return false;
-      }
-    }
     displayedProfiles.set(root,profileIdentity());
-    if (Array.isArray(profiles) && profiles.length) bindProfiles(root,endpointControls.get(root));
+    bindProfiles(root,endpointControls.get(root));
     toast(root, 'CONFIG SAVED');
     return true;
   }
@@ -1580,31 +1555,20 @@
   var EXP_KEY = 'chat_experience_settings';
   // active API profile is the canonical place for the global memory count;
   // api_settings is only the chat-side mirror and can be overwritten by 02.
-  function apiProfileState() {
-    var list = getJSON('api_profiles_v1', null);
-    if (!Array.isArray(list) || !list.length) return null;
-    var active = getItem('api_active_profile') || '';
-    var index = -1;
-    for (var i = 0; i < list.length; i++) {
-      if (String(list[i] && list[i].id) === String(active)) { index = i; break; }
-    }
-    if (index === -1) index = 0;
-    return { list: list, index: index, profile: list[index] || null };
-  }
-  function hydrate09() {
+  var experienceVersionTokens = new WeakMap();
+  function captureExperienceVersion() { var token = {}; experienceVersionTokens.set(token,profileIdentity());return token; }
+  function readExperience09() {
     var own = getJSON(EXP_KEY, null);
     if (!own || typeof own !== 'object' || Array.isArray(own)) own = {};
     var language = getItem('chat_reply_language');
     if (language) own.language = language;
     var sounds = getJSON('sound_settings', null);
     if (sounds && typeof sounds === 'object') own.sounds = Object.assign({}, own.sounds || {}, sounds);
-    var profile = apiProfileState();
-    if (profile && profile.profile && profile.profile.memoryCount != null) {
-      own.memory = num(profile.profile.memoryCount, own.memory);
-    } else {
-      var api = getJSON('api_settings', null);
-      if (api && api.memoryCount != null) own.memory = num(api.memoryCount, own.memory);
-    }
+    var api = currentApiMirror();
+    // Memory length belongs to the selected profile. A profile without an
+    // override uses the default, not the previous profile's cached setting.
+    if (api && api.memoryCount != null) own.memory = num(api.memoryCount,20);
+    else if (getItem('api_profiles_v1') !== null) own.memory = 20;
     var haptics = getItem('maomao_haptics_enabled_v1');
     if (haptics === '0' || haptics === '1') own.haptics = haptics === '1';
     var tts = ttsConfig();
@@ -1613,41 +1577,46 @@
     if (longPress) own.longPress = longPress;
     var stream = getItem('chat_stream_enabled');
     if (stream === '0' || stream === '1') own.stream = stream === '1';
-    setJSON(EXP_KEY, own);
+    return own;
   }
-  function sync09(root) {
-    var state = getJSON(EXP_KEY, null);
-    if (!state || typeof state !== 'object') return;
-    var failures = [];
-    if (typeof state.language === 'string' && !setItem('chat_reply_language', state.language)) failures.push('language');
-    if (state.sounds && typeof state.sounds === 'object' && !setJSON('sound_settings', state.sounds)) failures.push('sounds');
-    if (state.memory != null) {
-      var memory = num(state.memory, 20);
-      var api = getJSON('api_settings', null);
-      if (api && typeof api === 'object') {
-        if (!setJSON('api_settings', Object.assign({}, api, { memoryCount: memory }))) failures.push('memory');
+  function commitExperience09(before, draft, profileVersion) {
+    var latest = readExperience09(), pairs = [];
+    var original = getJSON(EXP_KEY,null);
+    if (getItem(EXP_KEY) !== null && (!original || typeof original !== 'object' || Array.isArray(original))) return '偏好数据异常，已保留原记录';
+    var changed = function (key) { return JSON.stringify(before[key]) !== JSON.stringify(draft[key]); };
+    var fields = ['language','stream','memory','tts','haptics','hapticStrength','hapticTriggers','longPress','longActions','sounds'];
+    fields.forEach(function (key) {
+      if (!changed(key)) return;
+      if (['sounds','hapticTriggers','longActions'].includes(key)) {
+        var dest = Object.assign({},latest[key] || {});
+        Object.keys(draft[key] || {}).forEach(function (k) {
+          if (JSON.stringify((before[key] || {})[k]) !== JSON.stringify(draft[key][k])) dest[k] = draft[key][k];
+        });
+        latest[key] = dest;
+      } else latest[key] = draft[key];
+    });
+    if (!fields.some(changed)) return '';
+    if (changed('memory')) {
+      if (experienceVersionTokens.get(profileVersion) !== profileIdentity()) return 'API 预设已变化，请重新调整记忆条数';
+      var state = apiSelectionState(), memory = Number(draft.memory);
+      if (!Number.isInteger(memory) || memory < 5 || memory > 80) return '记忆条数超出范围';
+      if (state.raw !== null && state.blocked || !state.mirrorValid) return 'API 预设待确认，请先选择正确预设';
+      if (state.active) {
+        var active = Object.assign({},state.active,{memoryCount:memory});
+        var rows = state.rows.map(function(r){return String(r.id)===state.activeId?active:r;});
+        pairs.push(['api_profiles_v1',JSON.stringify(rows)],['api_settings',JSON.stringify(active)]);
+      } else {
+        pairs.push(['api_settings',JSON.stringify(Object.assign({},state.mirror,{memoryCount:memory}))]);
       }
-      // Persist into the active profile as well, otherwise settings 02 can
-      // rewrite the mirror from a stale profile and silently undo this value.
-      var profile = apiProfileState();
-      if (profile && profile.profile) {
-        var rows = profile.list.slice();
-        rows[profile.index] = Object.assign({}, profile.profile, { memoryCount: memory });
-        if (!setJSON('api_profiles_v1', rows)) failures.push('memory-profile');
-      }
     }
-    if (typeof state.haptics === 'boolean' && !setItem('maomao_haptics_enabled_v1', state.haptics ? '1' : '0')) failures.push('haptics');
-    if (typeof state.tts === 'boolean') {
-      var cfg = Object.assign({}, ttsConfig(), { enabled: state.tts });
-      if (!setJSON('minimax_tts_config', cfg)) failures.push('tts');
-    }
-    if (typeof state.longPress === 'string' && /^(menu|translate|copy|quote)$/.test(state.longPress)) {
-      if (!setItem('chat_longpress_mode', state.longPress)) failures.push('longpress');
-    }
-    if (typeof state.stream === 'boolean') {
-      if (!setItem('chat_stream_enabled', state.stream ? '1' : '0')) failures.push('stream');
-    }
-    if (failures.length) toast(root, 'SETTINGS NOT APPLIED · STORAGE UNAVAILABLE');
+    if (changed('language')) pairs.push(['chat_reply_language',String(latest.language)]);
+    if (changed('sounds')) pairs.push(['sound_settings',JSON.stringify(latest.sounds)]);
+    if (changed('haptics')) pairs.push(['maomao_haptics_enabled_v1',latest.haptics?'1':'0']);
+    if (changed('tts')) pairs.push(['minimax_tts_config',JSON.stringify(Object.assign({},ttsConfig(),{enabled:latest.tts}))]);
+    if (changed('longPress') && /^(menu|translate|copy|quote)$/.test(latest.longPress)) pairs.push(['chat_longpress_mode',latest.longPress]);
+    if (changed('stream')) pairs.push(['chat_stream_enabled',latest.stream?'1':'0']);
+    pairs.push([EXP_KEY,JSON.stringify(latest)]);
+    return writeSelection(pairs)?'':'设置未保存，请检查本机存储';
   }
 
   /* ---------------- 10 通话设置（call_* 顶层键，call-settings.html 同一契约） ---------------- */
@@ -1939,6 +1908,85 @@
     var label = root.getElementById('contactState');
     if (label) label.textContent = on ? 'ON' : 'OFF';
   }
+  // A real account device archive is read only on open/refresh, never polled.
+  var cloudDeviceReads = new WeakMap();
+  function refreshCloudDevices(root) {
+    var page = root.getElementById('devicesPage'), button = root.getElementById('refreshDevices');
+    var list = page && page.querySelector('.permission-list');
+    if (!list || !button) return;
+    var previous = cloudDeviceReads.get(root);
+    if (previous && previous.pending) return;
+    var template = previous && previous.template || list.firstElementChild.cloneNode(true);
+    var request = {pending:true,template:template,owner:autonomyOwner()};
+    cloudDeviceReads.set(root,request);
+    function visible() {
+      var screen = root.host && root.host.closest('.screen');
+      return page.classList.contains('active') && !(screen && screen.inert) &&
+        cloudDeviceReads.get(root)===request && autonomyStill(request.owner);
+    }
+    function row(title,detail,status) {
+      var item=template.cloneNode(true);
+      item.querySelector('strong').textContent=title;
+      item.querySelector('small').textContent=detail;
+      item.querySelector('.device-status').textContent=status;
+      list.appendChild(item);
+    }
+    list.replaceChildren();
+    if(!request.owner){request.pending=false;row('账号状态暂不可用','ACCOUNT / SECURITY','[ RETRY ]');return;}
+    row('正在读取','ACCOUNT / SECURITY','[ LOADING ]');
+    button.disabled=true;
+    apiRequest('/api/accounts/security').then(function (data) {
+      if (!visible()) return;
+      if(!data||data.ok!==true||!Array.isArray(data.sessions)||!Array.isArray(data.devices))throw Error('DEVICE DATA UNAVAILABLE');
+      list.replaceChildren();
+      var sessions = data.sessions;
+      var current = sessions.find(function (r) {return r && !r.revokedAt && !r.expired &&
+        (data.currentSessionId ? String(r.id)===String(data.currentSessionId) : r.current===true);});
+      if (current) row('当前浏览器','LAST ACTIVE / '+formatStamp(current.lastUsedAt || current.createdAt),'[ CURRENT ]');
+      var devices=Array.isArray(data.devices)?data.devices.filter(function(r){return r&&r.id&&!r.revokedAt;}):[];
+      devices.forEach(function(r){row(r.label||r.platform||'已授权设备',String(r.platform||'DEVICE').toUpperCase()+' / '+formatStamp(r.lastSeenAt),'[ AUTHORIZED ]');});
+      if (!current && !devices.length) row('暂无已授权设备','ACCOUNT / DEVICE ARCHIVE','[ EMPTY ]');
+    }).catch(function(error){
+      if(!visible())return;
+      list.replaceChildren();row(error.status===401?'请先登录':'设备列表暂不可用','ACCOUNT / SECURITY','[ RETRY ]');
+    }).finally(function(){
+      request.pending=false;if(cloudDeviceReads.get(root)===request)button.disabled=false;
+    });
+  }
+  function explainLocalAutomationScope(root) {
+    var note=root.getElementById('permissionsPage')?.querySelector('.subnote');
+    var footer=root.getElementById('permissionsPage')?.querySelector('.sub-save span');
+    if(note)note.textContent='仅限制本机自动联系与追问的生成内容。人设或当前会话关闭时暂停自动生成；其他角色的私有档案始终隔离。普通手动聊天不受影响。';
+    if(footer)footer.textContent='LOCAL AUTOMATION / ACCESS';
+    var cross=root.querySelectorAll('#permissionsPage .permission-item')[4];
+    if(cross)cross.querySelector('small').textContent='PRIVATE ARCHIVES / ALWAYS ISOLATED';
+    var start=root.getElementById('activeStart'),end=root.getElementById('activeEnd');
+    if(start&&end){
+      start.title=end.title='仅限本机自动联系和追问；与原静默时段共同生效，跨午夜支持。起止相同不允许。';
+      var group=start.closest('.time-grid');var section=group&&group.closest('.row');
+      if(section){var label=section.querySelector('.row-name');if(label)label.textContent='本机可联系时段';}
+      var hint=section&&section.querySelector('.row-note');
+      if(!hint&&group){hint=document.createElement('span');hint.className='row-note';group.after(hint);}
+      if(hint)hint.textContent='仅缩小原时段：主动联系09–22时、追问09–23时。手动聊天不变。';
+    }
+  }
+
+  function bindCloudDeviceArchive(root) {
+    var page=root.getElementById('devicesPage'), open=root.getElementById('openDevices'), refresh=root.getElementById('refreshDevices');
+    if(!page||!open||!refresh)return;
+    var note=page.querySelector('.subnote'), foot=page.querySelector('.sub-save span');
+    if(note)note.textContent='这里显示账号真实授权设备与当前浏览器会话。撤销设备请使用 01 账户安全。';
+    if(foot)foot.textContent='DEVICE ARCHIVE / ACCOUNT';
+    open.addEventListener('click',function(){refreshCloudDevices(root);});
+    refresh.addEventListener('click',function(event){event.preventDefault();event.stopImmediatePropagation();refreshCloudDevices(root);},true);
+    page.querySelector('[data-close-sub]')?.addEventListener('click',function(){
+      var pending=cloudDeviceReads.get(root);
+      if(pending) {pending.pending=false;cloudDeviceReads.set(root,{template:pending.template});refresh.disabled=false;}
+      // No stale account names stay painted in a subsequently reopened page.
+      var list=page.querySelector('.permission-list');if(list)list.replaceChildren();
+    });
+  }
+
   function hydrate04Cloud(root) {
     var client = cloudClient();
     if (!client || typeof client.getStatus !== 'function') return;
@@ -1961,7 +2009,9 @@
       }
     }).catch(function () {});
     if (typeof client.getGlobalAutonomy === 'function') {
+      var readOwner=autonomyOwner(), visualAtStart=autonomyVisualSeq, writeAtStart=autonomySyncSeq;
       client.getGlobalAutonomy().then(function (payload) {
+        if(!autonomyStill(readOwner)||visualAtStart!==autonomyVisualSeq||writeAtStart!==autonomySyncSeq)return;
         var enabled = Boolean(payload && payload.enabled === true);
         CLOUD.autonomy = enabled;
         // Explicit local choice wins; only seed the key when this install has
@@ -1979,6 +2029,7 @@
           : { contact: enabled, autonomous: enabled };
         setJSON('cloud_devices', next);
       }).catch(function () {
+        if(!autonomyStill(readOwner)||visualAtStart!==autonomyVisualSeq||writeAtStart!==autonomySyncSeq)return;
         // Cloud unavailable: keep the documented legacy default (master open).
         // Only fill a missing key; never overwrite a local explicit choice.
         var own = getJSON('cloud_devices', null);
@@ -2161,34 +2212,102 @@
       toast(root, 'SYSTEM NOTIFICATION PERMISSION REQUIRED');
     }
   }
+  // Serialize explicit saves and coordinate same-account Settings tabs. A
+  // response confirms what the server accepted; it never restores stale local intent.
+  var autonomySyncSeq = 0, autonomyVisualSeq = 0, autonomyRetryOwner = null;
+  var autonomySyncTail = Promise.resolve();
+  function autonomyOwner() {
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    var meta = global.document && global.document.querySelector && global.document.querySelector('meta[name="mao-account-id"]');
+    var id = scope && String(scope.accountId || '');
+    if ((scope || meta) && (!scope || scope.ready !== true || !id || (meta && meta.getAttribute('content') !== id))) return null;
+    return {scope:scope, id:id || 'local', device:getItem('cloud_device_v1')};
+  }
+  function autonomyStill(owner) {
+    var now = autonomyOwner();
+    return !!(owner && now && now.scope === owner.scope && now.id === owner.id && now.device === owner.device);
+  }
   function syncGlobalAutonomy(root) {
-    var own = getJSON('cloud_devices', null);
-    if (!own || typeof own.contact !== 'boolean') return;
-    var client = cloudClient();
-    if (!client || typeof client.setGlobalAutonomy !== 'function' || typeof client.getStatus !== 'function') return;
-    client.getStatus().then(function (status) {
-      if (!status || !status.deviceRegistered) return;
-      if (CLOUD.autonomy === own.contact) return;
-      return client.setGlobalAutonomy(own.contact).then(function (payload) {
-        var enabled = payload && typeof payload.enabled === 'boolean' ? payload.enabled : own.contact;
-        CLOUD.autonomy = enabled;
-        var next = Object.assign({}, getJSON('cloud_devices', null) || {}, { contact: enabled, autonomous: enabled });
-        setJSON('cloud_devices', next);
-        applyContactVisual(root, enabled);
-      });
-    }).catch(function () {
-      toast(root, 'GLOBAL AUTONOMY NOT UPDATED');
+    var own = getJSON('cloud_devices', null), owner = autonomyOwner(), client = cloudClient();
+    if (!owner || !own || typeof own.contact !== 'boolean' || !client || typeof client.setGlobalAutonomy !== 'function' || typeof client.getStatus !== 'function') return Promise.resolve(false);
+    var seq = ++autonomySyncSeq;
+    function current(){return seq === autonomySyncSeq && autonomyStill(owner);}
+    async function reconcile() {
+      if (!current()) return false;
+      var status = await client.getStatus();
+      if (!current()) return false;
+      if (!status || !status.deviceRegistered) throw new Error('DEVICE UNAVAILABLE');
+      // Read under the account lock, after the awaited status. Another tab
+      // may have written the later explicit choice while this tab was waiting.
+      var latest = getJSON('cloud_devices', null);
+      if (!latest || typeof latest.contact !== 'boolean') throw new Error('LOCAL CHOICE UNAVAILABLE');
+      var desired = latest.contact;
+      if (desired && !(global.navigator && global.navigator.locks && typeof global.navigator.locks.request === 'function')) throw new Error('SAFE BROWSER LOCK REQUIRED');
+      // Do not skip an OFF because CLOUD.autonomy is a cache: an earlier ON
+      // might have committed while its response was still in flight.
+      var payload = await client.setGlobalAutonomy(desired);
+      if (!autonomyStill(owner)) return false;
+      if (!payload || typeof payload.enabled !== 'boolean' || payload.enabled !== desired) throw new Error('SERVER DID NOT CONFIRM');
+      CLOUD.autonomy = payload.enabled;
+      var currentChoice = getJSON('cloud_devices', null);
+      if (current() && currentChoice && currentChoice.contact === desired) {
+        autonomyRetryOwner = null;
+        // Do not overwrite a later unsaved interaction or rewrite cloud_devices.
+        toast(root, desired ? 'GLOBAL AUTONOMY ON' : 'GLOBAL AUTONOMY OFF');
+      }
+      return true;
+    }
+    function run() {
+      if (!current()) return false;
+      var locks = global.navigator && global.navigator.locks;
+      if (locks && typeof locks.request === 'function') return locks.request('maomao:global-autonomy-v1:' + owner.id, {mode:'exclusive'}, reconcile);
+      // Without a cross-tab lock, disabling is safe; never grant new cloud
+      // autonomy from an environment that cannot serialize competing writes.
+      return reconcile();
+    }
+    var task = autonomySyncTail.then(run).catch(function () {
+      if (current()) { autonomyRetryOwner = owner; toast(root, 'GLOBAL AUTONOMY NOT UPDATED · RETRY'); }
+      return false;
     });
+    autonomySyncTail = task;
+    return task;
   }
   function bind04(root) {
-    ['saveSettings', 'savePermissions'].forEach(function (id) {
+    var contact = root.getElementById('contactSwitch');
+    var dirty = false, choice = null;
+    if (contact) contact.addEventListener('click', function(){
+      autonomyVisualSeq++;
+      dirty = true;
+      choice = contact.getAttribute('aria-pressed') === 'true';
+    }, false);
+    ['saveSettings'].forEach(function (id) {
       var button = root.getElementById(id);
       if (!button || button.dataset.maoAutonomyBound === '1') return;
       button.dataset.maoAutonomyBound = '1';
       button.addEventListener('click', function () {
-        // The signed page persists cloud_devices in its own click handler.
-        setTimeout(function () { syncGlobalAutonomy(root); }, 0);
-      }, false);
+        var prior = getJSON('cloud_devices', null), changed = dirty, submitted = choice, owner=autonomyOwner(), visual=autonomyVisualSeq;
+        setTimeout(function () {
+          if(!autonomyStill(owner)||button.dataset.maoSaved!=='1')return;
+          if(visual===autonomyVisualSeq){dirty=false;choice=null;}
+          var next = getJSON('cloud_devices', null);
+          if(!next || typeof next !== 'object')return;
+          if (changed && typeof submitted === 'boolean') {
+            // Signed save already wrote the user's page state. Verify only the
+            // contact fields; never re-save other preferences from an old snapshot.
+            if (next.contact !== submitted) { toast(root,'GLOBAL AUTONOMY NOT SAVED'); return; }
+            next.autonomous=submitted;
+            if (!setJSON('cloud_devices',next)) { toast(root,'GLOBAL AUTONOMY NOT SAVED'); return; }
+            syncGlobalAutonomy(root);
+          } else {
+            // An unrelated save must not resurrect another tab's contact choice.
+            if (prior && typeof prior.contact === 'boolean' && next.contact !== prior.contact) {
+              next.contact=prior.contact;next.autonomous=prior.contact;
+              if (!setJSON('cloud_devices',next)) { toast(root,'GLOBAL AUTONOMY NOT SAVED'); return; }
+            }
+            if (autonomyStill(autonomyRetryOwner)) syncGlobalAutonomy(root);
+          }
+        },0);
+      }, true);
     });
   }
   function requestNotifyOnClick(root, event) {
@@ -2218,42 +2337,25 @@
   }
   function validMcpUrl(url) {
     var value = String(url || '').trim();
-    if (!value || value.length > 2048) return '';
-    try {
-      if (global.MaoMcpClient && typeof global.MaoMcpClient.validateEndpoint === 'function') {
-        var result = global.MaoMcpClient.validateEndpoint(value);
-        return typeof result === 'string' ? result : '';
-      }
-    } catch (e) { return ''; }
-    // Same allow-list as MaoMcpClient before the client script is loaded:
-    // HTTPS everywhere, HTTP only for loopback development endpoints.
-    try {
-      var parsed = new URL(value);
-      if (parsed.username || parsed.password || parsed.hash) return '';
-      var host = String(parsed.hostname || '').toLowerCase();
-      var localHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-      if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && localHost)) return '';
-      return value;
-    } catch (e) { return ''; }
+    if (!value || value.length > 2048 || !global.MaoMcpClient || typeof global.MaoMcpClient.validateEndpoint !== 'function') return '';
+    try { var result=global.MaoMcpClient.validateEndpoint(value); return typeof result==='string'?result:''; }
+    catch (_) { return ''; }
   }
   function mcpRealRows() {
-    var raw = getJSON('maomao_mcp_connections_v1', null);
-    if (raw === null) return { present: false, invalid: false, rows: [] };
-    if (!Array.isArray(raw)) return { present: true, invalid: true, rows: [] };
-    return {
-      present: true,
-      invalid: false,
-      rows: raw.filter(function (row) {
-        return row && typeof row.url === 'string' && row.url &&
-          typeof row.id === 'string' && /^mcp_[a-z0-9_-]{1,80}$/i.test(row.id);
-      })
-    };
+    var bytes=getItem('maomao_mcp_connections_v1');
+    if(bytes===null)return {present:false,invalid:false,rows:[]};
+    var raw;try{raw=JSON.parse(bytes);}catch(_){return {present:true,invalid:true,rows:[]};}
+    if(!Array.isArray(raw)||raw.some(function(row){return !row||typeof row.url!=='string'||!row.url||typeof row.id!=='string'||!/^mcp_[a-z0-9_-]{1,80}$/i.test(row.id);}))return {present:true,invalid:true,rows:[]};
+    return {present:true,invalid:false,rows:raw};
   }
   function hydrate08() {
+    if(!global.MaoMcpClient||typeof global.MaoMcpClient.validateEndpoint!=='function')return false;
     var store = mcpRealRows();
-    if (store.invalid) return;
+    if (store.invalid || store.rows.some(function(row){return !validMcpUrl(row.url);})) return false;
     var own = getJSON('external_tools_services', null);
     var list = Array.isArray(own) ? own.slice() : [];
+    var ownBytes=getItem('external_tools_services');
+    if(ownBytes!==null&&(!Array.isArray(own)||list.some(function(item){return !item||!validMcpUrl(item.url);})))return false;
     if (store.present) {
       var byUrl = {};
       store.rows.forEach(function (row) { byUrl[String(row.url)] = row; });
@@ -2285,9 +2387,10 @@
         });
       });
     }
-    setJSON('external_tools_services', list);
+    return setJSON('external_tools_services', list);
   }
   function sync08(root) {
+    if(!global.MaoMcpClient||typeof global.MaoMcpClient.validateEndpoint!=='function')return;
     var store = mcpRealRows();
     if (store.invalid) {
       toast(root, 'MCP SERVICES NOT SAVED · EXISTING STORE UNREADABLE');
@@ -2315,11 +2418,13 @@
         updatedAt: previous && previous.name === name ? previous.updatedAt : Date.now()
       });
     });
+    if(rejected){toast(root,'服务地址含不安全参数或旧配置异常 · 已保留原连接，请修复后再保存');return;}
+    if(JSON.stringify(next)===JSON.stringify(store.rows))return;
     if (!setJSON('maomao_mcp_connections_v1', next)) {
       toast(root, 'MCP SERVICES NOT SAVED · STORAGE UNAVAILABLE');
       return;
     }
-    if (rejected) toast(root, rejected + ' SERVICE(S) REJECTED · HTTPS ENDPOINT REQUIRED');
+
   }
   var mcpClientPromise = null;
   function ensureMcpClient() {
@@ -2337,6 +2442,7 @@
         document.head.appendChild(script);
       } catch (e) { reject(e); }
     });
+    mcpClientPromise.catch(function(){mcpClientPromise=null;});
     return mcpClientPromise;
   }
   function probe08(rowEl, url) {
@@ -2393,6 +2499,7 @@
       }
       if (!item || !item.url) return;
       var status = row.querySelector('.row-status');
+      if (!validMcpUrl(item.url)) { if(status)status.textContent='地址未验证或含敏感参数，未连接'; return; }
       if (item.auth && item.auth !== 'none') {
         if (status) status.textContent = '需在连接管理页授权';
         return;
@@ -2638,6 +2745,55 @@
       }
       var value = root.getElementById('densityValue');
       if (value) value.textContent = density === 'compact' ? '紧凑' : density === 'spacious' ? '宽松' : '标准';
+    }
+  }
+  function bindAppearanceScope05(root) {
+    var scopePage=root.getElementById('scopePage'),statusPage=root.getElementById('statusPage');
+    if(scopePage){
+      var scopeKeys=['global','chat','desktop'],key='maomao_color_scope_v1',switches=Array.from(scopePage.querySelectorAll('.scope-switch'));
+      var note=scopePage.querySelector('.subnote'),foot=scopePage.querySelector('.subsave span');
+      if(note)note.textContent='控制已接入全局配色的页面是否跟随全局颜色模式。关闭该范围则跟随系统配色，保留原有独立主题、字体、壁纸和自定义样式。';
+      if(foot)foot.textContent='COLOR SCOPE / GLOBAL';
+      var original,dirty=new Set();
+      function paint(button,on){
+        button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));
+        button.parentElement.querySelector('.switch-state').textContent=on?'ON':'OFF';
+      }
+      function readScope(){var raw=getItem(key),v=getJSON(key,null);if(raw!==null&&(!v||typeof v!=='object'||Array.isArray(v)||scopeKeys.some(function(k){return typeof v[k]!=='boolean';})))return null;return v||{global:true,chat:true,desktop:true};}
+      function refresh(){
+        original=readScope();dirty.clear();
+        switches.forEach(function(b,i){b.disabled=!original;paint(b,original?original[scopeKeys[i]]:false);});
+        if(!original)toast(root,'配色范围数据异常，原记录保留');
+      }
+      root.querySelector('[data-open="scopePage"]')?.addEventListener('click',refresh);
+      switches.forEach(function(btn,i){btn.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();if(!original)return;paint(btn,btn.getAttribute('aria-pressed')!=='true');dirty.add(scopeKeys[i]);},true);});
+      var save=scopePage.querySelector('[data-save-close]');
+      if(save)save.addEventListener('click',function(event){
+        var latest=readScope();
+        if(!latest){event.preventDefault();event.stopImmediatePropagation();toast(root,'配色范围数据异常，未保存');return;}
+        if(dirty.size){
+          var next=Object.assign({},latest);
+          switches.forEach(function(b,i){if(dirty.has(scopeKeys[i]))next[scopeKeys[i]]=b.getAttribute('aria-pressed')==='true';});
+          if(!setJSON(key,next)){event.preventDefault();event.stopImmediatePropagation();toast(root,'配色范围未保存，请重试');return;}
+        }
+        refresh();
+      },true);
+      if(save)save.addEventListener('click',function(){toast(root,'配色范围已保存 · 换页生效');});
+      var preview=root.getElementById('previewPreset');
+      if(preview)preview.addEventListener('click',function(event){
+        event.preventDefault();event.stopImmediatePropagation();
+        global.location.href=new URL('../theme-studio/workbench.html',global.location.href).href;
+      },true);
+      refresh();
+    }
+    // Browser safety insets are a platform layout guarantee, not something
+    // a decorative switch can disable. Keep the signed row and acknowledge.
+    if(statusPage){
+      var toggle=statusPage.querySelector('.switch'),foot=statusPage.querySelector('.subsave span'),note=statusPage.querySelector('.subnote'),done=statusPage.querySelector('[data-save-close]');
+      if(toggle){toggle.disabled=true;toggle.setAttribute('aria-pressed','true');toggle.classList.add('on');toggle.parentElement.querySelector('.switch-state').textContent='AUTO';}
+      if(note)note.textContent='自动跟随真实设备安全区，始终启用，避免内容或按钮被系统状态栏遮挡；不模拟系统状态栏。';
+      if(foot)foot.textContent='STATUS BAR / AUTO';
+      if(done){done.textContent='[ DONE ]';done.addEventListener('click',function(){toast(root,'安全区已自动适配');});}
     }
   }
   function hydrate05(root) {
@@ -3732,7 +3888,6 @@
     // Voice credentials are committed only by the dedicated save actions.
     '04': sync04,
     '08': sync08,
-    '09': sync09,
     '10': sync10
   };
 
@@ -3741,7 +3896,6 @@
     try {
       if (key === '04') hydrate04();
       else if (key === '08') hydrate08();
-      else if (key === '09') { hydrate09(); }
       else if (key === '10') hydrate10();
     } catch (e) {}
   }
@@ -3777,6 +3931,7 @@
         }
       }
       else if (key === '02') { hydrate02(root,switches); installProfileControls(root, switches); }
+      else if (key === '08') { ensureMcpClient().then(function(){if(!hydrate08()) {toast(root,'现有服务地址可能含敏感参数或数据异常，保留原配置；请在连接管理页检查。');return;} if(switches&&typeof switches.refreshServices==='function')switches.refreshServices();}).catch(function(){toast(root,'MCP 组件未就绪，暂不保存服务地址。');}); }
       else if (key === '03') { hydrate03(root); bindVoice(root,switches); }
       else if (key === '05') hydrate05(root);
       else if (key === '09') { fillRoleSelect(root); hydrateRolePanel(root); }
@@ -3969,6 +4124,8 @@
         if (target.closest('#confirmNext')) disconnectCloud(root);
       }, false);
       bind04(root);
+      bindCloudDeviceArchive(root);
+      explainLocalAutomationScope(root);
     }
     if (key === '05') {
       var avatarRuntime = window.MaoAvatarAppearance;
@@ -4006,7 +4163,7 @@
       // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费
       var fontsSave = root.querySelector('#fontsPage [data-save-close]');
       if (fontsSave) fontsSave.textContent = '[ SAVE ]';
-      if (fontsSave) fontsSave.addEventListener('click', function () {
+      if (fontsSave) fontsSave.addEventListener('click', function (event) {
         var selected = root.querySelectorAll('#fontsPage [data-font].selected');
         var cn = '', latin = '';
         for (var i = 0; i < selected.length; i++) {
@@ -4014,51 +4171,25 @@
           if (CN_FONTS.indexOf(value) >= 0) cn = value;
           else if (LATIN_FONTS.indexOf(value) >= 0) latin = value;
         }
-        if (cn) setItem('custom_font_family', cn); else removeItem('custom_font_family');
-        if (latin) setItem('custom_font_latin', latin); else removeItem('custom_font_latin');
         var weight = root.getElementById('fontWeight');
-        if (weight && /^(300|400|500|600)$/.test(String(weight.value))) {
-          setItem('custom_font_weight', String(weight.value));
-        } else {
-          removeItem('custom_font_weight');
+        var w = weight && /^(300|400|500|600)$/.test(String(weight.value)) ? String(weight.value) : null;
+        if (!writeSelection([['custom_font_family',cn||null],['custom_font_latin',latin||null],['custom_font_weight',w]])) {
+          event.preventDefault();event.stopImmediatePropagation();toast(root,'字体预设未保存，请检查本机存储');
         }
-        toast(root, '字体预设已保存 · 换页后全局生效');
-      });
-      // 桌面布局保存：透明度 + 图标密度
+      },true);
+      if (fontsSave) fontsSave.addEventListener('click',function(){toast(root,'字体预设已保存 · 换页后全局生效');});
       var desktopSave = root.querySelector('#desktopPage [data-save-close]');
-      if (desktopSave) desktopSave.addEventListener('click', function () {
+      if (desktopSave) desktopSave.addEventListener('click',function (event) {
         var opacity = root.getElementById('opacityRange');
-        if (opacity && /^\d+$/.test(String(opacity.value))) {
-          setItem('home_desktop_opacity', String(opacity.value));
-        } else {
-          removeItem('home_desktop_opacity');
-        }
         var density = root.querySelector('#desktopPage [data-density].selected');
-        if (density && density.dataset.density) {
-          setItem('home_icon_density', String(density.dataset.density));
-        } else {
-          removeItem('home_icon_density');
+        var o = opacity && /^\d+$/.test(String(opacity.value)) ? String(opacity.value) : null;
+        var d = density && density.dataset.density ? String(density.dataset.density) : null;
+        if (!writeSelection([['home_desktop_opacity',o],['home_icon_density',d]])) {
+          event.preventDefault();event.stopImmediatePropagation();toast(root,'桌面布局未保存，请检查本机存储');
         }
-        toast(root, '桌面布局已保存 · 返回桌面即可生效');
-      });
-      // 主题保存：颜色模式独立键，绝不写 maomao_theme（主题模式 classic / liquid-glass）
-      // Only the signed page's SAVE action owns appearance_settings; listening
-      // on the whole panel let any font/wallpaper/icon click re-apply a stale
-      // theme over a colour mode changed elsewhere.
-      root.addEventListener('click', function (event) {
-        var target = event.target;
-        if (!target || !target.closest || !target.closest('#saveSettings')) return;
-        setTimeout(function () {
-          try {
-            var stored = getJSON('appearance_settings', null);
-            var theme = stored && typeof stored === 'object' ? String(stored.theme || '') : '';
-            if (COLOR_MODES.indexOf(theme) < 0) return;
-            if (!setItem('maomao_color_mode', theme)) {
-              toast(root, '颜色模式未保存 · STORAGE UNAVAILABLE');
-            }
-          } catch (e) {}
-        }, 0);
-      }, false);
+      },true);
+      if (desktopSave) desktopSave.addEventListener('click',function(){toast(root,'桌面布局已保存 · 返回桌面即可生效');});
+      bindAppearanceScope05(root);
       bindDesktopIconArchive(root);
       var selectedIcon = '';
       root.addEventListener('click', function (event) {
@@ -4119,16 +4250,6 @@
       if (roleSelect) roleSelect.addEventListener('change', function () { hydrateRolePanel(root); }, false);
       var saveRole = root.querySelector('[data-save="role"]');
       if (saveRole) saveRole.addEventListener('click', function () { saveRolePanel(root); }, false);
-      // The signed memory slider persists its own state on pointer/key events
-      // without emitting click/change, so the generic sync never saw it.
-      var memoryTrack = root.getElementById('memoryTrack');
-      if (memoryTrack) {
-        ['pointerup', 'keydown', 'keyup', 'blur'].forEach(function (type) {
-          memoryTrack.addEventListener(type, function () {
-            setTimeout(function () { sync09(root); }, 0);
-          }, false);
-        });
-      }
     }
     // Stage 11: signed subpages 10/12/13 were standalone previews. Their
     // header BACK buttons either called history.back() (leaving Settings
@@ -4187,6 +4308,14 @@
   }
   global.MAOMAO_V9_BRIDGE = {
     ensureShellHeaderClearance: ensureShellHeaderClearance,
+    saveAppearance05: function (data) {
+      if (!data || COLOR_MODES.indexOf(data.theme)<0 || !/^\d+$/.test(String(data.fontSize))) return false;
+      return writeSelection([['appearance_settings',JSON.stringify(data)],['font_size_global',String(data.fontSize)],['maomao_color_mode',data.theme]]);
+    },
+    experience09: readExperience09,
+    commitExperience09: commitExperience09,
+    experienceProfileVersion: captureExperienceVersion,
+    refreshProfile02: function(root) { if (root && endpointControls.has(root) && displayedProfiles.get(root)!==profileIdentity()) hydrate02(root,endpointControls.get(root)); },
     prepare: prepare,
     after: after,
     bind: bind,

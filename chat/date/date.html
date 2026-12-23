@@ -4281,14 +4281,14 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
     /* ---------- 激活 API 方案 ----------
      * 与线上聊天共用 PhoneAPI.resolveChatConfig：优先当前激活的多方案，
-     * 失效时回退 api_settings 镜像；共享模块缺失时退回本地镜像解析。 */
+     * 失效预设不猜测镜像；共享模块不可用时停止发送。 */
     function resolveApiConfig() {
         try {
             if (window.PhoneAPI && typeof window.PhoneAPI.resolveChatConfig === 'function') {
                 return window.PhoneAPI.resolveChatConfig();
             }
         } catch (e) {}
-        try { return JSON.parse(localStorage.getItem('api_settings') || '{}') || {}; }
+        try { return window.PhoneStorage?.getApiConfig?.() || {}; }
         catch (e) { return {}; }
     }
 
@@ -6004,7 +6004,7 @@ function syncSnow(){
         }
         var cfg = (window.PhoneAPI && typeof window.PhoneAPI.resolveChatConfig === 'function')
           ? window.PhoneAPI.resolveChatConfig()
-          : (function () { try { return JSON.parse(localStorage.getItem('api_settings') || '{}') || {}; } catch (e) { return {}; } })();
+          : (window.PhoneStorage?.getApiConfig?.() || {});
         if (!String(cfg.apiKey || '').trim()) { vtStatus('还没有配置可用的 API Key，无法翻译；原文已保留。'); if (typeof window.toast === 'function') window.toast('请先配置 API Key'); return; }
         if (!window.PhoneStream || typeof window.PhoneStream.chat !== 'function') { vtStatus('翻译组件没有加载成功，请刷新页面后重试。'); if (typeof window.toast === 'function') window.toast('翻译组件未加载'); return; }
         var toEnglish = /[\u4e00-\u9fff]/.test(text);

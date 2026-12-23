@@ -14,8 +14,11 @@
   if (global.MAOMAOAppearanceRuntime) return;
 
   var MODE_KEY = 'maomao_color_mode';
+  var SCOPE_KEY = 'maomao_color_scope_v1';
+  var routeBase='/';
+  try { if(global.document.currentScript?.src)routeBase=new URL('../../',global.document.currentScript.src).pathname; }catch(_){}
   var WATCHED = [
-    'maomao_color_mode',
+    'maomao_color_mode', SCOPE_KEY,
     'settings_dark_mode',
     'custom_font_family', 'custom_font_latin', 'custom_font_weight',
     'home_icon_density', 'home_desktop_opacity',
@@ -47,7 +50,21 @@
     } catch (e) {}
     return false;
   }
+  function pageScope() {
+    var path=String(global.location?.pathname || '/');
+    if(path.indexOf(routeBase)===0)path='/'+path.slice(routeBase.length);
+    if (/^\/chat(?:\/|$)/.test(path))return 'chat';
+    if (/^\/(?:index\.html)?$/.test(path)||/^\/desktop(?:\/|$)/.test(path))return 'desktop';
+    return 'global';
+  }
+  function scopeEnabled() {
+    try {
+      var scope=JSON.parse(read(SCOPE_KEY)||'null');
+      return !(scope&&typeof scope==='object'&&!Array.isArray(scope)&&scope[pageScope()]===false);
+    }catch(_){return true;}
+  }
   function resolveMode() {
+    if(!scopeEnabled())return 'system';
     var value = read(MODE_KEY);
     return (value === 'light' || value === 'dark' || value === 'system') ? value : 'system';
   }
@@ -105,7 +122,7 @@
     if (mode === 'dark') return true;
     if (mode === 'light') return false;
     // system：从未设置新键时兼容旧开关 settings_dark_mode=1，其余跟随系统
-    if (!read(MODE_KEY) && read(LEGACY_DARK_KEY) === '1') return true;
+    if (scopeEnabled() && !read(MODE_KEY) && read(LEGACY_DARK_KEY) === '1') return true;
     return systemPrefersDark();
   }
   function applyLegacyDarkClass() {

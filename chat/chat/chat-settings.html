@@ -2797,11 +2797,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
 
   function getAiConfig() {
     try {
-      var raw = localStorage.getItem(API_STORAGE_KEY);
-      if (raw) {
-        var parsed = JSON.parse(raw);
-        if (parsed) return parsed;
-      }
+      return window.PhoneStorage?.getApiConfig?.() || {};
     } catch (e) {}
     return {};
   }

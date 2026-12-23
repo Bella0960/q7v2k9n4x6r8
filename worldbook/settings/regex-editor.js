@@ -51,7 +51,7 @@
     return builtins;
   }
   function activeCount() {
-    return rules.filter(function (r) { return r && r.enabled === true; }).length;
+    return rules.filter(function (r) { return r && r.enabled === true && POLICY && POLICY.validateRule(r).ok; }).length;
   }
   function hasChanges() {
     try { return snapshot !== localStorage.getItem('regex_rules'); }
@@ -97,7 +97,8 @@
       ? ((META[item.id] && META[item.id][1]) || '旧版本预设，可检查表达式后再启用')
       : '匹配文字并按设定替换；仅影响后续 AI 回复';
     body.appendChild(textElement('div','rule-row__desc',description));
-    var stateText = item.availableOnly ? '尚未添加' : item.enabled ? '已启用' : '已停用';
+    var safety=POLICY ? POLICY.validateRule(item) : {ok:false,reason:'规则组件未就绪'};
+    var stateText = item.availableOnly ? '尚未添加' : !safety.ok ? '已保留 · 安全限制不执行' : item.enabled ? '已启用' : '已停用';
     body.appendChild(textElement('div','rule-row__meta',stateText));
     var toggle = textElement('button','switch',item.enabled && !item.availableOnly ? 'ON' : 'OFF');
     toggle.type = 'button';
@@ -106,6 +107,7 @@
     toggle.setAttribute('aria-label',(item.name || '规则') + ' 启用开关');
     toggle.disabled = invalid;
     toggle.addEventListener('click',function () {
+      if ((!item.enabled || item.availableOnly) && !safety.ok) {notify(safety.reason+'；请编辑规则后再启用。',true);return;}
       var next = rules.map(clone);
       var index = next.findIndex(function (r) {return r && String(r.id) === String(item.id);});
       if (index < 0 && item.availableOnly) {
@@ -128,6 +130,7 @@
     }
     inner.appendChild(textElement('div','rule-detail__label','匹配表达式'));
     inner.appendChild(textElement('code','rule-code',item.pattern || '（无）'));
+    if(!safety.ok)inner.appendChild(textElement('div','rule-detail__label',safety.reason+'，原规则仍保留。'));
     inner.appendChild(textElement('div','rule-detail__label','替换为'));
     inner.appendChild(textElement('code','rule-code',
       item.replacement === '' ? '（删除匹配内容）' : String(item.replacement ?? '（空）')));
@@ -167,6 +170,7 @@
     byId('customCount').textContent = String(own.length);
     byId('presetCount').textContent = String(available.length);
     var total = activeCount();
+    var blocked=rules.filter(function(r){return r && r.enabled===true && (!POLICY || !POLICY.validateRule(r).ok);}).length;
     var dot = byId('statusDot');
     dot.classList.toggle('on',total > 0 && !invalid);
     var stat = byId('statusText');
@@ -176,6 +180,7 @@
       ? '还没有保存任何规则 · 当前不会处理 AI 回复'
       : total ? '已启用 ' + total + ' 条规则 · 影响后续 AI 回复'
               : '暂无启用的规则 · AI 回复保持原文';
+    if(blocked)stat.textContent+=' · '+blocked+' 条已保留但因安全限制不执行';
     byId('presetWarning').textContent = snapshot == null
       ? '预设仅供参考，点击开关或手动添加后才会保存生效。'
       : '系统预设不等于推荐全部开启。请按需选择；旧配置会保留。';
@@ -204,18 +209,11 @@
       return;
     }
     var saved = POLICY.readSavedRules(localStorage);
-    var cursor = input, changed = [];
-    saved.forEach(function (r) {
-      if (!r || r.enabled !== true) return;
-      var next = POLICY.applyText(cursor,[r]);
-      if (next !== cursor) changed.push(r.name || '未命名规则');
-      cursor = next;
-    });
-    var output = POLICY.applySaved(input,localStorage);
-    target.textContent = output;
-    detail.textContent = changed.length
-      ? '本次发生替换：' + changed.join('、')
-      : '本次没有匹配到需要修改的内容。';
+    var result=POLICY.applyTextDetailed(input,saved);
+    var changed=result.hits.map(function(h){return h.name;});
+    target.textContent=result.text;
+    detail.textContent=changed.length?'本次发生替换：'+changed.join('、'):'本次没有匹配到需要修改的内容。';
+    if(result.skipped.length)detail.textContent+=' 已安全跳过：'+result.skipped.map(function(h){return h.name+'（'+h.reason+'）';}).join('、');
   }
 
   function openEditor(id) {
@@ -250,8 +248,8 @@
     if (name.length > 80) throw Error('规则名称最多 80 个字符。');
     if (pattern.length > 512) throw Error('表达式不能超过 512 个字符。');
     if (replacement.length > 2000) throw Error('替换内容不能超过 2000 个字符。');
-    try { new RegExp(pattern,'g'); }
-    catch (error) { throw Error('表达式格式不正确：'+error.message); }
+    var safe=POLICY&&POLICY.validateRule({pattern:pattern,replacement:replacement,builtin:false});
+    if(!safe||!safe.ok)throw Error(safe?safe.reason:'规则组件未就绪，请稍后重试。');
     return {name:name,pattern:pattern,replacement:replacement,
       enabled:byId('editEnabled').checked,builtin:false};
   }

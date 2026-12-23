@@ -2493,16 +2493,14 @@
     if (global.PhoneAPI && typeof global.PhoneAPI.resolveChatConfig === 'function') {
       return global.PhoneAPI.resolveChatConfig(global.localStorage);
     }
-    var config = readJSON('api_settings', {}) || {};
-    var profiles=readJSON('api_profiles_v1',[]);
-    var active=global.localStorage.getItem('api_active_profile');
-    if (Array.isArray(profiles) && profiles.length && active) {
-      // A stale active id (e.g. profile removed elsewhere) must not blank the
-      // runtime config; fall back to the synchronized api_settings mirror.
-      var matched = profiles.find(function (row) { return row && String(row.id)===active; });
-      if (matched) config = matched;
+    var config = global.PhoneStorage?.resolveActiveApiConfig?.(global.localStorage);
+    if(!config){
+      // An existing profile list is not a legacy configuration. Never fall
+      // back to its mirror while the canonical resolver is unavailable.
+      config=global.localStorage.getItem('api_profiles_v1')===null?readJSON('api_settings',{})||{}:{apiKey:'',configurationError:'API_PROFILE_SELECTION_REQUIRED'};
     }
     return {
+      ...(config.configurationError?{configurationError:config.configurationError}:{}),
       memoryCount:config.memoryCount,
       apiKey: String(config.apiKey || '').trim(),
       baseUrl: String(config.baseUrl || 'https://api.openai.com/v1').trim(),
@@ -4735,7 +4733,7 @@
     }
 
     if (!aiConfig().apiKey) {
-      toast('尚未配置 API Key，消息已保存');
+      toast(aiConfig().configurationError?'API 预设待确认，消息已保存':'尚未配置 API Key，消息已保存');
       return { ok: true, persisted: true, reply: null, code: 'MISSING_API_KEY' };
     }
 

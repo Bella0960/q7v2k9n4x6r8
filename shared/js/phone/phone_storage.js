@@ -776,9 +776,29 @@
     };
 
     // API 配置
-    NS.getApiConfig = function () {
-        return NS.rawGet('api_settings', null) || {};
+    // A selected profile is the authoritative transport identity. Never borrow
+    // a stale mirror's credential/model when the active id disappeared.
+    NS.resolveActiveApiConfig = function (storage) {
+        var store=storage||global.localStorage;
+        var unavailable=function(){return {apiKey:'',configurationError:'API_PROFILE_SELECTION_REQUIRED'};};
+        var obj=function(v){return v&&typeof v==='object'&&!Array.isArray(v);};
+        try {
+            var mirrorRaw=store.getItem('api_settings'),listRaw=store.getItem('api_profiles_v1');
+            var mirror=mirrorRaw==null?{}:JSON.parse(mirrorRaw);
+            if(listRaw==null)return obj(mirror)?mirror:unavailable();
+            var rows=JSON.parse(listRaw),id=String(store.getItem('api_active_profile')||'');
+            if(!Array.isArray(rows)||!rows.length||!id||!rows.every(function(r){return obj(r)&&r.id!=null&&String(r.id).trim();})||new Set(rows.map(function(r){return String(r.id);})).size!==rows.length)return unavailable();
+            var active=rows.find(function(r){return String(r.id)===id;});
+            if(!active)return unavailable();
+            if(typeof active.apiKey!=='string'||typeof active.baseUrl!=='string'||typeof active.model!=='string'||(active.apiKey.trim()&&(!/^https?:\/\//i.test(active.baseUrl.trim())||!active.model.trim())))return unavailable();
+            // Old mirror-only optional settings (e.g. image preferences) are
+            // retained only when the transport identity is demonstrably the same.
+            var norm=function(v){return String(v==null?'':v).trim();};
+            var same=obj(mirror)&&(String(mirror.id)===id||((mirror.id==null||mirror.id==='')&&rows.length===1))&&['apiKey','baseUrl','model'].every(function(k){return norm(mirror[k])===norm(active[k]);});
+            return Object.assign({},same?mirror:{},active,{apiKey:norm(active.apiKey),baseUrl:norm(active.baseUrl),model:norm(active.model)});
+        } catch (_) {return unavailable();}
     };
+    NS.getApiConfig = function () { return NS.resolveActiveApiConfig(); };
 
     NS.saveApiConfig = function (cfg) {
         NS.rawSet('api_settings', cfg || {});

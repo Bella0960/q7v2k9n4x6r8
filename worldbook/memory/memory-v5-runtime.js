@@ -721,7 +721,7 @@
   }
 
   function aiConfig() {
-    var config = readJSON('api_settings', {});
+    var config = typeof S.getApiConfig==='function'?S.getApiConfig():{};
     return config && typeof config === 'object' && !Array.isArray(config) ? config : {};
   }
 

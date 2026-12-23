@@ -19,6 +19,8 @@
         typeof context.buildWorldbookInjectionText !== 'function' ||
         typeof binder.read !== 'function') return fail('dependencies');
 
+    var sourcePermissions=input.sourcePermissions || {};
+    var includeWorldbook=sourcePermissions.worldbook!==false, includeMemory=sourcePermissions.memory!==false;
     var group = !!input.groupId;
     var history = Array.isArray(input.history) ? input.history : [];
     if (group) {
@@ -30,7 +32,7 @@
       history = contract.getModelHistory(history, role);
     }
     var memories = Array.isArray(input.memories) ? input.memories : [];
-    var memoryText = [str(role.memory)].concat(memories.filter(function (m) {
+    var memoryText = !includeMemory ? '' : [str(role.memory)].concat(memories.filter(function (m) {
       return m && (m.status === 'fixed' || m.status === 'confirmed' || !m.status);
     }).map(function (m) { return str(m.content || m.text); })).filter(Boolean).join('\n');
     if (memoryText.length > 32000) return fail('memory-too-long');
@@ -40,12 +42,13 @@
       contextPolicy: context, bindingBridge: binder,
       currentText: str(input.currentText), recentMessages: history,
       userName: str(input.userName), memory: memoryText,
+      settingsSources:['persona','protocol'].concat(includeWorldbook?['worldbook']:[],includeMemory?['memory']:[]),
       defaultProtocol: global.MAOMAO_RP_DEFAULT_PROTOCOL
     });
     if (!source || source.ok !== true) return fail(source && source.code || 'source');
 
     var worldbook = source.worldbook;
-    if (group) {
+    if (group && includeWorldbook) {
       try {
         var personal = binder.read(str(role.id), role);
         var mountedGroup = binder.read(str(input.groupId));

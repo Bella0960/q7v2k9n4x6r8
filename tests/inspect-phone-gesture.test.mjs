@@ -392,8 +392,15 @@ async function main() {
 
   // The structured response stands in for the user's configured model.
   for (const width of [375, 390, 430]) {
+    await checkProfile(width, 'fixture-key');
+    await checkProfile(width, '');
+  }
+
+  async function checkProfile(width, activeKey) {
     const { browser, page } = await freshPage({ width, height: 844 });
     const requests = [];
+    const posts = [];
+    page.on('request', req => { if (req.method() === 'POST') posts.push(req.url()); });
     try {
       await page.route('**/fixture/v1/chat/completions', async route => {
         const body=route.request().postDataJSON();
@@ -418,14 +425,14 @@ async function main() {
       });
       async function enter(roleId) {
         await page.goto(BASE+'/inspect-phone/phone.html?id='+roleId);
-        await page.evaluate(() => {
-          localStorage.setItem('api_settings',JSON.stringify({apiKey:'fixture-key',baseUrl:location.origin+'/fixture/v1',model:'old-model'}));
+        await page.evaluate(key => {
+          localStorage.setItem('api_settings',JSON.stringify({apiKey:'stale-mirror-key',baseUrl:location.origin+'/fixture/v1',model:'old-model'}));
           localStorage.setItem('api_active_profile','fixture-active');
           localStorage.setItem('api_profiles_v1',JSON.stringify([{
-            id:'fixture-active',apiKey:'',baseUrl:location.origin+'/fixture/v1/chat/completions',model:'active-model'
+            id:'fixture-active',apiKey:key,baseUrl:location.origin+'/fixture/v1/chat/completions',model:'active-model'
           }]));
           localStorage.setItem('chat_history_pw-test',JSON.stringify([{text:'禁止发送的旧历史'}]));
-        });
+        }, activeKey);
         await page.locator('#lock').click();
       }
       async function authorize() {
@@ -452,6 +459,19 @@ async function main() {
       await authorize();
       await page.locator('.dock [data-app="chat"]').tap();
       await page.locator('.nv-contact').first().waitFor();
+      if (!activeKey) {
+        const offline = await page.evaluate(() => {
+          const config = window.PhoneStorage.resolveActiveApiConfig();
+          return config.apiKey === '' && config.model === 'active-model';
+        });
+        assert(offline, width + 'px 空密钥保持为空，不借用旧镜像');
+        assert(!(await page.locator('.nv-chat-list').innerText()).includes('买颜料'), '空密钥未生成模拟模型内容');
+        await page.locator('#appHome').tap();
+        await page.locator('.dock [data-app="chat"]').tap();
+        await page.locator('.nv-contact').first().waitFor();
+        assert(posts.length === 0 && requests.length === 0, width + 'px 空密钥授权及重开均不发请求');
+        return;
+      }
       assert((await page.locator('.nv-chat-list').innerText()).includes('买颜料'), '画师聊天按本人档案生成');
       assert((await page.locator('.nv-contact strong').first().textContent())==='我','用户单聊固定首位');
       const aligned = await page.locator('.nv-tabbar').evaluate(bar => {

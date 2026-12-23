@@ -19,12 +19,13 @@
   const chooser = byId('holoOverlay'), list = chooser.querySelector('.holo-list');
   const example = list.firstElementChild.cloneNode(true);
   list.style.cssText = 'max-height:70dvh;overflow:auto';
-  let owner, panel;
+  let owner, panel,modelEpoch=0,modelController=null;
   function display(node,visible) {
     node.inert = !visible;
     node.classList.toggle('active',visible);
   }
   function close() {
+    if(panel?.id==='sub-model-manager'){modelEpoch++;modelController?.abort();modelController=null;}
     if (panel) display(panel,false);
     panel = null;
     display(chooser,false);
@@ -118,7 +119,7 @@
   });
   document.querySelectorAll('.subpage[id^="sub-"]').forEach(page=>{
     intercept(page.querySelector('[data-sub-back]'),close);
-    const selfManaged=['sub-role-depth','sub-runtime-logs','sub-module-backup','sub-role-images','sub-chat-beauty','sub-call-audio'];
+    const selfManaged=['sub-role-depth','sub-runtime-logs','sub-module-backup','sub-role-images','sub-chat-beauty','sub-call-audio','sub-model-manager'];
     if(!selfManaged.includes(page.id)) intercept(page.querySelector('.sub-save'),close);
   });
   const depthKey='system-terminal-role-depth-preview';
@@ -164,7 +165,9 @@
   const archiveScript=byId('settingsBackupEngine');
   archiveScript?.addEventListener('load',()=>{archiveNotice.textContent=archiveDescription;},{once:true});
   const scope=byId('backupModuleSelect');
+  const selectedScope=scope.value;
   scope.replaceChildren(...registry.list().map(entry=>new Option(entry.label,entry.id)));
+  if(registry.get(selectedScope))scope.value=selectedScope;
   intercept(moduleExport,()=>{const engine=window.MAOMAOBackupEngine;if(engine)engine.exportScope(scope.value);else showArchiveUnavailable();});
   moduleInput.addEventListener('change',e=>{
     e.stopImmediatePropagation();
@@ -193,7 +196,8 @@
     profileList.replaceChildren();
     try {
       const rows=JSON.parse(localStorage.getItem('api_profiles_v1')??'[]');
-      const current=localStorage.getItem('api_active_profile') || String(rows[0]?.id);
+      const current=localStorage.getItem('api_active_profile') || '';
+      if(!Array.isArray(rows)||new Set(rows.map(r=>String(r?.id))).size!==rows.length)throw Error();
       for(const r of rows){
         const el=row.cloneNode(true);
         el.querySelector('span').textContent=r.name||r.provider||'PROFILE';
@@ -202,7 +206,7 @@
         intercept(btn,()=>{
           close();owner.click();
           const select=()=>{
-            const host=document.querySelector('[data-v9-page="02"]').shadowRoot;
+            const host=document.querySelector('[data-v9-page="02"]')?.shadowRoot;
             if(!host && attempts++<100)return requestAnimationFrame(select);
             Array.from(host?.querySelectorAll('.holo-option')||[]).find(b=>b.dataset.provider===String(r.id))?.click();
           };
@@ -234,7 +238,22 @@
   });
   const modelsList=byId('modelList'), sample=modelsList.firstElementChild.cloneNode(true);
   const status=byId('modelFetchStatus'), field=byId('newModelId');
-  let snapshot;
+  let snapshot,modelConfig;
+  const modelStamp=()=>JSON.stringify(['api_profiles_v1','api_active_profile','api_settings'].map(k=>localStorage.getItem(k)));
+  function selectedModelConfig(){
+    const listRaw=localStorage.getItem('api_profiles_v1'),id=localStorage.getItem('api_active_profile'),mirror=JSON.parse(localStorage.getItem('api_settings')||'null');
+    // The main editor owns legacy migration and explicit profile selection.
+    // This secondary menu cannot guess an old transport identity.
+    if(listRaw===null||!id||!mirror||typeof mirror!=='object')throw Error('selection');
+    const rows=JSON.parse(listRaw);
+    if(!Array.isArray(rows)||new Set(rows.map(r=>String(r?.id))).size!==rows.length)throw Error('profiles');
+    const active=rows.find(r=>r&&String(r.id)===id);
+    const keys=['id','name','provider','baseUrl','apiKey','model','temperature','maxTokens','topP','memoryCount','prompt','replyBubbleMode','bubbleMode','fallbackModels'];
+    if(!active||keys.some(k=>JSON.stringify(active[k])!==JSON.stringify(mirror[k])))throw Error('selection');
+    const cfg=window.PhoneStorage?.getApiConfig?.();
+    if(!cfg||cfg.configurationError)throw Error('configuration');
+    return cfg;
+  }
   function modelOption(id){
     const el=sample.cloneNode(true);
     el.firstElementChild.textContent=id;
@@ -245,38 +264,46 @@
     modelsList.appendChild(el);
   }
   function models(){
+    modelEpoch++;modelController?.abort();modelController=null;snapshot=null;modelConfig=null;
     modelsList.replaceChildren();field.value='';
     try{
-      snapshot=localStorage.getItem('api_settings');
-      const config=JSON.parse(snapshot);
-      if(config?.model){field.value=config.model;modelOption(config.model)}
+      const nextStamp=modelStamp(),nextConfig=selectedModelConfig();
+      if(nextStamp!==modelStamp())throw Error('selection changed');
+      snapshot=nextStamp;modelConfig=nextConfig;
+      if(modelConfig?.model){field.value=modelConfig.model;modelOption(modelConfig.model)}
       status.textContent='仅操作当前 AI 方案。图片接口未接入。';
-    }catch{status.textContent='无法读取当前方案'}
+    }catch{snapshot=null;modelConfig=null;status.textContent='请先在 AI 与连接中确认当前方案'}
   }
   byId('sub-model-manager').querySelectorAll('.sub-chip,input:not(#newModelId)').forEach(el=>el.disabled=true);
   intercept(byId('modelAddBtn'),()=>{if(field.value.trim())modelOption(field.value.trim())});
   intercept(byId('fetchModelsBtn'),async()=>{
+    const epoch=modelEpoch;
+    let controller,timer;
     try {
-      const raw=snapshot, cfg=JSON.parse(raw);
-      if(!cfg?.apiKey || raw!==localStorage.getItem('api_settings'))throw Error();
+      const raw=snapshot,cfg=modelConfig;
+      if(!cfg?.apiKey||!raw||raw!==modelStamp())throw Error();
       const url=new URL(cfg.baseUrl.replace(/\/+$/,'')+'/models');
       if(url.protocol!=='https:' && url.hostname!=='127.0.0.1')throw Error();
-      const res=await fetch(url,{headers:{Authorization:'Bearer '+cfg.apiKey},redirect:'error',signal:AbortSignal.timeout(12000)});
+      modelController?.abort();controller=new AbortController();modelController=controller;
+      timer=setTimeout(()=>controller.abort(),12000);
+      const res=await fetch(url,{headers:{Authorization:'Bearer '+cfg.apiKey},redirect:'error',signal:controller.signal});
       if(!res.ok)throw Error();
       const {data}=await res.json();
-      if(!Array.isArray(data)||snapshot!==raw)throw Error();
+      if(!Array.isArray(data)||snapshot!==raw||modelStamp()!==raw||modelEpoch!==epoch||modelController!==controller)throw Error();
       modelsList.replaceChildren();
       data.forEach(r=>{if(typeof r?.id==='string')modelOption(r.id)});
       status.textContent=modelsList.childElementCount+' MODELS';
-    }catch{status.textContent='无法拉取，请检查当前方案与网络'}
+    }catch{if(modelEpoch===epoch&&(!controller||modelController===controller))status.textContent='无法拉取，请检查当前方案与网络'}
+    finally{if(timer)clearTimeout(timer);if(modelController===controller)modelController=null;}
   });
   intercept(byId('sub-model-manager').querySelector('.sub-save'),()=>{
-    if(!field.value.trim()||snapshot!==localStorage.getItem('api_settings')){status.textContent='请填写模型或刷新方案';return}
+    if(!field.value.trim()||!snapshot||snapshot!==modelStamp()){status.textContent='请填写模型或刷新方案';return}
+    const targetModel=field.value.trim(),stamp=snapshot;
     close();owner.click();
     const select=()=>{
-      const host=document.querySelector('[data-v9-page="02"]').shadowRoot;
+      const host=document.querySelector('[data-v9-page="02"]')?.shadowRoot;
       if(!host && attempts++<100)return requestAnimationFrame(select);
-      if(host){host.getElementById('modelName').value=field.value.trim();host.getElementById('saveConfig').click()}
+      if(host&&stamp===modelStamp()){host.getElementById('modelName').value=targetModel;host.getElementById('saveConfig').click()}else if(host){host.getElementById('pingStatus').textContent='API 方案已变化，请重新选择模型'}
     };
     let attempts=0;select();
   });
