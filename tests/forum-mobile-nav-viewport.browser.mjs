@@ -64,6 +64,11 @@ async function run(kind) {
   });
   async function inViewport() {
     await page.waitForFunction(() => !document.documentElement.classList.contains('nf-enter'));
+    // The initial layout viewport may settle after the head script executes.
+    // Require real measured geometry to converge promptly, then retain every assertion.
+    const layoutStart=Date.now();
+    await page.waitForFunction(() => {const nav=document.querySelector('.forum-app > .bottom-nav');return Math.abs(nav.getBoundingClientRect().bottom-Math.floor(window.visualViewport?.height||window.innerHeight))<=1},null,{timeout:1000});
+    console.log('visible geometry converged (ms)',Date.now()-layoutStart);
     const result = await metrics();
     assert.ok(Math.abs(result.barBottom-result.visible) <= 1, JSON.stringify(result));
     assert.equal(result.display,'grid');
@@ -104,7 +109,12 @@ async function run(kind) {
     await page.evaluate(() => window.__qaForumVisibleHeight(438));
     await page.waitForFunction(() => document.documentElement.hasAttribute('data-forum-ime'));
     assert.equal((await metrics()).visibility,'hidden','existing keyboard behavior stays unobstructed');
-    await page.evaluate(() => window.__qaForumVisibleHeight(680));
+    await page.evaluate(() => { window.__qaForumRestoreStart=performance.now(); window.__qaForumVisibleHeight(680); });
+    // The viewport adapter coalesces the restore into one animation frame.
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-forum-ime'),null,{timeout:1000});
+    const restoreMs=await page.evaluate(()=>performance.now()-window.__qaForumRestoreStart);
+    assert.ok(restoreMs<1000,'the unobstructed tab bar must recover promptly');
+    console.log('synthetic keyboard restore observed (ms)',Math.round(restoreMs));
     await inViewport();
     await page.locator('#searchToggle').tap();
     await page.locator('#searchInput').waitFor({state:'detached'});

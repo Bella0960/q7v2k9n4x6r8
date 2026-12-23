@@ -274,6 +274,11 @@
   /* 回复对象标注 */
   .c-at { font-size: 8px; color: #999; font-weight: 400; letter-spacing: .03em; }
 </style>
+<style id="forum-home-indicator-clearance">
+:root{--mao-home-bar-bottom:calc(-11px + env(safe-area-inset-bottom,0px));--mao-home-bar-hit-bottom:calc(2px + env(safe-area-inset-bottom,0px))}
+body .maomao-global-home-indicator{bottom:var(--mao-home-bar-bottom)!important}
+body .maomao-global-home-indicator-hit-target{bottom:var(--mao-home-bar-hit-bottom)!important}
+</style>
 </head>
 <body>
 

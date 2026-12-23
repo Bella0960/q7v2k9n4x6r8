@@ -84,16 +84,36 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 <script id="forum-viewport-adapter">
 (function () {
-  // Browser UI can reduce the visual viewport without changing layout height.
-  // Do not treat a pinch or soft keyboard as the forum's normal height.
+  // Browser UI may reduce either the layout or the visual viewport. Keep the
+  // original four tabs inside both; an actual keyboard retains normal layout.
   var root = document.documentElement;
   var mobile = window.matchMedia('(max-width:480px), (pointer:coarse)');
   var viewport = window.visualViewport;
+  if (!viewport) root.setAttribute('data-forum-no-visual-viewport','');
   var normalHeight = 0;
   var normalWidth = 0;
+  var viewportFrame = 0;
+  var observer = null;
+  var pageActive = true;
+  function setHeight(name,height) {
+    var value = Math.floor(height) + 'px';
+    if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name,value);
+  }
   function syncForumViewport() {
-    if (!mobile.matches || !viewport || (viewport.scale && Math.abs(viewport.scale - 1) > .02)) return;
-    var height = viewport.height;
+    if (!pageActive || document.hidden) return;
+    var layoutHeight = window.innerHeight;
+    // Without VisualViewport, old engines may publish the stable CSS layout
+    // viewport before an innerHeight resize event. Bound by both when known.
+    if (!viewport && root.clientHeight > 0) layoutHeight = Math.min(layoutHeight || root.clientHeight,root.clientHeight);
+    if (layoutHeight > 0) setHeight('--forum-layout-height',layoutHeight);
+    if (!mobile.matches) {
+      normalHeight = normalWidth = 0;
+      root.style.removeProperty('--forum-viewport-height');
+      root.removeAttribute('data-forum-ime');
+      return;
+    }
+    if (viewport && viewport.scale && Math.abs(viewport.scale - 1) > .02) return;
+    var height = viewport ? Math.min(viewport.height,layoutHeight || viewport.height) : layoutHeight;
     var width = root.clientWidth || window.innerWidth;
     if (!(height > 0)) return;
     if (Math.abs(width - normalWidth) > 12) {
@@ -104,24 +124,56 @@ button:disabled{opacity:.45;cursor:default}
     var editing = input && (input.isContentEditable ||
       /^(TEXTAREA|INPUT)$/.test(input.tagName) &&
       !/^(button|checkbox|color|file|hidden|radio|range|reset|submit)$/i.test(input.type));
-    // Compare to this browser's last unobstructed height, not the layout
-    // viewport: the toolbar can already account for a large difference.
+    // Compare to the unobstructed height, not the layout height: browser
+    // toolbars and soft keyboards are distinct. Do not rescale the background.
     var keyboard = editing && normalHeight - height >= 120;
     if (keyboard) {
-      root.setAttribute('data-forum-ime','');
+      if (!root.hasAttribute('data-forum-ime')) root.setAttribute('data-forum-ime','');
       return;
     }
     root.removeAttribute('data-forum-ime');
     normalHeight = height;
-    root.style.setProperty('--forum-viewport-height', Math.floor(height) + 'px');
+    setHeight('--forum-viewport-height',height);
+  }
+  function scheduleViewport() {
+    if (!pageActive || document.hidden || viewportFrame) return;
+    viewportFrame = requestAnimationFrame(function () {
+      viewportFrame = 0;
+      syncForumViewport();
+    });
+  }
+  function suspendViewport() {
+    if (observer) observer.disconnect();
+    if (viewportFrame) cancelAnimationFrame(viewportFrame);
+    viewportFrame = 0;
+  }
+  function resumeViewport() {
+    if (!pageActive || document.hidden) return;
+    if (observer) observer.observe(root);
+    scheduleViewport();
   }
   syncForumViewport();
-  window.addEventListener('resize', syncForumViewport);
-  window.addEventListener('pageshow', syncForumViewport);
-  document.addEventListener('focusout', function () { requestAnimationFrame(syncForumViewport); });
-  if (viewport) viewport.addEventListener('resize',syncForumViewport);
+  if (typeof ResizeObserver === 'function') observer = new ResizeObserver(scheduleViewport);
+  if (observer && !document.hidden) observer.observe(root);
+  window.addEventListener('resize',scheduleViewport);
+  document.addEventListener('DOMContentLoaded',scheduleViewport);
+  window.addEventListener('pagehide',function () {pageActive=false;suspendViewport();});
+  window.addEventListener('pageshow',function () {pageActive=true;resumeViewport();});
+  document.addEventListener('visibilitychange',function () {
+    if (document.hidden) suspendViewport(); else resumeViewport();
+  });
+  document.addEventListener('focusout',scheduleViewport);
+  if (viewport) viewport.addEventListener('resize',scheduleViewport);
 })();
 </script>
+<style id="forum-home-indicator-clearance">
+:root{--mao-home-bar-bottom:calc(-11px + env(safe-area-inset-bottom,0px));--mao-home-bar-hit-bottom:calc(2px + env(safe-area-inset-bottom,0px))}
+body .maomao-global-home-indicator{bottom:var(--mao-home-bar-bottom)!important}
+body .maomao-global-home-indicator-hit-target{bottom:var(--mao-home-bar-hit-bottom)!important}
+@media(max-width:480px),(pointer:coarse),(max-height:620px){body>.forum-app{position:fixed;inset:0;bottom:auto;min-height:0!important;height:var(--forum-viewport-height,var(--forum-layout-height,100vh))!important;max-height:none!important;margin:0 auto}
+html[data-forum-no-visual-viewport]:not([data-forum-ime]) body>.forum-app{max-height:100vh!important}}
+body .forum-app>.bottom-nav{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+</style>
 </head>
 <body>
 <div class="forum-app">
