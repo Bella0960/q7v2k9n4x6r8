@@ -51,7 +51,8 @@
     next.parentNode.insertBefore(button, next);
     var drawerRows = next.parentNode;
     drawerRows.setAttribute('data-mao-chat-gray-personal', '');
-    [previous, button, next].forEach(function (row) {
+    Array.from(drawerRows.children).filter(function (row) { return row.matches(".setting-row[data-i]"); }).forEach(function (row) {
+      if (row.querySelector(".mao-chat-gray-index")) return;
       // Text, not an absolutely-positioned pseudo-element, so every label
       // and its index can participate in the same typographic baseline.
       var index = document.createElement('span');

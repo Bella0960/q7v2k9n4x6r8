@@ -8,6 +8,7 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['个人功能 · 04 互动排版修正','beta-chat-poke-layout-1223',/04 拍一拍／戳一戳恢复与 01、02、03 一致的编号、文字和编辑三列水平对齐.*原互动功能及设置保留/],
   ['聊天入口 · 收藏按需读取','beta-chat-favorites-visible-1223',/未打开的收藏页扫描所有角色历史.*点击收藏才读取已收藏记录.*已有收藏.*旧美化记录全部保留/],
   ['聊天首页 · 歌词原动效修正','beta-chat-lyric-dedupe-1223',/重复生成导致的重影.*向上漂浮、淡出、暂停和恢复.*实际音乐播放不受影响/],
   ['我的人设 · 苹果编辑焦点','beta-me-persona-focus-1223',/聚焦原输入框.*保留原弹层、键盘交互和保存.*不改变已有资料/],

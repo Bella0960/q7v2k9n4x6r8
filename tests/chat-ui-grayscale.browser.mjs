@@ -99,7 +99,7 @@ try {
     await toggle.waitFor();
     assert.deepEqual(await toggle.evaluate(e=>[e.previousElementSibling.getAttribute('data-i'),e.getAttribute('data-i'),e.nextElementSibling.getAttribute('data-i')]),['01','02','03']);
     const rows=await toggle.evaluate(control=>{
-      const candidates=[control.previousElementSibling,control,control.nextElementSibling];
+      const candidates=[control.previousElementSibling,control,control.nextElementSibling,control.nextElementSibling.nextElementSibling];
       function baseline(node){
         const marker=document.createElement('i');
         marker.style.cssText='display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline';
@@ -115,7 +115,7 @@ try {
           height:row.getBoundingClientRect().height,border:getComputedStyle(row).borderTopStyle};
       });
     });
-    assert.deepEqual(rows.map(r=>r.index),['01','02','03']);
+    assert.deepEqual(rows.map(r=>r.index),['01','02','03','04']);
     for(const r of rows){
       assert.ok(Math.max(...r.points)-Math.min(...r.points)<.75,'index/label/value share a text baseline: '+JSON.stringify(r));
       assert.ok(Math.abs(r.x-rows[0].x)<.5&&Math.abs(r.labelX-rows[0].labelX)<.5&&Math.abs(r.right-rows[0].right)<.5,'same three horizontal columns');
