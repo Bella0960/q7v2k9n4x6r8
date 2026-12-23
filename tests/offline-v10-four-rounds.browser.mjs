@@ -14,7 +14,7 @@ const rounds=[
 ];
 const noEnglish=rounds.map((r,i)=>({narration:'重写第'+(i+1)+'轮。'+r.narration,dialogue:r.dialogue}));
 const oldPlain=['灯暗了一点。','他看着手表。','水面没有动。','他收起菜单。'].map((n,i)=>n+'\n\n'+'「旧格式第'+(i+1)+'轮。」').join('\n\n');
-const calls=[], wires=[JSON.stringify({dateRounds:rounds}),JSON.stringify({dateRounds:rounds.slice(0,3)}),JSON.stringify({dateRounds:noEnglish}),oldPlain,JSON.stringify({dateRounds:rounds})];
+const calls=[], wires=[JSON.stringify({dateRounds:rounds}),JSON.stringify({dateRounds:rounds.slice(0,3)}),JSON.stringify({dateRounds:noEnglish}),oldPlain,JSON.stringify({dateRounds:rounds}),JSON.stringify({dateRounds:noEnglish})];
 try{
   const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],serviceWorkers:'block'});
   await ctx.route(/^https?:\/\//,r=>r.request().url().startsWith(server.origin+'/')?r.continue():r.abort());
@@ -153,7 +153,8 @@ try{
   await expectBlocks();
   assert.equal(calls[4].max_tokens,1200);
   assert.doesNotMatch(calls[4].messages[0].content,/narrationEn/);
-  assert.ok(!Object.hasOwn((await read()).at(-1),'dateNarrationPairs'));
+  assert.equal((await read()).at(-1).dateNarrationPairs.length,4);assert.ok((await read()).at(-1).dateNarrationPairs.every(p=>p.en));
+  await act('#continueBtn',6); await expectBlocks();assert.equal(calls.length,6);assert.ok(!Object.hasOwn((await read()).at(-1),'dateNarrationPairs'));assert.match(await page.locator('#dateToast').textContent(),/生成上限较低|未返回英文/);
   assert.deepEqual(errors,[]);
   console.log('PASS',process.env.ENGINE||'chromium','long V10 four scene pairs, established role, constrained budget, no raw wire/extra call, legacy validation and rewrite');
 } finally { await browser.close();await server.close(); }

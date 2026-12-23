@@ -76,6 +76,7 @@
       var previousAssistantTurnId = lastAssistantTurnId;
       lastAssistantTurnId = null;
       if (!m || m.type === 'recalled' || m.isError || m.role === 'system_error' || m.sendFailed) return;
+      if (!isGroupChat && (m.hiddenInV21 === true || m.deleted || m.recalled || m.type === 'group_private' || m.type === 'group_game_private')) return;
       // The original group welcome is UI chrome, not a real member's message.
       // Do not prime later AI turns with this artificial line. Keep all stored
       // historical messages untouched; older groups may lack the type flag.
@@ -121,7 +122,7 @@
       }
       // In offline group mode, narration carries scene continuity and stays in context.
       // Online narration remains a UI-only layer as before.
-      if (isGroupChat && groupMode === 'offline') {
+      if ((isGroupChat && groupMode === 'offline') || (!isGroupChat && m.mode === 'date')) {
         content = content.replace(/<\/?narratage\b[^>]*>/gi, '');
       } else {
         content = content.replace(/<narratage>[\s\S]*?<\/narratage>/gi, '');
@@ -130,6 +131,8 @@
       content = content.replace(/\[中译[:：][^\]]{0,800}\]/g, '');
       content = content.replace(/\n{3,}/g, '\n\n').trim();
       if (!content) return;
+      // Earlier face-to-face actions are recollections, not present online action.
+      if (!isGroupChat && m.mode === 'date') content = '【此前线下相处' + (m.scene ? '：' + String(m.scene) : '') + '，仅供回忆；当前仍是线上聊天】\n' + content;
 
       if (m.role === 'sent' || m.role === 'user') {
         var userContent = content;

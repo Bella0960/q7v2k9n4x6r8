@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-shell="1">
+<html lang="zh-CN" data-shell="1" data-date-own-haptics>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -20,6 +20,7 @@
 <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
     <script src="../../shared/js/phone/context-assembler.js?v=20261213ca3"></script>
 <script src="../../shared/js/phone/chat-role-context.js?v=20261212social1"></script>
+<script src="../../shared/js/phone/memory_recall.js"></script>
 <style>
   /* ============================================================
    * 线下模式 · 沉浸式剧情 —— 小说沉浸式排版
@@ -2230,8 +2231,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 <dialog id="presetEdit" aria-label="文风预设">
   <form class="edit-content" id="presetForm">
     <div class="index-label">VOICE / PRESET</div>
-    <label for="presetName">名称</label><input id="presetName" class="line-input" maxlength="30" required>
-    <label for="presetPrompt">生成要求</label><textarea id="presetPrompt" class="line-input" maxlength="600" required></textarea>
+    <label for="presetName">名称</label><input id="presetName" class="line-input" maxlength="50" required>
+    <label for="presetPrompt">生成要求</label><textarea id="presetPrompt" class="line-input" maxlength="3000" required></textarea>
     <output id="presetFeedback" role="status" hidden></output>
     <div class="edit-actions">
       <button class="plain-btn" type="button" id="cancelPreset">[ 取消 ]</button>
@@ -2674,8 +2675,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                     };
                     return {
                         id: String(saved.id || fallback.id || ('reply-custom-' + (i + 1))).slice(0, 60),
-                        name: String(saved.name || fallback.name).trim().slice(0, 30) || fallback.name,
-                        prompt: String(saved.prompt || fallback.prompt).trim().slice(0, 600) || fallback.prompt,
+                        name: String(saved.name || fallback.name).trim() || fallback.name,
+                        prompt: String(saved.prompt || fallback.prompt).trim() || fallback.prompt,
                         selected: typeof saved.selected === 'boolean' ? saved.selected : i < 3
                     };
                 });
@@ -2698,8 +2699,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                     };
                     return {
                         id: String(saved.id || fallback.id || ('character-custom-' + (i + 1))).slice(0, 60),
-                        name: String(saved.name || fallback.name).trim().slice(0, 30) || fallback.name,
-                        prompt: String(saved.prompt || fallback.prompt).trim().slice(0, 600) || fallback.prompt,
+                        name: String(saved.name || fallback.name).trim() || fallback.name,
+                        prompt: String(saved.prompt || fallback.prompt).trim() || fallback.prompt,
                         selected: typeof saved.selected === 'boolean' ? saved.selected : i === 0
                     };
                 });
@@ -2763,7 +2764,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             var item = arr.find(function(x){ return x.id === id; });
             if (action === 'save') {
                 var name = values.name.trim(), prompt = values.prompt.trim();
-                if (!name || !prompt || name.length > 30 || prompt.length > 600) return false;
+                if (!name || !prompt || name.length > 50 || prompt.length > 3000) return false;
                 if (id === null && arr.length < 30) {
                     var nextId = list + '-n' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,7);
                     arr.forEach(function(x){ x.selected = false; });
@@ -2903,7 +2904,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             var nameInput = document.createElement('input');
             nameInput.type = 'text';
             nameInput.className = 'wp-text-input';
-            nameInput.maxLength = 30;
+            nameInput.maxLength = 50;
             nameInput.value = item.name || '';
             nameInput.setAttribute('aria-label', manager.kind + '预设名称');
 
@@ -2913,7 +2914,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
             var promptInput = document.createElement('textarea');
             promptInput.className = 'wp-textarea';
-            promptInput.maxLength = 600;
+            promptInput.maxLength = 3000;
             promptInput.rows = 3;
             promptInput.value = item.prompt || '';
             promptInput.placeholder = manager.emptyPrompt;
@@ -2925,8 +2926,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             saveButton.className = 'reply-preset-save';
             saveButton.textContent = '保存预设';
             saveButton.addEventListener('click', function () {
-                item.name = (nameInput.value || '').trim().slice(0, 30) || ('新预设 ' + (index + 1));
-                item.prompt = (promptInput.value || '').trim().slice(0, 600) || manager.emptyPrompt;
+                if(nameInput.value.trim().length>50||promptInput.value.trim().length>3000){toast('名称最多50字，生成要求最多3000字');return;}
+                item.name = (nameInput.value || '').trim() || ('新预设 ' + (index + 1));
+                item.prompt = (promptInput.value || '').trim() || manager.emptyPrompt;
                 saveWritingOpts();
                 renderStylePresetList(type, item.id);
                 updatePresetCount(type);
@@ -3524,10 +3526,15 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
     var portrait = document.getElementById('characterPortrait');
     var portraitInitial = document.getElementById('characterInitial');
+    var paintedDateAvatar=null;
+    function refreshDateIdentity(currentRole){
+        if(!currentRole)return;character=currentRole;charName=String(currentRole.name||currentRole.nickname||currentRole.title||'TA');
+        if(byName&&byName.textContent!==charName)byName.textContent=charName;
     if (portraitInitial) portraitInitial.textContent = '';
     var avatarSource = String(character.avatar || character.avatarUrl || character.image || '').trim();
     try { if (avatarSource && window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(avatarSource)) avatarSource = ''; } catch (e) { avatarSource = ''; }
     if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(avatarSource)) avatarSource = '';
+    if(avatarSource===paintedDateAvatar)return;paintedDateAvatar=avatarSource;
     if (portrait) {
       Array.prototype.forEach.call(portrait.querySelectorAll('img'), function (oldImg) { oldImg.remove(); });
       portrait.classList.add('archive-gray-avatar');
@@ -3543,6 +3550,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         portrait.appendChild(portraitImg);
         portrait.classList.remove('archive-gray-avatar');
     }
+
+    }
+    refreshDateIdentity(character);
 
     // 线下剧情：退出时直接回到手机桌面，不回线上聊天
     backLink.href = '../../index.html';
@@ -3626,6 +3636,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         }
         return out.join('\n\n');
     }
+    var newArrivalStarted=false;
     async function initScene() {
         if (isPreview) {
             // 预览模式：固定 3 条示例（TA 开场 → 我的叙述+台词 → TA 大篇幅回复）
@@ -3645,7 +3656,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         }
         // 短线下到达时，用一次有标记的用户动作开启现场；刷新不会重复插入。
         if (arrived && !isPreview) {
-            var arrivalKey = journeyId || ('arrival-' + Date.now());
+            var arrivalKey = journeyId;
+            if (!arrivalKey) { toast('未确认本次赴约行程，请手动写下到达动作'); return; }
             var alreadyRecordedArrival = history.some(function (m) {
                 return m && m.mode === 'date' && String(m.arrivalJourneyId || '') === String(arrivalKey);
             });
@@ -3658,9 +3670,11 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                     mode: 'date',
                     scene: sceneName || undefined,
                     arrivalStart: true,
-                    arrivalJourneyId: arrivalKey
+                    arrivalJourneyId: arrivalKey,
+                    dateSceneSessionId: arrivalKey
                 });
                 if (!await saveHistory(history, previousHistory)) return;
+                newArrivalStarted=true;
             }
             return;
         }
@@ -3673,7 +3687,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         return;
     }
     // 本地模拟流式：逐字上屏，最终落库并渲染为气泡
-    function localReplySim(rewriteIndex) {
+    function localReplySim(rewriteIndex, epoch) {
         var text = buildLocalReply();
         var ind = document.getElementById('dateIndicator');
         if (ind) ind.remove();
@@ -3681,12 +3695,13 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         streamingRow = null;
         var i = 0;
         var timer = setInterval(async function () {
+            if (epoch !== sceneRequestEpoch || !replyOwnerIsCurrent()) { clearInterval(timer); return; }
             i += 8;
             paintStream(text.slice(0, i));
             if (i >= text.length) {
                 clearInterval(timer);
                 var previousHistory = history.slice();
-                var reply = { role: 'assistant', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined };
+                var reply = { role: 'assistant', text: text, time: Date.now(), mode: 'date', scene: (dateSceneContext().name !== '未指定' ? dateSceneContext().name : undefined), dateSceneSessionId: dateSceneIdentity().session || undefined };
                 if (rewriteIndex != null) history[rewriteIndex] = Object.assign({}, history[rewriteIndex], { text: text });
                 else history.push(reply);
                 if (!await saveHistory(history, previousHistory)) {
@@ -3855,28 +3870,60 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         if (msg.role === 'user' || msg.role === 'sent') appendYou(text);
         else if (msg.role === 'assistant' || msg.role === 'received') appendAiParagraphs(text, idx);
     }
-    function renderAll(verifiedHistory) {
-        storyEl.innerHTML = '';
-        lastScene = '';
-        sceneCount = narrationSerial = dialogueSerial = 0;
-        var list = history = verifiedHistory || loadHistory();
-        // 线上/线下界面隔离：只渲染 mode:'date' 的赴约剧情；
-        // 线上聊天消息保留在数据里供 AI 上下文（记忆互通），但不进小说排版。
-        list.forEach(function (m, i) {
-            if (!m || m.mode !== 'date') return;
-            appendMessage(m, i);
-        });
-        var hasAnyDate = list.some(function (m) { return m && m.mode === 'date'; });
-        if (!hasAnyDate) {
-            var hint = document.createElement('p');
-            hint.className = 'story-hint';
-            hint.textContent = sceneName
-                ? '故事从这里开始。写下你抵达「' + sceneName + '」的第一幕。'
-                : '故事从这里开始。写下你们见面的第一幕。';
-            storyEl.appendChild(hint);
-        }
-        storyEl.scrollTop = storyEl.scrollHeight;
+    // Mount the newest forty real story messages; all saved rows keep original IDs and order.
+    var DATE_RENDER_PAGE = 40, dateRenderedStart = 0;
+    function dateRenderable(m) {
+        return m && m.mode === 'date' && String(m.text || m.content || '').trim() &&
+            (m.isError || m.role === 'system_error' || ['user','sent','assistant','received'].includes(m.role));
     }
+    function datePageStart(list, end) {
+        var count=0;
+        for(var i=end-1;i>=0;i--) if(dateRenderable(list[i]) && ++count>=DATE_RENDER_PAGE) return i;
+        return 0;
+    }
+    function datePrefix(list, end) {
+        var result={scene:'',scenes:0,narration:0,dialogue:0,rows:0};
+        for(var i=0;i<end;i++) {
+            var m=list[i];if(!dateRenderable(m)||m.isError||m.role==='system_error')continue;
+            if(m.scene && m.scene!==result.scene){result.scene=m.scene;result.scenes++;}
+            var isMe=m.role==='user'||m.role==='sent';
+            var source=String(m.text||m.content||'').trim(),re=/“([^”]*)”|"([^"]*)"|「([^」]*)」|『([^』]*)』/g,last=0,match,found=false;
+            while((match=re.exec(source))){
+                found=true;
+                if(source.slice(last,match.index).trim()){result.rows++;if(!isMe)result.narration++;}
+                if((match[1]??match[2]??match[3]??match[4]).trim()){result.rows++;if(!isMe)result.dialogue++;}
+                last=re.lastIndex;
+            }
+            var trailing=source.slice(last).trim();
+            if(isMe&&!found&&/^[*（(]/.test(trailing))trailing=trailing.replace(/^[*（(]\s*/,'');
+            if(trailing){result.rows++;if(!isMe)result.narration++;}
+        }
+        return result;
+    }
+    function setDatePrefix(prefix){lastScene=prefix.scene;sceneCount=prefix.scenes;narrationSerial=prefix.narration;dialogueSerial=prefix.dialogue;}
+    function dateRecordOmitted(prefix){storyEl.dataset.dateOmitted=String(prefix.rows);}
+    function renderAll(verifiedHistory,startAt){
+        storyEl.innerHTML='';var list=history=verifiedHistory||loadHistory();
+        dateRenderedStart=Number.isSafeInteger(startAt)?Math.min(Math.max(startAt,0),list.length):datePageStart(list,list.length);
+        var prefix=datePrefix(list,dateRenderedStart);setDatePrefix(prefix);dateRecordOmitted(prefix);
+        for(var i=dateRenderedStart;i<list.length;i++)if(list[i]&&list[i].mode==='date')appendMessage(list[i],i);
+        if(!list.some(dateRenderable)){
+            var hint=document.createElement('p');hint.className='story-hint';hint.textContent=sceneName?'故事从这里开始。写下你抵达「'+sceneName+'」的第一幕。':'故事从这里开始。写下你们见面的第一幕。';storyEl.appendChild(hint);
+        }
+        storyEl.scrollTop=storyEl.scrollHeight;
+    }
+    function prependDatePage(){
+        if(!historyReady||!dateRenderedStart||historyMutationPending||sending||storyEl.querySelector('.edit-box')||!replyOwnerIsCurrent())return;
+        var oldStart=dateRenderedStart,start=datePageStart(history,oldStart);
+        closeOps();var first=storyEl.firstChild,oldCount=storyEl.children.length,before=storyEl.scrollHeight,top=storyEl.scrollTop;
+        var endState={scene:lastScene,scenes:sceneCount,narration:narrationSerial,dialogue:dialogueSerial};
+        var prefix=datePrefix(history,start);setDatePrefix(prefix);
+        for(var i=start;i<oldStart;i++)if(history[i]&&history[i].mode==='date')appendMessage(history[i],i);
+        var fragment=document.createDocumentFragment();while(storyEl.children.length>oldCount)fragment.appendChild(storyEl.children[oldCount]);
+        storyEl.insertBefore(fragment,first);setDatePrefix(endState);dateRenderedStart=start;dateRecordOmitted(prefix);
+        storyEl.scrollTop=top+Math.max(0,storyEl.scrollHeight-before);
+    }
+    storyEl.addEventListener('scroll',function(){if(storyEl.scrollTop<=24)prependDatePage();},{passive:true});
 
     function refreshReturnedScene() {
         if (!historyReady || historyMutationPending || sending || generatingReplyOptions ||
@@ -3893,7 +3940,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var top = storyEl.scrollTop;
         var readingEarlier = storyEl.scrollHeight - storyEl.clientHeight - top > 40;
         closeOps();
-        renderAll(latest);
+        renderAll(latest,readingEarlier?dateRenderedStart:undefined);
         if (readingEarlier) storyEl.scrollTop = top;
     }
     window.addEventListener('pageshow', function (event) {
@@ -3945,7 +3992,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var speech = innerQuotes(cleanGeneratedSceneText(dialogue)
             .replace(/^[“"「『]|[”"」』]$/g, '').replace(/\s*\n+\s*/g, ' '));
         if (!zh || !speech || zh.length > 6500 || speech.length > format.lineLimit) return null;
-        var en = format.bilingual && typeof english === 'string'
+        var en = typeof english === 'string'
             ? cleanGeneratedSceneText(english).replace(/\s*\n+\s*/g, ' ') : '';
         if (en.length > 2400 || !/[A-Za-z]/.test(en)) en = '';
         return { zh: zh, line: speech, en: en };
@@ -3986,7 +4033,179 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         return dateSceneResult(rounds);
     }
 
-    function buildSystemPrompt(source, promptHistory, sceneFormat) {
+    // Explicitly edited scene metadata is story context, not just a header label.
+    // The original sample defaults are decorative and must not overwrite a real arrival scene.
+    var DATE_META_FIELDS=['placeEn','placeZh','weatherEn','weatherZh'];
+    function dateEffectiveSceneName(){return sceneName||((history||[]).slice().reverse().find(function(m){return m&&m.mode==='date'&&m.scene&&dateHistoryLine(m);})||{}).scene||'未指定';}
+    function dateSceneIdentity(override){
+        if(override && typeof override==='object')return {name:String(override.name||'未指定'),session:String(override.session||'')};
+        var name=override||dateEffectiveSceneName(),session='';
+        if((!override||name===dateEffectiveSceneName())&&typeof journeyId!=='undefined'&&journeyId)session=journeyId;
+        if(!session){var matched=false;for(var i=(history||[]).length-1;i>=0;i--){var m=history[i];if(!m||m.mode!=='date'||!dateHistoryLine(m))continue;if(m.scene!==name){if(matched)break;continue;}matched=true;session=String(m.dateSceneSessionId||m.arrivalJourneyId||'');if(session)break;}}
+        return {name:name,session:session};
+    }
+    function dateMetadataKey(override){var scene=dateSceneIdentity(override);return JSON.stringify(scene.session?[String(roleId),scene.name,scene.session]:[String(roleId),scene.name]);}
+    function dateSavedMetadata(override){
+        var raw={};try{raw=JSON.parse(localStorage.getItem('date_v5_scene_opts')||'{}')||{};}catch(_){}
+        var map=raw.sceneMetadataV1,own=map&&map[dateMetadataKey(override)];if(own&&typeof own==='object')return own;
+        // Keep legacy unowned settings intact, but never transplant weather into a different visit.
+        if(!map&&(!override||dateSceneIdentity(override).name===dateEffectiveSceneName())&&!dateSceneIdentity(override).session&&((typeof isPreview!=='undefined'&&isPreview)||readRoles().length===1))return raw;
+        return {};
+    }
+    function dateWriteMetadata(values){
+        if(!replyOwnerIsCurrent())return false;
+        try{
+            var raw=JSON.parse(localStorage.getItem('date_v5_scene_opts')||'{}')||{};
+            var map=Object.assign({},raw.sceneMetadataV1||{}),next=Object.assign({},dateSavedMetadata());
+            DATE_META_FIELDS.forEach(function(k){if(Object.prototype.hasOwnProperty.call(values,k))next[k]=String(values[k]);});
+            var saved={};DATE_META_FIELDS.forEach(function(k){if(typeof next[k]==='string')saved[k]=next[k];});
+            map[dateMetadataKey()]=saved;raw.sceneMetadataV1=map;localStorage.setItem('date_v5_scene_opts',JSON.stringify(raw));return true;
+        }catch(_){return false;}
+    }
+    if(typeof document!=='undefined')window.__dateSceneMetadata={get:dateSavedMetadata,set:dateWriteMetadata,fields:DATE_META_FIELDS};
+    function dateSceneContext(sceneOverride){
+        var saved=dateSavedMetadata(sceneOverride),defaults={placeEn:'SAPPORO / CAFE',placeZh:'札幌 / 咖啡馆',weatherEn:'-2°C / SNOW',weatherZh:'-2℃ / 雪'};
+        function explicit(field){var value=saved[field];return typeof value==='string'&&value.trim()&&value.trim()!==defaults[field]?value.trim():'';}
+        var place=[explicit('placeZh'),explicit('placeEn')].filter(Boolean).join(' / '),weather=[explicit('weatherZh'),explicit('weatherEn')].filter(Boolean).join(' / ');
+        var name=dateSceneIdentity(sceneOverride).name, detail=[place&&'当前地点：'+place,weather&&'当前天气：'+weather].filter(Boolean).join('；');
+        return {name:name,detail:detail};
+    }
+
+    function dateActiveUserProfile() {
+        try {
+            var profile = JSON.parse(localStorage.getItem('myProfile') || '{}') || {};
+            if (window.MaskSystem && typeof MaskSystem.getActiveIdentity === 'function') {
+                try { var identity = MaskSystem.getActiveIdentity(profile); if (identity && identity.profile) profile = identity.profile; } catch (_) {}
+            }
+            return profile;
+        } catch (_) { return null; }
+    }
+    function dateUserFacts(profile) {
+        if (!profile) return '';
+        var facts = [];
+        if (profile.nickname || profile.name) facts.push('称呼：' + (profile.nickname || profile.name));
+        if (profile.age) facts.push('年龄：' + profile.age + '岁');
+        if (profile.hobbies) facts.push('爱好：' + profile.hobbies);
+        if (profile.likes) facts.push('喜欢：' + profile.likes);
+        if (profile.dislikes) facts.push('讨厌：' + profile.dislikes);
+        var userPersona = String(profile.about || profile.persona || '').trim();
+        if (userPersona) facts.push('本人设定：' + userPersona);
+        if (profile.sign && profile.sign !== userPersona) facts.push('签名：' + profile.sign);
+        return facts.join('\n');
+    }
+    function dateConfirmedMemoryText(role) {
+        var memLines = [];
+        try {
+            var mems = _storage ? _storage.getMemories(roleId) : [];
+            var account=String(window.__MAO_ACCOUNT_SCOPE__?.accountId||'');
+            var usable = (Array.isArray(mems) ? mems : []).filter(function (m) {
+                return m && m.content && ['confirmed','fixed'].includes(m.status||'confirmed') &&
+                    !m.hidden && !m.hiddenInV21 && !m.deleted && !m.recalled && !m.privateRoleId &&
+                    [m.accountId,m.ownerAccountId].every(function(value){return value==null||String(value)===account;}) &&
+                    [m.characterId,m.sourceRoleId,m.roleId].every(function(value){return value==null||String(value)===String(roleId);});
+            });
+            usable.sort(function (a, b) { return (Number(b.importance) || 3) - (Number(a.importance) || 3); });
+            usable.slice(0, 12).forEach(function (m) { memLines.push('· ' + m.content); });
+        } catch (_) {}
+        var oldMem = String(role && role.memory || '').trim();
+        if (oldMem && oldMem !== '暂无记忆') memLines.push('· ' + oldMem);
+        return memLines.join('\n');
+    }
+    function buildDateSourceEnvelope(currentRole, promptHistory, nudge, profile, sceneOverride) {
+        var savedUserName = String(profile && (profile.nickname || profile.name) || '');
+        const sourceAssembler = window.MAOMAOContextAssembler;
+        if (!sourceAssembler || typeof sourceAssembler.build !== 'function') return {ok:false,code:'resolver'};
+        var scene = dateSceneContext(sceneOverride);
+        var eligible = promptHistory.map(function(m){var line=dateHistoryLine(m);return line?Object.assign({},m,{text:line.content.slice(line.content.indexOf('\n')+1),content:line.content.slice(line.content.indexOf('\n')+1)}):null;}).filter(Boolean);
+        var recentUser = eligible.slice().reverse().find(function(m){return m.role === 'user' || m.role === 'sent';});
+        const built = sourceAssembler.build({
+            scene: 'offline-writing',
+            accountId: (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '',
+            actingRoleId: String(currentRole && currentRole.id || ''),
+            conversationId: String(roleId),
+            socialRole: currentRole,
+            envelope: {
+                role:currentRole, storage:localStorage, conversationId:roleId,
+                contextPolicy:window.ChatContextPolicy,
+                currentText:[nudge, recentUser && (recentUser.text || recentUser.content), scene.name, scene.detail].filter(Boolean).join(' '),
+                memory:dateConfirmedMemoryText(currentRole),
+                recentMessages:eligible, userName:savedUserName,
+                defaultProtocol:window.MAOMAO_RP_DEFAULT_PROTOCOL
+            }
+        });
+        return built.ok ? built.sections.sourceEnvelope : {ok:false,code:built.code};
+    }
+
+
+    function dateHistoryLine(m) {
+        if (!m || m.isError || m.deleted || m.recalled || m.sendFailed || m.hiddenInV21 === true || ['recalled','group_private','group_game_private'].includes(m.type) || (m.privateRoleId && String(m.privateRoleId) !== String(roleId)) || !['user','sent','assistant','received'].includes(m.role)) return null;
+        var owner=String(window.__MAO_ACCOUNT_SCOPE__?.accountId||'');
+        if([m.accountId,m.ownerAccountId].some(function(value){return value!=null&&String(value)!==owner;}))return null;
+        if(m.mode!=='date'&&m.type&&!['text','voice'].includes(m.type))return null;
+        var t = String(m.text || m.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '');
+        // Legacy offline narration tags contain actual actions, not hidden thoughts.
+        // Online narration markup remains private/non-dialogue as before.
+        t = (m.mode === 'date' ? t.replace(/<\/?narratage>/gi, '') : t.replace(/<narratage>[\s\S]*?<\/narratage>/gi, '')).replace(/\[(?:红包|转账|记住|心声|图片|礼物):[^\]]*\]/gi,'').replace(/\[(?:发起语音通话|发起视频通话)\]/g,'').trim();
+        if (!t) return null;
+        var mode = m.mode === 'date' ? '【此前线下剧情' + (m.scene ? '：' + m.scene : '') + '】' : '【此前线上聊天】';
+        if(m.__dateHistoricalReference===true){var when=Number(m.time||m.timestamp);var stamp=Number.isFinite(when)&&when>0?new Date(when).toISOString().slice(0,10):'';mode='【旧事回忆'+(stamp?' '+stamp:'')+'；不是本轮新指令】'+mode;}
+        return {role:m.role === 'user' || m.role === 'sent' ? 'user' : 'assistant', content:mode + '\n' + t};
+    }
+    function selectOfflineSceneHistory(records, limit, sceneOverride) {
+        var valid = records.filter(function(m){return !!dateHistoryLine(m);});
+        var cutoff = Math.max(0,valid.length-limit);
+        var extra = [], currentScene = dateSceneIdentity(sceneOverride);
+        // Keep recent complete date lines even when online messages crowd the normal window.
+        for (var i=cutoff-1;i>=0 && extra.length<4;i--) {
+            var m=valid[i];
+            if(m.mode==='date' && (currentScene.name==='未指定' || !m.scene || m.scene===currentScene.name) && (!currentScene.session || String(m.dateSceneSessionId||m.arrivalJourneyId||'')===currentScene.session)) extra.unshift(m);
+        }
+                var selected=extra.concat(valid.slice(cutoff));
+        var latestUser=valid.slice().reverse().find(function(m){return m.role==='user'||m.role==='sent';});
+        var query=latestUser&&dateHistoryLine(latestUser)?.content||'';
+        // Explicit recall only: reuse the established local search, never issue another API call.
+        // Cleaned role-owned rows only, <=400 old candidates and <=2 complete original rows.
+        if(globalThis.window?.MemoryRecall?.searchHistoryMessages && /记得|上次|之前|以前|那天|当初|曾经|前几天|remember|last time|earlier/i.test(query)){
+            var scanStart=Math.max(0,cutoff-400);
+            var searchRows=valid.slice(scanStart).map(function(m){var line=dateHistoryLine(m);var text=line.content.slice(line.content.indexOf('\n')+1);return Object.assign({},m,{text:text,content:text});});
+            var hits=window.MemoryRecall.searchHistoryMessages(searchRows,query.slice(query.indexOf('\n')+1),{excludeRecent:limit,maxScan:400,maxItems:2});
+            var ids=new Set(selected);var recall=[];
+            hits.forEach(function(hit){var index=scanStart+hit.index,m=valid[index];if(m&&!ids.has(m)){ids.add(m);recall.push({index:index,item:Object.assign({},m,{__dateHistoricalReference:true})});}});
+            // Keep chronological order for both original and recalled lines.
+            return selected.map(function(m){return {index:valid.indexOf(m),item:m};}).concat(recall).sort(function(a,b){return a.index-b.index;}).map(function(x){return x.item;});
+        }
+        return selected;
+    }
+    function buildSceneApiMessages(system, records, instruction) {
+        if (!window.PhoneAPI || typeof window.PhoneAPI.validateMessages !== 'function') return null;
+        var recent = records.map(dateHistoryLine).filter(Boolean);
+        var last = recent.at(-1);
+        var tail = instruction ? [{role:'user',content:instruction}] : (!last || last.role === 'assistant' ? [{role:'user',content:'(继续当前线下剧情)'}] : []);
+        // Latest line is mandatory, especially a newly saved user action. Older context
+        // may fit as complete lines only; mandatory persona/lore/memory never get cut.
+        // The current offline user action is the actual message, not a history annotation.
+        // Preserve its exact text across SEND and retry; prior entries retain mode labels.
+        var lastRecord = records.slice().reverse().find(function(m){return dateHistoryLine(m);});
+        var currentAction = last && last.role === 'user' && lastRecord && lastRecord.mode === 'date' && !instruction;
+        var picked=new Map();
+        if(last)picked.set(recent.length-1,currentAction?{role:last.role,content:last.content.slice(last.content.indexOf('\n')+1)}:last);
+        function assemble(){return [{role:'system',content:system}].concat(Array.from(picked).sort(function(a,b){return a[0]-b[0];}).map(function(entry){return entry[1];}),tail);}
+        if (!window.PhoneAPI.validateMessages(assemble()).ok) return null;
+        // Preserve the freshest completed offline beat before incidental online history, without cutting prose.
+        var sceneAnchor=-1;
+        for(var j=recent.length-2;j>=0;j--)if(recent[j].role==='assistant' && recent[j].content.startsWith('【此前线下剧情')){sceneAnchor=j;break;}
+        if(sceneAnchor>=0){picked.set(sceneAnchor,recent[sceneAnchor]);if(!window.PhoneAPI.validateMessages(assemble()).ok)picked.delete(sceneAnchor);}
+        for(var i=recent.length-2;i>=0;i--){
+            if(picked.has(i)||recent[i].content.startsWith('【旧事回忆'))continue;
+            picked.set(i,recent[i]);
+            if(!window.PhoneAPI.validateMessages(assemble()).ok){picked.delete(i);break;}
+        }
+        // Recalled history is optional; mandatory source, most recent scene, and latest action win all budget conflicts.
+        for(var k=recent.length-2;k>=0;k--){if(!recent[k].content.startsWith('【旧事回忆'))continue;picked.set(k,recent[k]);if(!window.PhoneAPI.validateMessages(assemble()).ok)picked.delete(k);}
+        return assemble();
+    }
+
+    function buildSystemPrompt(source, promptHistory, sceneFormat, profile, currentRole, sceneOverride) {
         // Build from the same fresh saved role/protocol/activated lore used online.
         // Never truncate a user's persona into a generic offline placeholder.
         var persona = source.persona;
@@ -4002,7 +4221,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
         parts.push('');
         parts.push('【线下沉浸式剧情模式 · 最高优先级】');
-        parts.push('当前场景：' + (sceneName || '未指定') + '。面对面相处，按小说叙事推进。');
+        var currentScene = dateSceneContext(sceneOverride);
+        parts.push('当前场景：' + currentScene.name + '。面对面相处，按小说叙事推进。');
+        if (currentScene.detail) parts.push('【用户明确设置的当下场景信息】' + currentScene.detail + '。自然融入剧情，不要机械复述。');
         parts.push('写作要求：');
         var wo = writingOpts;
         var wb = wo.wordBase || 600;
@@ -4026,17 +4247,17 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         parts.push('');
         parts.push('【你的人设】');
         parts.push('你是' + charName + '。');
-        parts.push(persona);
+        if (!source.expandedProtocol.includes(persona)) parts.push(persona);
         if (tone) {
             parts.push('');
             parts.push('【该角色本人在档案中保存的聊天语气】');
-            parts.push(tone);
+            if (!source.expandedProtocol.includes(tone)) parts.push(tone);
         }
         var activeCharacterStyle = selectedCharacterStyles()[0];
         if (activeCharacterStyle && activeCharacterStyle.prompt) {
             parts.push('');
             parts.push('【当前角色回复文风预设：「' + capText(activeCharacterStyle.name || '自定义角色文风', 60) + '」】');
-            parts.push(capText(activeCharacterStyle.prompt, 1200));
+            parts.push(String(activeCharacterStyle.prompt));
             parts.push('此预设只调整叙述节奏、描写密度、台词口吻与段落风格；不得覆盖上方角色人设、既有经历、关系设定、世界书及记忆，也不要为了套用风格而写成固定模板。');
         }
 
@@ -4045,63 +4266,15 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         if (source.worldbook) {
             parts.push('');
             parts.push('【世界书 · 角色已知的世界背景】');
-            parts.push(source.worldbook);
+            if (!source.expandedProtocol.includes(source.worldbook)) parts.push(source.worldbook);
+            else parts.push('已完整展开于上方全局协议的世界书部分，按原文执行。');
         }
 
-        // 长期记忆（精简版：fixed + confirmed，按重要性取前 12 条）
-        var memLines = [];
-        try {
-            var mems = _storage ? _storage.getMemories(roleId) : [];
-            var usable = (Array.isArray(mems) ? mems : []).filter(function (m) {
-                return m && m.content && (m.status === 'fixed' || !m.status || m.status === 'confirmed');
-            });
-            usable.sort(function (a, b) { return (Number(b.importance) || 3) - (Number(a.importance) || 3); });
-            usable.slice(0, 12).forEach(function (m) { memLines.push('· ' + m.content); });
-        } catch (e) {}
-        var oldMem = (character.memory || '').trim();
-        if (oldMem && oldMem !== '暂无记忆') memLines.push('· ' + oldMem);
-        parts.push('');
-        parts.push('【你记得的事】');
-        parts.push(memLines.length ? capText(memLines.join('\n'), 2000) : '暂无');
-
-        // 关于用户
-        try {
-            var storedProfile = JSON.parse(localStorage.getItem('myProfile') || '{}') || {};
-            var myProfile = storedProfile;
-            if (window.MaskSystem && typeof MaskSystem.getActiveIdentity === 'function') {
-                try {
-                    var identity = MaskSystem.getActiveIdentity(storedProfile);
-                    if (identity && identity.profile) myProfile = identity.profile;
-                } catch (_) {}
-            }
-            var facts = [];
-            if (myProfile.nickname || myProfile.name) facts.push('称呼：' + (myProfile.nickname || myProfile.name));
-            if (myProfile.age) facts.push('年龄：' + myProfile.age + '岁');
-            if (myProfile.hobbies) facts.push('爱好：' + myProfile.hobbies);
-            if (myProfile.likes) facts.push('喜欢：' + myProfile.likes);
-            if (myProfile.dislikes) facts.push('讨厌：' + myProfile.dislikes);
-            var userPersona = String(myProfile.about || myProfile.persona || '').trim();
-            if (userPersona) facts.push('本人设定：' + userPersona);
-            if (myProfile.sign && myProfile.sign !== userPersona) facts.push('签名：' + myProfile.sign);
-            parts.push('');
-            parts.push('【对面这个人】');
-            parts.push(facts.length ? capText(facts.join('\n'), 800) : '（暂无资料，像认识很久的人一样相处）');
-        } catch (e) {}
-
-        // 最近对话（线上线下连贯：直接取 chat_history 最近 12 条）
-        var recent = promptHistory.slice(-12);
-        var dialogLines = [];
-        recent.forEach(function (m) {
-            var t = String(m.text || m.content || '').trim();
-            if (!t) return;
-            t = t.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<narratage>[\s\S]*?<\/narratage>/gi, '').trim();
-            if (!t) return;
-            var who = (m.role === 'user' || m.role === 'sent') ? '你' : charName;
-            dialogLines.push(who + '：' + capText(t, 500));
-        });
-        parts.push('');
-        parts.push('【最近发生的事（线上与线下的连续剧情）】');
-        parts.push(dialogLines.length ? capText(dialogLines.join('\n'), 4000) : '（刚开始）');
+        var memory = dateConfirmedMemoryText(currentRole || character);
+        if (memory && !source.expandedProtocol.includes(memory)) parts.push('【你记得的事】\n' + memory);
+        else if (!memory) parts.push('【你记得的事】暂无');
+        parts.push('【对面这个人】\n' + (dateUserFacts(profile || dateActiveUserProfile()) || '（暂无资料，不编造）'));
+        parts.push('【连续剧情】最近记录以下方独立对话消息传递，线上消息仅作为已经发生的文字交流背景，不要当成面对面动作。线下历史的场景名称是过去发生的场景，续写以当前场景为准。不要复述记录标签。');
 
         return source.expandedProtocol + '\n\n' + parts.join('\n');
     }
@@ -4128,9 +4301,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             last.time === candidate.time && last.text === candidate.text);
     }
     async function requestReply(nudge, rewriteIndex, selectedCandidate) {
+        var epoch = ++sceneRequestEpoch;
         var cfg = resolveApiConfig();
         if (isPreview && !String(cfg.apiKey || '').trim()) {
-            localReplySim(rewriteIndex);
+            localReplySim(rewriteIndex, epoch);
             return;
         }
         try {
@@ -4138,11 +4312,13 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 toast('尚未配置聊天 API，本轮没有生成角色回复');
                 return;
             }
-            await generateSceneReply(cfg, nudge, rewriteIndex, selectedCandidate);
+            await generateSceneReply(cfg, nudge, rewriteIndex, selectedCandidate, epoch);
         } catch (error) {
-            removeStreaming();
-            toast('剧情生成中断，请稍后重试');
+            if (epoch === sceneRequestEpoch && replyOwnerIsCurrent()) {
+                removeStreaming(); toast('剧情生成中断，请稍后重试');
+            }
         } finally {
+            if (epoch !== sceneRequestEpoch || !replyOwnerIsCurrent()) return;
             setSending(false);
             if (selectedCandidate && replyOwnerIsCurrent() && latestSavedCandidateMatches(selectedCandidate)) {
                 appendSys('候选已发送，角色还没回复。到「剧情操作 → 继续剧情」可重试，不会重复发送。');
@@ -4184,82 +4360,48 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         return '本轮生成未完成，可以稍后继续剧情。';
     }
 
-    function generateSceneReply(cfg, nudge, rewriteIndex, selectedCandidate) {
+    function generateSceneReply(cfg, nudge, rewriteIndex, selectedCandidate, epoch) {
         var rewriting = rewriteIndex != null;
         var rejected = false;
         function stillCurrent() {
-            if (window.__MAO_ACCOUNT_SCOPE__ !== sceneAccountScope ||
-                (sceneAccountScope && !sceneAccountScope.ready) || !characterExists(roleId) ||
-                (selectedCandidate && (replyPageHidden || new URLSearchParams(location.search).get('id') !== params.get('id')))) rejected = true;
+            if (epoch !== sceneRequestEpoch || !replyOwnerIsCurrent()) rejected = true;
             return !rejected;
         }
-        // Keep the original on disk until a complete replacement passes validation.
-        var promptHistory = rewriting ? history.slice(0, rewriteIndex) : loadHistory();
+        // Every reply/rewrite owns the exact same persisted history snapshot.
+        // Never attach a delayed reply to a newer external message or rewritten scene.
+        var baseHistory = loadHistory();
+        var baseRaw = JSON.stringify(baseHistory);
+        if (!stillCurrent() || JSON.stringify(history) !== baseRaw) {
+            if (stillCurrent()) { renderAll(baseHistory); toast('聊天记录已更新，请确认剧情后重试'); }
+            return;
+        }
+        var contextKey = sceneContextKey();
+        function historyStillCurrent() { return JSON.stringify(loadHistory()) === baseRaw && sceneContextKey() === contextKey; }
+        var promptHistory = rewriting ? baseHistory.slice(0, rewriteIndex) : baseHistory;
         if (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate, promptHistory)) return;
         const currentRole = readRoles().find(function(item) {
             return item && String(item.id) === String(roleId);
         }) || null;
-        var savedUserName = '';
-        try {
-            var savedProfile = JSON.parse(localStorage.getItem('myProfile') || '{}') || {};
-            if (window.MaskSystem && typeof MaskSystem.getActiveIdentity === 'function') {
-                try {
-                    var savedIdentity = MaskSystem.getActiveIdentity(savedProfile);
-                    if (savedIdentity && savedIdentity.profile) savedProfile = savedIdentity.profile;
-                } catch (_) {}
-            }
-            savedUserName = String(savedProfile.nickname || savedProfile.name || '');
-        } catch (_) {}
+        var profile = dateActiveUserProfile();
+        var rewriteRow=rewriting?baseHistory[rewriteIndex]:null;
+        var sceneOverride=rewriting&&rewriteRow?{name:rewriteRow.scene||'未指定',session:rewriteRow.dateSceneSessionId||rewriteRow.arrivalJourneyId||''}:null;
         const sourceResolver = window.MAOMAOChatRoleContext;
-        // 统一上下文协调（赴约/线下写作）：账号与角色身份验证经 ContextAssembler，
-        // envelope 经 buildSavedSourceEnvelope 直通（内部含账号作用域校验、绑定桥、
-        // 注入策略）；赴约业务（叙事、文风、历史快照、界面）仍归本应用。协调模块
-        // 缺失或硬失败时本轮停止，禁止回退页面内旧算法。
-        const sourceAssembler = window.MAOMAOContextAssembler;
-        let source;
-        if (sourceAssembler && typeof sourceAssembler.build === 'function') {
-            const built = sourceAssembler.build({
-                scene: 'offline-writing',
-                accountId: (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '',
-                actingRoleId: String(currentRole && currentRole.id || ''),
-                conversationId: String(roleId),
-                socialRole: currentRole,
-                envelope: {
-                    role:currentRole, storage:localStorage, conversationId:roleId,
-                    contextPolicy:window.ChatContextPolicy,
-                    currentText:String(nudge || '') + ' ' + String(sceneName || ''),
-                    recentMessages:promptHistory, userName:savedUserName,
-                    defaultProtocol:window.MAOMAO_RP_DEFAULT_PROTOCOL
-                }
-            });
-            source = built.ok ? built.sections.sourceEnvelope : {ok:false, code:built.code};
-        } else if (sourceResolver && typeof sourceResolver.buildSavedSourceEnvelope === 'function') {
-            console.error('[ChatPersonaSources] context assembler unavailable');
-            toast('上下文协调模块不可用，本轮已停止');
-            return;
-        } else {
-            source = {ok:false, code:'resolver'};
-        }
+        const source = currentRole ? buildDateSourceEnvelope(currentRole, promptHistory, nudge, profile, sceneOverride) : {ok:false,code:'role'};
         if (!source.ok) {
             toast('角色档案、伴侣协议或世界书未完整加载（' + source.code + '），本轮已停止');
             return;
         }
         // The scene may have been open for hours. Use the latest saved role.
-        character = currentRole;
-        charName = String(currentRole.name || 'TA');
+        refreshDateIdentity(currentRole);
         var sceneFormat = dateSceneFormat(cfg);
-        var apiMessages = [{ role: 'system', content: buildSystemPrompt(source, promptHistory, sceneFormat) }];
-        promptHistory.slice(-12).forEach(function (m) {
-            var t = String(m.text || m.content || '').trim();
-            if (!t) return;
-            t = capText(t, 800);
-            if (m.role === 'user' || m.role === 'sent') apiMessages.push({ role: 'user', content: t });
-            else if (m.role === 'assistant' || m.role === 'received') apiMessages.push({ role: 'assistant', content: t });
-        });
-        if (nudge) apiMessages.push({ role: 'user', content: nudge });
-        // 防呆：末条是 assistant 时补一条 user
-        var last = apiMessages[apiMessages.length - 1];
-        if (last && last.role === 'assistant') apiMessages.push({ role: 'user', content: '(继续)' });
+        var apiMessages = buildSceneApiMessages(buildSystemPrompt(source, promptHistory, sceneFormat, profile, currentRole, sceneOverride), selectOfflineSceneHistory(promptHistory,12,sceneOverride), nudge);
+        if (!apiMessages) {
+            appendSys('完整角色资料与最新剧情超过本地请求容量，未请求 API；原剧情保留。可调整可选上下文后继续。');
+            return;
+        }
+        if (!sourceResolver || typeof sourceResolver.validateFinalApiMessages !== 'function') {
+            toast('角色资料校验模块未准备好，本轮已停止'); return;
+        }
 
         const deliveryCheck = sourceResolver.validateFinalApiMessages({
             role:currentRole,speakerId:roleId,persona:source.persona,tone:source.tone,
@@ -4283,7 +4425,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             topP: cfg.topP,
             reportPrimaryCapacityError: true,
             verifyDispatch: function () {
-                if (!stillCurrent() || (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate))) throw new Error('SCENE_OWNER_CHANGED');
+                if (!stillCurrent() || !historyStillCurrent() || (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate))) throw new Error('SCENE_OWNER_CHANGED');
             },
             onPaint: function (text) {
                 if (!stillCurrent()) return;
@@ -4293,8 +4435,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 paintStream(text);
             }
         }).then(async function (result) {
-            if (!stillCurrent() || (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate))) {
+            if (!stillCurrent()) return;
+            if (!historyStillCurrent() || (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate))) {
                 removeStreaming();
+                renderAll();
                 toast('账号、角色或对话已更新，迟到的回复未保存');
                 return;
             }
@@ -4317,7 +4461,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 if (rewriting || selectedCandidate || envelope || sceneFormat.rounds === 4 || !fullText) removeStreaming();
                 if (fullText && !rewriting && !selectedCandidate && !envelope && sceneFormat.rounds !== 4) {
                     appendSys('连接中断，以上为已写出的内容');
-                    var aiPartial = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
+                    var aiPartial = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: (dateSceneContext().name !== '未指定' ? dateSceneContext().name : undefined), dateSceneSessionId: dateSceneIdentity().session || undefined };
                     var previousHistory = history.slice();
                     history.push(aiPartial);
                     if (!await saveHistory(history, previousHistory)) {
@@ -4344,12 +4488,15 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 return;
             }
             if (scene) fullText = scene.text;
+            if (!scene || scene.pairs.some(function(pair){return !pair.en;})) {
+                toast(sceneFormat.bilingual?'本轮部分旁白未返回英文，已保留中文原文；未额外请求 API。':'当前生成上限较低，旁白可能没有英文配对；已保留原文，未额外请求 API。');
+            }
             if (!fullText) {
                 removeStreaming();
                 appendSys('这一幕没有写出内容，再试一次吧');
                 return;
             }
-            var aiMsg = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
+            var aiMsg = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: (dateSceneContext().name !== '未指定' ? dateSceneContext().name : undefined), dateSceneSessionId: dateSceneIdentity().session || undefined };
             if (scene && scene.pairs.some(function (pair) { return pair.en; })) aiMsg.dateNarrationPairs = scene.pairs;
             var previousHistory = history.slice();
             if (rewriting) {
@@ -4436,6 +4583,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     var activeReplyKey = '';
     var replyPageHidden = false;
     var replyRequestEpoch = 0;
+    var sceneRequestEpoch = 0;
 
     function setReplyOptionsStatus(text, isError) {
         if (!replySuggestionsStatus) return;
@@ -4454,17 +4602,37 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         if (replySuggestionsPanel) replySuggestionsPanel.hidden = false;
         if (replyOptionsBtn) replyOptionsBtn.setAttribute('aria-expanded','true');
     }
+    function dateSourceSnapshot() {
+        var role = readRoles().find(function(item){return item && String(item.id) === String(roleId);}) || (isPreview ? character : null);
+        if (!role) return null;
+        // Snapshot only source-relevant fields. Never copy avatars or API secrets.
+        return [roleId,window.MaskSystem?.getActiveId?.() || '',dateSceneContext(),dateSceneIdentity(),
+            [role.name,role.persona,role.prompt,role.tone,role.speechStyle,role.speech,role.memory,role.worldBookIds,role.encounterOrigin],
+            dateUserFacts(dateActiveUserProfile()),dateConfirmedMemoryText(role),localStorage.getItem('phone_worldbooks'),
+            localStorage.getItem('chat_worldbooks_'+roleId),localStorage.getItem('chat_rp_protocol_')];
+    }
     function replyOptionKey() {
-        var mask = window.MaskSystem?.getActiveId?.() || '';
-        var cfg = resolveApiConfig();
-        return JSON.stringify([roleId,mask,cfg.baseUrl,cfg.model,selectedReplyStyles(),
-            history.length,history.slice(-10).map(function(item){return [item.mid,item.time,item.text||item.content];})]);
+        var source = dateSourceSnapshot();
+        if (!source) return '';
+        var cfg = resolveApiConfig(),saved = loadHistory();
+        return JSON.stringify([source,cfg.baseUrl,cfg.model,selectedReplyStyles(),
+            saved.length,selectOfflineSceneHistory(saved,12).map(function(item){return [item.mid,item.time,item.role,item.mode,item.scene,item.text||item.content];})]);
+    }
+    function sceneContextKey() {
+        return JSON.stringify([dateSourceSnapshot(),writingOpts.wordBase,writingOpts.preset,writingOpts.userPersona,
+            writingOpts.charPersona,writingOpts.initiator,selectedCharacterStyles()]);
     }
     function replyOwnerIsCurrent() {
         return !replyPageHidden && window.__MAO_ACCOUNT_SCOPE__ === sceneAccountScope &&
             (!sceneAccountScope || sceneAccountScope.ready) &&
             (isPreview || characterExists(roleId)) &&
-            new URLSearchParams(location.search).get('id') === params.get('id');
+            (function(){
+                var live = new URLSearchParams(location.search);
+                var liveId = live.get('id');
+                // Desktop entry resolves and later writes its selected role into the URL.
+                if (liveId !== String(roleId) && !(liveId === null && !hasExplicitRole) && !(isPreview && liveId === params.get('id'))) return false;
+                return ['scene','journey','arrived','preview'].every(function(key){return live.get(key) === params.get(key);});
+            })();
     }
     function replyOptionIsCurrent(key) {
         return replyOwnerIsCurrent() && key === replyOptionKey();
@@ -4526,42 +4694,39 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             // A native button click (including keyboard activation) is an
             // explicit send, but never reads or writes the composer's draft.
             card.addEventListener('click', function () {
-                if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); return; }
+                if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); toast('场景或角色资料已更新，请重新 GEN'); return; }
                 send({text:option.draft || option.text,key:key});
             });
             replySuggestionsList.appendChild(card);
         });
     }
-    function buildReplyOptionMessages(styles) {
-        var characterPrompt = capText(String(character.persona || character.prompt || '一个真实、有生活气息的人。').trim(), 3500);
+    function buildReplyOptionMessages(styles, currentRole, source, profile, promptHistory) {
+        var currentName = String(currentRole.name || charName);
+        var currentScene = dateSceneContext();
+        var characterPrompt = String(source.persona || '').trim();
         var system = [
             '你是互动小说里的“用户回复建议器”，不是正在扮演角色的人。根据当前线下剧情，为用户生成 3 条可由用户审阅后发给角色的独立回应。',
-            '当前角色：' + charName + '。当前场景：' + (sceneName || '未指定') + '。',
+            '当前角色：' + currentName + '。当前场景：' + currentScene.name + '。' + (currentScene.detail ? '用户明确设置的当下场景信息：' + currentScene.detail + '。' : ''),
             '角色人设（仅用于理解对方，不要代替角色作答）：\n' + characterPrompt,
+            source.tone ? '角色语气：\n' + source.tone : '',
+            source.worldbook ? '当前角色已挂载并触发的世界书（背景资料，不要扮演角色）：\n' + source.worldbook : '',
+            '用户当前身份/面具（据此建议用户自己的回应）：\n' + (dateUserFacts(profile) || '暂无资料，不要编造。'),
+            '该角色已确认的长期记忆（用于理解过去共同经历，不要虚构）：\n' + (dateConfirmedMemoryText(currentRole) || '暂无'),
             '回应写给角色本人，不是写给读者。中文自然表达，人物行动不加引号，台词值也不加外层引号，由界面加中文引号。每条通常 1–3 句，互相独立，都遵循当前已选文风，不可代替用户做重大承诺、决定关系走向或编造其经历。',
             '只返回合法 JSON 对象，options 必须恰有 3 项，每项包含 action 和 dialogue 两个字符串，按以下顺序：第一项动作和台词均非空；第二项只写动作，dialogue 为 ""；第三项只写台词，action 为 ""。不要添加 Markdown、序号或 JSON 外说明。',
             '已选的用户文风必须适用于三条候选：',
             styles.map(function (style, index) {
                 return (index + 1) + '. 风格名称：' + style.name + '\n文风要求：' + style.prompt;
             }).join('\n')
-        ].join('\n\n');
-        var messages = [{ role: 'system', content: system }];
-        history.slice(-10).forEach(function (item) {
-            var text = String(item.text || item.content || '').trim();
-            if (!text) return;
-            text = capText(text, 900);
-            if (item.role === 'user' || item.role === 'sent') messages.push({ role: 'user', content: text });
-            else if (item.role === 'assistant' || item.role === 'received') messages.push({ role: 'assistant', content: text });
-        });
-        messages.push({
-            role: 'user',
-            content: '请结合最近剧情与当前文风，为我生成 3 条适合我回复' + charName + '的候选，严格按动作加台词、仅动作、仅台词的顺序。只输出约定的 JSON。'
-        });
-        return messages;
+        ].filter(Boolean).join('\n\n');
+        var instruction = '请结合最近剧情与当前文风，为我生成 3 条适合我回复' + currentName + '的候选，严格按动作加台词、仅动作、仅台词的顺序。只输出约定的 JSON。';
+        return buildSceneApiMessages(system, selectOfflineSceneHistory(promptHistory,10), instruction);
     }
     function generateReplyOptions(force) {
         if (!historyReady || historyMutationPending || sending || !replyOwnerIsCurrent()) return;
+        if (!generatingReplyOptions && JSON.stringify(loadHistory()) !== JSON.stringify(history)) renderAll();
         var key = replyOptionKey();
+        if (!key) return;
         if (generatingReplyOptions) {
             if (key === activeReplyKey) showReplyOptionsPanel();
             return;
@@ -4591,6 +4756,25 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             if (replySuggestionsList) replySuggestionsList.innerHTML = '';
             return;
         }
+        var currentRole = readRoles().find(function(item){return item && String(item.id) === String(roleId);}) || (isPreview ? character : null);
+        var profile = dateActiveUserProfile();
+        var promptHistory = loadHistory();
+        var source = !currentRole ? {ok:false,code:'role'} : (isPreview ? {ok:true,persona:String(currentRole.persona || '预览角色'),tone:'',worldbook:''}
+            : buildDateSourceEnvelope(currentRole, promptHistory, '', profile));
+        if (!currentRole || !source.ok || !window.PhoneAPI || typeof window.PhoneAPI.validateMessages !== 'function') {
+            latestReplyOptions = []; latestReplyKey = '';
+            if (replySuggestionsList) replySuggestionsList.innerHTML = '';
+            setReplyOptionsStatus('未能确认当前角色资料或请求校验，未请求 API。请重新进入赴约后重试。', true);
+            return;
+        }
+        refreshDateIdentity(currentRole);
+        var messages = buildReplyOptionMessages(styles, currentRole, source, profile, promptHistory);
+        if (!messages) {
+            latestReplyOptions = []; latestReplyKey = '';
+            if (replySuggestionsList) replySuggestionsList.innerHTML = '';
+            setReplyOptionsStatus('完整角色资料与候选上下文超过本地请求容量，未请求 API；原剧情与草稿保留。', true);
+            return;
+        }
         generatingReplyOptions = true;
         activeReplyKey = key;
         var requestEpoch = ++replyRequestEpoch;
@@ -4605,7 +4789,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             baseUrl: cfg.baseUrl || 'https://api.openai.com/v1',
             apiKey: cfg.apiKey,
             model: cfg.model || 'gpt-3.5-turbo',
-            messages: buildReplyOptionMessages(styles),
+            messages: messages,
             verifyDispatch: function () {
                 if (requestEpoch !== replyRequestEpoch || !replyOptionIsCurrent(key)) throw new Error('REPLY_OPTION_OWNER_CHANGED');
             },
@@ -4656,6 +4840,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     if (refreshReplyOptions) refreshReplyOptions.addEventListener('click', function () { generateReplyOptions(true); });
     window.addEventListener('pagehide', function () {
         replyPageHidden = true;
+        ++sceneRequestEpoch;
+        if (sending) { removeStreaming(); setSending(false); }
         ++replyRequestEpoch;
         generatingReplyOptions = false;
         activeReplyKey = '';
@@ -4717,12 +4903,15 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
     async function send(candidate) {
         var text = String(candidate ? candidate.text : (input.value || '')).trim();
-        if (!historyReady || historyMutationPending || !text || sending || generatingReplyOptions ||
+        if (!historyReady || historyMutationPending || !text || sending || generatingReplyOptions || !replyOwnerIsCurrent() ||
             (candidate && !replyOptionIsCurrent(candidate.key))) return;
+        if (JSON.stringify(loadHistory()) !== JSON.stringify(history)) {
+            renderAll();closeReplyOptionsPanel(true);toast('聊天记录已更新，请确认剧情后重试');return;
+        }
         closeReplyOptionsPanel();
         setSending(true);
 
-        var userMsg = { role: 'user', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined };
+        var userMsg = { role: 'user', text: text, time: Date.now(), mode: 'date', scene: (dateSceneContext().name !== '未指定' ? dateSceneContext().name : undefined), dateSceneSessionId: dateSceneIdentity().session || undefined };
         if (candidate) {
             userMsg.mid = 'date-gen-' + (window.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
             userMsg.dateGenCandidate = true;
@@ -4735,7 +4924,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             if (candidate && replyOptionIsCurrent(candidate.key)) showReplyOptionsPanel();
             return;
         }
-        if (candidate && !replyOwnerIsCurrent()) {
+        if (!replyOwnerIsCurrent()) {
             setSending(false);
             return;
         }
@@ -4750,7 +4939,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     /* ---------- 三颗行动钮 ---------- */
     // 让 TA 继续：不发用户新消息，以瞬态指令「(请继续)」让角色接着写
     function actContinue() {
-        if (!historyReady || historyMutationPending || sending || generatingReplyOptions) return;
+        if (!historyReady || historyMutationPending || sending || generatingReplyOptions || !replyOwnerIsCurrent()) return;
         // A failed candidate turn is already saved as the latest user line.
         // Retry only its reply, not another user line or a different role.
         var persisted = loadHistory();
@@ -4767,9 +4956,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     }
     // 保存：把当前线下模式剧情导出为 .txt 文稿下载
     function actSave() {
+        if (!historyReady || !replyOwnerIsCurrent()) return;
         var lines = ['线下模式 · ' + charName, '导出于 ' + new Date().toLocaleString('zh-CN'), ''];
         var lastSceneSaved = '';
-        history.forEach(function (m) {
+        loadHistory().forEach(function (m) {
             if (!m || m.mode !== 'date') return;   // 导出的是线下剧情文稿，不混入线上聊天
             var t = String(m.text || m.content || '').trim();
             if (!t) return;
@@ -4869,7 +5059,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     }
 
     function rerollMsg(idx) {
-        if (!historyReady || historyMutationPending || sending || generatingReplyOptions) return;
+        if (!historyReady || historyMutationPending || sending || generatingReplyOptions || !replyOwnerIsCurrent()) return;
         var m = history[idx];
         if (!m || m.mode !== 'date' || !(m.role === 'assistant' || m.role === 'received')) {
             toast('没有可以重写的回复');
@@ -4912,11 +5102,12 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         editAnchor.before(box);
 
         btnSave.addEventListener('click', async function () {
-            if (!historyReady || historyMutationPending || sending) return;
+            if (!historyReady || historyMutationPending || sending || !replyOwnerIsCurrent()) return;
             var v = ta.value.trim();
             if (!v) { toast('内容不能为空'); return; }
             var next = history.slice();
             next[idx] = Object.assign({}, next[idx], { text: v });
+            if (Object.prototype.hasOwnProperty.call(next[idx],'content')) next[idx].content=v;
             if (v !== String(m.text || '')) delete next[idx].dateNarrationPairs;
             if (!await saveHistory(next, history)) {
                 // Keep the unsaved edit and its original baseline. A retry must
@@ -4938,8 +5129,12 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
     // 删除：从剧情与聊天记录中移除这条回复
     async function deleteMsg(idx) {
-        if (!historyReady || historyMutationPending || sending) return;
-        if (history[idx]) {
+        if (!historyReady || historyMutationPending || sending || !replyOwnerIsCurrent()) return;
+        var target=history[idx];
+        if(!target || target.mode!=='date' || !['assistant','received'].includes(target.role))return;
+        if(!confirm('删除这条剧情回复？'))return;
+        if(!replyOwnerIsCurrent() || JSON.stringify(loadHistory())!==JSON.stringify(history)){renderAll();toast('聊天记录已更新，请确认后重试');return;}
+        if (history[idx]===target) {
             var previousHistory = history.slice();
             history.splice(idx, 1);
             if (!await saveHistory(history, previousHistory)) {
@@ -4990,17 +5185,17 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         await initScene();   // 补全演示内容（已有真实对话时不做任何改动）
         historyReady = true;
         renderAll();
-        if (sceneName && !arrived) {
+        if (sceneName && !arrived && !history.some(function(m){return m && m.mode==='date' && m.scene===sceneName;})) {
             // 普通长线下入口携带场景时，预填一条可编辑的行动；短线下到达后直接自动开始剧情。
             input.value = '来到了' + sceneName + '，远远就看到了' + charName + '的身影……';
             setTimeout(function () { try { input.focus(); } catch (e) {} }, 300);
         }
-        if (arrived && !isPreview) {
+        if (arrived && !isPreview && journeyId && newArrivalStarted) {
             var dateMessagesAfterArrival = history.filter(function (m) { return m && m.mode === 'date'; });
             var lastArrivalMessage = dateMessagesAfterArrival[dateMessagesAfterArrival.length - 1];
-            if (lastArrivalMessage && lastArrivalMessage.role === 'user' && lastArrivalMessage.arrivalStart) {
+            if (lastArrivalMessage && lastArrivalMessage === history.at(-1) && lastArrivalMessage.role === 'user' && lastArrivalMessage.arrivalStart && String(lastArrivalMessage.arrivalJourneyId) === journeyId) {
                 setTimeout(function () {
-                    if (!sending) {
+                    if (!sending && replyOwnerIsCurrent() && JSON.stringify(loadHistory()) === JSON.stringify(history)) {
                         setSending(true);
                         requestReply(null);
                     }
@@ -5038,8 +5233,8 @@ window.__dateRoleSnow = (function(){
   if (!drawer || !page) return;
   var D = { snow: true, haptic: true, bg: true, placeEn: 'SAPPORO / CAFE', placeZh: '札幌 / 咖啡馆', weatherEn: '-2°C / SNOW', weatherZh: '-2℃ / 雪', paperColor: '#f7f7f7', wash: 92, charColor: '#111111', userColor: '#333333', narrationColor: '#999999', lineHeight: 2.1, letterSpacing: 1.5, avatarVisible: 'yes', avatarShape: 'square', avatarSize: 36, nameSize: 13, infoGap: 12, nameColor: '#111111', frameColor: '#c0c0c0', metaZh: false, codeZh: false };
   var V5KEY = 'date_v5_scene_opts';
-  function load() { try { return Object.assign({}, D, JSON.parse(localStorage.getItem(V5KEY) || '{}')); } catch (e) { return Object.assign({}, D); } }
-  function save() { try { localStorage.setItem(V5KEY, JSON.stringify(S)); } catch (e) {} }
+  function load(){try{var raw=JSON.parse(localStorage.getItem(V5KEY)||'{}')||{},own=window.__dateSceneMetadata?.get()||{};var value=Object.assign({},D,raw);delete value.sceneMetadataV1;['placeEn','placeZh','weatherEn','weatherZh'].forEach(function(k){value[k]=typeof own[k]==='string'?own[k]:D[k]});return value;}catch(e){return Object.assign({},D);}}
+  function save(){try{var raw=JSON.parse(localStorage.getItem(V5KEY)||'{}')||{}; Object.keys(S).forEach(function(k){if(!['placeEn','placeZh','weatherEn','weatherZh','sceneMetadataV1'].includes(k))raw[k]=S[k];});localStorage.setItem(V5KEY,JSON.stringify(raw));}catch(e){}}
   var S = load();
   var savedRaw = {}; try { savedRaw = JSON.parse(localStorage.getItem(V5KEY) || '{}') || {}; } catch (_) {}
   var bridge = window.__dateWopts;
@@ -5111,7 +5306,7 @@ window.__dateRoleSnow = (function(){
       e.textContent = S[e.dataset.read] + (e.dataset.unit || '');
     });
   }
-  function change(k, v) { S[k] = v; save(); applyScene(); }
+  function change(k,v){if(window.__dateSceneMetadata?.fields.includes(k)&&!window.__dateSceneMetadata.set({[k]:v})){S=load();applyScene();return;}S[k]=v;save();applyScene();}
   var snowToggle=$('snowToggle');
   if(snowToggle)snowToggle.onclick=function(){
     var on=!window.__dateRoleSnow.get(S.snow);
@@ -5147,7 +5342,7 @@ window.__dateRoleSnow = (function(){
     var countSuspended = false;
     function syncCount() {
       if (document.hidden || countSuspended) return;
-      var text = String(recordStory.children.length).padStart(2, '0');
+      var text = String(recordStory.querySelectorAll('.text-block').length + (Number(recordStory.dataset.dateOmitted)||0)).padStart(2, '0');
       if (rc.textContent !== text) rc.textContent = text;
     }
     var countObserver = new MutationObserver(syncCount);
@@ -5301,7 +5496,7 @@ window.__dateRoleSnow = (function(){
   ['addMy','addChar'].forEach(function(id){ $(id).onclick=function(){openPreset(id==='addMy'?'replyStyles':'characterStyles',null,this);}; });
   clickIf('uploadBg', 'bgImageBtn'); clickIf('clearBg', 'bgClearBtn');
   var rb = $('resetBtn'); if (rb) rb.onclick = function () { if (confirm('恢复默认设置？')) {
-    S = Object.assign({}, D); window.__dateRoleSnow.set(S.snow); save(); applyScene(); renderAll();
+    if(!window.__dateSceneMetadata?.set(D))return;S = Object.assign({}, D); window.__dateRoleSnow.set(S.snow); save(); applyScene(); renderAll();
     if(window.__dateSnow)window.__dateSnow.reload();
     if (bridge && bridge.set) {
       bridge.set('charTextColor', D.charColor); bridge.set('userTextColor', D.userColor);
@@ -5321,7 +5516,7 @@ window.__dateRoleSnow = (function(){
     drawer.inert = !on; drawer.setAttribute('aria-hidden', String(!on));
     if (scrim) { scrim.inert = !on; scrim.tabIndex = on ? 0 : -1; }
     if (on) {
-      paintSnowToggle();
+      lightDateHaptic();paintSnowToggle();
       var input = $('dateInput'), close = $('closeDrawer');
       if (input) input.blur();
       if (close) {
@@ -5417,7 +5612,8 @@ window.__dateRoleSnow = (function(){
   });
   window.__dateSetDrawer = setDrawer;
   // 触觉反馈：轻触振动开关实际生效（仅真实用户手势且设备支持时）。
-  document.addEventListener('pointerdown', function (e) { if (S.haptic && e.isTrusted && navigator.vibrate) { try { navigator.vibrate(6); } catch (_) {} } }, { passive: true });
+  function lightDateHaptic(){if(!S.haptic||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||typeof navigator.vibrate!=='function')return;try{navigator.vibrate(8);}catch(_){}}
+  document.addEventListener('click',function(e){var b=e.target.closest?.('#replyOptionsBtn,#refreshReplyOptions,.reply-suggestion-card,#dateSend');if(!b||!e.isTrusted||b.disabled||b.id==='dateSend'&&!$('dateInput')?.value.trim())return;lightDateHaptic();},true);
   applyScene(); renderAll(); syncV5ChoicesFromBridge();
 })();
 </script>

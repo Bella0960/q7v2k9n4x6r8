@@ -183,6 +183,15 @@
         'html.nf-enter-push { animation-name: nfPushIn; }',
         'html.nf-enter-pop  { animation-name: nfPopIn; }',
         'html.nf-enter-tab  { animation-name: nfTabIn; }',
+        /* An HTML root transform enlarges the actual iOS/Chromium mobile viewport during
+           date entry. Animate its existing full-size page inside the fixed root instead. */
+        'html[data-date-own-haptics].nf-enter { animation: none; will-change: auto; }',
+        'html[data-date-own-haptics].nf-enter body { overflow-x: hidden; }',
+        'html[data-date-own-haptics].nf-enter > body > .page.sys-root { animation-duration: 0.12s; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); animation-fill-mode: backwards; will-change: transform, opacity; }',
+        'html[data-date-own-haptics].nf-enter-push > body > .page.sys-root { animation-name: nfPushIn; }',
+        'html[data-date-own-haptics].nf-enter-pop > body > .page.sys-root { animation-name: nfPopIn; }',
+        'html[data-date-own-haptics].nf-enter-tab > body > .page.sys-root { animation-name: nfTabIn; }',
+        '@media (prefers-reduced-motion: reduce) { html[data-date-own-haptics].nf-enter > body > .page.sys-root { animation: none !important; will-change: auto; } }',
         /* 出场只做轻微缩放下沉，不把旧页透明度降到 0：新文档未返回时，
            全透明旧页会在慢网导航中表现为整屏白。 */
         'html.nf-hide { opacity: 0.94; transform: scale(0.985); }',
@@ -222,8 +231,18 @@
        动画结束(animationend)立即摘掉类，避免 transform 长期挂在 html 上
        影响 fixed 定位与毛玻璃；reduced-motion 下动画被禁用、无 animationend，
        由 600ms 超时兜底摘除。 */
-    var activeEnterCleanup = null;
+    var activeEnterCleanup = null, pendingDateEnter = null;
     function playEnter(mode) {
+        // On this MPA the script runs in head; WebKit may finish the root's timer
+        // before the large signed date page is parsed. Start its scoped transition
+        // as soon as the actual page exists, with a one-shot observer and cleanup.
+        if(document.documentElement.hasAttribute('data-date-own-haptics') && !document.querySelector('.page.sys-root')) {
+            if(pendingDateEnter) pendingDateEnter();
+            var observer=new MutationObserver(function(){if(document.querySelector('.page.sys-root')){stop();playEnter(mode);}});
+            var stop=function(){observer.disconnect();document.removeEventListener('DOMContentLoaded',stop);if(pendingDateEnter===stop)pendingDateEnter=null;};
+            pendingDateEnter=stop;observer.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',stop,{once:true});
+            return;
+        }
         if (activeEnterCleanup) activeEnterCleanup();
         var de = document.documentElement;
         var enterCls = 'nf-enter-' + mode;
@@ -238,7 +257,7 @@
             if (activeEnterCleanup === cleanup) activeEnterCleanup = null;
         }
         function onAnimationEnd(e) {
-            if (e.target === de) cleanup();   /* 子元素动画冒泡不算 */
+            if (e.target === de || (de.hasAttribute('data-date-own-haptics') && e.target === document.querySelector('.page.sys-root') && /^(nfPushIn|nfPopIn|nfTabIn)$/.test(e.animationName))) cleanup();
         }
         activeEnterCleanup = cleanup;
         de.classList.add('nf-enter', enterCls);
@@ -246,6 +265,7 @@
         timer = setTimeout(cleanup, 600);
     }
     window.addEventListener('pagehide', function () {
+        if(pendingDateEnter)pendingDateEnter();
         if (activeEnterCleanup) activeEnterCleanup();
     });
 
@@ -352,6 +372,8 @@
     /* ---------- 四、触觉反馈：捕获阶段委托，覆盖按钮与链接 ---------- */
     var TAP_SELECTOR = 'button, a, [role="button"], .nav-tab, .nav-circle-btn, .dock-item, .tab-item, .app-card';
     document.addEventListener('click', function (e) {
+        // The signed date page owns its narrow feedback whitelist.
+        if (document.documentElement.hasAttribute('data-date-own-haptics')) return;
         var el = (e.target.closest) ? e.target.closest(TAP_SELECTOR) : null;
         if (!el || el.disabled) return;
         if (navigator.vibrate) {
