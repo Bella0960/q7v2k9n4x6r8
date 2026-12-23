@@ -819,6 +819,7 @@
 
             var result = await global.PhoneAPI.completeJSON({
                 messages: messages,
+                usageContext:{feature:'notification',roleId:candidate.contact.id,conversationId:candidate.contact.id},
                 temperature: 0.78,
                 timeoutMs: 15000
             });
@@ -1085,6 +1086,7 @@
         });
         var result = await global.PhoneAPI.completeJSON({
             messages: messages,
+            usageContext:{feature:'notification',roleId:role.id,conversationId:contact.id},
             temperature: 0.72,
             timeoutMs: 15000
         });

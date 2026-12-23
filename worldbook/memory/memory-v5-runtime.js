@@ -747,6 +747,7 @@
     try {
       var requestAccount = window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId;
       var text = (await window.PhoneAPI.complete({
+        usageContext:{feature:'memory',roleId:roleId,conversationId:roleId},
         apiConfig: config,
         temperature: 0.3,
         timeoutMs: 30000,
@@ -964,6 +965,7 @@
         var requestAccount = window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId;
         var snapshot = JSON.stringify(list);
         var text = (await window.PhoneAPI.complete({
+          usageContext:{feature:'memory',roleId:roleId,conversationId:roleId},
           apiConfig: config,
           temperature: 0.3,
           timeoutMs: 30000,

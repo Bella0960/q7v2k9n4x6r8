@@ -109,7 +109,8 @@
         watchdogMs: Number(opts.watchdogMs) > 0 ? Number(opts.watchdogMs) : connectMs,
         verifyDispatch: typeof opts.privacyVerify === 'function' ? opts.privacyVerify : undefined,
         onCheckpoint: opts.onCheckpoint,
-        onPaint: opts.onPaint
+        onPaint: opts.onPaint,
+        usageContext: opts.usageContext
       });
       if (!result || typeof result !== 'object') {
         return { ok: false, code: 'STREAM_INVALID_RESULT' };
@@ -169,7 +170,8 @@
       var result = await stream.complete({
         apiConfig: config,
         messages: messages,
-        signal: opts.signal
+        signal: opts.signal,
+        usageContext: opts.usageContext
       });
       if (!result || typeof result !== 'object') {
         return { ok: false, code: 'STREAM_INVALID_RESULT' };

@@ -1,3 +1,241 @@
+/* Local API-usage observation; never sends a network request or stores prompts.
+ * The ledger is an estimate-free browser record, not a provider invoice. */
+(function (global) {
+    'use strict';
+    if (global.PhoneUsageLedger) return;
+    var DB = 'maomao-api-usage-v1', STORE = 'attempts', INDEX = 'scopeTime';
+    var RETAIN_MS = 35 * 86400000, MAX_ROWS = 10000, MAX_PAGE = 200;
+    var features = new Set(['chat','group-chat','date','memory','moments','forum','voice','video','image','translation','rewrite','notification','npc-social','worldbook','music','settings','tts','unknown']);
+    var opened;
+    var pendingWrites=new Set();
+    function tracked(p){pendingWrites.add(p);p.then(function(){pendingWrites.delete(p);},function(){pendingWrites.delete(p);});return p;}
+    function safeId(value) {
+        if (typeof value !== 'string' && typeof value !== 'number') return null;
+        var s = String(value);
+        return /^[A-Za-z0-9._:@/\-]{1,128}$/.test(s) && !/^(?:sk-|bearer|api[_-]?key)/i.test(s) && !s.includes('://') ? s : null;
+    }
+    function accountScope() {
+        var doc = global.document;
+        var meta = doc && doc.querySelector && doc.querySelector('meta[name="mao-account-id"]');
+        var declared = meta && String(meta.getAttribute('content') || '').trim();
+        var o = global.__MAO_ACCOUNT_SCOPE__;
+        if (meta || o) {
+            var id = o && String(o.accountId || '').trim();
+            if (!id || !o || o.ready !== true || (meta && declared !== id)) return null;
+            return { key:'account:' + id, object:o, id:id };
+        }
+        return { key:'local:', object:undefined, id:null };
+    }
+    function still(scope) {
+        var now = accountScope();
+        return !!(scope && now && scope.key === now.key && scope.object === now.object && scope.id === now.id);
+    }
+    function int(value) { return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+    // A row's usage can be summed exactly even at the full retention cap.
+    function tokenCount(value){return int(value)!==null && value<=Math.floor(Number.MAX_SAFE_INTEGER/MAX_ROWS)?value:null;}
+    function usageValues(raw) {
+        raw = raw && typeof raw === 'object' ? raw : {};
+        var input = tokenCount(raw.prompt_tokens); if (input === null) input = tokenCount(raw.input_tokens);
+        var output = tokenCount(raw.completion_tokens); if (output === null) output = tokenCount(raw.output_tokens);
+        var total = tokenCount(raw.total_tokens);
+        if (total === null && input !== null && output !== null) total = tokenCount(input + output);
+        var cache = tokenCount(raw.prompt_tokens_details && raw.prompt_tokens_details.cached_tokens);
+        if (cache === null) cache = tokenCount(raw.input_tokens_details && raw.input_tokens_details.cached_tokens);
+        return {inputTokens:input, outputTokens:output, totalTokens:total, cachedInputTokens:cache};
+    }
+    function openDb() {
+        if (opened) return opened;
+        var promise = new Promise(function(resolve,reject) {
+            if (!global.indexedDB) { reject(new Error('USAGE_STORAGE_UNAVAILABLE')); return; }
+            var req = global.indexedDB.open(DB, 1);
+            req.onupgradeneeded = function(){
+                var store = req.result.createObjectStore(STORE,{keyPath:['scope','attemptId']});
+                store.createIndex(INDEX,['scope','time'],{unique:false});
+            };
+            req.onerror = function(){ reject(req.error); };
+            req.onblocked = function(){ reject(new Error('USAGE_STORAGE_BLOCKED')); };
+            req.onsuccess = function(){
+                var db=req.result;
+                db.onversionchange=function(){db.close(); opened=undefined;};
+                resolve(db);
+            };
+        });
+        opened = promise;
+        promise.catch(function(){ if(opened===promise) opened=undefined; });
+        return promise;
+    }
+    function range(scope, from, to) {
+        return global.IDBKeyRange.bound([scope,from],[scope,to]);
+    }
+    function transact(scope, mode, work) {
+        return openDb().then(function(db){
+            if (!still(scope)) return {ok:false};
+            return new Promise(function(resolve){
+                var tx, answer = false;
+                try {
+                    tx = db.transaction(STORE,mode);
+                    tx.oncomplete=function(){ resolve(still(scope)?{ok:true,value:answer}:{ok:false}); };
+                    tx.onerror=tx.onabort=function(){resolve({ok:false});};
+                    work(tx.objectStore(STORE),function(value){answer=value;},tx);
+                } catch (_) {
+                    if (tx) try {tx.abort();} catch (_) {}
+                    resolve({ok:false});
+                }
+            });
+        }).catch(function(){return {ok:false};});
+    }
+    function prune(store, scope, now) {
+        var index=store.index(INDEX);
+        var older=index.openCursor(range(scope.key,0,Math.max(0,now-RETAIN_MS)));
+        older.onsuccess=function(){
+            var c=older.result;
+            if(c){c.delete(); c.continue(); return;}
+            var r=range(scope.key,0,Number.MAX_SAFE_INTEGER), count=index.count(r);
+            count.onsuccess=function(){
+                var left=count.result-MAX_ROWS;
+                if(left<=0)return;
+                var cursor=index.openCursor(r);
+                cursor.onsuccess=function(){
+                    var entry=cursor.result;
+                    if(entry && left>0){entry.delete(); left--; if(left>0)entry.continue();}
+                };
+            };
+        };
+    }
+    function begin(meta) {
+        var scope=accountScope();
+        meta=meta||{};
+        var attempt=safeId(meta.attemptId), request=safeId(meta.requestId);
+        if(!scope || !attempt || !request) return null;
+        var row={scope:scope.key, attemptId:attempt, requestId:request, time:Date.now(),
+            feature:features.has(meta.feature)?meta.feature:'unknown',
+            kind:['image','chat','tts'].includes(meta.kind)?meta.kind:'unknown',
+            model:safeId(meta.model), profileId:safeId(meta.profileId), roleId:safeId(meta.roleId),
+            conversationId:safeId(meta.conversationId), state:'pending',
+            inputTokens:null, outputTokens:null, totalTokens:null, cachedInputTokens:null};
+        var token={scope:scope,attemptId:attempt,requestId:request};
+        token.ready=tracked(transact(scope,'readwrite',function(store,set,tx){
+            var get=store.get([scope.key, attempt]);
+            get.onsuccess=function(){
+                if(!still(scope)){tx.abort();return;}
+                if(get.result){set(false);return;} // duplicates never restart another attempt
+                store.add(row); set(true); prune(store,scope,row.time);
+            };
+        }).then(function(r){return !!(r.ok && r.value);}));
+        return token;
+    }
+    function finish(token, result) {
+        if(!token || !still(token.scope)) return Promise.resolve(false);
+        result=result || {};
+        var values=usageValues(result.usage);
+        var state=['success','error','cancelled'].includes(result.state)?result.state:'error';
+        var status=int(result.status);
+        if(status===null || status<100 || status>599)status=null;
+        return tracked(token.ready.then(function(created){
+            if(!created || !still(token.scope))return false;
+            return transact(token.scope,'readwrite',function(store,set,tx){
+                var get=store.get([token.scope.key,token.attemptId]);
+                get.onsuccess=function(){
+                    if(!still(token.scope)){tx.abort();return;}
+                    var row=get.result;
+                    if(!row || row.requestId!==token.requestId || row.state!=='pending'){set(false);return;}
+                    Object.assign(row,values,{state:state,status:status});
+                    store.put(row);set(true);
+                };
+            }).then(function(r){return !!(r.ok && r.value);});
+        }));
+    }
+    function newTotals(){
+        return {attempts:0,success:0,error:0,cancelled:0,pending:0,
+            inputTokens:0,outputTokens:0,totalTokens:0,cachedInputTokens:0,
+            inputKnown:0,outputKnown:0,totalKnown:0,cachedInputKnown:0,totalUnknown:0};
+    }
+    function add(t,row){
+        t.attempts++; if(['success','error','cancelled','pending'].includes(row.state))t[row.state]++;
+        ['input','output','total','cachedInput'].forEach(function(k){
+            var val=tokenCount(row[k+'Tokens']);
+            if(val!==null){t[k+'Known']++; t[k+'Tokens']+=val;}
+        });
+        if(row.state!=='pending' && row.totalTokens===null)t.totalUnknown++;
+    }
+    var groupKeys=['feature','model','profileId','roleId','conversationId','kind','day'];
+    function publicRow(row){
+        var copy={...row}; delete copy.scope; return copy;
+    }
+    function query(params){
+        var owner=accountScope();
+        return Promise.allSettled(Array.from(pendingWrites)).then(function(){return still(owner)?queryNow(params):{available:false,reason:'ACCOUNT_SCOPE_UNAVAILABLE'};});
+    }
+    function queryNow(params){
+        params=params||{};var scope=accountScope();
+        if(!scope)return Promise.resolve({available:false,reason:'ACCOUNT_SCOPE_UNAVAILABLE'});
+        if(params.visibleOnly===true&&global.document?.hidden)return Promise.resolve({available:false,reason:'PAGE_HIDDEN'});
+        var now=Date.now(), floor=now-RETAIN_MS;
+        var from=Math.max(floor, int(params.from)===null?floor:params.from);
+        var to=Math.min(now,int(params.to)===null?now:params.to);
+        var limit=Math.max(1,Math.min(MAX_PAGE,int(params.limit)||50));
+        var offset=Math.min(MAX_ROWS,int(params.offset)||0), group=groupKeys.includes(params.groupBy)?params.groupBy:'feature';
+        var totals=newTotals(), groups=new Map(), rows=[], count=0;
+        var retainedCount=0, earliestTime=null;
+        function coverage(){return {retentionDays:35,retentionLimit:MAX_ROWS,retainedCount:retainedCount,earliestTime:earliestTime,capacityReached:retainedCount>=MAX_ROWS,possiblyTruncated:retainedCount>=MAX_ROWS&&(earliestTime===null||from<earliestTime)};}
+        var filters=groupKeys.filter(function(k){return k!=='day'&&params[k]!==undefined;});
+        if(from>to)return Promise.resolve({available:true,from:from,to:to,totals:totals,groups:[],rows:[],count:0,hasMore:false});
+        return transact(scope,'readonly',function(store,set,tx){
+            var index=store.index(INDEX), fullRange=range(scope.key,0,Number.MAX_SAFE_INTEGER);
+            var countAll=index.count(fullRange); countAll.onsuccess=function(){retainedCount=countAll.result;};
+            var oldest=index.openCursor(fullRange,'next'); oldest.onsuccess=function(){if(oldest.result)earliestTime=oldest.result.value.time;};
+            var cur=index.openCursor(range(scope.key,from,to),'prev');
+            cur.onsuccess=function(){
+                if(!still(scope)||(params.visibleOnly===true&&global.document?.hidden)){tx.abort();return;}
+                var cursor=cur.result;if(!cursor){set(true);return;}
+                var row=cursor.value;
+                if(filters.every(function(k){return params[k]==='unknown'?(row[k]===null||row[k]===undefined||row[k]==='unknown'):row[k]===params[k];})){
+                    var day=new Date(row.time), g=group==='day'?[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-'):row[group]||'unknown';
+                    if(!groups.has(g))groups.set(g,newTotals());
+                    add(groups.get(g),row); add(totals,row);
+                    if(count>=offset && rows.length<limit)rows.push(publicRow(row));
+                    count++;
+                }
+                cursor.continue();
+            };
+        }).then(function(r){
+            if(!r.ok)return {available:false,reason:'USAGE_STORAGE_UNAVAILABLE'};
+            return {available:true,from:from,to:to,totals:totals,groups:Array.from(groups,function(kv){return {key:kv[0],...kv[1]};})
+                .sort(function(a,b){return b.totalTokens-a.totalTokens||b.attempts-a.attempts||String(a.key).localeCompare(String(b.key));}),
+                rows:rows,count:count,hasMore:offset+rows.length<count,coverage:coverage()};
+        });
+    }
+    // Explicit per-use classification wins. Only map unambiguous dedicated routes.
+    function routeFeature(){
+        var path=String(global.location && global.location.pathname || '');
+        if(/\/chat\/date\/(date|journey)\.html$/.test(path))return 'date';
+        if(/\/(?:memory-space(?:\/[^/]+)?|worldbook\/memory\/[^/]+)\.html$/.test(path))return 'memory';
+        if(/\/forum\/(forum|forum-detail|post-create)\.html$/.test(path))return 'forum';
+        if(/\/chat\/moments\/moments\.html$/.test(path))return 'moments';
+        if(/\/settings\/(settings|image-generation)\.html$/.test(path))return 'settings';
+        return 'unknown';
+    }
+    function activeProfile(config, model) {
+        try {
+            var store=global.PhoneStorage, id=store?.getActiveProfileId?.(), list=store?.getApiProfiles?.();
+            var profile=Array.isArray(list)&&list.find(function(p){return p&&String(p.id)===String(id);});
+            // Use only when this exact credentials/model config came from the active profile.
+            if(profile && config && profile.apiKey===config.apiKey && String(profile.baseUrl||'').replace(/\/+$/,'')===String(config.baseUrl||'').replace(/\/+$/,'') &&
+                (profile.model===model || profile.imageModel===model || Array.isArray(profile.fallbackModels)&&profile.fallbackModels.includes(model))) return safeId(id);
+        }catch(_){}
+        return null;
+    }
+    function start(opts, config, model, kind, requestId, attemptId){
+        opts=opts||{};
+        var context=opts.usageContext && typeof opts.usageContext==='object'?opts.usageContext:{};
+        var feature=features.has(context.feature)?context.feature:(kind==='image'?'image':routeFeature());
+        return begin({kind:kind,requestId:requestId,attemptId:attemptId,feature:feature,model:model,
+            profileId:safeId(context.profileId)||activeProfile(config,model),
+            roleId:safeId(context.roleId),conversationId:safeId(context.conversationId)});
+    }
+    global.PhoneUsageLedger=Object.freeze({begin:begin,finish:finish,query:query,start:start});
+})(typeof window==='undefined'?globalThis:window);
+
 /* ============================================================
  * phone_api.js  —  公共 AI 请求层
  *
@@ -164,7 +402,8 @@
             messages: [{ role: 'user', content: opts.prompt || 'ping' }],
             maxTokens: 1,
             temperature: 0,
-            timeoutMs: opts.timeoutMs || 20000
+            timeoutMs: opts.timeoutMs || 20000,
+            usageContext:{feature:'settings'}
         }, false);
     };
 
@@ -222,6 +461,7 @@
         var timer;
         var httpStatus;
         var observe;
+        var usageAttempt, usageStatus;
         var responseText = '';
         var usage;
         var rejectAbort;
@@ -275,6 +515,7 @@
             observe = observeRequest(requestUrl, body.messages);
             ensureActive();
             attemptId = requestId + ':1';
+            try { usageAttempt=global.PhoneUsageLedger?.start(opts,config,model,'chat',requestId,attemptId); } catch (_) {}
             var fetchPromise = Promise.resolve(fetch(requestUrl, {
                 method: 'POST',
                 headers: {
@@ -292,10 +533,11 @@
             }, function () {});
             var response = await bounded(fetchPromise);
             ensureActive();
+            usageStatus=response.status;
             if (!response.ok) {
                 httpStatus = response.status;
                 var detail = '';
-                try { detail = await bounded(response.text()); }
+                try { detail = await bounded(response.text()); try { usage=JSON.parse(detail)?.usage; } catch (_) {} }
                 catch (error) { if (cancelledByCaller || (timedOut && httpStatus >= 500)) throw abortError(); }
                 if (cancelledByCaller) throw abortError();
                 throw httpError(detail);
@@ -321,6 +563,7 @@
                 ensureActive();
                 terminal = true;
                 observe?.(text, parsed.ok ? null : { kind: 'stream' }, usage);
+                try { global.PhoneUsageLedger?.finish(usageAttempt,{state:parsed.ok?'success':'error',status:usageStatus,usage:usage}); } catch (_) {}
                 reportTerminal(parsed.ok ? 'success' : 'stream');
                 log(parsed.ok ? 'success' : 'error', model, start, parsed.ok ? '' : '模型返回的 JSON 格式无效', requestId, attemptId);
                 return parsed;
@@ -328,6 +571,7 @@
             if (!text.trim()) throw new Error('API 已连接，但没有返回可用的聊天正文');
             terminal = true;
             observe?.(text, null, usage);
+            try { global.PhoneUsageLedger?.finish(usageAttempt,{state:'success',status:usageStatus,usage:usage}); } catch (_) {}
             reportTerminal('success');
             log('success', model, start, '', requestId, attemptId);
             return text;
@@ -345,6 +589,7 @@
                 : timedOut ? { kind: 'abort', reason: 'connect' }
                 : { kind: err?.code === 'DISPATCH_DENIED' ? 'config' : 'network' };
             observe?.(responseText, outcome, usage);
+            try { global.PhoneUsageLedger?.finish(usageAttempt,{state:cancelledByCaller?'cancelled':'error',status:usageStatus,usage:usage}); } catch (_) {}
             reportTerminal(outcome.kind, outcome.status);
             reportDiagnostic(opts, { stage: 'request-error', status: httpStatus || 0, timedOut: timedOut });
             // Keep raw provider errors out of persistent diagnostic logs.
@@ -505,9 +750,12 @@
         var verifyScope = NS.captureRequestScope();
         try { verifyScope(); } catch (error) { clearTimeout(timer); return Promise.reject(error); }
         var observe = observeRequest(endpointUrl.href, [{ content: body.prompt }]);
-        var httpStatus;
-        var usage;
-        return fetch(endpointUrl.href, {
+        var httpStatus, usageStatus;
+        var usage, usageAttempt;
+        var requestId=global.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+        try { usageAttempt=global.PhoneUsageLedger?.start(opts,config,model,'image',requestId,requestId+':1'); } catch (_) {}
+        var requestPromise;
+        try { requestPromise=fetch(endpointUrl.href, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -515,13 +763,15 @@
             },
             signal: controller.signal,
             body: serialized
-        }).then(function (response) {
+        }); } catch (error) { requestPromise=Promise.reject(error); }
+        return Promise.resolve(requestPromise).then(function (response) {
+            usageStatus=response.status;
             if (!response.ok) {
                 httpStatus = response.status;
                 return response.text().catch(function (error) {
                     if (error?.name === 'AbortError') throw error;
                     return '';
-                }).then(function (txt) { throw imageHttpError(response.status, txt); });
+                }).then(function (txt) { try {usage=JSON.parse(txt)?.usage;} catch (_) {} throw imageHttpError(response.status, txt); });
             }
             return response.json();
         }).then(function (payload) {
@@ -562,12 +812,14 @@
             clearTimeout(timer);
             log('success', model, start);
             observe?.('', null, usage);
+            try {global.PhoneUsageLedger?.finish(usageAttempt,{state:'success',status:usageStatus,usage:usage});} catch (_) {}
             return { blob: blob, mimeType: blob.type, model: model };
         }).catch(function (error) {
             clearTimeout(timer);
             verifyScope();
             observe?.('', httpStatus ? { kind: 'http', status: httpStatus }
                 : { kind: error?.name === 'AbortError' ? 'abort' : 'network' });
+            try {global.PhoneUsageLedger?.finish(usageAttempt,{state:'error',status:usageStatus,usage:usage});} catch (_) {}
             if (error && error.name === 'AbortError') error = new Error('图片生成请求超时（' + timeoutMs + 'ms）');
             log('error', model, start, error && error.message ? error.message : String(error));
             throw error;

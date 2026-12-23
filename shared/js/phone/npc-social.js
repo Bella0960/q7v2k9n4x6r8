@@ -452,6 +452,7 @@
       var result;
       try {
         result = await global.PhoneAPI.completeJSON({
+          usageContext:{feature:'npc-social',roleId:roleId},
           messages: [
             { role: 'system', content: system },
             { role: 'user', content: '请根据资料判断现在是否适合出现一位新朋友。只输出 JSON。' }

@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../shared/js/chat-tts.js', import.meta.url)
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function setup(initial = {}) {
   const cfg = { enabled: true, apiKey: 'synthetic-key', ...initial };
-  const requests = [], players = [], revoked = [];
+  const requests = [], players = [], revoked = [], usage = [];
   let response = { status: 200, code: 0, hex: 'ff0102' }, seq = 0;
   class AudioControl {
     constructor(url) { this.url = url; players.push(this); }
@@ -17,6 +17,7 @@ function setup(initial = {}) {
   }
   const sandbox = {
     Blob, Audio: AudioControl, AbortController, setTimeout, clearTimeout,
+    PhoneUsageLedger: { begin(meta) { usage.push({meta}); return meta; }, finish(token,result) { const item=usage.find(x=>x.meta===token); if(item)item.result=result; } },
     URL: {createObjectURL: () => 'blob:fixture/' + ++seq, revokeObjectURL: url => revoked.push(url)},
     localStorage: {getItem(key) { return key === 'minimax_tts_config' ? JSON.stringify(cfg) :
       key === 'chat_voice_id_role-a' ? 'role-voice' : null; }},
@@ -29,7 +30,7 @@ function setup(initial = {}) {
     }
   };
   runInNewContext(source, sandbox);
-  return {cfg, requests, players, revoked, tts: sandbox.MaomaoTTS,
+  return {cfg, requests, players, revoked, usage, tts: sandbox.MaomaoTTS,
     respond(next) { response = { status: 200, code: 0, hex: 'ff0102', ...next }; }};
 }
 
@@ -54,6 +55,9 @@ test('holds success until native playback and reuses a verified warm clip withou
   f.players[1].start();
   assert.equal((await repeat).cached,true);
   assert.equal(f.requests.length,1);
+  assert.equal(f.usage.length,1,'cached playback must not count as a request');
+  assert.equal(f.usage[0].meta.feature,'tts');assert.equal(f.usage[0].meta.roleId,'role-a');assert.equal(f.usage[0].result.state,'success');assert.equal(f.usage[0].result.usage,undefined);
+  assert.ok(!JSON.stringify(f.usage).includes('synthetic-key'));assert.ok(!JSON.stringify(f.usage).includes('中文试听'));
   assert.deepEqual(f.revoked,[]);
   f.tts.clearCache();
   assert.deepEqual(f.revoked,['blob:fixture/1']);
@@ -99,4 +103,5 @@ test('separates provider problems, leaves bare 429 ambiguous, and does not expos
   }
   assert.equal(f.players.length,0);
   assert.equal(f.requests.length,7,'no hidden retries');
+  assert.equal(f.usage.length,7);assert.ok(f.usage.every(e=>e.result.state==='error'&&e.result.usage===undefined));assert.equal(f.usage[3].result.status,429);assert.ok(!JSON.stringify(f.usage).includes('synthetic-key'));
 });

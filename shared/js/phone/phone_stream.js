@@ -65,7 +65,12 @@
             if (!active()) return { ok: false, fullText: '', error: denied };
             return chatOnce(options, active, function () {
                 var attemptId = requestId + ':' + (++attempts);
-                return function (error) { report('attempt-terminal', error, attemptId); };
+                var usageAttempt;
+                try { usageAttempt=global.PhoneUsageLedger?.start(options,opts,String(options.model||'gpt-3.5-turbo'),'chat',requestId,attemptId); } catch (_) {}
+                return function (error,usage,status) {
+                    report('attempt-terminal', error, attemptId);
+                    try {global.PhoneUsageLedger?.finish(usageAttempt,{state:!error?'success':error.kind==='abort'&&error.reason==='caller'?'cancelled':'error',usage:usage,status:status});} catch (_) {}
+                };
             });
         });
         if (!active()) return { ok: false, fullText: '', error: denied };
@@ -175,7 +180,7 @@
             var monitor;
             var request;
             var reportAttempt;
-            var usage;
+            var usage, usageStatus;
             var reader;
             var httpStatus;
             var externalSignal = opts.signal;
@@ -201,7 +206,7 @@
                 result.fullText = fullText;
                 result.error = err || null;
                 resolve(result);
-                reportAttempt?.(err);
+                reportAttempt?.(err,usage,usageStatus);
                 try {
                     if (request) monitor.complete(request, body.messages, fullText,
                         err?.kind === 'abort' && err.reason === 'caller' ? { kind: 'cancelled' }
@@ -224,6 +229,9 @@
                 temperature: opts.temperature != null ? opts.temperature : 0.7,
                 stream: true
             };
+            // Exact official Chat Completions endpoint supports a final usage chunk.
+            // Do not send this field to compatible proxies: support is not assumed.
+            if (/^https:\/\/api\.openai\.com\/v1(?:\/chat\/completions)?$/i.test(baseUrl)) body.stream_options = { include_usage: true };
             var maxTokens = Number(opts.maxTokens);
             if (maxTokens > 0) body.max_tokens = Math.floor(maxTokens);
             var topP = Number(opts.topP);
@@ -352,6 +360,7 @@
                     return;
                 }
 
+                usageStatus=response.status;
                 /* -- HTTP 层错误（401/404/429/5xx 等）：读 body 提取详情，不进入流解析 -- */
                 if (!response.ok) {
                     httpStatus = response.status;
@@ -364,6 +373,7 @@
                         var detail = '';
                         try {
                             var parsed = JSON.parse(bodyText);
+                            usage=parsed?.usage;
                             detail = (parsed.error && parsed.error.message) || bodyText;
                         } catch (e) { detail = bodyText; }
                         clearAllTimers();
@@ -405,7 +415,7 @@
                     }
 
                     if (!json || typeof json !== 'object' || Array.isArray(json)) return;
-                    if (monitor && json.usage && typeof json.usage === 'object') usage = json.usage;
+                    if (json.usage && typeof json.usage === 'object') usage = json.usage;
 
                     if (json.error) {
                         var se = new Error((json.error && json.error.message) || JSON.stringify(json.error));
@@ -528,32 +538,47 @@
         };
         if (Number(config.maxTokens) > 0) body.max_tokens = Math.floor(Number(config.maxTokens));
         if (Number(config.topP) > 0 && Number(config.topP) < 1) body.top_p = Number(config.topP);
+        var requestId=global.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+        var usageAttempt,usage,usageStatus;
+        var verifyScope=global.PhoneAPI?.captureRequestScope?.();
+        function end(result) {
+            try {global.PhoneUsageLedger?.finish(usageAttempt,{state:result.ok?'success':result.error?.kind==='abort'?'cancelled':'error',usage:usage,status:usageStatus});} catch (_) {}
+            return result;
+        }
         try {
+            if(opts.signal?.aborted) return {ok:false,fullText:'',error:{kind:'abort',reason:'caller'}};
+            try {verifyScope?.();global.PhoneAPI?.assertDispatchAllowed?.();} catch (_) {
+                return {ok:false,fullText:'',error:{kind:'config',detail:'页面身份已失效'}};
+            }
+            var serialized=JSON.stringify(body);
+            try {usageAttempt=global.PhoneUsageLedger?.start(opts,config,body.model,'chat',requestId,requestId+':1');} catch (_) {}
             var response = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + String(config.apiKey || '') },
-                body: JSON.stringify(body),
+                body: serialized,
                 signal: opts.signal
             });
+            usageStatus=response.status;
             if (!response.ok) {
                 var bodyText = '';
-                try { bodyText = String(await response.text() || ''); } catch (textError) {}
-                return { ok: false, fullText: '', error: { kind: 'http', status: response.status,
-                    category: classifyProviderLimit(response.status, bodyText), detail: bodyText.slice(0, 200) } };
+                try { bodyText = String(await response.text() || ''); try {usage=JSON.parse(bodyText)?.usage;} catch (_) {} } catch (textError) {}
+                return end({ ok: false, fullText: '', error: { kind: 'http', status: response.status,
+                    category: classifyProviderLimit(response.status, bodyText), detail: bodyText.slice(0, 200) } });
             }
             var data = await response.json();
+            usage=data?.usage;
             var choice = data && data.choices && data.choices[0];
             var content = choice && choice.message ? choice.message.content : '';
             var fullText = typeof content === 'string' ? content
                 : (Array.isArray(content) ? content.map(function (part) {
                     return typeof (part && part.text) === 'string' ? part.text : '';
                 }).join('') : '');
-            return { ok: true, fullText: fullText, error: null };
+            return end({ ok: true, fullText: fullText, error: null });
         } catch (error) {
-            return { ok: false, fullText: '', error: {
+            return end({ ok: false, fullText: '', error: {
                 kind: error && error.name === 'AbortError' ? 'abort' : 'network',
                 detail: String(error && error.message || error)
-            } };
+            } });
         }
     };
 

@@ -7,6 +7,7 @@
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/phone/phone_api.js"></script>
 <script src="../shared/js/safe-area.js?v=20261218b"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -222,6 +223,33 @@ body.api-log-page .phone-mockup{display:flex!important;flex-direction:column!imp
 .api-log-page .al-clear-btn{min-height:44px;width:auto;padding:0 12px;border:0;border-radius:0;background:none;color:var(--accent);font:13px var(--serif);letter-spacing:1px}
 .api-log-page button:focus-visible{outline:1px solid #999;outline-offset:2px}
 .api-log-page button:active{opacity:.7}
+
+/* Usage index: actual local ledger, no synthetic balances or dashboard cards. */
+.usage-index{display:grid;gap:14px;margin:0 0 30px;min-width:0;color:var(--body)}
+.usage-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.usage-head h3,.history-head{font:normal 14px var(--serif);letter-spacing:1px;color:var(--ink)}
+.usage-action,.usage-choice{color:#666;background:none;border:0;font:11px var(--serif);min-height:34px;padding:6px 2px;letter-spacing:.35px;cursor:pointer}
+.usage-action{font:10px var(--mono);color:#777;white-space:nowrap}
+.usage-choices{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.usage-choice[aria-pressed=true]{color:var(--ink);border-bottom:1px solid #646464}
+.usage-hero{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;padding:4px 0 8px}
+.usage-numeral{font:normal 29px/1.1 var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.usage-caption,.usage-hint,.usage-sub{font:11px/1.65 var(--serif);color:#747474;overflow-wrap:anywhere}
+.usage-caption{margin-top:5px;letter-spacing:.5px}.usage-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;min-width:0}
+.usage-summary div{min-width:0}.usage-summary dt{font:11px/1.6 var(--serif);color:#747474;margin-bottom:3px}
+.usage-summary dd{font:12px/1.5 var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.usage-groups{display:grid;gap:15px}.usage-group{display:grid;gap:7px;width:100%;border:0;background:transparent;color:var(--body);padding:0;text-align:left;min-width:0;cursor:pointer}
+.usage-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0}.usage-label{font:13px/1.4 var(--serif);overflow-wrap:anywhere;min-width:0}
+.usage-number{font:10px var(--mono);color:var(--body);flex-shrink:0;white-space:nowrap}
+.usage-rail{height:2px;width:100%;background:#e4e4e4;overflow:hidden}.usage-fill{display:block;height:2px;background:#747474;max-width:100%;width:0}
+.usage-detail{border-top:1px solid var(--line);padding:7px 0 0;min-width:0}.usage-detail summary{display:flex;justify-content:space-between;align-items:center;gap:9px;cursor:pointer;min-height:38px;list-style:none;font:13px var(--serif);color:var(--ink)}
+.usage-detail summary::-webkit-details-marker{display:none}.usage-detail summary::after{content:'[ + ]';font:10px var(--mono);color:#777}.usage-detail[open] summary::after{content:'[ − ]'}
+.usage-row{display:grid;gap:5px;padding:11px 0;border-bottom:1px dashed var(--line);min-width:0}.usage-row-info{font:11px/1.6 var(--serif);color:#777;overflow-wrap:anywhere}
+.usage-row-title{font:12px/1.6 var(--serif);color:var(--ink);overflow-wrap:anywhere;min-width:0}.usage-pager{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-top:6px}.usage-pager button:disabled{opacity:.4;cursor:default}
+.history-head{padding:6px 0 9px;border-bottom:1px solid var(--line);margin-bottom:1px}
+.usage-index [aria-busy=true]{opacity:.65}.usage-index button:focus-visible,.usage-detail summary:focus-visible{outline:1px solid #999;outline-offset:3px}
+@media(max-width:350px){.usage-numeral{font-size:25px}.usage-summary{gap:9px 8px}.usage-choices{gap:5px 10px}.usage-number{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.usage-index *, .usage-index *::before,.usage-index *::after{transition:none!important;animation:none!important}}
 @media(max-width:350px){.api-log-page .al-stage{padding-inline:20px}.api-log-page .al-topbar{padding-inline:19px}.api-log-page .al-title{font-size:17px}}
 </style>
 </head>
@@ -244,7 +272,20 @@ body.api-log-page .phone-mockup{display:flex!important;flex-direction:column!imp
       </div>
 
     <main class="al-stage">
-      <!-- 日志列表 -->
+      <section class="usage-index" id="usagePanel" aria-labelledby="usageTitle">
+        <div class="usage-head"><h3 id="usageTitle">额度消耗统计</h3><button type="button" class="usage-action" id="usageRefresh" aria-label="刷新用量统计">[ REFRESH ]</button></div>
+        <div class="usage-choices" id="usageRanges" role="group" aria-label="统计时间范围"><button type="button" class="usage-choice" data-range="today" aria-pressed="false">今日</button><button type="button" class="usage-choice" data-range="week" aria-pressed="true">近 7 日</button><button type="button" class="usage-choice" data-range="month" aria-pressed="false">近 30 日</button></div>
+        <div class="usage-hero"><div><div class="usage-numeral" id="usageTotal">—</div><p class="usage-caption">已知用量 / TOKEN</p></div><span class="usage-hint" id="usageTime"></span></div>
+        <dl class="usage-summary"><div><dt>输入 Token</dt><dd id="usageInput">—</dd></div><div><dt>输出 Token</dt><dd id="usageOutput">—</dd></div><div><dt>实际调用</dt><dd id="usageCalls">—</dd></div><div><dt>已知用量</dt><dd id="usageKnown">—</dd></div><div><dt>未知用量</dt><dd id="usageUnknown">—</dd></div><div><dt>未收到结束记录</dt><dd id="usagePending">—</dd></div></dl>
+        <p class="usage-hint" id="usageStatus" role="status">读取本机记录…</p>
+        <p class="usage-hint">本机已接入 AI 调用，未知用量不计入占比；非服务商余额或账单。</p>
+        <div class="usage-head"><h3>消耗排行</h3><span class="usage-sub">已知 Token 占比</span></div>
+        <div class="usage-choices" id="usageGroupsBy" role="group" aria-label="用量排行分类"><button type="button" class="usage-choice" data-group="feature" aria-pressed="true">功能</button><button type="button" class="usage-choice" data-group="model" aria-pressed="false">模型</button><button type="button" class="usage-choice" data-group="profileId" aria-pressed="false">预设</button><button type="button" class="usage-choice" data-group="roleId" aria-pressed="false">角色</button></div>
+        <div class="usage-groups" id="usageGroups" aria-busy="false"></div>
+        <details class="usage-detail"><summary><span>统计范围说明</span></summary><p class="usage-hint">仅记录当前账户、本浏览器已接入的 AI 调用。供应商未回传的用量不估算；旧日志不能回补 Token；未接入的第三方服务不纳入本统计。最多保留最近 35 天、10,000 条调用。未收到结束记录不代表仍在运行。</p></details>
+        <details class="usage-detail" id="usageDetails"><summary><span>调用明细</span><span class="usage-sub" id="usageDetailCount">—</span></summary><div class="usage-line"><span class="usage-sub" id="usageDetailFilter">全部</span><button type="button" class="usage-action" id="usageReset" hidden>［ 全部 ］</button></div><div id="usageRows"></div><div class="usage-pager"><button type="button" class="usage-action" id="usagePrevious" disabled>［ 上一页 ］</button><span class="usage-sub" id="usagePageNumber"></span><button type="button" class="usage-action" id="usageNext" disabled>［ 下一页 ］</button></div></details>
+      </section>
+      <h3 class="history-head">旧调用记录</h3>
       <div class="al-list" id="logList">
         <div class="al-empty">暂无调用记录</div>
       </div>
@@ -253,7 +294,7 @@ body.api-log-page .phone-mockup{display:flex!important;flex-direction:column!imp
 
     <!-- 底部固定：清空记录 -->
     <div class="al-footer">
-      <button class="al-clear-btn" id="clearBtn" type="button">清空记录</button>
+      <button class="al-clear-btn" id="clearBtn" type="button">清空旧调用记录</button>
     </div>
 
   </div>
@@ -304,7 +345,7 @@ body.api-log-page .phone-mockup{display:flex!important;flex-direction:column!imp
 
     // 清空记录：二次确认后移除 api_call_logs 并重新渲染
     document.getElementById('clearBtn').addEventListener('click', function () {
-      if (!confirm('确定要清空所有 API 调用记录吗？')) return;
+      if (!confirm('确定要清空旧 API 调用记录吗？本机用量统计不受影响。')) return;
       try { localStorage.removeItem('api_call_logs'); } catch (e) {}
       renderLogs();
     });
@@ -312,6 +353,7 @@ body.api-log-page .phone-mockup{display:flex!important;flex-direction:column!imp
     // 页面加载即渲染
     renderLogs();
   </script>
+<script src="../shared/js/phone/usage-dashboard.js"></script>
 <script src="../shared/js/statusbar-control.js"></script>
 </body>
 </html>

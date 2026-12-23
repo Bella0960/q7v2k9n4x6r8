@@ -4420,6 +4420,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             apiKey: cfg.apiKey || '',
             model: cfg.model || 'gpt-3.5-turbo',
             messages: apiMessages,
+            usageContext:{feature:'date',roleId:roleId,conversationId:roleId},
             temperature: cfg.temperature != null ? cfg.temperature : 0.8,
             maxTokens: cfg.maxTokens,
             topP: cfg.topP,
@@ -4790,6 +4791,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             apiKey: cfg.apiKey,
             model: cfg.model || 'gpt-3.5-turbo',
             messages: messages,
+            usageContext:{feature:'date',roleId:roleId,conversationId:roleId},
             verifyDispatch: function () {
                 if (requestEpoch !== replyRequestEpoch || !replyOptionIsCurrent(key)) throw new Error('REPLY_OPTION_OWNER_CHANGED');
             },
@@ -6011,6 +6013,7 @@ function syncSnow(){
         trBtn.disabled = true;
         window.PhoneStream.chat({
           baseUrl: cfg.baseUrl || 'https://api.openai.com/v1', apiKey: cfg.apiKey, model: cfg.model || 'gpt-3.5-turbo',
+          usageContext:{feature:'translation',roleId:roleId,conversationId:roleId},
           messages: [
             { role: 'system', content: '你是翻译引擎，只做翻译，不解释不回答原文。目标语言：' + target + '。保留人名地名数字和换行，只输出译文。' },
             { role: 'user', content: text }

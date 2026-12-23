@@ -121,7 +121,7 @@
       return failure('HTTP_429', 'MiniMax 暂时拒绝请求（429），未说明具体原因。请稍后重试或查看账号用量');
     return failure('PROVIDER', 'MiniMax 暂未返回有效语音，请稍后重试');
   }
-  function requestAudio(text, cfg, signal) {
+  function requestAudio(text, cfg, signal, roleId) {
     var body = {
       model: cfg.model,
       text: String(text),
@@ -134,7 +134,13 @@
     // legacy CN host for explicit Group IDs; never retry on another host.
     var host = cfg.version === 'cn' && cfg.groupId ? HOSTS.cnLegacy : HOSTS[cfg.version];
     var url = host + '/v1/t2a_v2' + (cfg.groupId ? '?GroupId=' + encodeURIComponent(cfg.groupId) : '');
-    return fetch(url, {
+    // Only count a real cold synthesis request, never cached playback or text.
+    if (signal && signal.aborted) return Promise.reject(failure('ABORTED', '朗读已取消'));
+    var usageToken, usageStatus, rawUsage;
+    try { var rid=global.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2); usageToken=global.PhoneUsageLedger?.begin({requestId:rid,attemptId:rid+':1',feature:'tts',kind:'tts',model:cfg.model,roleId:roleId}); } catch (_) {}
+    function record(state) { try { global.PhoneUsageLedger?.finish(usageToken,{state:state,status:usageStatus,usage:rawUsage}); } catch (_) {} }
+    var pending;
+    try { pending=fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -142,10 +148,13 @@
       },
       signal: signal,
       body: JSON.stringify(body)
-    }).then(function (response) {
+    }); } catch (e) { record(signal&&signal.aborted?'cancelled':'error'); return Promise.reject(e); }
+    return pending.then(function (response) {
+      usageStatus=response.status;
       return response.text().then(function (raw) {
         var payload = null;
         try { payload = JSON.parse(raw); } catch (e) { payload = null; }
+        rawUsage=payload && payload.usage; // no conversion from provider character counts to tokens
         var code = payload && payload.base_resp && payload.base_resp.status_code;
         if (!response.ok || (code != null && Number(code) !== 0)) throw providerFailure(response.status, code);
         if (!payload) throw failure('PROVIDER', 'MiniMax 返回了无法识别的结果');
@@ -154,7 +163,7 @@
         if (!bytes) throw failure('AUDIO_FORMAT', 'MiniMax 未返回可读取的音频数据');
         return new Blob([bytes], { type: 'audio/mpeg' });
       });
-    });
+    }).then(function(blob){record('success');return blob;},function(err){record(signal&&signal.aborted?'cancelled':'error');throw err;});
   }
 
   /**
@@ -257,7 +266,7 @@
       if (controller) requestTimer = setTimeout(function () { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT);
       work = Promise.resolve().then(function () {
         if (mySeq !== requestSeq) throw failure('ABORTED', '朗读已取消');
-        return requestAudio(content, cfg, controller ? controller.signal : undefined);
+        return requestAudio(content, cfg, controller ? controller.signal : undefined, options.roleId);
       }).then(function (blob) {
         if (requestTimer) clearTimeout(requestTimer);
         if (currentAbort === controller) currentAbort = null;

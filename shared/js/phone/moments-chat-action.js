@@ -178,6 +178,7 @@
                     try {
                         var reply = await root.PhoneAPI.complete({
                             apiConfig: config, timeoutMs: 15000,
+                            usageContext:{feature:'moments',roleId:id},
                             system: '以角色「' + (role.name || '角色') + '」本人的身份，根据现有人设和原本说话方式评论这条动态。' +
                                 (persona ? '\n角色人设：' + persona : '') + (tone ? '\n说话语气：' + tone : '') +
                                 '\n只输出一条贴合动态的简短自然评论，不输出动作，不代替用户说话。',

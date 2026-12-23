@@ -135,6 +135,7 @@
                 system: 'You are a careful image-prompt writer. Return a short, concrete English visual scene description only.',
                 user: sceneRequest,
                 temperature: 0.45,
+                usageContext: { feature: 'image', roleId: characterId },
                 timeoutMs: 30000
             });
         } catch (error) {
@@ -148,6 +149,7 @@
         try {
             generated = await global.PhoneAPI.generateImage({
                 prompt: finalPrompt,
+                usageContext: { feature: 'image', roleId: characterId },
                 size: cleanText(config.imageSize || '1024x1024', 24)
             });
         } catch (error) {
