@@ -30,14 +30,14 @@ function log(store, now, status, reasonCode, detail, deviceId = null) {
   });
 }
 
-export function runTick({ store, now, config, gate = null, owner = 'cloud', executorAvailable = false } = {}) {
+export function runTick({ store, now, config, gate = null, owner = 'cloud', executorAvailable = false, cloudOnly = false } = {}) {
   const validated = validateConfig(config);
   if (!validated.ok) {
     log(store, now, 'skipped', validated.reason, {});
     return { ok: false, reason: validated.reason, due: 0, claimed: 0, deferred: 0, superseded: 0, failed: 0, lost: 0 };
   }
 
-  const tasks = store.listDueActivities(now, validated.config.tickLimit);
+  const tasks = store.listDueActivities(now, validated.config.tickLimit, cloudOnly);
   const decisions = planTick(tasks, {
     now,
     config: validated.config,

@@ -832,8 +832,9 @@ function pushTargetUrl(data) {
     if (roleId && roleId.length <= 96 &&
         !/[\u0000-\u001f\u007f]/.test(roleId)) {
       if (data.cloudInbox === true) {
-        var inbox = new URL('./chat/chat/cloud-inbox.html', scopeUrl);
-        inbox.searchParams.set('id', roleId);
+        var inbox = new URL('./chat/v21/r21.html', scopeUrl);
+        inbox.searchParams.set('chat', roleId);
+        inbox.searchParams.set('type', 'role');
         inbox.searchParams.set('account', String(data.accountId || ''));
         return inbox.href;
       }
@@ -859,8 +860,8 @@ async function pushAccountActive(accountId) {
   try { authPayload = await response.json(); }
   catch (error) { return false; }
   var currentAccount = authPayload && authPayload.account;
-  return !!currentAccount && currentAccount.id === accountId &&
-    currentAccount.status === 'active';
+  return currentAccount && currentAccount.id === accountId &&
+    currentAccount.status === 'active' ? currentAccount : false;
 }
 
 async function showUnlinkedTestNotification() {
@@ -881,12 +882,45 @@ async function showUnlinkedTestNotification() {
 function visiblePushText(value, limit) {
   if (typeof value !== 'string') return '';
   var cleaned = value
-    .replace(/(?:https?:\/\/|www\.)[^\s<>]+/gi, ' ')
-    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|app|dev|cn|me|xyz)(?:\/[^\s]*)?/gi, ' ')
+    .replace(/(?:[a-z][a-z0-9+.-]{1,23}:\/\/|www\.|(?:mailto|tel|data|javascript|intent|weixin|tg):)[^\s<>]+/gi, ' ')
+    .replace(/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}\b/gi, ' ')
+    .replace(/\b(?:[a-z0-9-]+\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]+)(?::\d{1,5})?(?:[/?#][^\s<>]*)?/gi, ' ')
+    .replace(/\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::\d{1,5})?(?:[/?#][^\s<>]*)?/g, ' ')
+    .replace(/(?:[a-z0-9\u4e00-\u9fff-]+\.)+[\u4e00-\u9fff]{2,8}(?:[/?#][^\s<>]*)?/gi, ' ')
     .replace(/\bMAO-[A-Z0-9]{12,24}\b/g, ' ')
     .replace(/[\u0000-\u001F\u007F-\u009F<>\u2028\u2029]+/g, ' ')
     .replace(/\s+/g, ' ').trim();
   return Array.from(cleaned).slice(0, limit).join('');
+}
+
+// Explicit, browser-local preference: the local account's role display names
+// never have to be uploaded just to put a name on the lock screen.
+const ROLE_PREVIEW_DB='mao-local-role-preview-v1';
+async function localRolePushPreview(accountId, roleId, accountRole) {
+  try {
+    if(typeof indexedDB==='undefined'||!['user','super_admin'].includes(accountRole))return '';
+    // The authenticated page namespaces IndexedDB; the service worker is not
+    // wrapped by mao-account-scope.js and must open that exact physical name.
+    const dbName=(accountRole==='super_admin'?'':'__mao_account_v1__'+encodeURIComponent(accountId)+'__')+ROLE_PREVIEW_DB;
+    const record=await new Promise((resolve,reject)=>{
+      let rejected=false;
+      const req=indexedDB.open(dbName,1);
+      req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('preferences'))req.result.createObjectStore('preferences',{keyPath:'accountId'});};
+      req.onerror=req.onblocked=()=>{rejected=true;reject(Error('preview storage unavailable'));};
+      req.onsuccess=()=>{
+        const db=req.result;
+        if(rejected){db.close();return;}
+        try{const tx=db.transaction('preferences','readonly'),read=tx.objectStore('preferences').get(accountId);
+          tx.oncomplete=()=>{const value=read.result;db.close();resolve(value);};
+          tx.onabort=tx.onerror=()=>{db.close();reject(Error('preview storage unavailable'));};
+        }catch(error){db.close();reject(error);}
+      };
+    });
+    if(record?.version!==1||record.accountId!==accountId||record.enabled!==true||
+        !Array.isArray(record.roles)||record.roles.length>512)return '';
+    const match=record.roles.find(item=>Array.isArray(item)&&item.length===2&&item[0]===roleId);
+    return match?visiblePushText(match[1],48):'';
+  } catch (_) { return ''; }
 }
 
 self.addEventListener('push', event => {
@@ -919,13 +953,24 @@ self.addEventListener('push', event => {
     var roleId = String(payload.roleId || '');
     if (!roleId || roleId.length > 96 ||
         /[\u0000-\u001f\u007f]/.test(roleId)) return;
-    if (!await pushAccountActive(accountId)) return;
+    var activeAccount=await pushAccountActive(accountId);
+    if (!activeAccount) return;
     var incomingTag = String(payload.tag || '');
     var tag = /^[A-Za-z0-9_-]{1,160}$/.test(incomingTag)
       ? incomingTag : 'maomao-message';
     var cloudInbox = payload.cloudInbox === true;
-    await self.registration.showNotification(cloudInbox ? '角色消息' : visiblePushText(payload.title, 48) || '新消息', {
-      body: cloudInbox ? '打开查看新消息' : visiblePushText(payload.body, 120) || '发来一条新消息',
+    var localName=cloudInbox?await localRolePushPreview(accountId,roleId,activeAccount.role):'';
+    if(localName){
+      // Cache lookup is async: a logout/account switch or opt-out must not
+      // turn a delayed push into a private lock-screen disclosure.
+      var verifiedAccount=await pushAccountActive(accountId);
+      if(!verifiedAccount||verifiedAccount.role!==activeAccount.role)return;
+      localName=await localRolePushPreview(accountId,roleId,verifiedAccount.role);
+    }
+    // Without locally verified explicit preview preference and a matching role,
+    // preserve the generic cloud lock-screen message.
+    await self.registration.showNotification(cloudInbox ? localName || '角色消息' : visiblePushText(payload.title, 48) || '新消息', {
+      body: cloudInbox ? (localName ? visiblePushText(payload.body,120)||'发来一条新消息' : '打开查看新消息') : visiblePushText(payload.body, 120) || '发来一条新消息',
       tag: tag,
       data: { kind: 'chat_message', roleId: roleId, accountId: accountId, ...(cloudInbox ? { cloudInbox: true } : {}) },
       icon: './assets/mao-cat-192.png',

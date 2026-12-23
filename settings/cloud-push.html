@@ -162,6 +162,8 @@
             background: var(--ink);
             color: var(--bg);
         }
+        .cloud-button[hidden],.switch[hidden]{display:none!important}
+        a.cloud-button{display:flex;align-items:center;text-decoration:none}
         .cloud-button:disabled { opacity: .48; cursor: not-allowed; }
         .cloud-hint {
             margin: 8px 1px 0;
@@ -405,6 +407,16 @@
                         <span class="slider"></span>
                     </label>
                 </div>
+                <div class="cloud-row">
+                    <div class="cloud-row-copy">
+                        <div class="cloud-row-title">云端角色消息预览</div>
+                        <div class="cloud-row-note">开启后，本机系统通知可显示角色名和正文（锁屏也可能可见）。角色名只保存在本机。</div>
+                    </div>
+                    <label class="switch" aria-label="云端角色消息预览">
+                        <input type="checkbox" id="cloudRolePreviewToggle" disabled>
+                        <span class="slider"></span>
+                    </label>
+                </div>
             </div>
             <button class="cloud-action" id="cloudTestRow" type="button" aria-label="发送一条不需要 AI 或角色的手机系统测试通知">发送测试通知</button>
             <p class="cloud-hint" id="cloudPushResult" role="status" aria-live="polite">测试通知不需要角色或 API。请先开启上方推送。</p>
@@ -430,15 +442,15 @@
                 <div class="cloud-row cloud-context-sharing-row">
                     <div class="cloud-row-copy">
                         <div class="cloud-row-title">允许云端使用角色上下文</div>
-                        <div class="cloud-row-note">单独授权将角色设定与近期文字同步到服务端，并发送给你配置的模型服务商生成主动消息</div>
+                        <div class="cloud-row-note">在下方选择角色，单独授权有限简介；不上传整段聊天</div>
                     </div>
-                    <label class="switch" aria-label="允许云端使用角色上下文">
+                    <label class="switch" aria-label="整段聊天共享不可用" hidden aria-hidden="true">
                         <input type="checkbox" id="cloudContextSharingToggle" disabled>
                         <span class="slider"></span>
                     </label>
                 </div>
                 <p class="cloud-hint cloud-context-sharing-hint">
-                    默认关闭。开启后，角色称呼、角色设定文字和最近最多 12 条纯文字聊天消息会同步到 MAOMAO 服务端，并发送给你配置的模型服务商处理；请先确认所选服务商的隐私政策，不要在聊天中放入真实个人隐私、密码或验证码。图片、语音、附件、完整聊天记录和手机里的 API Key 都不会上传。关闭后，云端保存的角色上下文会被删除；本机聊天记录不受影响。
+                    默认不上传聊天记录、角色卡或 API Key。真实云端角色问候只使用你专门填写并确认的简介；未配置独立服务端模型时只能使用免费测试。
                 </p>
                 <div class="cloud-form">
                     <div class="cloud-subtitle">角色授权</div>
@@ -456,11 +468,12 @@
                             <option value="off">仅此角色关闭</option>
                         </select>
                     </div>
+                    <a id="cloudRoleConsentLink" class="cloud-button" href="../chat/chat/cloud-inbox.html" hidden>管理该角色的云端简介与问候</a>
                     <button id="cloudRoleAutonomySave" class="cloud-button" type="button">保存角色授权</button>
                     <button id="cloudRoleInitialTest" class="cloud-button" type="button">发送免费测试消息</button>
                     <p id="cloudRoleInitialTestStatus" class="cloud-hint" role="status" aria-live="polite">开启主动联系后可发送一条固定测试消息。每五分钟最多排队一次，无需上传聊天上下文。</p>
                     <p id="cloudRoleSaveStatus" class="cloud-hint" role="status" aria-live="polite"></p>
-                    <p class="cloud-hint">若开启角色通知，单条主动消息的文字和对应角色昵称会用于锁屏通知预览；这不代表自动上传完整聊天记录或角色设定。上下文共享仍由上方独立开关控制。</p>
+                    <p class="cloud-hint">仅在本机开启角色消息预览时，锁屏可显示该角色昵称和正文。云端简介由每个角色单独确认。</p>
                 </div>
             </div>
 

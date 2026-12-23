@@ -30,6 +30,95 @@
     return basePath + path;
   }
 
+  // Keep cloud notification previews opt-in and local to this account/browser.
+  // This cache holds only role IDs/display names and a bool, never chat text,
+  // personas, model credentials, or access tokens. No background polling.
+  var ROLE_PREVIEW_DB='mao-local-role-preview-v1';
+  function rolePreviewOwner() {
+    var scope=global.__MAO_ACCOUNT_SCOPE__,meta=global.document?.querySelector?.('meta[name="mao-account-id"]');
+    var id=String(scope?.accountId||'');
+    return scope?.ready===true&&/^MAO-[A-Z0-9]{12,24}$/.test(id)&&(!meta||meta.content===id)?id:'';
+  }
+  // IndexedDB persists across WebKit document navigation; a CacheStorage
+  // preference could disappear when the previous page was discarded.
+  function transactRolePreview(mode,action){
+    return new Promise(function(resolve,reject){
+      if(!global.indexedDB){reject(Error('本机存储不可用'));return;}
+      var rejected=false;
+      var req=global.indexedDB.open(ROLE_PREVIEW_DB,1);
+      req.onupgradeneeded=function(){if(!req.result.objectStoreNames.contains('preferences'))req.result.createObjectStore('preferences',{keyPath:'accountId'});};
+      req.onerror=req.onblocked=function(){rejected=true;reject(Error('本机预览存储不可用'));};
+      req.onsuccess=function(){
+        var db=req.result;
+        if(rejected){db.close();return;}
+        try{
+          var tx=db.transaction('preferences',mode),command=action(tx.objectStore('preferences'));
+          tx.oncomplete=function(){var value=command.result;db.close();resolve(value);};
+          tx.onabort=tx.onerror=function(){db.close();reject(Error('本机预览存储失败'));};
+        }catch(e){db.close();reject(e);}
+      };
+    });
+  }
+  async function readRolePreview(id){
+    if(!id)return null;
+    var value=await transactRolePreview('readonly',function(store){return store.get(id);});
+    return value?.version===1&&value.accountId===id&&value.enabled===true&&Array.isArray(value.roles)&&value.roles.length<=512?value:null;
+  }
+  function rolePreviewNames(){
+    var roles;
+    try{roles=global.PhoneStorage?.getCharacters?.();if(!Array.isArray(roles))roles=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');}catch(_){throw Error('角色资料暂不可读取');}
+    if(!Array.isArray(roles))throw Error('角色资料暂不可读取');
+    var seen=new Set(),out=[];
+    for(var row of roles){
+      var id=String(row?.id||''), name=String(row?.name||row?.nickname||'').trim();
+      if(!id||id.length>96||/[\u0000-\u001f\u007f]/.test(id)||!name||seen.has(id))continue;
+      seen.add(id);out.push([id,Array.from(name).slice(0,48).join('')]);if(out.length===512)break;
+    }
+    return out;
+  }
+  async function getRolePreview() {
+    var id=rolePreviewOwner();
+    if(!id||!global.indexedDB)return {available:false,enabled:false};
+    try{var value=await readRolePreview(id);return {available:rolePreviewOwner()===id,enabled:rolePreviewOwner()===id&&!!value};}
+    catch(_){return {available:false,enabled:false};}
+  }
+  function withRolePreviewLock(id,fn){
+    return global.navigator?.locks?.request?global.navigator.locks.request('mao-role-preview:'+id,{mode:'exclusive'},fn):fn();
+  }
+  async function setRolePreview(enabled) {
+    var id=rolePreviewOwner();if(!id||!global.indexedDB)throw Error('请先登录，或当前浏览器不支持本机预览设置');
+    return withRolePreviewLock(id,async function(){
+      if(rolePreviewOwner()!==id)throw Error('账号已变化');
+      if(enabled){
+        var record={version:1,accountId:id,enabled:true,roles:rolePreviewNames()};
+        await transactRolePreview('readwrite',function(store){if(rolePreviewOwner()!==id)throw Error('账号已变化');return store.put(record);});
+        var actual=await readRolePreview(id);if(!actual||JSON.stringify(actual.roles)!==JSON.stringify(record.roles))throw Error('未确认预览保存');
+      }else{
+        await transactRolePreview('readwrite',function(store){if(rolePreviewOwner()!==id)throw Error('账号已变化');return store.delete(id);});if(await readRolePreview(id))throw Error('未确认关闭预览，请重试');
+      }
+      if(rolePreviewOwner()!==id)throw Error('账号已变化，请重新检查预览设置');
+      return {enabled:!!enabled};
+    });
+  }
+  function refreshRolePreviewNames(){
+    var id=rolePreviewOwner();
+    // Only visible, scoped foreground events may update a saved opted-in map.
+    // Without a native cross-tab lock, leaving the old names untouched is safer
+    // than an asynchronous refresh resurrecting a revoked opt-in.
+    if(!id||global.document.hidden||!global.navigator?.locks?.request||!global.indexedDB)return;
+    void withRolePreviewLock(id,async function(){
+      if(rolePreviewOwner()!==id||global.document.hidden)return;
+      var prior=await readRolePreview(id);if(!prior||rolePreviewOwner()!==id||global.document.hidden)return;
+      var roles=rolePreviewNames();if(JSON.stringify(roles)===JSON.stringify(prior.roles))return;
+      if(rolePreviewOwner()!==id||global.document.hidden)return;
+      await transactRolePreview('readwrite',function(store){return store.put({...prior,roles});});
+    }).catch(function(){});
+  }
+  global.addEventListener?.('pageshow',refreshRolePreviewNames);
+  global.document?.addEventListener?.('visibilitychange',function(){if(!global.document.hidden)refreshRolePreviewNames();});
+  global.addEventListener?.('storage',function(e){var id=rolePreviewOwner();if(!id)return;var scoped='__mao_account_v1__'+encodeURIComponent(id)+'__ai_custom_characters';if(e.key===scoped||(global.__MAO_ACCOUNT_SCOPE__?.role==='super_admin'&&e.key==='ai_custom_characters'))refreshRolePreviewNames();});
+  global.addEventListener?.('mao:local-notifier-dirty',function(e){if(e.detail?.accountId===rolePreviewOwner()&&e.detail.keys?.includes('ai_custom_characters'))refreshRolePreviewNames();});
+
   function readDevice() {
     try {
       var raw = localStorage.getItem(DEVICE_STORAGE_KEY);
@@ -70,6 +159,17 @@
   function ensureDevice() {
     var existing = readDevice();
     if (existing) return existing;
+    // Older cloud-inbox / real-friends created a different key. Adopt a valid
+    // existing device only when canonical credentials do not already exist.
+    try {
+      var legacy=JSON.parse(localStorage.getItem('mao.cloud.device')||'null');
+      if(/^[A-Za-z0-9_-]{16,64}$/.test(legacy?.deviceId||'')&&/^[A-Za-z0-9_-]{32,128}$/.test(legacy?.secret||'')){
+        var migrated={...legacy,label:'这台设备',createdAt:Date.now()};
+        writeDevice(migrated);var verified=readDevice();
+        if(verified?.deviceId!==migrated.deviceId||verified?.secret!==migrated.secret)throw Error('未确认设备凭据迁移');
+        return verified;
+      }
+    } catch(error){if(error?.message==='未确认设备凭据迁移')throw error;}
     var device = {
       deviceId: randomBase64Url(16),
       secret: randomBase64Url(32),
@@ -334,22 +434,22 @@
   }
 
   async function disablePush() {
-    var registration = await getRegistration();
-    var subscription = await registration.pushManager.getSubscription();
-    var endpoint = subscription ? subscription.endpoint : '';
-    if (subscription) await subscription.unsubscribe();
-
-    var device = readDevice();
-    if (device) {
-      await requestJson('/api/push/unsubscribe', {
-        method: 'POST',
-        device: device,
-        body: endpoint ? { endpoint: endpoint } : {}
-      }).catch(function () {
-        // 服务端不可达时仍然完成本机退订，避免界面卡在“已连接”。
-      });
-    }
-    return { endpoint: endpoint };
+    // Do not register a new worker or wait for an unsupported browser's
+    // serviceWorker.ready merely to turn notifications off. The registered
+    // current device can always revoke its cloud deliveries independently.
+    var endpoint='',localDisabled=true;
+    try {
+      var registration=await global.navigator?.serviceWorker?.getRegistration?.(apiPath('/'));
+      var subscription=await registration?.pushManager?.getSubscription?.();
+      endpoint=subscription?.endpoint||'';
+      if(subscription)localDisabled=await subscription.unsubscribe();
+    } catch(_) {localDisabled=false;}
+    var device=readDevice();
+    if(device){
+      try{await requestJson('/api/push/unsubscribe',{method:'POST',device:device,body:endpoint?{endpoint:endpoint}:{}});}
+      catch(error){throw new Error((localDisabled?'本机已停止订阅，但':'')+'云端尚未确认关闭通知，请重试。');}
+    }else if(!localDisabled)throw new Error('本机未确认关闭通知，请重试。');
+    return {endpoint:endpoint,localDisabled:localDisabled,serverDisabled:true};
   }
 
   function createDevicePairingToken() {
@@ -442,22 +542,18 @@
   }
 
   function getContextSharing() {
-    return requestDeviceMetadata('/api/autonomy/context-sharing', 'GET').then(function (payload) {
-      contextSharingEnabledCache = Boolean(payload && payload.enabled);
-      return { enabled: contextSharingEnabledCache };
-    });
+    // This build has no whole-conversation sharing endpoint. The only cloud
+    // model consent is the explicit per-role description on cloud-inbox.
+    contextSharingEnabledCache=false;
+    return Promise.resolve({enabled:false,available:false});
   }
 
   function setContextSharing(enabled) {
-    if (typeof enabled !== 'boolean') return Promise.reject(new Error('enabled 必须是布尔值'));
-    return requestDeviceMetadata('/api/autonomy/context-sharing', 'PUT', { enabled: enabled }).then(function (payload) {
-      contextSharingEnabledCache = Boolean(payload && payload.enabled);
-      // Re-consent always starts from the next verified local save; never
-      // replay a context snapshot queued under an earlier consent session.
-      clearLocalContextMetadata(CONTEXT_FINGERPRINT_PREFIX);
-      clearLocalContextMetadata(CONTEXT_SNAPSHOT_PENDING_PREFIX);
-      return payload;
-    });
+    if (enabled!==false) return Promise.reject(new Error('请在角色云端消息中单独授权有限简介'));
+    contextSharingEnabledCache=false;
+    clearLocalContextMetadata(CONTEXT_FINGERPRINT_PREFIX);
+    clearLocalContextMetadata(CONTEXT_SNAPSHOT_PENDING_PREFIX);
+    return Promise.resolve({enabled:false,available:false});
   }
 
   function clearLocalContextMetadata(prefix) {
@@ -890,7 +986,7 @@
    * The caller must return true only after the message is durably saved and
    * read back from local chat history. Failed saves are deliberately not acked.
    */
-  async function receiveCharacterOutboundMessages(characterId, persistMessage, limit) {
+  async function receiveCharacterOutboundMessages(characterId, persistMessage, limit, shouldContinue) {
     if (typeof persistMessage !== 'function') {
       throw new TypeError('必须提供消息持久化回调');
     }
@@ -909,8 +1005,10 @@
     var deferred = 0;
     var pagesProcessed = 0;
 
-    while (pagesProcessed < maxPages) {
+    var active=typeof shouldContinue==='function'?shouldContinue:function(){return true;};
+    while (pagesProcessed < maxPages && active()) {
       var page = await getCharacterOutboundPage(characterId, safeLimit, cursor);
+      if(!active())break;
       var messages = page.messages;
       if (!messages.length) {
         if (cursor && pagesProcessed === 0) {
@@ -926,6 +1024,7 @@
       var offset = 0;
       var blockedByIncompleteGroup = false;
       while (offset < messages.length) {
+        if(!active()){blockedByIncompleteGroup=true;break;}
         var first = messages[offset];
         var groupId = String(first && first.groupId || '');
         var expectedCount = groupId ? Number(first.groupCount) : 1;
@@ -968,6 +1067,7 @@
         }
 
         for (var receivedIndex = 0; receivedIndex < group.length; receivedIndex += 1) {
+          if(!active()){blockedByIncompleteGroup=true;break;}
           try {
             await markCharacterOutboundReceived(characterId, group[receivedIndex].serverMessageId);
             receivedMarked += 1;
@@ -976,6 +1076,7 @@
           }
         }
 
+        if(!active()||blockedByIncompleteGroup)break;
         var payloads = group.map(function (item) { return item.payload; });
         var persisted = false;
         try {
@@ -999,6 +1100,7 @@
 
         var groupAckOk = true;
         for (var ackIndex = 0; ackIndex < group.length; ackIndex += 1) {
+          if(!active()){groupAckOk=false;break;}
           try {
             await acknowledgeCharacterOutboundMessage(characterId, group[ackIndex].serverMessageId);
             saved += 1;
@@ -1218,12 +1320,15 @@
    * lease: another visible tab may still be using this device. When every
    * visible tab stops renewing, server-side TTL and lease expiry take over.
    */
-  async function startCharacterPresence(characterId) {
+  async function startCharacterPresence(characterId, isActive) {
     var encodedId = characterPath(characterId);
     if (typeof document === 'undefined') throw new Error('当前页面不支持前台状态同步');
     if (!readDevice()) throw new Error('设备尚未连接云端');
 
+    var routeActive=typeof isActive==='function'?isActive:function(){return true;};
+    if(!routeActive()||document.visibilityState==='hidden')throw new Error('当前会话已离开');
     var config = await requestDeviceMetadata('/api/presence/config');
+    if(!routeActive()||document.visibilityState==='hidden')throw new Error('当前会话已离开');
     var renewInterval = getPresenceRenewInterval(
       config.heartbeatTtlMs,
       config.leaseDurationMs
@@ -1240,7 +1345,7 @@
     var leasePath = '/api/characters/' + encodedId + '/lease';
 
     async function syncVisibleSession() {
-      if (stopped || running || document.visibilityState === 'hidden') return;
+      if (stopped || running || !routeActive() || document.visibilityState === 'hidden') return;
       running = true;
       var requestGeneration = syncGeneration;
       var controller = typeof global.AbortController === 'function'
@@ -1250,7 +1355,7 @@
       var signal = controller ? controller.signal : undefined;
       function isCurrentVisibleSession() {
         return !stopped &&
-          requestGeneration === syncGeneration &&
+          requestGeneration === syncGeneration && routeActive() &&
           document.visibilityState !== 'hidden';
       }
       try {
@@ -1283,7 +1388,8 @@
       // chat tabs. A hidden tab must not write "inactive" over another tab's
       // fresh heartbeat. The server-side TTL marks the device offline after
       // every visible tab stops renewing.
-      if (document.visibilityState === 'hidden') {
+      if (document.visibilityState === 'hidden'||!routeActive()) {
+        if(intervalId!=null){global.clearInterval(intervalId);intervalId=null;}
         // Invalidate this session even in browsers without AbortController.
         // A later visible event can start a new sync without waiting for an
         // older non-abortable fetch to settle.
@@ -1292,6 +1398,8 @@
         if (activeRequestController) activeRequestController.abort();
         return;
       }
+      if(stopped)return;
+      ensureInterval();
       flushCharacterContextVersion(characterId).catch(function (error) {
         if (!stopped && document.visibilityState !== 'hidden') {
           console.warn('[cloud] 角色上下文版本同步失败，将保留待同步事件', error);
@@ -1313,7 +1421,8 @@
       // The browser dispatches storage events to other tabs, not the tab that
       // performed setItem. A visible sibling chat tab can therefore help flush
       // a pending event immediately instead of waiting for its next heartbeat.
-      if (stopped || !event || event.key !== contextPendingKey || !event.newValue) return;
+      var scope=global.__MAO_ACCOUNT_SCOPE__,physical=scope?.role==='user'?'__mao_account_v1__'+encodeURIComponent(scope.accountId)+'__'+contextPendingKey:contextPendingKey;
+      if (stopped || !routeActive() || document.visibilityState==='hidden' || !event || (event.key!==physical&&event.key!==contextPendingKey) || !event.newValue) return;
       flushCharacterContextVersion(characterId).catch(function (error) {
         if (!stopped) {
           console.warn('[cloud] 跨标签页上下文版本同步失败，将保留待同步事件', error);
@@ -1322,7 +1431,7 @@
     }
 
     function onNetworkOnline() {
-      if (stopped) return;
+      if (stopped||!routeActive()||document.visibilityState==='hidden') return;
       // Connectivity recovery is an additional retry trigger; the pending
       // event ID remains the durable source of truth in localStorage.
       flushCharacterContextVersion(characterId).catch(function (error) {
@@ -1341,9 +1450,11 @@
     // Start the retry loop before the first network round-trip. A transient
     // failure on initial heartbeat/lease acquisition must not permanently
     // disable presence for this chat page.
-    try {
+    function ensureInterval(){
+      if(intervalId!=null||stopped||!routeActive()||document.visibilityState==='hidden')return;
       intervalId = global.setInterval(
         function () {
+          if(stopped||!routeActive()||document.visibilityState==='hidden')return;
           flushCharacterContextVersion(characterId).catch(function (error) {
             if (!stopped && document.visibilityState !== 'hidden') {
               console.warn('[cloud] 角色上下文版本同步失败，将保留待同步事件', error);
@@ -1357,7 +1468,8 @@
         },
         renewInterval
       );
-    } catch (error) {
+    }
+    try{ensureInterval();} catch (error) {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (typeof global.removeEventListener === 'function') {
         global.removeEventListener('storage', onContextStorageChange);
@@ -1509,19 +1621,18 @@
     var status = await getStatus();
     // A local PushSubscription alone is not a completed cloud connection.
     setToggle(status.permission === 'granted' && status.currentBrowserMatched === true);
+    var previewToggle=document.getElementById('cloudRolePreviewToggle');
+    if(previewToggle){
+      var preview=await getRolePreview();
+      previewToggle.checked=preview.enabled;
+      previewToggle.disabled=!preview.available;
+    }
     var contextSharingToggle = document.getElementById('cloudContextSharingToggle');
     if (contextSharingToggle) {
       contextSharingToggle.disabled = true;
       contextSharingToggle.checked = false;
-      if (readDevice()) {
-        try {
-          var contextSharing = await getContextSharing();
-          contextSharingToggle.checked = Boolean(contextSharing.enabled);
-          contextSharingToggle.disabled = false;
-        } catch (error) {
-          // Sharing remains disabled when its server state cannot be verified.
-        }
-      }
+      // Legacy whole-context API is unavailable on this Worker. The actual
+      // consent is explicitly per role on its cloud inbox page.
     }
     var autonomyToggle = document.getElementById('cloudAutonomyToggle');
     if (autonomyToggle) {
@@ -1543,6 +1654,13 @@
 
   async function mountSettings() {
     var toggle = document.getElementById('cloudPushToggle');
+    var previewToggle=document.getElementById('cloudRolePreviewToggle');
+    if(previewToggle)previewToggle.addEventListener('change',async function(){
+      var desired=previewToggle.checked;previewToggle.disabled=true;
+      try{await setRolePreview(desired);setStatusText(desired?'云端角色消息预览已开启（锁屏可能可见）':'云端角色消息预览已关闭');}
+      catch(error){setStatusText('预览设置未保存：'+String(error?.message||'请重试'));}
+      var verified=await getRolePreview();previewToggle.checked=verified.enabled;previewToggle.disabled=!verified.available;
+    });
     var testRow = document.getElementById('cloudTestRow');
     var emptyPushRow = document.getElementById('cloudEmptyPushRow');
     var localTestRow = document.getElementById('cloudLocalTestRow');
@@ -1628,6 +1746,8 @@
 
     async function loadSelectedRoleSettings() {
       var roleId = roleSelect && roleSelect.value;
+      var consentLink=document.getElementById('cloudRoleConsentLink');
+      if(consentLink){consentLink.hidden=!roleId;if(roleId)consentLink.href='../chat/chat/cloud-inbox.html?id='+encodeURIComponent(roleId);}
       setRoleControlsDisabled(!roleId || !readDevice());
       if (!roleId || !readDevice()) return;
       try {
@@ -1871,7 +1991,7 @@
               ' / 失败 ' + Number(ready.activityQueue && ready.activityQueue.failed || 0) +
               ' / 已作废 ' + Number(ready.activityQueue && ready.activityQueue.superseded || 0) +
               ' / 其他 ' + Number(ready.activityQueue && ready.activityQueue.other || 0) + '）',
-            '云端执行器：' + (ready.activityExecutorAvailable ? '已接入' : '尚未接入，任务不会被实际执行'),
+            '云端角色生成配置：' + (ready.cloudRoleGenerationConfigured ? '模型与调度已配置（不代表真机验收）' : '未配置，关闭网页后不会生成'),
             '服务端模型凭据：' + (ready.serverModelConfigured ? '已配置' : '未配置'),
             '角色上下文共享：' + (ready.contextSharingEnabled ? '已开启' : '默认关闭'),
             '云端定时调度：' + (ready.cloudSchedulerRuntimeVerified ? '最近 15 分钟内有运行记录' : '最近 15 分钟内没有运行记录'),
@@ -2171,6 +2291,8 @@
   }
 
   global.MaomaoCloud = {
+    getRolePreview:getRolePreview,
+    setRolePreview:setRolePreview,
     enablePush: function () { return enablePush(true); },
     disablePush: disablePush,
     sendTestPush: sendTestPush,
@@ -2184,6 +2306,7 @@
     getCharacterSchedule: getCharacterSchedule,
     setCharacterSchedule: setCharacterSchedule,
     getCharacterContextVersion: getCharacterContextVersion,
+    getCloudRoleStatus: function(id){return requestDeviceMetadata('/api/characters/'+characterPath(id)+'/cloud-context?statusOnly=1');},
     getContextSharing: getContextSharing,
     setContextSharing: setContextSharing,
     enqueueAutonomyActivity: enqueueAutonomyActivity,
@@ -2209,4 +2332,5 @@
     mountSettings: mountSettings,
     _internal: { ensureDevice: ensureDevice, readDevice: readDevice, clearDevice: clearDevice, registerDeviceForCurrentAccount: registerDeviceForCurrentAccount, getPresenceRenewInterval: getPresenceRenewInterval, requestNotificationPermissionFromGesture: requestNotificationPermissionFromGesture, notificationPermissionMessage: notificationPermissionMessage, fingerprintCharacterHistory: fingerprintCharacterHistory }
   };
+  try { global.dispatchEvent?.(new CustomEvent('mao:cloud-client-ready')); } catch (_) {}
 })(typeof window !== 'undefined' ? window : self);

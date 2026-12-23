@@ -16,6 +16,7 @@ export class TestCloud extends CloudDatabase {
       this.exec("UPDATE mao_account_sessions SET revoked_at=? WHERE id='session'", Date.now());
       return new Response(null, { status: 204 });
     }
+    if(path==='/fixture-daily-due'){this.exec("UPDATE cloud_role_daily_policy SET next_due_at=? WHERE character_id='test-role-daily'",Date.now());return new Response(null,{status:204});}
     if (path === '/fixture-age') {
       this.exec("UPDATE activity_queue SET updated_at=? WHERE result_server_message_id IS NOT NULL", Date.now()-16*60_000);
       return new Response(null, { status: 204 });
@@ -56,7 +57,7 @@ export default {
       const seeded=await env.MAO_IDENTITY_AUTHORITY.fetch(new Request('https://mao520.com/fixture'));
       if (!seeded.ok) return seeded;
     }
-    if (['/fixture','/fixture-revoke-local','/fixture-age','/fixture-state'].includes(path)) {
+    if (['/fixture','/fixture-revoke-local','/fixture-age','/fixture-daily-due','/fixture-state'].includes(path)) {
       return env.CLOUD_DB.getByName('maomao-global').fetch(request);
     }
     if (path === '/fixture-tick') {

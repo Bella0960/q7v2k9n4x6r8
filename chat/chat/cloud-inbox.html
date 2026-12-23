@@ -28,11 +28,16 @@ button:active{opacity:.6}button:disabled{opacity:.45;cursor:default}
 </head><body>
 <a id="back" href="./chat.html" aria-label="返回聊天">[ BACK ]</a>
 <h1>角色云端消息</h1>
+<p id="cloudConsentState" role="status">尚未读取角色云端授权。</p>
 <form id="consent">
 <label>允许上传的角色简介<textarea name="description" maxlength="1000" required></textarea></label>
-<p>只上传这里填写的简介。服务器可在关闭网页后生成一条角色问候。</p>
+<button id="copyPersona" type="button">带入本机人设草稿</button>
+<p>仅上传你填写的角色简介，不读取聊天记录或本机 API Key。请勿填写密码、真实隐私。独立云端模型已配置、且已开启全局主动联系授权时，才可关闭网页后生成一条问候（可能使用服务端模型额度）。</p>
 <label>允许时段 <span class="cloud-time-range"><input name="start" type="time" value="09:00" aria-label="开始时间" required><span>至</span><input name="end" type="time" value="21:00" aria-label="结束时间" required></span></label>
-<button>开启并安排一条问候</button>
+<label><input type="checkbox" name="autoDaily"> 允许后台每天最多一条角色问候</label>
+<p>默认关闭。每天同一账号最多安排三条后台问候；自动问候失败不重试模型，遵守角色作息、前台租约及授权状态。关闭授权后不再安排。</p>
+<button type="submit" name="mode" value="queue">开启并安排一条问候</button>
+<button type="submit" name="mode" value="save">仅保存授权</button>
 </form>
 <section class="cloud-actions" aria-label="云端消息操作">
 <button id="disable" type="button">关闭云端生成</button>
@@ -42,5 +47,8 @@ button:active{opacity:.6}button:disabled{opacity:.45;cursor:default}
 </section>
 <p id="status" role="status"></p>
 <ul id="messages"></ul>
+<script src="../../shared/js/phone/chat-history-atomic.js"></script>
+<script src="../../shared/js/cloud-push-client.js"></script>
+<script src="../../shared/js/cloud-push-atomic-inbox.js"></script>
 <script type="module" src="./cloud-inbox.js"></script>
 </body></html>

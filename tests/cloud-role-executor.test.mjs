@@ -22,7 +22,7 @@ test('server claims a consented role task once and refuses generation after sess
   exec("INSERT INTO cloud_role_context VALUES (?,'role',1,2,'device','session','Fictional guide')", account);
   const enqueue = id => exec(`INSERT INTO activity_queue
     (id,device_id,character_id,scheduled_at,payload_json,created_at,updated_at)
-    VALUES(?,'device','role',?,'{"contextVersion":2}',?,?)`, id, timestamp, timestamp, timestamp);
+    VALUES(?,'device','role',?,'{"contextVersion":2,"cloudContextRevision":1}',?,?)`, id, timestamp, timestamp, timestamp);
 
   let calls = 0;
   let time = timestamp;
@@ -50,4 +50,92 @@ test('server claims a consented role task once and refuses generation after sess
   enqueue('second');
   await dispatch();
   assert.equal(calls, 1);
+});
+
+import { createHarness, fullEnv } from './fixtures/admin-cloud-harness.mjs';
+const providerEnv=extra=>fullEnv({MAO_CLOUD_ROLE_EXECUTOR:'true',MAO_CLOUD_ROLE_MODEL:'@cf/synthetic',AI:{async run(){return {response:'synthetic'};}},...extra});
+async function apiFixture(t,env){
+  const h=createHarness({env});t.after(()=>h.db.close());
+  const user=await h.createActiveUser('cloud_role_user');
+  const id='device_abcdefghijkl',secret='s'.repeat(40);
+  const call=(path,method='GET',body)=>h.call(path,{...user,headers:{'x-device-auth':id+'.'+secret},method,body});
+  const enrollment=await call('/api/devices/register','POST',{deviceId:id,secret});assert.ok([200,201].includes(enrollment.status),enrollment.text);
+  await call('/api/autonomy/global','PUT',{enabled:true});
+  const version=(await call('/api/characters/role/context-version','POST',{eventId:'event_abcdefghijklmnop'})).json.version;
+  return {h,user,id,secret,call,version};
+}
+test('real router enforces configured provider, revision-bound explicit cloud jobs, revocation and foreground isolation',async t=>{
+  const f=await apiFixture(t,providerEnv());const {h,call,version,user}=f;
+  const ready=await call('/api/autonomy/readiness');assert.equal(ready.json.cloudRoleGenerationConfigured,true);assert.equal(ready.json.autonomousMessageGenerationReady,false);
+  const schedule=await call('/api/characters/role/schedule','PUT',{timeZone:'UTC',schedule:{active:[{start:'00:00',end:'24:00'}]}});assert.equal(schedule.status,200,schedule.text);
+  const missing=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version});assert.equal(missing.status,409);
+  const summary=await call('/api/characters/role/cloud-context','PUT',{description:'Fictional guide',baseRevision:0,contextVersion:version});assert.equal(summary.status,200,summary.text);
+  const queue=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version});assert.equal(queue.status,200,queue.text);
+  const duplicate=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version});assert.equal(duplicate.json.activityId,queue.json.activityId);assert.equal(duplicate.json.duplicate,true);
+  const record=h.store.getActivityByDedupeKey('cloud-autonomy-v1:'+encodeURIComponent(user.accountId)+':role:contact:'+version+':1');assert.equal(JSON.parse(record.payload_json).cloudContextRevision,1);
+  assert.equal(h.store.listDueActivitiesForUser({userId:user.accountId,characterId:'role',now:h.clock.t}).length,0);
+  const revoked=await call('/api/characters/role/cloud-context','PUT',{description:'',baseRevision:1,contextVersion:0});assert.equal(revoked.status,200,revoked.text);
+  assert.equal(h.exec('SELECT status FROM activity_queue WHERE id=?',queue.json.activityId)[0].status,'superseded');
+  const noQueue=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version});assert.equal(noQueue.status,409);
+  assert.equal(h.exec('SELECT count(*) n FROM outbound_messages')[0].n,0);
+});
+test('missing model does not upload selected role description or pretend queued',async t=>{
+  const {h,call,version}=await apiFixture(t,fullEnv());
+  assert.equal((await call('/api/autonomy/readiness')).json.cloudRoleGenerationConfigured,false);
+  const r=await call('/api/characters/role/cloud-context','PUT',{description:'never saved',baseRevision:0,contextVersion:version});assert.equal(r.status,503,r.text);
+  assert.equal(h.exec('SELECT count(*) n FROM cloud_role_context')[0].n,0);
+  assert.equal((await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version})).status,503);
+  assert.equal(h.exec('SELECT count(*) n FROM activity_queue')[0].n,0);
+});
+
+test('cloud tick skips blocked local-only backlog and serializes different roles of the same account',async t=>{
+  const {h,call,version,user,id}=await apiFixture(t,providerEnv());
+  await call('/api/characters/role/cloud-context','PUT',{description:'Fictional guide',baseRevision:0,contextVersion:version});
+  const first=(await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version})).json.activityId;
+  assert.ok(first);
+  const version2=(await call('/api/characters/role2/context-version','POST',{eventId:'event_role2_abcdefghijklmnop'})).json.version;
+  await call('/api/characters/role2/cloud-context','PUT',{description:'Fictional second',baseRevision:0,contextVersion:version2});
+  const second=(await call('/api/autonomy/characters/role2/cloud-contact','POST',{contextVersion:version2})).json.activityId;assert.ok(second);
+  h.store.enqueueActivity({id:'local-only-backlog',deviceId:id,characterId:'role',kind:'contact',scheduledAt:h.clock.t-10000,now:h.clock.t-10000,maxAttempts:3,payload:{contextVersion:version}});
+  let calls=0,release;const pause=new Promise(r=>release=r);let started;const began=new Promise(r=>started=r);
+  const env={...h.env,AI:{async run(){calls++;started();await pause;return {response:'A greeting'};}}};
+  const tick=()=>executeCloudTick({store:h.store,env,now:()=>h.clock.t,config:{leaseMs:60000,tickLimit:1,retryBackoffMs:[1000]},policy:()=>({autonomyAllowed:true,characterState:'active'})});
+  const firstRun=tick();await began;await tick();assert.equal(calls,1);release();await firstRun;assert.equal(h.exec('SELECT count(*) n FROM outbound_messages')[0].n,1);
+  assert.equal(h.store.getActivity('local-only-backlog').status,'waiting');
+  assert.equal(h.store.listDueActivities(h.clock.t,10,true).length,1);
+  await call('/api/autonomy/global','PUT',{enabled:false});assert.equal(h.store.listDueActivities(h.clock.t,10,true).length,0);
+  assert.equal(h.exec('SELECT count(*) n FROM activity_queue WHERE status=\'superseded\'')[0].n,1);
+});
+
+test('daily proactive contact is explicit, once in a rolling day, and stops on consent revoke without client activity',async t=>{
+  const DAY=86400000,{h,call,version}=await apiFixture(t,providerEnv());
+  await call('/api/characters/role/schedule','PUT',{timeZone:'UTC',schedule:{active:[{start:'00:00',end:'24:00'}]}});
+  const summary=await call('/api/characters/role/cloud-context','PUT',{description:'Fictional daily guide',baseRevision:0,contextVersion:version,autoDaily:true});assert.equal(summary.status,200,summary.text);assert.equal(summary.json.autoDaily,true);
+  const state=await call('/api/characters/role/cloud-context');assert.equal(state.json.autoDaily,true);assert.equal(state.json.nextDailyAt,h.clock.t+DAY);
+  assert.equal((await call('/api/characters/role/cloud-context?statusOnly=1')).json.description,undefined);
+  let calls=0;const env={...h.env,AI:{async run(_model,payload){calls++;assert.equal(payload.messages[1].content,'Fictional daily guide');return {response:'Good day!'};}}};
+  const tick=()=>executeCloudTick({store:h.store,env,now:()=>h.clock.t,config:{leaseMs:60000,tickLimit:10,retryBackoffMs:[1000]},policy:()=>({autonomyAllowed:true,characterState:'active'})});
+  await tick();h.clock.t+=DAY-1;await tick();assert.equal(calls,0);
+  h.clock.t++;await Promise.all([tick(),tick()]);assert.equal(calls,1);assert.equal(h.exec('SELECT count(*) n FROM outbound_messages')[0].n,1);
+  await tick();h.clock.t+=DAY-1;await tick();assert.equal(calls,1);
+  await call('/api/autonomy/global','PUT',{enabled:false});h.clock.t++;await tick();assert.equal(calls,1);
+  await call('/api/autonomy/global','PUT',{enabled:true});await tick();assert.equal(calls,2);
+  const revoked=await call('/api/characters/role/cloud-context','PUT',{description:'',baseRevision:1,contextVersion:0});assert.equal(revoked.status,200,revoked.text);assert.equal(h.exec('SELECT count(*) n FROM cloud_role_daily_policy')[0].n,0);
+  h.clock.t+=DAY;await tick();assert.equal(calls,2);
+});
+
+test('daily contact account cap permits at most three scheduled tasks, with no model retry on failure',async t=>{
+  const DAY=86400000,{h,call}=await apiFixture(t,providerEnv());
+  for(let i=1;i<=4;i++){
+    const id='daily-'+i;
+    await call('/api/characters/'+id+'/schedule','PUT',{timeZone:'UTC',schedule:{active:[{start:'00:00',end:'24:00'}]}});
+    const v=(await call('/api/characters/'+id+'/context-version','POST',{eventId:'daily_event_abcdefghijklmnop'+i})).json.version;
+    const x=await call('/api/characters/'+id+'/cloud-context','PUT',{description:'Daily fictional guide '+i,baseRevision:0,contextVersion:v,autoDaily:true});assert.equal(x.status,200,x.text);
+  }
+  let calls=0;const env={...h.env,AI:{async run(){calls++;if(calls===1)throw Error('synthetic provider failure');return {response:'Good day!'};}}};
+  const tick=()=>executeCloudTick({store:h.store,env,now:()=>h.clock.t,config:{leaseMs:60000,tickLimit:10,retryBackoffMs:[1000]},policy:()=>({autonomyAllowed:true,characterState:'active'})});
+  h.clock.t+=DAY;await tick();assert.equal(calls,1);assert.equal(h.exec('SELECT count(*) n FROM activity_queue')[0].n,3);
+  await tick();assert.equal(calls,2);h.clock.t+=16*60000;await tick();assert.equal(calls,3);
+  h.clock.t+=2*60*60000;await tick();assert.equal(calls,3);assert.equal(h.exec('SELECT count(*) n FROM activity_queue')[0].n,3);
+  const failed=h.exec("SELECT attempt_count,max_attempts,status FROM activity_queue WHERE status='failed'");assert.equal(failed.length,1);assert.equal(failed[0].attempt_count,1);assert.equal(failed[0].max_attempts,1);
 });

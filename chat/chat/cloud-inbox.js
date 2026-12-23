@@ -4,93 +4,152 @@ const status = document.querySelector('#status');
 const role = '/api/characters/' + encodeURIComponent(roleId);
 const autonomy = '/api/autonomy/characters/' + encodeURIComponent(roleId);
 const buttons = document.querySelectorAll('button');
-let device;
+const cloud = window.MaomaoCloud;
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('');
-
+const serverMessagePattern = /^[A-Za-z0-9_-]{16,128}$/;
+const live = () => scope?.ready === true && window.__MAO_ACCOUNT_SCOPE__?.accountId === scope.accountId && !document.hidden;
+function currentRole(){
+  try{const roles=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');return Array.isArray(roles)?roles.find(item=>String(item?.id||'')===roleId)||null:null;}catch{return null;}
+}
+function knownRole(){return !!currentRole();}
+async function verifySession() {
+  if (!live()) return false;
+  try {
+    const response = await fetch('/api/accounts/me', { cache:'no-store', credentials:'same-origin', headers:{'x-mao-account-context':scope.accountId} });
+    const data = await response.json();
+    return response.ok && data.account?.id === scope.accountId && data.account?.status === 'active' && live();
+  } catch { return false; }
+}
 async function api(path, method = 'GET', body) {
-  const headers = { 'x-mao-account-context': scope.accountId };
-  if (device) headers['x-device-auth'] = device.deviceId + '.' + device.secret;
+  if (!live()) throw new Error('页面已离开或登录状态已变化');
+  const device = cloud._internal.readDevice();
+  if (!device) throw new Error('设备尚未连接');
+  const headers = { 'x-mao-account-context': scope.accountId, 'x-device-auth': device.deviceId + '.' + device.secret };
   if (body !== undefined) headers['content-type'] = 'application/json';
   const response = await fetch(path, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || '云端服务暂不可用');
+  if (!response.ok || data.ok === false) throw new Error(data.error?.message || '云端服务暂不可用');
+  if (!live()) throw new Error('页面已离开或登录状态已变化');
   return data;
 }
-
 let enrollment;
 function enroll() {
   if (enrollment) return enrollment;
   enrollment = navigator.locks.request('mao-cloud-device:' + scope.accountId, async () => {
-    device = JSON.parse(localStorage.getItem('mao.cloud.device') || 'null');
-    if (!device) {
-      device = { deviceId: nonce(), secret: nonce() };
-      localStorage.setItem('mao.cloud.device', JSON.stringify(device));
-    }
-    await api('/api/devices/register', 'POST', device);
-  }).catch(error => { enrollment = null; throw error; });
+    if (!await verifySession()) throw new Error('请重新确认登录状态');
+    // Settings and the actual chat use the same device credential. Never
+    // mint a second identity for this page or silently replace a valid one.
+    return cloud._internal.registerDeviceForCurrentAccount();
+  }).finally(() => { enrollment = null; });
   return enrollment;
 }
-
-async function refresh() {
-  if (!device) return;
-  await navigator.locks.request('mao-cloud-inbox:' + scope.accountId + ':' + roleId, async () => {
-    const key = 'mao.cloud.inbox:' + roleId;
-    const saved = JSON.parse(localStorage.getItem(key) || '{}');
-    let cursor = null;
-    do {
-      const query = cursor ? '?' + new URLSearchParams({
-        afterCreatedAt: cursor.createdAt, afterId: cursor.id
-      }) : '';
-      const { messages, nextCursor } = await api(role + '/outbound' + query);
-      for (const message of messages) {
-        if (!/^[A-Za-z0-9_-]{16,128}$/.test(message.serverMessageId) ||
-            message.payload?.type !== 'text' || typeof message.payload.text !== 'string') continue;
-        if (!Object.hasOwn(saved, message.serverMessageId)) {
-          saved[message.serverMessageId] = message.payload.text;
-          localStorage.setItem(key, JSON.stringify(saved));
-        }
-        await api(role + '/outbound/' + message.serverMessageId + '/ack', 'POST');
-      }
-      cursor = nextCursor;
-    } while (cursor);
-    document.querySelector('#messages').replaceChildren(...Object.values(saved).map(text => {
-      const item = document.createElement('li');
-      item.textContent = text;
-      return item;
-    }));
-  });
+function history() {
+  const raw = localStorage.getItem('chat_history_' + roleId);
+  if (raw == null) return [];
+  const rows = JSON.parse(raw);
+  if (!Array.isArray(rows)) throw new Error('本机聊天记录暂不可读，未确认云端消息');
+  return rows;
 }
-
+function render() {
+  const recent = history().filter(row => row?.source === 'cloud_autonomous' && typeof row.text === 'string').slice(-30);
+  document.querySelector('#messages').replaceChildren(...recent.map(row => {
+    const item = document.createElement('li');
+    item.textContent = row.text;
+    return item;
+  }));
+}
+const consentState=document.querySelector('#cloudConsentState');
+const descriptionField=document.querySelector('[name=description]');
+const dailyField=document.querySelector('[name=autoDaily]');
+let draftTouched=false,dailyTouched=false;
+descriptionField?.addEventListener('input',()=>{draftTouched=true;});dailyField?.addEventListener('change',()=>{dailyTouched=true;});
+async function refreshConsentState(){
+  if(!knownRole()||!cloud._internal.readDevice()){consentState.textContent='尚未连接该角色的云端授权。';return;}
+  try{
+    const [readiness,consent]=await Promise.all([api('/api/autonomy/readiness'),api(role+'/cloud-context')]);
+    consentState.textContent=(consent.enabled?(consent.ownedByCurrentSession?'该角色已授权有限简介。':'该角色有旧设备或会话授权，必须重新确认。'):'该角色尚未授权云端简介。')+(readiness.cloudRoleGenerationConfigured?' 独立云端模型配置已接入，仍需实际送达验收。':' 未配置独立云端生成；可使用免费通知测试。');
+    if(!draftTouched&&consent.ownedByCurrentSession&&typeof consent.description==='string')descriptionField.value=consent.description;
+    if(!dailyTouched)dailyField.checked=consent.ownedByCurrentSession&&consent.autoDaily===true;
+    if(consent.autoDaily&&consent.ownedByCurrentSession)consentState.textContent+=' 每日问候已开启。';
+  }catch(_){consentState.textContent='暂时无法确认云端授权状态。';}
+}
+let receiver;
+function makeReceiver() {
+  return window.MaomaoCloudAtomicInbox.create({roleId,accountId:scope.accountId,cloud,verifySession,allowInitialize:true});
+}
+async function restorePriorArchive() {
+  // Older releases ACKed into a separate local archive. Recover existing
+  // entries into formal history without deleting their only local copy.
+  const raw = localStorage.getItem('mao.cloud.inbox:' + roleId);
+  if (!raw) return;
+  const archived=JSON.parse(raw);
+  if (!archived || Array.isArray(archived) || typeof archived !== 'object') throw new Error('旧云端消息档案暂不可读，已保留原数据');
+  const existing=new Set(history().map(row=>String(row.serverMessageId||'')));
+  const entries=Object.entries(archived).filter(([id,text])=>serverMessagePattern.test(id)&&typeof text==='string'&&text.trim()&&text.length<=10000&&!existing.has(id));
+  if (!entries.length) return;
+  // Old archive contained no original timestamp; use recovery time, keep the
+  // server id and mark recovery rather than fabricating an original date.
+  const time=Date.now(), batch=entries.slice(0,30).map(([id,text])=>({role:'assistant',text:text.trim(),time,mid:'cloud_'+id,serverMessageId:id,source:'cloud_autonomous',legacyCloudRestored:true}));
+  if (!await verifySession()) throw new Error('账号已变化，未恢复旧云端消息');
+  const result=await window.ChatHistoryAtomic.appendManyIf(roleId,batch,rows=>live()&&knownRole()&&Array.isArray(rows),[]);
+  if (!result?.ok) throw new Error('旧云端消息暂未恢复，原档案已保留');
+  if(entries.length>30)throw new Error('已恢复30条旧云端消息；其余仍保留，点击同步可继续。');
+}
+async function refresh() {
+  if (!knownRole()) throw new Error('本机没有这个角色，请先恢复角色资料；未确认任何云端消息');
+  if (!await verifySession()) throw new Error('登录状态未确认');
+  if (!cloud._internal.readDevice()) { render(); return; }
+  receiver ||= makeReceiver();
+  const result = await receiver?.sync();
+  await restorePriorArchive();
+  render();
+  if (!result || result.deferred || result.ackDeferred || result.persistErrors) throw new Error('部分云端消息暂未确认，仍保留以便重试');
+}
+let busy = false;
 function perform(action) {
+  if (busy) return;
+  busy = true;
   for (const button of buttons) button.disabled = true;
   Promise.resolve().then(action).catch(error => { status.textContent = error.message; })
-    .finally(() => { for (const button of buttons) button.disabled = false; });
+    .finally(() => { busy=false; for (const button of buttons) button.disabled = false; });
 }
-
 const targetAccount = new URLSearchParams(location.search).get('account');
-if (!scope?.ready || !roleId || !navigator.locks || (targetAccount && targetAccount !== scope.accountId)) {
+if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud || !window.MaomaoCloudAtomicInbox || (targetAccount && targetAccount !== scope.accountId)) {
   status.textContent = '请登录后从角色聊天进入。';
   for (const button of buttons) button.disabled = true;
 } else {
-  document.querySelector('#back').href = './chat-detail.html?id=' + encodeURIComponent(roleId);
+  document.querySelector('#back').href = '../v21/r21.html?chat=' + encodeURIComponent(roleId)+'&type=role';
+  document.querySelector('#copyPersona').onclick=()=>{const role=currentRole();const text=String(role?.persona||role?.prompt||role?.description||'').trim();if(!text){status.textContent='该角色暂无可带入的本机人设。';return;}descriptionField.value=text.slice(0,1000);draftTouched=true;status.textContent='已带入本机草稿（未上传）。请检查并删去隐私后再确认。';};
   document.querySelector('#consent').addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const queueNow=event.submitter?.value!=='save';
     perform(async () => {
+      if (!knownRole()) throw new Error('请先恢复本机角色资料');
       const description = data.get('description').trim();
-      if (!description || data.get('start') === data.get('end')) throw new Error('请填写简介和有效时段');
+      if (!description || description.length>1000 || data.get('start') === data.get('end')) throw new Error('请填写简介和有效时段');
       await enroll();
+      const readiness=await api('/api/autonomy/readiness');
+      if (!readiness.cloudRoleGenerationConfigured) throw new Error('独立云端模型或后台调度尚未配置，简介未上传，也未安排问候。可以从设置发送免费测试消息。');
+      if (!readiness.globalAutonomyEnabled) throw new Error('请先在设置的云端推送中开启全局主动联系授权；本次未上传简介。');
+      const rolePermission=await api(autonomy);
+      if(rolePermission.enabled===false)throw new Error('该角色的主动联系已关闭，请先在设置中单独开启；本次未上传简介。');
       const current = await api(role + '/cloud-context');
+      const existingSchedule=await api(role+'/schedule');
       await api(role + '/schedule', 'PUT', {
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        schedule: { active: [{ start: data.get('start'), end: data.get('end') }] }
+        timeZone: existingSchedule.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+        schedule: { ...(existingSchedule.schedule||{}), active: [{ start: data.get('start'), end: data.get('end') }] }
       });
-      const { version } = await api(role + '/context-version', 'POST', { eventId: nonce() });
-      await api('/api/autonomy/global', 'PUT', { enabled: true });
-      await api(autonomy, 'PUT', { enabled: true });
-      await api(role + '/cloud-context', 'PUT', { baseRevision: current.revision, contextVersion: version, description });
-      await api(autonomy + '/activities', 'POST', { contextVersion: version });
-      status.textContent = '问候已排队。你可以关闭网页。';
+      let summarySaved=false;
+      try{
+        const { version } = await api(role + '/context-version', 'POST', { eventId: nonce() });
+        await api(role + '/cloud-context', 'PUT', { baseRevision: current.revision, contextVersion: version, description, autoDaily:data.get('autoDaily')==='on' });summarySaved=true;
+        if(!queueNow){status.textContent='角色云端授权已保存。没有立即调用模型。';return;}
+        const queued = await api(autonomy + '/cloud-contact', 'POST', { contextVersion: version });
+        if (!queued.queued) throw new Error('云端未确认排队');
+        status.textContent = '问候已排队。你可以关闭网页。';
+      }catch(error){throw new Error((summarySaved?'简介已授权，但问候未确认排队。':'作息已保存，简介尚未确认。')+error.message);}
+      finally{await refreshConsentState();}
     });
   });
   document.querySelector('#disable').onclick = () => perform(async () => {
@@ -98,35 +157,26 @@ if (!scope?.ready || !roleId || !navigator.locks || (targetAccount && targetAcco
     const { revision } = await api(role + '/cloud-context');
     await api(role + '/cloud-context', 'PUT', { baseRevision: revision, contextVersion: 0, description: '' });
     status.textContent = '已关闭该角色的云端生成。';
+    await refreshConsentState();
   });
-  document.querySelector('#subscribe').onclick = () => perform(async () => {
-    if (await Notification.requestPermission() !== 'granted') throw new Error('浏览器尚未允许通知');
-    await enroll();
-    const { publicKey } = await api('/api/push/config');
-    const registration = await navigator.serviceWorker.register('/sw.js');
-    await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription() ||
-      await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
-    await api('/api/push/subscriptions', 'POST', { subscription: subscription.toJSON() });
-    status.textContent = '已开启该设备的通知。';
-  });
+  document.querySelector('#subscribe').onclick = () => {
+    if(busy)return;
+    const action=cloud.enablePush();
+    perform(async()=>{await action;status.textContent='已开启该设备的通知。';});
+  };
   document.querySelector('#unsubscribe').onclick = () => perform(async () => {
-    await enroll();
-    await api('/api/push/unsubscribe', 'POST', {});
-    const registration = await navigator.serviceWorker.getRegistration('/');
-    await (await registration?.pushManager.getSubscription())?.unsubscribe();
+    await cloud.disablePush();
     status.textContent = '已关闭该设备的通知。';
   });
   document.querySelector('#sync').onclick = () => perform(async () => {
     await enroll();
     await refresh();
-    status.textContent = '云端消息已同步。';
+    status.textContent = '云端消息已同步到正式聊天记录。';
   });
-  window.addEventListener('online', () => {
-    if (device && scope.ready) perform(refresh);
-  });
+  window.addEventListener('online', () => { if (cloud._internal.readDevice() && live()) perform(refresh); });
+  window.addEventListener('pagehide', () => { receiver?.stop(); receiver=null; });
   perform(async () => {
-    device = JSON.parse(localStorage.getItem('mao.cloud.device') || 'null');
-    await refresh();
+    // Migrate the old identity only on explicit sync/consent, unless already paired.
+    if (cloud._internal.readDevice()){await refreshConsentState();await refresh();}else if(knownRole())render();
   });
 }
