@@ -141,7 +141,7 @@ try {
     requestAnimationFrame(()=>added.remove());
   });
   await page.waitForFunction(old=>window.__snowProbe.storyRects>old,beforeInsert.storyRects);
-  assert.equal(await page.locator('#story .msg-block').count(),count);
+  const mounted=await page.locator('#story .msg-block').count();assert.ok(mounted>40&&mounted<count,'old pages load on demand without mounting all 500');assert.ok(await page.locator('#story .msg-block[data-idx="'+(count-1)+'"]').count());
   assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)).length,role),count);
   console.log('PASS',engine,JSON.stringify({count,frames:after.signed-before.signed,rectReads:after.storyRects-before.storyRects,maxArcs:after.maxArcs,maxPiles:pileAt.maxPiles,maxRAF:after.maxPending}));
 } finally { await browser.close();await server.close(); }

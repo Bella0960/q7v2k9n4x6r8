@@ -2453,6 +2453,16 @@
     var messages = [{ role: 'system', content: systemPrompt }];
     rawHistory.slice(-historyLimit(current && current.id)).forEach(function (m) {
       if (!m || m.hiddenInV21 === true || m.type === 'recalled' || m.type === 'group_private') return;
+      if (current.type === 'role' && m.mode === 'date') {
+        // R21 hides date rows in the visible conversation, but its persona can remember past meetings.
+        // They must be marked as PAST, not current online actions or fresh instructions.
+        if (m.deleted || m.recalled || m.isError || m.sendFailed || m.type === 'group_game_private' ||
+            (m.privateRoleId && String(m.privateRoleId) !== String(current.id)) ||
+            !['user','sent','assistant','received'].includes(m.role)) return;
+        var past = String(m.text || m.content || '').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/<\/?narratage\b[^>]*>/gi,'').trim();
+        if (past) messages.push({role:m.role==='user'||m.role==='sent'?'user':'assistant',content:'【此前线下相处'+(m.scene?'：'+String(m.scene):'')+'，仅供回忆；当前仍是线上聊天】\n'+past});
+        return;
+      }
       var text = messagePlainText(m);
       if (m.paymentId && (m.type === 'packet' || m.type === 'transfer')) {
         text = '[' + (m.type === 'packet' ? '虚拟红包' : '虚拟转账') + ' ¥' + m.amount +

@@ -12,6 +12,7 @@ try {
     await ctx.route(/^https?:\/\//,r=>r.request().url().startsWith(server.origin+'/')?r.continue():r.abort());
     await ctx.route('**/api/accounts/me',r=>r.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}}));
     await ctx.addInitScript(({longName,custom})=>{
+      window.__dateViewportProbe=[];window.__dateEntryAnimations=[];document.addEventListener('animationstart',e=>{if(e.target.matches?.('.page.sys-root')&&/^nf(?:Push|Pop|Tab)In$/.test(e.animationName))window.__dateEntryAnimations.push(e.animationName)},true);let frames=0;function sample(){const h=document.querySelector('.header-b');if(h){window.__dateViewportProbe.push({inner:innerWidth,scroll:document.documentElement.scrollWidth,visual:visualViewport?.width||innerWidth,entry:document.documentElement.classList.contains('nf-enter')});frames++;}if(frames<30)requestAnimationFrame(sample);}requestAnimationFrame(sample);
       if(localStorage.getItem('header-fixture-on')) return;
       localStorage.setItem('header-fixture-on','1');
       localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'date-long',name:longName,persona:'独立角色资料'}]));
@@ -27,6 +28,7 @@ try {
       const clip=s=>{const e=document.querySelector(s),c=getComputedStyle(e);return {scroll:e.scrollWidth,client:e.clientWidth,ellipsis:c.textOverflow,wrap:c.whiteSpace}};
       return {vw:innerWidth,overflow:document.documentElement.scrollWidth,row:b('.id-row').toJSON(),meta:b('#sceneMeta').toJSON(),role:b('#profileBtn').toJSON(),header:b('.header-b').toJSON(),story:b('#story').toJSON(),place:clip('#byMeta'),weather:clip('#weatherDisplay'),name:clip('#byName')};
     });
+    await page.waitForFunction(()=>window.__dateViewportProbe?.length>=30);const probe=await page.evaluate(()=>window.__dateViewportProbe);assert.ok(probe.some(x=>x.entry)||await page.evaluate(()=>window.__dateEntryAnimations.length>0),'actual entry motion observed');assert.ok(probe.every(x=>x.inner<=width+1&&x.scroll<=width+1&&x.visual<=width+1),JSON.stringify(probe));
     const check=(b,long)=>{
       assert.ok(b.overflow<=width&&b.meta.width<=b.row.width*.48+1&&b.meta.right<=b.row.right+1&&b.role.right<=b.meta.left-8,JSON.stringify(b));
       assert.ok(b.story.top>=b.header.bottom-1,JSON.stringify(b));
