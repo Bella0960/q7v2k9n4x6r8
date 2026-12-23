@@ -44,7 +44,7 @@ try {
   server = spawn(process.execPath, [vite.pathname, 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
     { stdio: ['ignore', 'pipe', 'pipe'] });
   await waitPreview(server);
-  browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH||undefined, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   for (const width of widths) {
     const context = await browser.newContext({
       viewport: { width, height: 844 }, isMobile: true, hasTouch: true,

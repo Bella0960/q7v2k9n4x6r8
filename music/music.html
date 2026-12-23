@@ -237,7 +237,7 @@
   .m-artist { font-size: 11px; color: #aaa; margin-top: 1px; }
   .m-ctrl { cursor: pointer; display: flex; }
   .mini-progress { position: absolute; left: 14px; right: 14px; bottom: 4px; height: 2px; background: #333; border-radius: 2px; overflow: hidden; }
-  .mini-progress i { display: block; height: 100%; width: 38%; background: #fff; }
+  .mini-progress i { display: block; height: 100%; width: 0%; background: #fff; }
 
   /* ===== 底部 Tab ===== */
   .tabbar {
@@ -423,6 +423,7 @@
   .section-head h3 { font-size: 15px; font-weight: 550; color: #4c4c52; }
   .section-head .see-all { color: var(--music-muted); }
   .music-import-link { padding: 7px 0 7px 12px; background: transparent; border: 0; color: #85858e; font: inherit; font-size: 12px; cursor: pointer; }
+  .music-empty-state { padding: 14px 0 18px; color: var(--music-muted); font-size: 12px; line-height: 1.8; }
   .music-import-link:focus-visible { outline: 2px solid #888890; outline-offset: 3px; }
   /* 全局仅在操作后显示的轻量提示，不遮挡播放控制或操作菜单。 */
   .music-toast {
@@ -621,6 +622,14 @@
 <!-- Keep original bottom actions inside the actual visible browser viewport. -->
 <script src="../shared/js/safe-area.js"></script>
 <style>
+:root {
+  --mao-home-bar-bottom:calc(env(safe-area-inset-bottom,0px) - 10px);
+  --mao-home-bar-hit-bottom:calc(3px + env(safe-area-inset-bottom,0px));
+}
+.tabbar { min-height:calc(51px + env(safe-area-inset-bottom,0px)); padding-bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
+@media(max-width:480px) {
+  .tabbar { min-height:calc(44px + env(safe-area-inset-bottom,0px)); padding-bottom:calc(10px + env(safe-area-inset-bottom,0px)) !important; }
+}
 @media (max-width:768px) {
   body.shell-page { min-height:var(--mao-viewport-height,100dvh); padding:0!important; align-items:flex-start!important; }
   .phone { height:var(--mao-viewport-height,100dvh)!important; }
@@ -652,11 +661,11 @@
         <div class="hero-card">
           <div class="hero-left">
             <div class="tag">FEATURED ALBUM</div>
-            <h2>Charcoal<br>Brambles</h2>
-            <div class="sub" id="heroSub">8 songs · 2012</div>
+            <h2>本地音乐</h2>
+            <div class="sub" id="heroSub">0 songs</div>
             <button class="hero-btn" onclick="playFeaturedAlbum()">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-              Play Now
+              <span id="heroPlayLabel">导入音乐</span>
             </button>
           </div>
           <div class="hero-cover">
@@ -665,12 +674,7 @@
         </div>
 
         <div class="section-head"><h3>精选专辑</h3></div>
-        <div class="album-row">
-          <div class="album-item" onclick="openAlbum()"><div class="album-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="name">Charcoal</div><div class="artist">Brambles</div></div>
-          <div class="album-item"><div class="album-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="name">Nightfall</div><div class="artist">Loon Bird</div></div>
-          <div class="album-item"><div class="album-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="name">Grey Skies</div><div class="artist">Solitude</div></div>
-          <div class="album-item"><div class="album-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="name">Deep Blue</div><div class="artist">Oceanic</div></div>
-        </div>
+        <div class="album-row" id="musicAlbumRow"></div>
 
         <div class="section-head"><h3>最近播放</h3><button class="music-import-link" type="button" onclick="document.getElementById('musicImport').click()">导入音乐</button></div>
         <div id="recent-list"></div>
@@ -685,7 +689,7 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
           <input placeholder="Songs, artists, albums" id="searchInput" oninput="doSearch(this.value)">
         </div>
-        <div class="section-head"><h3>Trending</h3></div>
+        <div class="section-head"><h3>曲库标签</h3></div>
         <div class="chip-row" id="chipRow">
           <div class="chip active" data-tag="all" onclick="setChip(this)">All</div>
           <div class="chip" data-tag="lo-fi" onclick="setChip(this)">Lo-fi</div>
@@ -704,7 +708,7 @@
         <button class="icon-btn" onclick="switchTab('home')">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2.5" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <div id="albumMetaLine" style="font-size:13px;color:#999;text-align:center">Album · 8 songs · 2012</div>
+        <div id="albumMetaLine" style="font-size:13px;color:#999;text-align:center">Album · 0 songs</div>
         <button class="icon-btn">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
         </button>
@@ -714,8 +718,8 @@
           <div class="big-cover">
             <span class="music-placeholder-art" aria-hidden="true"></span>
           </div>
-          <div class="a-title">Charcoal</div>
-          <div class="a-meta">Brambles</div>
+          <div class="a-title">本地音乐</div>
+          <div class="a-meta">我的曲库</div>
           <div class="play-btns">
             <button class="btn-dark" onclick="playAlbumFromStart()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -733,7 +737,7 @@
 
     <!-- ===== Hotlist ===== -->
     <div class="page" id="page-hotlist">
-      <div class="navbar"><div class="title">Top Tracks</div></div>
+      <div class="navbar"><div class="title">最近播放排行</div></div>
       <div class="content" id="hotlist"></div>
     </div>
 
@@ -741,8 +745,8 @@
     <div class="mini-player" onclick="showNP()">
       <div class="m-cover"><svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
       <div class="m-info">
-        <div class="m-name" id="miniName">Unsayable</div>
-        <div class="m-artist" id="miniArtist">Brambles</div>
+        <div class="m-name" id="miniName">未选择歌曲</div>
+        <div class="m-artist" id="miniArtist">导入本地音乐</div>
       </div>
       <div class="m-ctrl" onclick="event.stopPropagation();togglePlay()">
         <svg id="miniPlayIcon" width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>
@@ -803,8 +807,8 @@
       </div>
       <div class="np-song-row">
         <div>
-          <div class="np-title" id="npTitle">Unsayable</div>
-          <div class="np-artist" id="npArtist">Brambles</div>
+          <div class="np-title" id="npTitle">未选择歌曲</div>
+          <div class="np-artist" id="npArtist">导入本地音乐</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
           <!-- 歌词切换按钮 -->
@@ -821,8 +825,8 @@
           <div id="progressFill" style="height:100%;width:0%;background:#000;border-radius:2px;"></div>
         </div>
         <div style="display:flex;justify-content:space-between;font-size:11px;color:#999;margin-top:8px;">
-          <span id="curTime">1:04</span>
-          <span id="totalTime">2:52</span>
+          <span id="curTime">0:00</span>
+          <span id="totalTime">0:00</span>
         </div>
       </div>
       <div class="np-controls">
@@ -1037,32 +1041,8 @@
   // 音频播放器（最前面初始化，避免后面报错阻断）
   window.audio = document.getElementById('audioPlayer');
 
-  // ===== 歌曲数据（带音频链接+歌词） =====
-  // url 是示例音频链接，可自行替换成你的真实歌曲 mp3
-  const tracks = [
-    { id: 'demo_1', tags: ['ambient'], name: "To Speak Of Solitude", artist: "Brambles", dur: "4:21", durSec: 261, source: 'remote',
-      url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
-      lyrics: ["Speak to me in whispers", "Let the silence fall", "In the quiet of the morning", "I can hear it all", "", "Solitude, my old friend", "You stay with me until the end"] },
-    { id: 'demo_2', tags: ['piano'], name: "Unsayable", artist: "Brambles", dur: "2:52", durSec: 172, source: 'remote',
-      url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
-      lyrics: ["There are words I cannot say", "Things I keep inside", "Every memory fades away", "In the dark I hide", "", "Unsayable, unspoken", "Broken words unbroken"] },
-    { id: 'demo_3', tags: ['lo-fi'], name: "In The Androgynous Dark", artist: "Brambles", dur: "4:43", durSec: 283, source: 'remote',
-      url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
-      lyrics: ["Step into the shadow", "Where the lines all blur", "Neither here nor there now", "Neither them nor her", "", "In the androgynous dark", "We forget who we are"] },
-    { id: 'demo_4', tags: ['cinematic'], name: "Salt Photographs", artist: "Brambles", dur: "6:54", durSec: 414, source: 'remote',
-      url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3",
-      lyrics: ["Salt on the windows", "Fading photographs", "Memories in slow motion", "All coming back", "", "Salt photographs of you", "Every shade of blue"] },
-    { id: 'demo_5', tags: ['focus'], name: "Pink And Golden Billows", artist: "Brambles", dur: "2:58", durSec: 178, source: 'remote',
-      url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3",
-      lyrics: ["Pink and golden billows", "Roll across the sky", "Watch them as they're falling", "Watch them drift by", "", "Pink and golden light", "Holding you tonight"] },
-  ];
-  const hotlist = [
-    { name: "Loon Bird Song", artist: "Loon Bird", plays: "2.3M" },
-    { name: "Deep Sleep", artist: "Ambient Lab", plays: "1.8M" },
-    { name: "Midnight Rain", artist: "Solitude", plays: "1.5M" },
-    { name: "Charcoal", artist: "Brambles", plays: "1.2M" },
-    { name: "Warm Light", artist: "Piano Co.", plays: "980K" },
-  ];
+  // 正式曲库只读取用户已经导入的歌曲。原稿的演示曲、假榜单不参与运行。
+  const tracks = [];
 
   // ===== 本地音乐持久化常量（与 wallpaper-store.js / backup.js 一致） =====
   const MEDIA_DB_NAME = 'maomao-media-store';
@@ -1379,6 +1359,11 @@
     var existingIds = new Set(tracks.map(function (t) { return t.id; }));
     localMeta.forEach(function (meta) {
       if (!meta || !meta.id || existingIds.has(meta.id)) return;
+      // A legacy archive may contain precisely the old synthetic remote entries.
+      // Match ID + exact original URL, not title or artist, and never rewrite the original archive.
+      var demo = /^demo_([1-5])$/.exec(String(meta.id));
+      if (demo && meta.source === 'remote' &&
+          meta.url === 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-' + demo[1] + '.mp3') return;
       tracks.push(Object.assign({ source: 'local', tags: ['local'] }, meta));
       existingIds.add(meta.id);
     });
@@ -1399,19 +1384,8 @@
     try {
       var raw = JSON.parse(localStorage.getItem(key) || '[]');
       if (!Array.isArray(raw)) throw new Error('music ids not an array');
-      var upgraded = false;
-      var ids = raw.map(function(v) {
-        if (typeof v === 'number') { upgraded = true; return 'demo_' + (v + 1); }
-        return String(v);
-      });
-      if (upgraded) {
-        try {
-          var upgradedJson = JSON.stringify(ids);
-          localStorage.setItem(key, upgradedJson);
-          if (localStorage.getItem(key) !== upgradedJson) throw new Error('upgrade verification failed');
-        } catch (err) { musicWarnOnce('music-'+kind+'-upgrade','原有'+kind+'仍可读取，但旧格式升级未保存'); }
-      }
-      return ids;
+      // 旧数值下标无法证明对应真实文件，保留存档原值，不转换成演示ID或猜新歌。
+      return raw.map(function(v) { return typeof v === 'number' ? v : String(v); });
     } catch (err) {
       if (key === 'music_recent') musicRecentReadError = err;
       else musicFavReadError = err;
@@ -1643,19 +1617,18 @@
   // 启动时合并本地曲目（让所有 UI 都基于完整 tracks 数组工作）
   mergeLocalTracks();
 
-  let currentIdx = 1, playing = false;
+  let currentIdx = -1, playing = false;
   window.isShuffle = false;
   window.isHeart = false;
   window.lastLyricLine = -1;
-  let progress = 64; // 当前播放秒数
+  let progress = 0; // 当前播放秒数
   let playTimer = null;
 
   // ===== 渲染最近播放（按历史排序） =====
   const recentList = document.getElementById('recent-list');
   function renderRecent() {
     var order = readRecentIds();
-    // 没有历史 → 默认展示全部曲目（示例曲在前、本地曲在后）
-    if (!order.length) order = tracks.map(function (t) { return t.id; });
+    // 没有播放历史就展示真实空状态，不把曲库冒充成最近播放。
     var index = musicTrackIndexForRender();
     recentList.innerHTML = order.map(function (tid) {
       var t = index.get(tid);
@@ -1665,6 +1638,7 @@
         <div class="t-info"><div class="t-name">${musicSafeText(t.name)}</div><div class="t-artist">${musicSafeText(musicDisplayArtist(t))}</div></div>
         <div class="t-dur">${musicSafeText(musicTrackDurationLabel(t))}</div></div>`;
     }).join('');
+    if (!recentList.children.length) recentList.innerHTML = '<div class="music-empty-state">暂无播放记录<br>导入歌曲后开始播放</div>';
     musicApplyTrackThumbnails(recentList);
   }
   renderRecent();
@@ -1674,9 +1648,42 @@
   function updateAlbumCounts() {
     var n = tracks.length;
     var hs = document.getElementById('heroSub');
-    if (hs) hs.textContent = n + ' songs · 2012';
+    if (hs) hs.textContent = n + ' songs';
     var am = document.getElementById('albumMetaLine');
-    if (am) am.textContent = 'Album · ' + n + ' songs · 2012';
+    if (am) am.textContent = 'Album · ' + n + ' songs';
+    var label = document.getElementById('heroPlayLabel');
+    if (label) label.textContent = n ? 'Play Now' : '导入音乐';
+    renderMusicAlbums();
+  }
+  function renderMusicAlbums() {
+    var box = document.getElementById('musicAlbumRow');
+    box.replaceChildren();
+    if (!tracks.length) {
+      box.innerHTML = '<div class="music-empty-state">暂无专辑</div>';
+      return;
+    }
+    // 原稿专辑入口保留，展示真实本地曲库和用户歌单，不虚构专辑名或歌手。
+    var item = document.createElement('div');
+    item.className = 'album-item';
+    item.setAttribute('role','button');
+    item.tabIndex = 0;
+    item.innerHTML = '<div class="album-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="name">本地音乐</div><div class="artist">' + tracks.length + ' 首</div>';
+    item.onclick = openAlbum;
+    item.onkeydown = function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openAlbum();}};
+    box.appendChild(item);
+    try {
+      var lists = musicReadMap(MUSIC_PLAYLISTS_KEY);
+      Object.keys(lists).forEach(function(name){
+        if (!Array.isArray(lists[name])) return;
+        var realCount = lists[name].filter(function(id){return !!getTrackById(id);}).length;
+        if (!realCount) return;
+        var card=document.createElement('div');card.className='album-item';card.setAttribute('role','button');card.tabIndex=0;
+        card.innerHTML='<div class="album-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="name">'+musicSafeText(name)+'</div><div class="artist">'+realCount+' 首</div>';
+        var open=function(){document.getElementById('musicPlaylistView').style.display='flex';showMusicPlaylistTracks(name);};
+        card.onclick=open;card.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
+        box.appendChild(card);
+      });
+    } catch (e) { /* 原有歌单存档保持不变 */ }
   }
   function renderAlbum() {
     updateAlbumCounts();
@@ -1690,6 +1697,7 @@
         <div><div class="s-name">${musicSafeText(t.name)}</div><div class="s-artist" data-music-duration-id="${musicSafeText(t.id)}">${musicSafeText(musicDisplayArtist(t))} · ${musicSafeText(musicTrackDurationLabel(t))}</div></div>
         <div class="s-dur">${icon}</div></div>`;
     }).join('');
+    if (!albumSongs.children.length) albumSongs.innerHTML = '<div class="music-empty-state">暂无歌曲<br>请先导入本地音乐</div>';
   }
   renderAlbum();
 
@@ -1702,19 +1710,22 @@
         <div class="t-cover" data-music-track-id="${musicSafeText(t.id)}" title="点击添加或更换封面" role="button" tabindex="0" aria-label="为${musicSafeText(t.name)}添加或更换封面"><span class="music-placeholder-art" aria-hidden="true"></span></div>
         <div class="t-info"><div class="t-name">${musicSafeText(t.name)}</div><div class="t-artist">${musicSafeText(musicDisplayArtist(t))}</div></div></div>`;
     }).join('');
+    if (!searchResults.children.length) searchResults.innerHTML = '<div class="music-empty-state">'+(tracks.length?'没有符合的歌曲':'暂无歌曲，请先导入音乐')+'</div>';
     musicApplyTrackThumbnails(searchResults);
   }
   renderSearch(tracks);
   musicRecoverExistingDurations();
 
-  // ===== 渲染热门榜 =====
+  // ===== 热门列表：只使用本机真实播放历史，不伪造次数 =====
   const hotlistEl = document.getElementById('hotlist');
-  hotlist.forEach((t, i) => {
-    hotlistEl.innerHTML += `<div class="rank-item">
-      <div class="r-num">${i+1}</div>
-      <div class="t-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div>
-      <div class="t-info"><div class="t-name">${t.name}</div><div class="t-artist" style="font-size:12px;color:#999;margin-top:2px">${t.artist} · ${t.plays}</div></div></div>`;
-  });
+  function renderHotlist() {
+    var index = musicTrackIndexForRender();
+    var entries = readRecentIds().map(function(id){return index.get(id);}).filter(Boolean).slice(0,20);
+    hotlistEl.innerHTML = entries.length ? entries.map(function(t,i){
+      return '<div class="rank-item" onclick="playTrack('+musicSafeText(JSON.stringify(t.id))+')"><div class="r-num">'+(i+1)+'</div><div class="t-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="t-info"><div class="t-name">'+musicSafeText(t.name)+'</div><div class="t-artist">'+musicSafeText(musicDisplayArtist(t))+'</div></div></div>';
+    }).join('') : '<div class="music-empty-state">暂无播放记录</div>';
+  }
+  renderHotlist();
 
   // ===== 波形 =====
   function renderBars(el, donePct) {
@@ -1728,7 +1739,8 @@
     }
   }
   function updateWave() {
-    renderBars(document.getElementById('npBars'), progress / tracks[currentIdx].durSec);
+    var t = tracks[currentIdx];
+    renderBars(document.getElementById('npBars'), t && Number(t.durSec)>0 ? progress / t.durSec : 0);
   }
   updateWave();
 
@@ -1866,6 +1878,7 @@
     if (recent.length > 20) recent = recent.slice(0, 20);
     saveRecentIds(recent);
     renderRecent();
+    renderHotlist();
     // 更新播放计数
     var played = parseInt(localStorage.getItem('music_played_count') || '0', 10) + 1;
     saveLocal('music_played_count', String(played));
@@ -1877,11 +1890,13 @@
   }
 
   function prevTrack() {
+    if (!tracks.length) { showImportSheet(); return; }
     var i = currentIdx - 1;
     if (i < 0) i = tracks.length - 1;
     playTrack(tracks[i].id);
   }
   function nextTrack() {
+    if (!tracks.length) { showImportSheet(); return; }
     if (window.isShuffle && tracks.length > 1) {
       var ni;
       do { ni = Math.floor(Math.random() * tracks.length); } while (ni === currentIdx);
@@ -1900,7 +1915,7 @@
       musicEmitPlayback('pause');
     } else {
       var t = tracks[currentIdx];
-      if (!t) return;
+      if (!t) { if (tracks[0]) playTrack(tracks[0].id); else showImportSheet(); return; }
       // 刷新/上次加载取消后，内存里只有选中曲目没有实际音源；必须重新走 playTrack 的
       // 本地 blob / 断点恢复路径，不能直接对旧 src 调 play()。
       if (loadedTrackId !== t.id || !window.audio.src) {
@@ -2213,7 +2228,7 @@
       var oldAssetId = covers[t.id];
       covers[t.id] = result.value.assetId;
       musicWriteMap(MUSIC_COVERS_KEY, covers);
-      if (tracks[currentIdx].id === t.id) await musicApplyCurrentCover();
+      if (tracks[currentIdx] && tracks[currentIdx].id === t.id) await musicApplyCurrentCover();
       if (oldAssetId && oldAssetId !== result.value.assetId) {
         musicForgetCoverUrl(oldAssetId);
         musicReleaseOldAsset(oldAssetId, 'music-cover', t.id).catch(function () {});
@@ -2408,6 +2423,7 @@
       if (!ids.includes(t.id)) ids.push(t.id);
       playlists[name] = ids;
       musicWriteMap(MUSIC_PLAYLISTS_KEY, playlists);
+      renderMusicAlbums();
       toast('已加入歌单：' + name);
     } catch (err) { toast('歌单保存失败：' + err.message); }
   }
@@ -2426,7 +2442,7 @@
         button.type = 'button';
         button.className = 'music-playlist-row';
         var ids = Array.isArray(playlists[name]) ? playlists[name] : [];
-        button.textContent = name + ' · ' + ids.length + ' 首';
+        button.textContent = name + ' · ' + ids.filter(function(id){return !!getTrackById(id);}).length + ' 首';
         button.addEventListener('click', function() { showMusicPlaylistTracks(name); });
         list.appendChild(button);
       });
@@ -2458,10 +2474,10 @@
   // ===== 页面切换 =====
   function openAlbum() { switchTab('library'); }
   function playFeaturedAlbum() {
-    if (tracks[0]) playTrack(tracks[0].id);
+    if (tracks[0]) playTrack(tracks[0].id); else document.getElementById('musicImport').click();
   }
   function playAlbumFromStart() {
-    if (tracks[0]) playTrack(tracks[0].id);
+    if (tracks[0]) playTrack(tracks[0].id); else document.getElementById('musicImport').click();
   }
   function showNP() {
     // 打开全屏播放时，确保歌词已渲染
@@ -2568,7 +2584,7 @@
   function openProfile() {
     renderProfile();
     document.getElementById('psTracks').textContent = tracks.length;
-    document.getElementById('psFav').textContent = readFavIds().length;
+    document.getElementById('psFav').textContent = readFavIds().filter(function(id){return !!getTrackById(id);}).length;
     var played = parseInt(localStorage.getItem('music_played_count') || '0', 10);
     document.getElementById('psPlayed').textContent = played;
     document.getElementById('profileMask').classList.add('show');
@@ -2879,6 +2895,8 @@
       var oldState = localStorage.getItem('music_state');
       if (oldState) JSON.parse(oldState); // 损坏的旧播放进度不准静默覆盖
       var currentT = tracks[currentIdx];
+      // 空库或仅有不可识别的旧演示断点时保留原存档，不把旧数字写成新曲。
+      if (!currentT) return false;
       var payload = JSON.stringify({
         id: currentT ? currentT.id : null,
         idx: currentIdx,
@@ -2898,10 +2916,8 @@
     try {
       var s = JSON.parse(localStorage.getItem('music_state') || 'null');
       if (!s) return;
-      // 按 id 找（新格式优先），找不到再 fallback 到 idx（旧格式）
-      var t = null;
-      if (s.id) t = getTrackById(s.id);
-      if (!t && typeof s.idx === 'number' && tracks[s.idx]) t = tracks[s.idx];
+      // 旧索引基于一套不同的演示曲排列，不能将位置猜成新曲。只有稳定ID才恢复。
+      var t = s.id ? getTrackById(s.id) : null;
       if (!t) return;
       currentIdx = tracks.indexOf(t);
       showSelectedTrack(t);
@@ -2954,11 +2970,12 @@
   function renderQueue() {
     var body = document.getElementById('queueBody');
     body.innerHTML = '';
+    if (!tracks.length) body.innerHTML = '<div class="music-empty-state">暂无播放队列</div>';
     tracks.forEach(function (t, i) {
       var isCur = i === currentIdx;
-      body.innerHTML += `<div class="queue-item ${isCur ? 'playing' : ''}" onclick="closeQueue();playTrack('${t.id}')">
+      body.innerHTML += `<div class="queue-item ${isCur ? 'playing' : ''}" onclick="closeQueue();playTrack(${musicSafeText(JSON.stringify(t.id))})">
         <div class="t-cover" style="width:40px;height:40px;flex-shrink:0;"><span class="music-placeholder-art" aria-hidden="true"></span></div>
-        <div style="flex:1;"><div class="qi-name">${t.name}</div><div class="qi-artist">${musicSafeText(musicDisplayArtist(t))} · ${musicSafeText(musicTrackDurationLabel(t))}</div></div>
+        <div style="flex:1;"><div class="qi-name">${musicSafeText(t.name)}</div><div class="qi-artist">${musicSafeText(musicDisplayArtist(t))} · ${musicSafeText(musicTrackDurationLabel(t))}</div></div>
         ${isCur ? '<span style="color:#000;font-size:12px;">正在播放</span>' : ''}
       </div>`;
     });
@@ -3029,6 +3046,7 @@
     localStorage.removeItem('music_recent');
     localStorage.removeItem('music_state');
     renderRecent();
+    renderHotlist();
     closeSetting();
   }
   async function clearAllData() {

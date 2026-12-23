@@ -39,7 +39,7 @@ try{
   const files=Array.from({length:12},(_,i)=>({name:'queue-'+i+'.wav',mimeType:'audio/wav',buffer:wav()}));
   await page.locator('#musicImport').setInputFiles(files);
   await page.waitForFunction(()=>JSON.parse(localStorage.music_local_tracks||'[]').length===12);
-  await page.waitForFunction(()=>document.querySelectorAll('#album-songs .song-row').length>=17);
+  await page.waitForFunction(()=>document.querySelectorAll('#album-songs .song-row').length===12);
   const snap=()=>page.evaluate(()=>({...__durationTest,filled:JSON.parse(localStorage.music_local_tracks||'[]').filter(t=>t.durSec>0).length,mainSrc:!!window.audio.src}));
   await page.waitForFunction(()=>window.audio.src);
   if(baseline){
@@ -76,7 +76,7 @@ try{
     const resumed=await snap();assert.equal(resumed.max,1);assert.equal(resumed.hiddenStarts,0);assert.equal(resumed.filled,12);
     console.log(JSON.stringify({paused,resumed}));
     await page.reload({waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>document.querySelectorAll('#album-songs .s-artist').length>=17);
+    await page.waitForFunction(()=>document.querySelectorAll('#album-songs .s-artist').length===12);
     assert.equal(await page.locator('#album-songs .s-artist').filter({hasText:'00:03'}).count(),12);
     assert.equal((await snap()).started,0,'persisted duration needs no new audio probe on reload');
     console.log(JSON.stringify({baseline:false,apple,hidden,visible}));

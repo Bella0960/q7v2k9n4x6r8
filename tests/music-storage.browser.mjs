@@ -30,7 +30,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 150));
   }
   assert.equal(ready, true, 'Vite preview must serve music page');
-  browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH||undefined, headless: true, args: ['--no-sandbox'] });
   for (const width of [375, 390, 430]) {
     const context = await browser.newContext({
       viewport: { width, height: 844 }, isMobile: true, hasTouch: true,

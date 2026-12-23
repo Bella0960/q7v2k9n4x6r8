@@ -40,6 +40,23 @@ function makeWav(seconds = 1) {
   return buffer;
 }
 
+// Explicit test-only synthetic catalogue. The product no longer contains built-in
+// demonstration tracks. Route the synthetic media to generated WAV in real steps.
+async function seedFixture(context) {
+  await context.addInitScript(() => {
+    if (sessionStorage.getItem('music-player-fixture')) return;
+    sessionStorage.setItem('music-player-fixture','1');
+    const names=['To Speak Of Solitude','Unsayable','In The Androgynous Dark','Salt Photographs','Pink And Golden Billows'];
+    const tags=['ambient','piano','lo-fi','cinematic','focus'];
+    const rows=names.map((name,i)=>({id:'demo_'+(i+1),name,artist:'Fixture',source:'remote',
+      tags:[tags[i]],dur:'3:20',durSec:200,url:'https://example.invalid/SoundHelix-Song-'+(i+1)+'.mp3',
+      lyrics:['Synthetic lyric one','Synthetic lyric two']}));
+    localStorage.setItem('music_local_tracks',JSON.stringify(rows));
+    localStorage.setItem('music_recent',JSON.stringify(rows.map(t=>t.id)));
+    localStorage.setItem('music_state',JSON.stringify({id:'demo_2',idx:1,time:64,playing:false}));
+  });
+}
+
 let browser;
 try {
   let ready = false;
@@ -52,7 +69,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 150));
   }
   assert.equal(ready, true, 'Vite preview must serve music page');
-  browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH||undefined, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 
   for (const width of [375, 390, 430]) {
     const context = await browser.newContext({
@@ -61,6 +78,7 @@ try {
     try {
       await context.route('**/*', route => route.request().url().startsWith(origin + '/')
         ? route.continue() : route.abort());
+      await seedFixture(context);
       await context.addInitScript(() => {
         const proto = HTMLMediaElement.prototype;
         Object.defineProperty(proto, 'currentTime', {
@@ -91,8 +109,8 @@ try {
       await page.locator('#recent-list .track-item').first().waitFor();
 
       // 专辑/首页歌曲数来自真实 tracks
-      assert.equal((await page.locator('#heroSub').textContent()).trim(), '5 songs · 2012');
-      assert.equal((await page.locator('#albumMetaLine').textContent()).trim(), 'Album · 5 songs · 2012');
+      assert.equal((await page.locator('#heroSub').textContent()).trim(), '5 songs');
+      assert.equal((await page.locator('#albumMetaLine').textContent()).trim(), 'Album · 5 songs');
 
       // 搜索标签真实筛选（先切到 Search 页）
       await page.evaluate(() => switchTab('search'));
@@ -458,9 +476,9 @@ try {
             id: 'legacy_local_1', name: '旧本地曲', artist: '本地导入',
             mimeType: 'audio/mpeg', size: 3, blob: new Blob(['abc'], { type: 'audio/mpeg' })
           });
-          localStorage.setItem('music_local_tracks', JSON.stringify([{
+          localStorage.setItem('music_local_tracks', JSON.stringify(JSON.parse(localStorage.getItem('music_local_tracks')||'[]').concat([{
             id: 'legacy_local_1', name: '旧本地曲', artist: '本地导入', dur: '本地', durSec: 0, lyrics: ['旧本地曲']
-          }]));
+          }])));
         });
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.locator('#recent-list .track-item').first().waitFor();
@@ -478,7 +496,7 @@ try {
         assert.equal(legacy.source, 'local', 'legacy 本地曲必须补回 source:local 默认');
         assert.ok(Array.isArray(legacy.tags) && legacy.tags.includes('local'), 'legacy 本地曲应保留 local 标签');
         assert.ok(legacy.src.startsWith('blob:'), '本地曲必须从 IndexedDB 取到 blob 并播放');
-        assert.equal(legacy.hero, '6 songs · 2012', '本地曲应计入专辑歌曲数');
+        assert.equal(legacy.hero, '6 songs', '本地曲应计入专辑歌曲数');
         assert.equal(legacy.pauseIcon, 'block', '本地曲播放成功应显示暂停图标');
       }
 
@@ -508,6 +526,7 @@ try {
     viewport: { width: 375, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block'
   });
   try {
+    await seedFixture(realContext);
     const wav = makeWav(1);
     await realContext.route('**/SoundHelix-Song-*.mp3', route => route.fulfill({
       status: 200, contentType: 'audio/wav', body: wav,
@@ -567,6 +586,7 @@ try {
     viewport: { width: 375, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block'
   });
   try {
+    await seedFixture(localContext);
     const localWav = makeWav(2);
     await localContext.route('**/SoundHelix-Song-*.mp3', route => route.fulfill({
       status: 200, contentType: 'audio/wav', body: localWav,
