@@ -121,8 +121,8 @@ test('drag placeholder inherits actual two- and three-row widget occupancy', () 
 });
 
 test('layout saves report failure and the stored version remains v14', () => {
-  assert.match(index, /currentLayout = \{ v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder \}/);
-  assert.match(index, /return localStorage\.getItem\(LS_KEY\) === serialized/);
+  assert.match(index, /currentLayout = Object\.assign\(\{\}, currentLayout, \{ v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder \}\)/);
+  assert.match(index, /if \(localStorage\.getItem\(LS_KEY\) !== serialized\)/);
   assert.match(index, /if \(!saveLayout\(currentLayout\)\)/);
 });
 
@@ -636,6 +636,7 @@ test('glass edit quick touch starts drag instead of cancelling before the timer'
     const events={}, timers=new Map(), calls=[];let now=0,seq=0,prevented=0;
     const target={isConnected:true,closest(){return this},matches(){return true},classList:{contains(){return false}}};
     const ctx={editing,pressTimer:null,startX:0,startY:0,hasMoved:false,isDragging:false,
+      dragFrame:null,updateDragEdgeIntent(x,y){assert.equal(x,112);assert.equal(y,100);},
       document:{documentElement:{getAttribute:()=>theme},addEventListener:(n,f)=>(events[n]??=new Set()).add(f),removeEventListener:(n,f)=>events[n]?.delete(f)},
       isClockDragTarget:()=>false,cancelDrag(){},startDrag(t,x,y){calls.push(['start',x,y]);ctx.isDragging=true;},
       queueDragMove(x,y){calls.push(['move',x,y]);},
@@ -659,4 +660,29 @@ test('mobile glass uses frosted optics and a static edit lens', () => {
   for(const source of [index,controls])assert.ok(source.includes("window.matchMedia('(pointer: coarse)').matches ? 'off' : 'auto'"));
   assert.match(css,/\.home-editing:not\(\.lg-controls-open\) :is\(\.app-tile,\.dock-item\)\[data-drag\] \{\s*touch-action: none/);
   assert.match(css,/\.drag-avatar\) \.app-icon\.maomao-liquid-glass-icon::after \{\s*display: none !important/);
+});
+
+test('desktop refuses stale writes, silent failures and quota errors', () => {
+  let raw = null;
+  const localStorage = {getItem: () => raw, setItem: (_, value) => { raw = value; }};
+  function openWindow() {
+    const ctx = {LS_KEY: 'ds_layout_v14', localStorage};
+    const start = index.indexOf('var tipTimer, layoutSnapshot');
+    const end = index.indexOf('var currentLayout = loadLayout()', start);
+    assert.ok(start >= 0 && end > start);
+    runInNewContext(index.slice(start, end), ctx);
+    return ctx;
+  }
+  const first = openWindow(), second = openWindow();
+  assert.equal(first.saveLayout({v: 14, pages: [['music']]}), true);
+  assert.equal(first.saveLayout({v: 14, pages: [['postcard']]}), true);
+  assert.equal(second.saveLayout({v: 14, pages: [[]]}), false);
+  assert.equal(second.layoutConflict, true);
+  assert.deepEqual(JSON.parse(raw).pages, [['postcard']]);
+  localStorage.setItem = () => {};
+  assert.equal(first.saveLayout({v: 14, pages: [[]]}), false);
+  localStorage.setItem = () => { throw new Error('quota'); };
+  assert.equal(first.saveLayout({v: 14, pages: [[]]}), false);
+  assert.equal(first.layoutConflict, false);
+  assert.deepEqual(JSON.parse(raw).pages, [['postcard']]);
 });

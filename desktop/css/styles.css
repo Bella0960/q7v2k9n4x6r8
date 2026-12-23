@@ -229,10 +229,13 @@ button { color: inherit; font: inherit; }
 
 /* 页面指示器 */
 .page-dots {
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  transform: translateX(-50%);
+  /* Keep the original 4px inset without joining the horizontal scrollport. */
+  position: relative;
+  flex: 0 0 0;
+  height: 0;
+  bottom: 10px;
+  justify-content: center;
+  align-items: flex-start;
   display: flex;
   gap: 6px;
   z-index: 10;
