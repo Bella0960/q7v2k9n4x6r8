@@ -9,7 +9,7 @@ const clientSource = readFileSync(new URL('../shared/js/cloud-push-client.js', i
 const base64url = bytes => Buffer.from(bytes).toString('base64url');
 const key = base64url(Uint8Array.from([4, ...Array(64).fill(7)]));
 
-function harness({ storageFails = false, permission = 'default' } = {}) {
+function harness({ storageFails = false, permission = 'default', unavailablePush=false, revokeFails=false } = {}) {
   const events = [];
   const saved = new Map();
   const notification = {
@@ -94,6 +94,9 @@ function harness({ storageFails = false, permission = 'default' } = {}) {
         assert.ok(init.headers['X-Device-Auth']);
         result = { ok: true, subscription: { id: 'stored' } };
         break;
+      case '/api/push/unsubscribe':
+        if(revokeFails)throw Error('offline');
+        result={ok:true};break;
       case '/api/push/test':
         assert.ok(init.headers['X-Device-Auth']);
         assert.equal(body.deliveryMode, 'encrypted');
@@ -107,6 +110,7 @@ function harness({ storageFails = false, permission = 'default' } = {}) {
     location: { hostname: 'preview.mao520.com' },
     crypto: webcrypto,
     isSecureContext: true,
+    navigator:unavailablePush?{}:navigator,
     PushManager: class PushManager {},
     Notification: notification
   };
@@ -171,4 +175,12 @@ test('existing browser subscription is reused rather than requesting another sys
   assert.equal(h.events.filter(e => e === 'permission').length, 0);
   assert.equal(h.events.filter(e => e === 'browser-subscribe').length, 1);
   assert.equal(h.events.filter(e => e === '/api/push/subscriptions').length, 2);
+});
+
+
+test('closing cloud push works even when WebKit push manager is absent, and never reports unverified server revoke',async()=>{
+  const h=harness({unavailablePush:true});h.saved.set('cloud_device_v1',JSON.stringify({deviceId:'synthetic-device',secret:'s'.repeat(40)}));
+  const result=await h.api.disablePush();assert.equal(result.serverDisabled,true);assert.deepEqual(h.events,['/api/push/unsubscribe']);
+  const failed=harness({unavailablePush:true,revokeFails:true});failed.saved.set('cloud_device_v1',JSON.stringify({deviceId:'synthetic-device',secret:'s'.repeat(40)}));
+  await assert.rejects(failed.api.disablePush(),/云端尚未确认关闭通知/);assert.deepEqual(failed.events,['/api/push/unsubscribe']);
 });

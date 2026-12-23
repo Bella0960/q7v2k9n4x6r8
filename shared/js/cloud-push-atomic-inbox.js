@@ -29,6 +29,7 @@
 
     function active() {
       return !stopped && accountReady() &&
+        (typeof opts.isActive !== 'function' || opts.isActive() === true) &&
         global.document.visibilityState !== 'hidden' &&
         global.navigator && global.navigator.onLine !== false;
     }
@@ -72,6 +73,7 @@
       if (!await verifySession()) return false;
 
       var id = String(envelope.serverMessageId);
+      if(inspectPersisted(id,text))return true;
       var timestamp = Number(envelope.createdAt);
       var message = {
         role: 'assistant',
@@ -88,7 +90,7 @@
         // Never nest it inside a second Web Lock (locks are not reentrant).
         result = await global.ChatHistoryAtomic.appendManyIf(roleId, [message], function (latest) {
           return accountReady() && Array.isArray(latest);
-        });
+        }, opts.allowInitialize === true ? [] : undefined);
       } catch (error) { return false; }
       if (!result || result.ok !== true || !active() ||
           !inspectPersisted(id, text)) return false;
@@ -100,12 +102,11 @@
 
     async function sync() {
       if (running || !active()) return null;
-      var readDevice = cloud._internal && cloud._internal.readDevice;
-      if (typeof readDevice !== 'function' || !readDevice() ||
-          !await verifySession()) return null;
       running = true;
+      var readDevice = cloud._internal && cloud._internal.readDevice;
       try {
-        return await cloud.receiveCharacterOutboundMessages(roleId, persist, 10);
+        if (typeof readDevice !== 'function' || !readDevice() || !await verifySession()) return null;
+        return await cloud.receiveCharacterOutboundMessages(roleId, persist, 10, active);
       } catch (error) {
         var now = Date.now();
         if (now - lastWarning > 60000) {
@@ -118,7 +119,11 @@
       }
     }
 
-    function onActivity() { if (active()) sync(); }
+    function onActivity() {
+      if(!active()){if(timer!=null)global.clearInterval(timer);timer=null;return;}
+      if(timer==null)timer=global.setInterval(sync,15000);
+      sync();
+    }
 
     function start() {
       if (stopped) return null;
@@ -126,21 +131,24 @@
         global.document.addEventListener('visibilitychange', onActivity);
         global.addEventListener('pageshow', onActivity);
         global.addEventListener('online', onActivity);
+        global.addEventListener('offline', onActivity);
+        global.addEventListener('pagehide', pause);
         bound = true;
       }
-      if (timer == null) timer = global.setInterval(sync, 15000);
-      sync();
+      onActivity();
       return api;
     }
 
+    function pause(){if(timer!=null)global.clearInterval(timer);timer=null;}
     function stop() {
       stopped = true;
-      if (timer != null) global.clearInterval(timer);
-      timer = null;
+      pause();
       if (bound) {
         global.document.removeEventListener('visibilitychange', onActivity);
         global.removeEventListener('pageshow', onActivity);
         global.removeEventListener('online', onActivity);
+        global.removeEventListener('offline', onActivity);
+        global.removeEventListener('pagehide', pause);
         bound = false;
       }
     }

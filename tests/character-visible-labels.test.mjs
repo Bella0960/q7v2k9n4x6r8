@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
@@ -44,11 +45,78 @@ test('PWA refreshes the edited resources and notification headings use neutral n
   // arbitrary server URLs or raw payload directly in the OS notification.
   assert.match(sw, /showNotification\('推送测试'/);
   assert.match(sw, /showNotification\([^)]*visiblePushText\(payload\.title, 48\) \|\| '新消息'/);
-  assert.match(sw, /body: [^,}]*visiblePushText\(payload\.body, 120\) \|\| '发来一条新消息'/);
+  assert.match(sw, /body: cloudInbox \? [^\n]* : visiblePushText\(payload\.body, 120\) \|\| '发来一条新消息'/);
   assert.match(sw, /function visiblePushText\(/);
   assert.match(sw, /data: \{ kind: 'test' \}/);
   assert.match(sw, /data: \{ kind: 'chat_message', roleId: roleId, accountId: accountId/);
   assert.doesNotMatch(sw, /payload\.title \|\| '新消息'/);
   assert.doesNotMatch(sw, /pushTargetUrl\(payload\.url\)/);
   assert.doesNotMatch(sw, /showNotification\([^\n]*MAOMAO/i);
+});
+
+test('actual SW push handlers filter both body paths and recheck account before opening', async () => {
+  const accountId = 'MAO-ABCDEFGHIJKL', other = 'MAO-MNOPQRSTUVWX', roleId = 'role&x=1';
+  const scope = 'https://example.test/', listeners = new Map(), opened = [], notices = [];
+  let session = accountId, preference;
+  const self = {
+    location: {origin: new URL(scope).origin},
+    addEventListener: (event, listener) => listeners.set(event, listener),
+    registration: {scope, showNotification: async (title, options) => notices.push({title, ...options})},
+    clients: {matchAll: async () => [], openWindow: async url => opened.push(url)}
+  };
+  const indexedDB = {open() {
+    const store = {get() { queueMicrotask(() => tx.oncomplete()); return {result: preference}; }};
+    const tx = {objectStore: () => store};
+    const request = {result: {transaction: () => tx, close() {}}};
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  }};
+  const fetch = async () => ({ok:true, json:async () => ({account:{id:session, status:'active', role:'user'}})});
+  runInNewContext(sw, {self, indexedDB, fetch, URL, Response, caches:{}, console});
+  async function fire(type, event) {
+    const tasks = [];
+    listeners.get(type)({...event, waitUntil(task) { tasks.push(task); }});
+    assert.ok(tasks.length);
+    await Promise.all(tasks);
+  }
+  const click = data => fire('notificationclick', {notification:{data, close(){}}});
+  const unsafe = 'https://example.test/secret javascript:bad www.example.org 127.0.0.1';
+  const long = '🌙'.repeat(125);
+  async function push(fields) {
+    const start = notices.length;
+    const payload = {type:'chat_message', roleId, accountId, title:unsafe, body:unsafe, url:unsafe, ...fields};
+    await fire('push', {data:{json:() => payload}});
+    assert.equal(notices.length, start + 1);
+    assert.doesNotMatch(JSON.stringify(notices[start]), /secret|javascript:|example\.org|127\.0\.0\.1/);
+    return notices[start];
+  }
+  const ordinary = await push({title:unsafe+' '+long, body:unsafe+' '+long});
+  assert.equal(ordinary.title, '🌙'.repeat(48));
+  assert.equal(ordinary.body, '🌙'.repeat(120));
+  assert.equal((await push({})).body, '发来一条新消息');
+  assert.equal((await push({body:{text:'secret'}})).body, '发来一条新消息');
+  await click(ordinary.data);
+  assert.equal(opened.pop(), scope+'chat/chat/chat-detail.html?id='+encodeURIComponent(roleId));
+  const enabled = {version:1, accountId, enabled:true, roles:[[roleId,'本机角色']]};
+  for (preference of [undefined, {...enabled, enabled:false}, {...enabled, accountId:other}, {...enabled, roles:[['another','其他角色']]}]) {
+    const hidden = await push({cloudInbox:true, title:'secret', body:'secret'});
+    assert.equal(hidden.title, '角色消息');
+    assert.equal(hidden.body, '打开查看新消息');
+  }
+  preference = enabled;
+  const cloud = await push({cloudInbox:true, title:'secret', body:unsafe+' '+long});
+  assert.equal(cloud.title, '本机角色');
+  assert.equal(cloud.body, '🌙'.repeat(120));
+  assert.equal((await push({cloudInbox:true})).body, '发来一条新消息');
+  await click(cloud.data);
+  assert.equal(opened.pop(), scope+'chat/v21/r21.html?chat='+encodeURIComponent(roleId)+'&type=role&account='+accountId);
+  session = other;
+  await click(ordinary.data);
+  await click(cloud.data);
+  assert.deepEqual(opened, []);
+  const diagnostic = await push({type:'test', body:'secret'});
+  assert.equal(diagnostic.title, '推送测试');
+  assert.equal(diagnostic.body, '测试通知已送达，打开小手机查看。');
+  await click(diagnostic.data);
+  assert.equal(opened.pop(), scope+'settings/cloud-push.html');
 });

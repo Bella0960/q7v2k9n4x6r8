@@ -1,5 +1,8 @@
 /** ADMIN-CLOUD-001 — UI rendering core: escaping, states, formatting, robustness. */
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { MIGRATIONS, applyMigrations } from '../worker/lib/migrations.js';
+import { VERSION, SQL } from '../worker/migrations/0021_cloud_role_daily_policy.js';
 import assert from 'node:assert/strict';
 import { createHarness, SENTINELS, T0, HOUR } from './fixtures/admin-cloud-harness.mjs';
 
@@ -149,10 +152,43 @@ test('renders REAL API output from the Worker: complete, readable, and free of i
   for (const [name, html] of [['health', health], ['tasks', tasks], ['errors', errors]]) assertOnlyOurMarkup(html, name);
 
   assert.ok(health.includes('云端存储（SQLite）') && health.includes('Cloudflare 平台指标') && health.includes('无法观测'));
-  assert.ok(health.includes('已应用迁移 20'));
+  const ledger = h.exec('SELECT version FROM schema_migrations ORDER BY rowid').map(row => row.version);
+  assert.deepEqual(ledger, MIGRATIONS.map(m => m.version));
+  const schema = by('health').checks.find(check => check.id === 'schema_migrations');
+  assert.equal(schema.state, 'ok');
+  assert.deepEqual(schema.facts, { applied: ledger.length, expected: MIGRATIONS.length, pending: [], unknownApplied: 0 });
+  assert.equal(health.match(/已应用迁移 (\d+)/u)?.[1], String(ledger.length));
   assert.ok(tasks.includes('执行器未接入') && tasks.includes('降级') && tasks.includes('定期清理与修复') && tasks.includes('该任务不留存运行记录'));
   assert.ok(tasks.includes('已到期待执行') && tasks.includes('3 小时'));
   assert.ok(errors.includes('推送投递失败') && errors.includes('HTTP 410') && errors.includes('已隐去'));
   assert.ok(errors.includes('该类日志不会被持久保存'), 'blind spot is shown to the administrator');
   assert.ok(!errors.includes(SENTINELS.device));
+});
+
+test('upgrading the full 0020 ledger adds daily policy exactly once and preserves rows', t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const exec = (sql, ...args) => db.prepare(sql).all(...args);
+  const ledger = () => exec('SELECT version, applied_at FROM schema_migrations ORDER BY rowid');
+  assert.equal(MIGRATIONS.length, 21);
+  assert.equal(MIGRATIONS[19].version, '0020_cloud_role_context');
+  assert.equal(VERSION, '0021_cloud_role_daily_policy');
+  assert.equal(MIGRATIONS[20].version, VERSION);
+  assert.equal(MIGRATIONS[20].sql, SQL);
+  const previous = MIGRATIONS.slice(0, 20);
+  assert.deepEqual(applyMigrations(exec, 100, null, previous), previous.map(m => m.version));
+  const before = ledger();
+  assert.equal(before.length, 20);
+  assert.deepEqual(exec("PRAGMA table_info('cloud_role_daily_policy')"), []);
+  assert.deepEqual(applyMigrations(exec, 200), [VERSION]);
+  assert.deepEqual(ledger().slice(0, 20), before);
+  assert.deepEqual({...ledger()[20]}, {version: VERSION, applied_at: 200});
+  assert.deepEqual(exec("PRAGMA index_info('idx_cloud_role_daily_due')").map(row => row.name), ['next_due_at']);
+  assert.equal(exec('SELECT * FROM cloud_role_daily_policy').length, 0);
+  exec("INSERT INTO cloud_role_daily_policy VALUES ('synthetic','role',1,800,NULL)");
+  const after = ledger();
+  assert.deepEqual(applyMigrations(exec, 300), []);
+  assert.deepEqual(ledger(), after);
+  assert.equal(exec("SELECT next_due_at FROM cloud_role_daily_policy WHERE account_id='synthetic' AND character_id='role'")[0].next_due_at, 800);
+  assert.equal(exec('PRAGMA integrity_check')[0].integrity_check, 'ok');
 });

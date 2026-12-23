@@ -20,16 +20,16 @@ test('0017 email-verification + 0018/0019 social block + 0020 role-context appen
  try{
  const exec=(sql,...args)=>{const st=db.prepare(sql);if(/^\s*SELECT/i.test(sql))return st.all(...args);st.run(...args);return [];};
  exec('CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');
- // Seed with every migration *except* the last four: 0017 (email), 0018/0019 (social block), 0020 (role-context).
- const previous=MIGRATIONS.slice(0,-4);
+ // Seed with every migration *except* the last five: 0017 (email), 0018/0019 (social block), 0020 (role-context).
+ const previous=MIGRATIONS.slice(0,-5);
  for(const migration of previous){for(const sql of splitSql(migration.sql))exec(sql);exec('INSERT INTO schema_migrations VALUES (?,?)',migration.version,1);}
  const before=exec('SELECT * FROM schema_migrations ORDER BY version');
- // Last four migrations in order; 0018+0019 are an atomic social block.
+ // Last five migrations in order; 0018+0019 are an atomic social block.
  assert.deepEqual(applyMigrations(exec,2),[
    '0017_mao_email_verification',
    '0018_mao_social_encrypted',
    '0019_mao_social_push_consent',
-   '0020_cloud_role_context'
+   '0020_cloud_role_context', '0021_cloud_role_daily_policy'
  ]);
  assert.deepEqual(exec('SELECT * FROM schema_migrations ORDER BY version').slice(0,before.length),before);
  assert.deepEqual(applyMigrations(exec,3),[]);
@@ -284,7 +284,7 @@ test('upgrade the published QA120 social schema and preserve historical ledger a
   assert.equal(tables.length,7);
   assert.deepEqual(applyMigrations(exec,2),[
    '0017_mao_email_verification','0018_mao_social_encrypted',
-   '0019_mao_social_push_consent','0020_cloud_role_context'
+   '0019_mao_social_push_consent','0020_cloud_role_context', '0021_cloud_role_daily_policy'
   ]);
   const afterLedger=exec('SELECT * FROM schema_migrations ORDER BY version');
   const oldVersions=new Set(oldLedger.map(row=>row.version));
