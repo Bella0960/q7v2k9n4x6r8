@@ -1209,7 +1209,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         return Array.from(chips).map(c => c.getAttribute('data-cat'));
     }
     function getAiConfig() {
-        try { return JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch (e) { return {}; }
+        try { return window.PhoneStorage?.getApiConfig?.() || {}; } catch (e) { return {}; }
     }
     async function runSummary(historySlice, isAll, processedTo) {
         const summaryId = currentMemId;

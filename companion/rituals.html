@@ -100,7 +100,7 @@ $('commentForm').addEventListener('submit',e=>{
  $('commentInput').value='';
 });
 async function inviteRoleReply(){
- const btn=$('askRoleBtn');const config=(()=>{try{return JSON.parse(localStorage.getItem('api_settings')||'{}')}catch(e){return {}}})();
+ const btn=$('askRoleBtn');const config=window.PhoneStorage?.getApiConfig?.()||{};
  const apiKey=String(config.apiKey||'').trim();
  if(!apiKey){toast('请先到设置页配置 API Key');return}
  const roleId=$('replyRole').value;

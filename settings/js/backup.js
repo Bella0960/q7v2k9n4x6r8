@@ -139,7 +139,7 @@
     // 默认**永不导出**——备份文件常被用户分享给他人（"帮我看看我的角色设定"），
     // 一旦打包进去就等于把密钥交出去。需要整机迁移时，由用户在 DATA 分组
     // 显式勾选「导出时包含 API 密钥」，走 confirm 二次确认后才打包。
-    var SECRET_KEYS = ['api_settings', 'api_profiles_v1', 'minimax_tts_config'];
+    var SECRET_KEYS = ['api_settings', 'api_profiles_v1', 'minimax_tts_config', 'maomao_mcp_connections_v1', 'external_tools_services'];
     // 后续版本新增的可选偏好键：旧版备份文件里通常不带这些字段。
     // 恢复时若备份未携带、而本机当前已有值，保留本机值，不随旧备份被擦除。
     // 只登记明确的新增可选偏好，不扩大为整模块前缀。
@@ -686,6 +686,17 @@
         if (meta.schema > BACKUP_SCHEMA) return '备份版本（schema ' + meta.schema + '）比当前应用更新，请先升级应用再导入';
         if (meta.schema < 1) return 'schema 版本号异常，拒绝导入';
         if (!obj.data || typeof obj.data !== 'object' || Array.isArray(obj.data)) return 'data 段缺失或格式错误';
+        // Legacy archives may have stored credentials inside MCP URLs. Refuse
+        // these whole imports before writes; existing device records stay intact.
+        var mcpKeys=['maomao_mcp_connections_v1','external_tools_services'];
+        for(var mi=0;mi<mcpKeys.length;mi++){
+            if(!Object.prototype.hasOwnProperty.call(obj.data,mcpKeys[mi]))continue;
+            try{
+                var mr=typeof obj.data[mcpKeys[mi]]==='string'?JSON.parse(obj.data[mcpKeys[mi]]):obj.data[mcpKeys[mi]];
+                if(!Array.isArray(mr))return '外部工具配置无法安全读取，拒绝导入';
+                if(mr.some(function(row){if(!row||typeof row.url!=='string')return true;var url=new URL(row.url);return !!(url.username||url.password||url.hash||Array.from(url.searchParams.keys()).some(function(k){var n=String(k).replace(/[^a-z0-9]/gi,'').toLowerCase();return ['token','secret','password','credential','authorization','apikey','signature'].some(function(m){return n.indexOf(m)!==-1;})||['auth','authentication','authkey','clientkey'].indexOf(n)!==-1;}));}))return '外部工具地址含敏感参数，请先修复来源备份再导入';
+            }catch(_){return '外部工具配置无法安全读取，拒绝导入';}
+        }
         var scope = meta.scope || '';
         var registry = typeof backupRegistry === 'function' ? backupRegistry() : null;
         if (scope && (!registry || !registry.get(scope)))
@@ -2454,12 +2465,18 @@
     var moduleFile = $('importModuleFileInput');
     var moduleRegistry = backupRegistry();
     if (moduleSelect && moduleRegistry) {
-        moduleRegistry.list().forEach(function(item) {
+        // The R3 directory can initialize this selector before the lazy
+        // archive engine loads. Reconcile once instead of appending a second
+        // copy of every module; retain the user's current selection.
+        var chosenModule = moduleSelect.value;
+        var options = moduleRegistry.list().map(function(item) {
             var option = document.createElement('option');
             option.value = item.id;
             option.textContent = item.label;
-            moduleSelect.appendChild(option);
+            return option;
         });
+        moduleSelect.replaceChildren.apply(moduleSelect, options);
+        if (options.some(function(option){ return option.value === chosenModule; })) moduleSelect.value = chosenModule;
     }
     if (moduleExport && moduleSelect) {
         moduleExport.addEventListener('click', function() {

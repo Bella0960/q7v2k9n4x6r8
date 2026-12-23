@@ -421,7 +421,7 @@
         }
         if (!apiKey) {
             reportTerminal('config');
-            var err = new Error('未配置 API Key');
+            var err = new Error(config.configurationError==='API_PROFILE_SELECTION_REQUIRED'?'API 预设待确认，请在设置中重新选择':'未配置 API Key');
             log('error', opts.model || config.model, 0, err.message, requestId);
             return Promise.reject(err);
         }
@@ -686,7 +686,7 @@
         var prompt = String(opts.prompt || '').trim();
         var start = Date.now();
         if (!apiKey) {
-            var keyError = new Error('未配置 API Key');
+            var keyError = new Error(config.configurationError==='API_PROFILE_SELECTION_REQUIRED'?'API 预设待确认，请在设置中重新选择':'未配置 API Key');
             log('error', model || config.model, 0, keyError.message);
             return Promise.reject(keyError);
         }
@@ -900,32 +900,32 @@
         } catch (e) {}
     }
 
-    /* ========== 激活聊天方案解析（聊天 / 赴约 / 候选回复共用同一口径） ==========
-     * 优先 api_active_profile 指向的 api_profiles_v1 方案；active 缺失或指向已删除
-     * 方案时回退 api_settings 同步镜像；字段默认值与 V21 聊天运行时保持一致。
-     * 纯读取，不发起请求、不打印密钥。storage 可注入以便测试与账号隔离。 */
+    /* Active transport identity is shared by chat and other PhoneStorage
+     * consumers. The standalone fallback uses the same fail-closed decision. */
     NS.resolveChatConfig = function (storage) {
-        var store = storage || (typeof global !== 'undefined' ? global.localStorage : null);
-        function readJSON(key, fallback) {
+        var store=storage||global.localStorage,config;
+        if(global.PhoneStorage&&typeof global.PhoneStorage.resolveActiveApiConfig==='function') {
+            config=global.PhoneStorage.resolveActiveApiConfig(store);
+        } else {
             try {
-                var raw = store && store.getItem(key);
-                if (raw == null) return fallback;
-                var parsed = JSON.parse(raw);
-                return parsed == null ? fallback : parsed;
-            } catch (e) { return fallback; }
+                var raw=store&&store.getItem('api_profiles_v1'),mirrorRaw=store&&store.getItem('api_settings');
+                var mirror=mirrorRaw==null?{}:JSON.parse(mirrorRaw);
+                var obj=function(v){return v&&typeof v==='object'&&!Array.isArray(v);};
+                if(raw==null)config=obj(mirror)?mirror:{configurationError:'API_PROFILE_SELECTION_REQUIRED'};
+                else {
+                    var rows=JSON.parse(raw),id=String(store.getItem('api_active_profile')||'');
+                    if(!Array.isArray(rows)||!rows.length||!id||!rows.every(function(r){return obj(r)&&r.id!=null&&String(r.id).trim();})||new Set(rows.map(function(r){return String(r.id);})).size!==rows.length)throw Error('profile');
+                    var active=rows.find(function(r){return String(r.id)===id;});
+                    if(!active)throw Error('selection');
+                    if(typeof active.apiKey!=='string'||typeof active.baseUrl!=='string'||typeof active.model!=='string'||(active.apiKey.trim()&&(!/^https?:\/\//i.test(active.baseUrl.trim())||!active.model.trim())))throw Error('invalid profile');
+                    var norm=function(v){return String(v==null?'':v).trim();};
+                    var same=obj(mirror)&&(String(mirror.id)===id||((mirror.id==null||mirror.id==='')&&rows.length===1))&&['apiKey','baseUrl','model'].every(function(k){return norm(mirror[k])===norm(active[k]);});
+                    config=Object.assign({},same?mirror:{},active,{apiKey:norm(active.apiKey),baseUrl:norm(active.baseUrl),model:norm(active.model)});
+                }
+            }catch(_){config={apiKey:'',configurationError:'API_PROFILE_SELECTION_REQUIRED'};}
         }
-        var config = readJSON('api_settings', {}) || {};
-        var profiles = readJSON('api_profiles_v1', []);
-        var activeId = store && store.getItem('api_active_profile');
-        if (Array.isArray(profiles) && profiles.length && activeId) {
-            var active = profiles.find(function (row) {
-                return row && String(row.id) === String(activeId);
-            });
-            // 失效 active id 不得清空配置：找不到时继续使用同步镜像。
-            if (active) config = active;
-        }
-        config = config && typeof config === 'object' ? config : {};
         return {
+            ...(config.configurationError?{configurationError:config.configurationError}:{}),
             memoryCount: config.memoryCount,
             apiKey: String(config.apiKey || '').trim(),
             baseUrl: String(config.baseUrl || 'https://api.openai.com/v1').trim(),

@@ -497,27 +497,21 @@
 
   function inspectApiConfig() {
     var storage=global.PhoneStorage;
-    function read(key,fallback) {
-      try {
-        var value=localStorage.getItem(key);
-        if(value==null)return fallback;
-        try{return JSON.parse(value);}catch(error){return value;}
-      }catch(error){return fallback;}
-    }
-    var active=storage?.getActiveProfileId?.()||read('api_active_profile','');
-    var profiles=arr(storage?.getApiProfiles?.());
-    if(!profiles.length)profiles=arr(read('api_profiles_v1',[]));
-    var profile=profiles.find(function(item){return item&&String(item.id)===String(active);})||profiles[0];
-    var saved=storage?.getApiConfig?.()||{};
-    if(!clean(saved.apiKey))saved=Object.assign({},saved,read('api_settings',{}));
-    if(!profile)return saved;
-    if(clean(profile.apiKey))return profile;
-    var endpoint=function(value){
-      return String(value||'https://api.openai.com/v1').trim().replace(/\/+$/,'').replace(/\/chat\/completions$/i,'');
-    };
-    var matchingMirror=endpoint(profile.baseUrl)===endpoint(saved.baseUrl)&&
-      (!profile.name||!saved.name||profile.name===saved.name);
-    return matchingMirror?Object.assign({},saved,profile,{apiKey:saved.apiKey}):profile;
+    if(storage&&typeof storage.resolveActiveApiConfig==='function')return storage.resolveActiveApiConfig();
+    // Compatibility while the shared runtime is unavailable: never guess a
+    // first-row provider or borrow a key from a different profile.
+    try {
+      var raw=localStorage.getItem('api_profiles_v1');
+      if(raw!=null){
+        var rows=JSON.parse(raw),id=String(localStorage.getItem('api_active_profile')||'');
+        if(!Array.isArray(rows)||!id||new Set(rows.map(function(row){return String(row&&row.id);})).size!==rows.length)throw Error('profile');
+        var active=rows.find(function(row){return row&&String(row.id)===id;});
+        if(!active)throw Error('profile');
+        return active;
+      }
+    }catch(_){return {apiKey:'',configurationError:'API_PROFILE_SELECTION_REQUIRED'};}
+    if(global.PhoneAPI&&typeof global.PhoneAPI.resolveChatConfig==='function')return global.PhoneAPI.resolveChatConfig(localStorage);
+    return storage&&typeof storage.getApiConfig==='function'?storage.getApiConfig()||{}:{};
   }
 
   function compactPersona(role) {

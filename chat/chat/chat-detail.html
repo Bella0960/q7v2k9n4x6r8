@@ -5255,11 +5255,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         function getAiConfig() {
             try {
-                const raw = localStorage.getItem(API_STORAGE_KEY);
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed) return parsed;
-                }
+                return window.PhoneStorage?.getApiConfig?.() || {};
             } catch (e) {}
             return {};
         }
@@ -11708,7 +11704,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
     btnConfirm.textContent = '整理中...';
     try {
       var config = {};
-      try { config = JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch (e) {}
+      try { config = window.PhoneStorage?.getApiConfig?.() || {}; } catch (e) {}
       var apiKey = (config.apiKey || '').trim();
       if (!apiKey) { sumToast('请先到设置页配置 API Key'); overlay.style.display = 'none'; return; }
 

@@ -532,7 +532,7 @@ html[data-shell="1"] .live-dot{width:4px;height:4px;background:var(--sys-muted)}
   }
   async function generateCharacterMessages(){
     var cfg={};
-    try{cfg=JSON.parse(localStorage.getItem('api_settings')||'{}')||{};}catch(e){}
+    try{cfg=window.PhoneStorage?.getApiConfig?.()||{};}catch(e){}
     if(!cfg.apiKey){
       document.getElementById('routeMetaLeft').textContent='未配置聊天 API，途中不会发送通用模板';
       return;

@@ -392,13 +392,14 @@
       : stripEncounterEditorNote(String(role.persona || role.prompt || '').trim(), role).trim();
     var tone = String(role.tone || role.speechStyle || role.speech || '').trim();
     var rawProtocol, rawBooks;
+    var sources = Array.isArray(options.settingsSources) ? options.settingsSources : null;
+    var omitWorldbook = !!sources && !sources.includes('worldbook');
     try {
       rawProtocol = String(store.getItem('chat_rp_protocol_') || '').trim();
-      rawBooks = store.getItem('phone_worldbooks');
+      rawBooks = omitWorldbook ? null : store.getItem('phone_worldbooks');
     } catch (_) { return {ok:false,code:'storage'}; }
     // An incomplete dossier may substitute only its persona, never the global RP contract.
     // Source switches can narrow the saved scope only. Identity guards remain mandatory.
-    var sources = Array.isArray(options.settingsSources) ? options.settingsSources : null;
     if (sources && !sources.includes('persona')) persona = MINIMAL_PERSONA_PROMPT;
     if (sources && !sources.includes('protocol')) rawProtocol = '';
     var protocol = rawProtocol ||
@@ -412,7 +413,7 @@
     var bridge = options.bindingBridge || global.RoleWorldbookBindings;
     if (!bridge || typeof bridge.filterBooks !== 'function')
       return {ok:false,code:'worldbook-binding-policy'};
-    var lore = buildWorldbookContext({
+    var lore = omitWorldbook ? {ok:true,worldbook:'',activeBookCount:0} : buildWorldbookContext({
       storage:store, rawBooks:rawBooks, role:role,
       conversationId:String(group ? group.id : (options.conversationId || role.id)),
       speakerId:role.id, group:!!group, bindingBridge:bridge, contextPolicy:policy,

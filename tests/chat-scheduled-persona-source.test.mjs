@@ -135,3 +135,17 @@ test('notifier uses one scheduled source for proactive and follow-up, validating
   assert.doesNotMatch(presence,/persona[^\n]*\.slice\(0, 5000\)/);
   assert.doesNotMatch(followup,/persona[^\n]*\.slice\(0, 1200\)/);
 });
+
+test('explicit local scope excludes optional memory and worldbook without touching disabled book storage',()=>{
+  const h=harness();const before=h.snapshot();
+  const rawGet=h.store.getItem;
+  const storage={...h.store,getItem(key){assert.notEqual(key,'phone_worldbooks','disabled book collection must not be read');return rawGet(key);}};
+  const result=h.window.ChatScheduledRoleContext.build({role:roles[0],storage,
+    memories:[{status:'confirmed',content:'独立的长期记忆标记'}],
+    sourcePermissions:{worldbook:false,memory:false},currentText:'聊一下旧书'});
+  assert.equal(result.ok,true,result.code);
+  assert.ok(result.system.includes(roles[0].persona));
+  assert.doesNotMatch(result.system,/私人收藏室在二楼|喜欢收集旧书签|独立的长期记忆标记/);
+  assert.equal(result.source.worldbook,'');assert.equal(result.source.memory,'');
+  assert.equal(h.snapshot(),before);
+});
