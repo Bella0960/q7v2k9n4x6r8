@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
-import {chromium} from 'playwright';
+import {chromium, webkit} from 'playwright';
 const root=resolve('.');
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.woff2':'font/woff2'};
 const srv=createServer(async(req,res)=>{
@@ -19,7 +19,7 @@ const srv=createServer(async(req,res)=>{
   }catch{res.writeHead(404).end();}
 });
 await new Promise((done,fail)=>{srv.once('error',fail);srv.listen(0,'127.0.0.1',done);});
-const browser=await chromium.launch({headless:true});
+const browser=await (process.env.ENGINE==='webkit' ? webkit.launch() : chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined}));
 const url='http://127.0.0.1:'+srv.address().port+'/index.html';
 const photoIds=['avatar','p1','p2'];
 let passed=0,stage='start';
@@ -30,7 +30,18 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   const response=await page.goto(url,{waitUntil:'load'});
   assert.equal(response.status(),200);
-  const originalLayout=await page.evaluate(()=>localStorage.getItem('ds_layout_v14'));
+  await page.addInitScript(()=>{
+    window.photoReads=[];
+    const logReads=()=> {
+      const store=window.MAOMAOWallpaperStore;
+      if(!store)return;
+      const get=store.getByKey;
+      store.getByKey=function(key){if(key.startsWith('home_widget_photo_v2_'))window.photoReads.push(key);return get.call(this,key)};
+    };
+    document.addEventListener('load',event=>{
+      if(event.target.tagName==='SCRIPT' && event.target.src.includes('/wallpaper-store.js'))logReads();
+    },true);
+  });
   const make=async(hex)=>page.evaluate(color=>{
     const c=document.createElement('canvas');c.width=24;c.height=24;
     const g=c.getContext('2d');g.fillStyle=color;g.fillRect(0,0,24,24);
@@ -44,11 +55,30 @@ try{
     localStorage.setItem('ds_image_v1',JSON.stringify({img:image}));
   },old);
   await page.reload({waitUntil:'load'});
+  await page.waitForTimeout(350);
+  const hidden=await page.evaluate(()=>({
+    reads:window.photoReads, image:JSON.parse(localStorage.ds_image_v1).img,
+    avatar:JSON.parse(localStorage.ds_social_v1).avatar
+  }));
+  assert.deepEqual(hidden,{reads:[],image:old,avatar:old});
+  mark('hidden_widgets_keep_legacy_photos');
+  await page.evaluate(()=>{
+    const ids=root=>Array.from(root.querySelectorAll(':scope > [data-drag]'),el=>el.dataset.drag);
+    const pages=Array.from(document.querySelectorAll('.home-page .desktop-grid'),ids);
+    const dock=ids(document.getElementById('dockBar'));
+    const removed=ids(document.getElementById('itemShelf')).filter(id=>id!=='social'&&id!=='image');
+    localStorage.setItem('ds_layout_v14',JSON.stringify({v:14,pages:[['social','image'],...pages],dock,removed}));
+  });
+  await page.reload({waitUntil:'load'});
+  const originalLayout=await page.evaluate(()=>localStorage.getItem('ds_layout_v14'));
+  await page.waitForFunction(()=>!localStorage.getItem('ds_image_v1') &&
+    !JSON.parse(localStorage.ds_social_v1).avatar,null,{timeout:15000});
   await page.waitForFunction(async()=>{
     const store=window.MAOMAOWallpaperStore;
     const keys=['home_widget_photo_v2_social_avatar','home_widget_photo_v2_social_p1','home_widget_photo_v2_social_p2','home_widget_photo_v2_image_single'];
     return (await Promise.all(keys.map(key=>store.getByKey(key)))).every(x=>x&&x.startsWith('data:image/'));
   },null,{timeout:15000});
+  assert.equal(await page.evaluate(()=>new Set(window.photoReads).size),4);
   const legacy=await page.evaluate(()=>{
     const a=JSON.parse(localStorage.getItem('ds_social_v1')||'{}'),b=JSON.parse(localStorage.getItem('ds_image_v1')||'{}');
     return {text:a.name,city:a.city,images:[a.avatar,a.p1,a.p2].filter(Boolean).length,imageLegacy:!!b.img,style:document.querySelector('[data-drag="image"]').style.backgroundImage};
@@ -102,6 +132,8 @@ try{
     return Promise.all(keys.map(key=>window.MAOMAOWallpaperStore.getByKey(key)));
   });
   await page.reload({waitUntil:'load'});
+  await page.waitForFunction(()=>['#scAvatar .sc-photo-inner','#scP1 .sc-p-photo','#scP2 .sc-p-photo','[data-drag="image"]']
+    .every(selector=>document.querySelector(selector)?.style.backgroundImage.includes('data:image')),null,{timeout:15000});
   const restored=await page.evaluate(()=>({
     card:[...document.querySelectorAll('#scAvatar .sc-photo-inner,#scP1 .sc-p-photo,#scP2 .sc-p-photo')].every(el=>el.style.backgroundImage.includes('data:image')),
     image:document.querySelector('[data-drag="image"]').style.backgroundImage.includes('data:image'),

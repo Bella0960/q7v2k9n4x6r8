@@ -8,6 +8,11 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['桌面 · 翻页、拖动与换图','beta-desktop-paging-qa19',/分页点会留在底部.*跨页移动.*保留最后选的图片.*刷新后再编辑/],
+  ['赴约 · 剧情、候选与记忆衔接','beta-date-scene-continuity-1223',/REGEN 换组不丢手写草稿.*已确认记忆/],
+  ['赴约 · 原稿旁白与历史','beta-date-original-history-1223',/完整文稿导出.*中英切换.*长按删除需确认/],
+  ['赴约 · 动效与加载优化','beta-date-visual-lifecycle-1223',/动态落雪.*较早记录按需读取.*后台停止/],
+  ['音乐 · 清理旧样机演示内容','beta-music-real-library-empty-1223',/导入音乐.*歌词、封面与歌单保留/],
   ['个人功能 · 04 互动排版修正','beta-chat-poke-layout-1223',/04 拍一拍／戳一戳恢复与 01、02、03 一致的编号、文字和编辑三列水平对齐.*原互动功能及设置保留/],
   ['聊天入口 · 收藏按需读取','beta-chat-favorites-visible-1223',/未打开的收藏页扫描所有角色历史.*点击收藏才读取已收藏记录.*已有收藏.*旧美化记录全部保留/],
   ['聊天首页 · 歌词原动效修正','beta-chat-lyric-dedupe-1223',/重复生成导致的重影.*向上漂浮、淡出、暂停和恢复.*实际音乐播放不受影响/],

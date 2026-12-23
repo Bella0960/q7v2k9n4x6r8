@@ -648,13 +648,14 @@
               </div>
             </div>
 
+          </section>
+
             <!-- 页面指示器 -->
             <div class="page-dots" aria-label="页面指示器">
               <span class="dot active" data-page="0"></span>
               <span class="dot" data-page="1"></span>
               <span class="dot" data-page="2"></span>
             </div>
-          </section>
 
           <!-- 底部 Dock 栏：可自由拖入拖出自定义应用 -->
           <footer class="dock-wrapper">
@@ -824,11 +825,33 @@
         return getDefaultLayout();
       }
 
+      function showTip(msg) {
+        var toast = document.querySelector('.toast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(tipTimer);
+        tipTimer = setTimeout(function () { toast.classList.remove('show'); }, 2200);
+      }
+      var tipTimer, layoutSnapshot, layoutConflict = false;
+      try { layoutSnapshot = localStorage.getItem(LS_KEY); } catch (e) {}
       function saveLayout(data) {
+        layoutConflict = false;
         try {
           var serialized = JSON.stringify(data);
+          // Don't overwrite a newer layout from a second window or a
+          // restored page. Keep the current DOM available until reload.
+          if (localStorage.getItem(LS_KEY) !== layoutSnapshot) {
+            layoutConflict = true;
+            return false;
+          }
           localStorage.setItem(LS_KEY, serialized);
-          return localStorage.getItem(LS_KEY) === serialized;
+          if (localStorage.getItem(LS_KEY) !== serialized) {
+            layoutConflict = true;
+            return false;
+          }
+          layoutSnapshot = serialized;
+          return true;
         } catch (e) {
           return false;
         }
@@ -1206,7 +1229,7 @@
       function getCurrentPageFromScroll() {
         if (!homeScreen) return 0;
         var pw = homeScreen.clientWidth || 360;
-        return Math.max(0, Math.round(homeScreen.scrollLeft / pw));
+        return Math.max(0, Math.min(homeScreen.querySelectorAll(".home-page").length - 1, Math.round(homeScreen.scrollLeft / pw)));
       }
 
       function updateDotsUI() {
@@ -1226,6 +1249,7 @@
       }
 
       function goToPage(index) {
+        pendingFallback = null;
         var pages = getPages();
         if (index < 0 || index >= pages.length) return;
         activePageIndex = index;
@@ -1273,6 +1297,40 @@
       }
 
       // ===== 进入与退出编辑模式 =====
+      // Keep the existing wiggle only on items actually in view. A new
+      // animation is created after dragging or paging, even on the same tile.
+      var editMotion = new Map();
+      function syncEditMotion(tile) {
+        var state = editMotion.get(tile);
+        if (!state) return;
+        var animation = state.animation;
+        if (animation.playState === 'idle') return;
+        if (document.hidden || !state.visible) animation.pause();
+        else if (animation.playState === 'paused') animation.play();
+      }
+      var editObserver = window.IntersectionObserver && new IntersectionObserver(function(entries) {
+        entries.forEach(function(entry) {
+          var state = editMotion.get(entry.target);
+          if (!state) return;
+          state.visible = entry.intersectionRatio > 0;
+          syncEditMotion(entry.target);
+        });
+      }, {threshold: 0.001});
+      document.addEventListener('animationstart', function(event) {
+        var tile = event.target;
+        if (!editing || !editObserver || event.animationName !== 'wiggle' ||
+            !tile.matches('[data-drag]') || !tile.getAnimations) return;
+        var animation = tile.getAnimations().find(function(a) { return a.animationName === 'wiggle'; });
+        if (!animation) return;
+        var old = editMotion.get(tile);
+        editMotion.set(tile, {animation: animation, visible: old && old.visible});
+        if (!old) editObserver.observe(tile);
+        else syncEditMotion(tile);
+      });
+      document.addEventListener('visibilitychange', function() {
+        editMotion.forEach(function(_, tile) { syncEditMotion(tile); });
+      });
+
       function enterEdit() {
         if (editing) return;
         editing = true;
@@ -1285,6 +1343,8 @@
         if (!editing) return;
         closeHomeActionMenu();
         editing = false;
+        if (editObserver) editObserver.disconnect();
+        editMotion.clear();
         document.body.classList.remove('home-editing');
         if (editModeIndicator) editModeIndicator.style.display = 'none';
 
@@ -1336,13 +1396,6 @@
           } else if (action === 'wallpaper') {
             window.location.href = 'settings/settings.html?page=05&sub=wallpaper-manager';
           } else if (action === 'addpage') {
-            var toast = document.querySelector('.toast');
-            function showTip(msg) {
-              if (!toast) return;
-              toast.textContent = msg;
-              toast.classList.add('show');
-              setTimeout(function () { toast.classList.remove('show'); }, 2200);
-            }
             try {
               if (getPages().length >= MAX_PAGES) {
                 showTip('最多只能 ' + MAX_PAGES + ' 页');
@@ -1399,9 +1452,9 @@
           if (el.dataset && el.dataset.drag) removedOrder.push(el.dataset.drag);
         });
 
-        currentLayout = { v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder };
+        currentLayout = Object.assign({}, currentLayout, { v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder });
         if (!saveLayout(currentLayout)) {
-          showTip('桌面布局保存失败，请检查存储空间');
+          showTip(layoutConflict ? '其他页面已更新桌面，本次未保存，请刷新后重试' : '桌面布局保存失败，请检查存储空间');
         }
         updateDefaultGridComposition();
       }
@@ -2006,6 +2059,9 @@
         }
         if (!isDragging) return;
         if (e.cancelable) e.preventDefault();
+        // Start edge dwell from the input sample even if the compositor
+        // delays the next frame. Collision and ghost updates remain batched.
+        if (dragFrame === null) updateDragEdgeIntent(touch.clientX, touch.clientY);
         queueDragMove(touch.clientX, touch.clientY);
       }
 
@@ -2034,6 +2090,9 @@
 
       // Interruption outside the page must not leave a hidden source or a ghost.
       function interruptHomeDrag() {
+        cancelEmptyPress();
+        homeActionRequest += 1;
+        swipeStart = null;
         clearPendingGlassTouch();
         if (pressTimer) {
           clearTimeout(pressTimer);
@@ -2149,7 +2208,13 @@
 
       document.addEventListener('touchstart', function (e) {
         var touch = e.touches && e.touches[0];
-        if (touch) startEmptyPress(e.target, touch.clientX, touch.clientY);
+        if (!touch || e.touches.length !== 1) {
+          cancelEmptyPress();
+          homeActionRequest += 1;
+          swipeStart = null;
+          return;
+        }
+        startEmptyPress(e.target, touch.clientX, touch.clientY);
       }, { passive: true });
       document.addEventListener('touchmove', function (e) {
         var touch = e.touches && e.touches[0];
@@ -2219,8 +2284,54 @@
       // 4. 监听桌面横向滑动同步 dot
       if (homeScreen) {
         var lastTouchSwipeAt = -Infinity;
-        homeScreen.addEventListener('touchstart', function () {
+        // Some WebKit hosts deliver a complete touch sequence without
+        // scrolling. Leave native scrolling, editing and pinch gestures alone.
+        var swipeStart = null;
+        var pendingFallback = null;
+        homeScreen.addEventListener('touchstart', function (event) {
           lastTouchSwipeAt = Date.now();
+          swipeStart = null;
+          if (editing || isDragging || event.touches.length !== 1 ||
+              event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+          var touch = event.touches[0];
+          swipeStart = {x: touch.clientX, y: touch.clientY, left: homeScreen.scrollLeft,
+            page: getCurrentPageFromScroll(), time: lastTouchSwipeAt};
+          // A second swipe can start while our previous smooth scroll is
+          // still running. Remember its destination only for that transition.
+          if (pendingFallback && lastTouchSwipeAt - pendingFallback.time < 900 &&
+              Math.abs(swipeStart.left - pendingFallback.page * homeScreen.clientWidth) > 1) {
+            swipeStart.pending = pendingFallback;
+          } else pendingFallback = null;
+        }, { passive: true });
+        homeScreen.addEventListener('touchcancel', function () { swipeStart = null; }, { passive: true });
+        homeScreen.addEventListener('touchend', function (event) {
+          var start = swipeStart;
+          swipeStart = null;
+          if (!start || event.touches.length || !event.changedTouches.length ||
+              editing || isDragging || Date.now() - start.time > 800) return;
+          var touch = event.changedTouches[0];
+          var dx = touch.clientX - start.x;
+          if (Math.abs(dx) < Math.max(48, homeScreen.clientWidth * 0.18) ||
+              Math.abs(dx) < 1.6 * Math.abs(touch.clientY - start.y)) return;
+          // Check after touch dispatch. A busy renderer may defer the next
+          // animation frame until after a second complete swipe has begun.
+          setTimeout(function () {
+            if (editing || isDragging || document.hidden || lastTouchSwipeAt !== start.time) return;
+            var from = start.page;
+            var width = homeScreen.clientWidth;
+            if (start.pending && pendingFallback === start.pending) {
+              from = start.pending.page;
+              var target = from * width;
+              // A native scroll beyond the old animation owns this gesture.
+              if (homeScreen.scrollLeft < Math.min(start.left, target) - 1 ||
+                  homeScreen.scrollLeft > Math.max(start.left, target) + 1) return;
+            } else if (Math.abs(start.left - from * width) > 1 ||
+                       Math.abs(homeScreen.scrollLeft - start.left) > 1) return;
+            var next = from + (dx < 0 ? 1 : -1);
+            if (next < 0 || next >= getPages().length) return;
+            goToPage(next);
+            pendingFallback = {page: next, time: Date.now()};
+          }, 0);
         }, { passive: true });
         var scrollFrame = null;
         var scrollIdle = null;
@@ -2371,6 +2482,26 @@
     function load(k) { try { return JSON.parse(localStorage.getItem(k)) || null; } catch(e) { return null; } }
     function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }
 
+    // Observe the clipped viewport, including off-page and stored widgets.
+    function onDesktopVisible(el, run) {
+      if (!el) return;
+      var observer;
+      function start() {
+        if (document.hidden) return;
+        document.removeEventListener('visibilitychange', start);
+        if (!window.IntersectionObserver) return run();
+        observer = new IntersectionObserver(function(entries) {
+          if (!entries.some(function(e) { return e.intersectionRatio > 0; })) return;
+          observer.disconnect();
+          if (document.hidden) document.addEventListener('visibilitychange', start);
+          else run();
+        }, {threshold: 0.001});
+        observer.observe(el);
+      }
+      if (document.hidden) document.addEventListener('visibilitychange', start);
+      else start();
+    }
+
     // ===== 四个桌面组件交互 =====
     (function () {
       var POSTCARD_KEY = 'ds_postcard_v1';
@@ -2378,31 +2509,15 @@
       var DIALOG_KEY = 'ds_dialog_v1';
       var MUSIC_KEY = 'ds_music_v1';
 
-      // R91: reset only the two preview/default home photos once. Preserve avatar, name, signature and all other settings.
-      var R91_HOME_PHOTO_RESET_KEY = 'ds_r91_home_photo_reset_v1';
-      try {
-        if (localStorage.getItem(R91_HOME_PHOTO_RESET_KEY) !== '1') {
-          var postcardReset = load(POSTCARD_KEY);
-          if (!postcardReset || typeof postcardReset !== 'object' || Array.isArray(postcardReset)) {
-            postcardReset = { bgTop: '', avatar: '', name: '关于我', sign: '保持微笑 每一刻都值得被记录' };
-          }
-          postcardReset.bgTop = '';
-          save(POSTCARD_KEY, postcardReset);
-
-          var polaroidReset = load(POLAROID_KEY);
-          if (!polaroidReset || typeof polaroidReset !== 'object' || Array.isArray(polaroidReset)) polaroidReset = { img: '' };
-          polaroidReset.img = '';
-          save(POLAROID_KEY, polaroidReset);
-
-          localStorage.setItem(R91_HOME_PHOTO_RESET_KEY, '1');
-        }
-      } catch (e) {}
+      // R91 cannot distinguish a preview from an upload. Leave existing
+      // records intact and use the empty defaults below only for new widgets.
 
       // --- 明信片 ---
-      (function () {
+      onDesktopVisible(document.querySelector('[data-drag="postcard"]'), function () {
         var data = load(POSTCARD_KEY) || {
           bgTop: '', avatar: '', name: '关于我', sign: '保持微笑 每一刻都值得被记录'
         };
+        var avatarRevision = 0, backgroundRevision = 0;
         var bgEl = document.getElementById('pcBgTop');
         var avEl = document.getElementById('pcAvatar');
         var nameEl = document.getElementById('pcName');
@@ -2420,8 +2535,10 @@
           fi.type = 'file'; fi.accept = 'image/*';
           fi.onchange = function () {
             if (!fi.files[0]) return;
+            var selected = ++avatarRevision;
             var r = new FileReader();
             r.onload = function () {
+              if (selected !== avatarRevision) return;
               avEl.style.backgroundImage = 'url(' + r.result + ')';
               data.avatar = r.result; save(POSTCARD_KEY, data);
             };
@@ -2440,8 +2557,10 @@
           fi.type = 'file'; fi.accept = 'image/*';
           fi.onchange = function () {
             if (!fi.files[0]) return;
+            var selected = ++backgroundRevision;
             var r = new FileReader();
             r.onload = function () {
+              if (selected !== backgroundRevision) return;
               bgEl.style.backgroundImage = 'url(' + r.result + ')';
               bgEl.classList.add('has-image');
               data.bgTop = r.result; save(POSTCARD_KEY, data);
@@ -2474,11 +2593,12 @@
         }
         makeEditable(nameEl, 'name', '关于我');
         makeEditable(signEl, 'sign', '保持微笑 每一刻都值得被记录');
-      })();
+      });
 
       // --- 拍立得 ---
-      (function () {
+      onDesktopVisible(document.querySelector('[data-drag="polaroid"]'), function () {
         var data = load(POLAROID_KEY) || { img: '' };
+        var photoRevision = 0;
         var imgEl = document.getElementById('poImg');
         if (imgEl && data.img) {
           imgEl.innerHTML = '';
@@ -2492,8 +2612,10 @@
           fi.type = 'file'; fi.accept = 'image/*';
           fi.onchange = function () {
             if (!fi.files[0]) return;
+            var selected = ++photoRevision;
             var r = new FileReader();
             r.onload = function () {
+              if (selected !== photoRevision) return;
               imgEl.innerHTML = '';
               imgEl.style.backgroundImage = 'url(' + r.result + ')';
               imgEl.classList.add('has-image');
@@ -2503,7 +2625,7 @@
           };
           fi.click();
         });
-      })();
+      });
 
       // --- 小对话 ---
       (function () {
@@ -2521,6 +2643,7 @@
         if (mBub) mBub.textContent = data.meText;
 
         function editAvatar(el, key) {
+          var avatarRevision = 0;
           if (!el) return;
           el.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -2529,8 +2652,10 @@
             fi.type = 'file'; fi.accept = 'image/*';
             fi.onchange = function () {
               if (!fi.files[0]) return;
+              var selected = ++avatarRevision;
               var r = new FileReader();
               r.onload = function () {
+                if (selected !== avatarRevision) return;
                 el.style.backgroundImage = 'url(' + r.result + ')';
                 data[key] = r.result; save(DIALOG_KEY, data);
               };
@@ -2590,17 +2715,36 @@
           playing = p;
           if (playing) {
             playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+          } else {
+            playIcon.innerHTML = '<path d="M6 4l14 8-14 8z"/>';
+          }
+          syncMusicTimer();
+        }
+        var musicVisible = !window.IntersectionObserver;
+        var suspended = false;
+        function syncMusicTimer() {
+          if (playing && musicVisible && !document.hidden && !suspended) {
+            if (tickTimer !== null) return;
             tickTimer = setInterval(function () {
               progress += 1;
               if (progress >= data.duration) progress = 0;
               fillEl.style.width = (progress / data.duration * 100) + '%';
               curEl.textContent = formatTime(progress);
             }, 1000);
-          } else {
-            playIcon.innerHTML = '<path d="M6 4l14 8-14 8z"/>';
-            if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+          } else if (tickTimer !== null) {
+            clearInterval(tickTimer);
+            tickTimer = null;
           }
         }
+        if (playBtn && window.IntersectionObserver) {
+          new IntersectionObserver(function(entries) {
+            musicVisible = entries[entries.length - 1].intersectionRatio > 0;
+            syncMusicTimer();
+          }, {threshold: 0.001}).observe(playBtn.closest('.ds-music'));
+        }
+        document.addEventListener('visibilitychange', syncMusicTimer);
+        window.addEventListener('pagehide', function() { suspended = true; syncMusicTimer(); });
+        window.addEventListener('pageshow', function() { suspended = false; syncMusicTimer(); });
         if (playBtn) playBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           if (document.body.classList.contains('home-editing')) return;
@@ -2997,16 +3141,20 @@
           document.body.appendChild(fileInput);
 
           // Restore previously saved photos whenever the desktop is rebuilt.
-          var restoreRevision = revision;
-          var restorePromise = imageStore && typeof imageStore.getByKey === 'function'
-            ? imageStore.getByKey(storageKey)
-            : Promise.resolve((function() {
-                try { return localStorage.getItem(storageKey) || ''; } catch (error) { return ''; }
-              })());
-          Promise.resolve(restorePromise).then(function(dataUrl) {
-            if (dataUrl && revision === restoreRevision) applyPhoto(el, dataUrl);
-          }).catch(function(error) {
-            console.warn('[MAOMAO home photo] Unable to restore ' + storageKey, error);
+          onDesktopVisible(el, function () {
+            if (revision) return;
+            var restoreRevision = revision;
+            var restorePromise = imageStore && typeof imageStore.getByKey === 'function'
+              ? imageStore.getByKey(storageKey)
+              : Promise.resolve((function() {
+                  try { return localStorage.getItem(storageKey) || ''; } catch (error) { return ''; }
+                })());
+            Promise.resolve(restorePromise).then(function(dataUrl) {
+              if (dataUrl && revision === restoreRevision) applyPhoto(el, dataUrl);
+            }).catch(function(error) {
+              console.warn('[MAOMAO home photo] Unable to restore ' + storageKey, error);
+            });
+
           });
 
           el.addEventListener('click', function(event) {
@@ -3021,6 +3169,7 @@
             if (!file) return;
             var currentRevision = ++revision;
             preparePhoto(file).then(function(dataUrl) {
+              if (revision !== currentRevision) return;
               if (imageStore && typeof imageStore.saveByKey === 'function') {
                 return imageStore.saveByKey(storageKey, dataUrl).then(function() { return dataUrl; });
               }
@@ -3234,7 +3383,7 @@
     })();
 
     // ===== 社交资料卡：文字可点改，照片可换 =====
-    (function () {
+    onDesktopVisible(document.querySelector('[data-drag="social"]'), function () {
       var KEY = 'ds_social_v1';
       var data = load(KEY) || { name: '@Stopcrying..X', city: '北京', temp: '22°', cond: '多云', friends: '99', followers: '999+', likes: '999+', avatar: '', p1: '', p2: '' };
       var card = document.querySelector('[data-drag="social"]');
@@ -3313,6 +3462,7 @@
             var img = new Image();
             img.onerror = function() { photoError(new Error('Invalid image')); };
             img.onload = function() {
+              if (version !== uploadVersion) return;
               try {
                 var scale = Math.min(1, 600 / Math.max(img.width, img.height));
                 var w = Math.max(1, Math.round(img.width * scale));
@@ -3350,10 +3500,10 @@
       bindPhoto(card.querySelector('.sc-avatar'), 'avatar', '.sc-photo-inner');
       bindPhoto(document.getElementById('scP1'), 'p1', '.sc-p-photo');
       bindPhoto(document.getElementById('scP2'), 'p2', '.sc-p-photo');
-    })();
+    });
 
     // ===== 图片组件：点击上传图片（Canvas 压缩，最长边 900px，JPEG 0.7） =====
-    (function () {
+    onDesktopVisible(document.querySelector('[data-drag="image"]'), function () {
       var KEY = 'ds_image_v1';
       var imageStore = window.MAOMAOWallpaperStore;
       var imageStoreKey = 'home_widget_photo_v2_image_single';
@@ -3421,6 +3571,7 @@
           reader.onload = function () {
             var img = new Image();
             img.onload = function () {
+              if (activeUpload !== uploadRevision) return;
               var scale = Math.min(1, 900 / Math.max(img.width, img.height));
               var w = Math.round(img.width * scale);
               var h = Math.round(img.height * scale);
@@ -3453,7 +3604,7 @@
         };
         fi.click();
       });
-    })();
+    });
 
     // ===== 自定义图标：从 IndexedDB 读取并应用（换图入口在设置 → 自定义图标） =====
     (function () {
@@ -3492,13 +3643,34 @@
         }).catch(function () {});
       }
 
+      var visibleIcons = new Set();
+      var requestedIcons = new WeakMap();
+      var iconObserver = window.IntersectionObserver && new IntersectionObserver(function(entries) {
+        entries.forEach(function(entry) {
+          if (entry.intersectionRatio > 0) visibleIcons.add(entry.target);
+          else visibleIcons.delete(entry.target);
+        });
+        readVisibleIcons();
+      }, {threshold: 0.001});
+
       function refreshAll() {
         if (iconRefreshTimer !== null) clearTimeout(iconRefreshTimer);
         iconRefreshTimer = null;
-        var revision = ++iconRefreshRevision;
+        ++iconRefreshRevision;
+        document.querySelectorAll('.app-tile[data-drag]').forEach(function(btn) {
+          if (iconObserver) iconObserver.observe(btn);
+          else visibleIcons.add(btn);
+        });
+        return readVisibleIcons();
+      }
+      function readVisibleIcons() {
+        if (document.hidden) return Promise.resolve([]);
+        var revision = iconRefreshRevision;
         var reads = new Map();
         var work = [];
-        document.querySelectorAll('.app-tile[data-drag]').forEach(function (btn) {
+        visibleIcons.forEach(function (btn) {
+          if (!btn.isConnected || requestedIcons.get(btn) === revision) return;
+          requestedIcons.set(btn, revision);
           var appId = btn.dataset.drag;
           if (!appId || appId.indexOf('app_') !== 0) return;
           var iconEl = btn.querySelector('.app-icon');
@@ -3650,6 +3822,8 @@
   'use strict';
   var KEY = 'home_custom_wallpaper';
   var overlay = null, previewEl = null, confirmBtn = null, pending = null, pickPending = false, fileInput = null;
+  // Discard work belonging to a cancelled dialog or an earlier file.
+  var previewRevision = 0;
   function store() { return window.MAOMAOWallpaperStore; }
   function readSaved() {
     var s = store();
@@ -3663,6 +3837,7 @@
   }
   function close() {
     if (!overlay) return;
+    ++previewRevision;
     overlay.style.display = 'none';
     pending = null;
     pickPending = false;
@@ -3799,7 +3974,12 @@
       if (!fromOverlay) return;
       var file = fileInput.files && fileInput.files[0];
       if (!file) return;
+      var selection = ++previewRevision;
+      pending = null;
+      confirmBtn.style.display = 'none';
+      paintPreview();
       compress(file, function (dataUrl) {
+        if (selection !== previewRevision) return;
         fileInput.value = '';
         if (!dataUrl) return;
         pending = dataUrl;
@@ -3813,9 +3993,13 @@
     if (!overlay) build();
     pending = null;
     close();
+    var dialog = previewRevision;
+    previewEl.__saved = '';
+    confirmBtn.style.display = 'none';
     overlay.style.display = 'flex';
     paintPreview();
     readSaved().then(function (saved) {
+      if (dialog !== previewRevision) return;
       previewEl.__saved = saved || '';
       paintPreview();
     });
@@ -3827,6 +4011,9 @@
     if (target.closest('button, a, input, textarea, select')) return false;
     return true;
   }
+  // WebKit may omit clicks on non-interactive blank space. Keep the
+  // actual handler on document so the edit-exit guard still runs first.
+  document.getElementById('homeScreen').addEventListener('click', function () {});
   document.addEventListener('click', function (e) {
     // 编辑模式中点空白只是“退出编辑”，同一次点击不得再打开壁纸浮层（否则全屏浮层会挡住桌面挂件）。
     if (e.__maoEditExitClick) return;

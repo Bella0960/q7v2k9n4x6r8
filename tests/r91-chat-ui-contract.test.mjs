@@ -133,13 +133,17 @@ test('V19 defaults are solid gray and preserve actual avatar images', () => {
   const group=host([groupReal,node('svg'),node('img','/assets/avatar-bunny.svg')],['group-avatar']);normalize(group);assert.equal(group.children[0],groupReal);assert.equal(group.children.filter(x=>x.className==='archive-gray-group-tile').length,2);
 });
 
-test('desktop postcard and polaroid photos reset to grey once and remain user-uploadable', () => {
+test('desktop postcard and polaroid keep existing photos, default grey only when empty, and remain user-uploadable', () => {
   const index = read('index.html');
   const css = read('desktop/css/styles.css');
   const tutorial = read('tutorial/tutorial.js');
-  assert.match(index, /ds_r91_home_photo_reset_v1/);
-  assert.match(index, /postcardReset\.bgTop = ''/);
-  assert.match(index, /polaroidReset\.img = ''/);
+  assert.doesNotMatch(index, /ds_r91_home_photo_reset_v1|postcardReset|polaroidReset/, 'never erase stored photos based on a first-run marker');
+  assert.match(index, /load\(POSTCARD_KEY\)\s*\|\|\s*\{\s*bgTop: ''/);
+  assert.match(index, /load\(POLAROID_KEY\)\s*\|\|\s*\{\s*img: ''/);
+  assert.match(index, /if \(bgEl && data\.bgTop\)/);
+  assert.match(index, /if \(imgEl && data\.img\)/);
+  assert.match(index, /data\.bgTop = r\.result; save\(POSTCARD_KEY, data\)/);
+  assert.match(index, /data\.img = r\.result; save\(POLAROID_KEY, data\)/);
   assert.match(index, /postcardEl\.addEventListener\('click'/);
   assert.match(index, /imgEl\.addEventListener\('click'/);
   assert.match(index, /点击添加背景/);
