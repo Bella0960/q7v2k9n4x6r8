@@ -1,4 +1,5 @@
 import { timingSafeEqualHex } from './crypto.js';
+import { qaMockLocallyAuthorized, verifyQaMockAuthorization } from './qa-mock-scope.js';
 
 /**
  * 数据访问层。只依赖一个同步的 exec(sql, ...params) 执行器：
@@ -770,6 +771,9 @@ class CloudStore {
       enabled == null ? null : enabled ? 1 : 0,
       now
     );
+    if (enabled !== true) this.exec(`UPDATE activity_queue SET status='superseded',updated_at=?
+      WHERE kind='qa_mock_contact' AND status='waiting' AND character_id=?
+      AND device_id IN (SELECT id FROM devices WHERE user_id=?)`,now,characterId,userId);
     return this.getCharacterAutonomy(userId, characterId);
   }
 
@@ -1226,7 +1230,7 @@ class CloudStore {
    * per-message delivery is missing or due for retry. Message bodies are never
    * selected here; the notification itself is intentionally content-free.
    */
-  listOutboundPushCandidates({ now, limit = 50 }) {
+  listOutboundPushCandidates({ now, limit = 50, qaMockScope = null }) {
     const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
     const timestamp = Number(now);
     if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
@@ -1254,6 +1258,21 @@ class CloudStore {
          ON p.dedupe_key = ('outbound:' || o.server_message_id)
         AND p.subscription_id = s.id
        WHERE r.local_saved_at IS NULL
+         AND (substr(o.server_message_id,1,8) <> 'qa_mock_' OR (
+           target_device.user_id=? AND source_device.id=? AND target_device.id=? AND o.character_id=?
+           AND EXISTS(SELECT 1 FROM activity_queue q WHERE q.result_server_message_id=o.server_message_id
+             AND q.kind='qa_mock_contact' AND q.status='completed' AND json_valid(q.payload_json)
+             AND json_extract(q.payload_json,'$.runId')=?
+             AND EXISTS(SELECT 1 FROM mao_accounts a
+               JOIN mao_account_sessions session ON session.account_id=a.id
+               JOIN user_autonomy u ON u.user_id=a.id
+               JOIN character_autonomy c ON c.user_id=a.id AND c.character_id=q.character_id
+               WHERE a.id=target_device.user_id AND a.status='active'
+                 AND session.id=json_extract(q.payload_json,'$.sessionId')
+                 AND session.revoked_at IS NULL AND session.expires_at>?
+                 AND u.enabled=1 AND u.updated_at=json_extract(q.payload_json,'$.globalRevision')
+                 AND c.enabled=1 AND c.updated_at=json_extract(q.payload_json,'$.roleRevision')))
+         ))
          AND NOT EXISTS (
            SELECT 1 FROM activity_queue staged
            WHERE staged.status = 'completed'
@@ -1275,6 +1294,9 @@ class CloudStore {
          )
        ORDER BY o.created_at ASC, o.id ASC, target_device.created_at ASC, target_device.id ASC
        LIMIT ?`,
+      qaMockScope?.userId || '',qaMockScope?.deviceId || '',qaMockScope?.deviceId || '',
+      qaMockScope?.characterId || '',qaMockScope?.runId || '',
+      timestamp,
       timestamp,
       timestamp,
       safeLimit
@@ -1887,15 +1909,9 @@ class CloudStore {
   }
 
 
-  canRunQaMockContact(userId, deviceId, characterId) {
-    return this.isActiveAccountDevice(userId, deviceId) &&
-      this.getUserAutonomy(userId)?.enabled === 1 &&
-      this.getCharacterAutonomy(userId, characterId)?.enabled !== 0;
-  }
-
-  queueQaMockContact({ id, userId, deviceId, characterId, now }) {
+  queueQaMockContact({ id, userId, deviceId, characterId, sessionId, runId, globalRevision, roleRevision, now, env = {} }) {
     return this.transaction(() => {
-      if (!this.canRunQaMockContact(userId, deviceId, characterId)) return 'disabled';
+      if (!qaMockLocallyAuthorized(this, env, {userId,deviceId,characterId,sessionId,runId,globalRevision,roleRevision}, now)) return 'disabled';
       const recent = this.exec(
         `SELECT 1 FROM activity_queue q JOIN devices d ON d.id = q.device_id
          WHERE d.user_id = ? AND q.kind = 'qa_mock_contact'
@@ -1904,23 +1920,29 @@ class CloudStore {
       if (recent) return 'limited';
       const task = this.enqueueActivity({
         id, userId, deviceId, characterId, now, scheduledAt: now,
-        kind: 'qa_mock_contact', maxAttempts: 1, payload: {}, requireActiveDevice: true
+        kind: 'qa_mock_contact', maxAttempts: 1, payload: {sessionId,runId,globalRevision,roleRevision}, requireActiveDevice: true
       });
       if (!task.inserted) throw new Error('QA test activity was not saved');
       return 'queued';
     });
   }
 
-  runQaMockContacts(now) {
+  async runQaMockContacts(env = {}, clock = Date.now) {
     const due = this.exec(
-      `SELECT q.id, q.device_id, q.character_id, q.attempt_count, d.user_id
+      `SELECT q.id, q.device_id, q.character_id, q.attempt_count, q.payload_json, d.user_id
        FROM activity_queue q JOIN devices d ON d.id = q.device_id
        WHERE q.kind = 'qa_mock_contact' AND q.status = 'waiting' AND q.scheduled_at <= ?
-       ORDER BY q.scheduled_at, q.id LIMIT 10`, now
+       ORDER BY q.scheduled_at, q.id LIMIT 10`, clock()
     );
     for (const task of due) {
+      let metadata={};
+      try { metadata=JSON.parse(task.payload_json)||{}; } catch {}
+      const identity={userId:task.user_id,deviceId:task.device_id,characterId:task.character_id,sessionId:metadata.sessionId,runId:metadata.runId,globalRevision:metadata.globalRevision,roleRevision:metadata.roleRevision};
+      // Authority unavailability defers; definite denial retires old queued work.
+      const allowed=await verifyQaMockAuthorization(this,env,identity,clock);
       this.transaction(() => {
-        if (!this.canRunQaMockContact(task.user_id, task.device_id, task.character_id)) {
+        const now=clock();
+        if (!allowed || !qaMockLocallyAuthorized(this,env,identity,now)) {
           this.supersedeActivity({id: task.id, expectedAttemptCount: task.attempt_count,
             expectedStatus: 'waiting', now});
           return;

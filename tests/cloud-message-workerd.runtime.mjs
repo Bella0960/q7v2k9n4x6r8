@@ -44,6 +44,8 @@ const workerOptions = {
     DEVICE_SECRET_PEPPER: 'local-fixture-pepper'.repeat(3),
     MAO_CLOUD_ROLE_EXECUTOR: 'true', MAO_CLOUD_ROLE_MODEL: '@cf/synthetic-fixture',
     MAOMAO_QA_MOCK_CONTACT: 'true',
+    MAO_QA_MOCK_ACCOUNT_ID:'MAO-CLOUDROLE0001', MAO_QA_MOCK_DEVICE_ID:'fixture_device_001',
+    MAO_QA_MOCK_CHARACTER_ID:'test-role', MAO_QA_MOCK_RUN_ID:'fixture_mock_run_001',
     AUTONOMY_LEASE_MS: '120000', AUTONOMY_TICK_LIMIT: '4', AUTONOMY_RETRY_BACKOFF_MS: '1000',
     AUTONOMY_HEARTBEAT_TTL_MS: '60000', AUTONOMY_DEVICE_LEASE_MS: '120000', AUTONOMY_DEVICE_GRACE_MS: '0'
   }
@@ -87,12 +89,23 @@ try {
   await call('/fixture');
   browser = await (apple?webkit.launch():chromium.launch({ executablePath: process.env.MAO_SOCIAL_CHROMIUM || undefined, args: ['--no-sandbox'] }));
   const seedRolePage = page => page.evaluate(()=>localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'test-role',name:'Test Guide'},{id:'test-role-revoked',name:'Other Guide'},{id:'test-role-daily',name:'Daily Guide',persona:'Reviewed fictional daily guide'}])));
-  const context = await browser.newContext({ timezoneId: 'UTC' });
+  const createContext = async () => {
+    const context = await browser.newContext({ timezoneId: 'UTC', serviceWorkers: 'block' });
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return url.origin === base.origin ? route.continue() : route.abort();
+    });
+    return context;
+  };
+  const context = await createContext();
   await context.addCookies([{ name: 'MAO_SESSION', value: 'x'.repeat(48), url: base.origin }]);
   const inbox = new URL('/chat/chat/cloud-inbox.html?id=test-role', base).href;
   let page = await context.newPage();
   page.on('pageerror',e=>console.error('PAGE ERROR',e.message));page.on('console',m=>{if(m.type()==='error')console.error('BROWSER',m.text());});
   await page.goto(inbox);
+  await page.waitForFunction(() => window.__MAO_ACCOUNT_SCOPE__?.ready === true);
+  // Set the dedicated fixture device (never a real session or real endpoint).
+  await page.evaluate(()=>localStorage.setItem('cloud_device_v1',JSON.stringify({deviceId:'fixture_device_001',secret:'s'.repeat(40),label:'Fixture device',createdAt:Date.now()})));
   await seedRolePage(page);
   const hour = (offset) => new Date(Date.now() + offset * 3600000).toISOString().slice(11, 16);
   await page.locator('[name=description]').fill('A fictional guide');
@@ -137,7 +150,7 @@ try {
   assert.equal(subscriptions.length, 1);
   assert.ok(subscriptions[0].disabledAt);
   // A second browser profile starts with no shared storage or device enrollment.
-  const second = await browser.newContext({ timezoneId: 'UTC' });
+  const second = await createContext();
   await second.addCookies([{ name: 'MAO_SESSION', value: 'x'.repeat(48), url: base.origin }]);
   const secondPage = await second.newPage();
   await secondPage.goto(inbox);
@@ -166,18 +179,29 @@ try {
   assert.equal(await secondPage.locator('#messages li').count(), 1);
   const secondInbox = await (await secondCall(role + '/outbound')).json();
   assert.deepEqual(secondInbox.messages,[]);
-  await second.setOffline(true);
-  await call('/api/autonomy/characters/test-role/mock-contact','POST',{});
-  await call('/fixture-tick');
-  assert.equal(await secondPage.locator('#messages li').count(),1);
-  await second.setOffline(false);
-  await secondPage.getByText('这是一条免费的云端联系测试消息。', {exact:true}).waitFor();
-  await secondPage.reload();
-  await secondPage.getByText('这是一条免费的云端联系测试消息。',{exact:true}).waitFor();
-  assert.equal(await secondPage.getByText('这是一条免费的云端联系测试消息。', {exact:true}).count(),1);
-  assert.equal(await secondPage.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_test-role')).filter(x=>x.text==='这是一条免费的云端联系测试消息。').length),1);
+  const fixtureBeforeMock = (await call('/fixture-state')).modelCalls;
+  assert.equal(fixtureBeforeMock, 1);
+  if (delegated) {
+    assert.equal(deviceId,'fixture_device_001');
+    await call('/api/autonomy/characters/test-role','PUT',{enabled:true});
+    await second.setOffline(true);
+    await call('/api/autonomy/characters/test-role/mock-contact','POST',{});
+    await call('/fixture-tick');
+    assert.equal(await secondPage.locator('#messages li').count(),1);
+    await second.setOffline(false);
+    await secondPage.getByText('这是一条免费的云端联系测试消息。', {exact:true}).waitFor();
+    await secondPage.reload();
+    await secondPage.getByText('这是一条免费的云端联系测试消息。',{exact:true}).waitFor();
+    assert.equal(await secondPage.getByText('这是一条免费的云端联系测试消息。', {exact:true}).count(),1);
+    assert.equal(await secondPage.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_test-role')).filter(x=>x.text==='这是一条免费的云端联系测试消息。').length),1);
+    // The second device is same-account inbox sync, not a second WebPush target.
+  } else {
+    const disabled=await fetch(new URL('/api/autonomy/characters/test-role/mock-contact',base),{method:'POST',headers:{origin:base.origin,authorization:'Bearer '+'x'.repeat(48),'x-mao-account-context':'MAO-CLOUDROLE0001','x-device-auth':deviceId+'.'+secret,'content-type':'application/json'},body:'{}'});
+    assert.equal(disabled.status,403,'local worker may not run QA diagnostic');
+  }
 
-  const peer = await browser.newContext();
+  assert.equal((await call('/fixture-state')).modelCalls, fixtureBeforeMock, 'fixed diagnostic must not call even the synthetic model');
+  const peer = await createContext();
   await peer.addCookies([{ name:'MAO_SESSION',value:'y'.repeat(48),url:base.origin }]);
   const peerPage = await peer.newPage();
   await peerPage.goto(inbox);
@@ -195,7 +219,7 @@ try {
   // scheduler and prove exactly one durable daily outbox + push acceptance.
   // The earlier free test is still pending on the first device; consume it
   // before re-subscribing, rather than confusing its delivery with daily push.
-  await page.locator('#sync').click();await page.getByText('这是一条免费的云端联系测试消息。',{exact:true}).waitFor();
+  if (delegated) { await page.locator('#sync').click();await page.getByText('这是一条免费的云端联系测试消息。',{exact:true}).waitFor(); }
   const dailyInbox=new URL('/chat/chat/cloud-inbox.html?id=test-role-daily',base).href;
   await page.goto(dailyInbox);
   await page.getByRole('button',{name:'带入本机人设草稿'}).click();

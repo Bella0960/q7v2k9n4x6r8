@@ -16,6 +16,7 @@ import { createSchedulerGate } from './scheduler-gate.js';
 import { cloudRoleExecutorConfigured } from './cloud-role-executor.js';
 import { createAdminCloud, createAdminGuard } from './admin-cloud/index.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
+import { qaMockAllowed, qaMockLocallyAuthorized, verifyQaMockAuthorization } from './qa-mock-scope.js';
 
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const DEVICE_SECRET_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -327,7 +328,9 @@ export async function dispatchPendingOutboundPushes({
     };
   }
 
-  const candidates = store.listOutboundPushCandidates({ now: timestamp, limit });
+  const mockScope={userId:env.MAO_QA_MOCK_ACCOUNT_ID,deviceId:env.MAO_QA_MOCK_DEVICE_ID,characterId:env.MAO_QA_MOCK_CHARACTER_ID,runId:env.MAO_QA_MOCK_RUN_ID};
+  const candidates = store.listOutboundPushCandidates({ now: timestamp, limit,
+    qaMockScope:qaMockAllowed(env,mockScope.userId,mockScope.deviceId,mockScope.characterId)?mockScope:null });
   const summary = {
     configured: true,
     attempted: 0,
@@ -355,8 +358,18 @@ export async function dispatchPendingOutboundPushes({
         WHERE account_id=? AND character_id=? AND device_id=? AND revision=? AND role_description!=''`,
       candidate.target_account_id, candidate.character_id, candidate.device_id, revision)[0];
     }
+    const qaMock = String(candidate.server_message_id).startsWith('qa_mock_');
+    function mockIdentity() {
+      if (candidate.source_device_id!==candidate.device_id) return null;
+      const task=store.getActivity(String(candidate.server_message_id).slice('qa_mock_'.length));
+      if (!task || task.kind!=='qa_mock_contact' || task.status!=='completed' ||
+          task.result_server_message_id!==candidate.server_message_id ||
+          task.device_id!==candidate.device_id || task.character_id!==candidate.character_id) return null;
+      try { const meta=JSON.parse(task.payload_json); return {userId:candidate.target_account_id,deviceId:candidate.device_id,characterId:candidate.character_id,sessionId:meta.sessionId,runId:meta.runId,globalRevision:meta.globalRevision,roleRevision:meta.roleRevision}; } catch { return null; }
+    }
     function canSend() {
       if (!store.isActivePushSubscription(candidate.subscription_id, candidate.device_id)) return false;
+      if (qaMock) { const identity=mockIdentity(); return Boolean(identity && qaMockLocallyAuthorized(store,env,identity,clock())); }
       if (revision == null) return true;
       if (candidate.source_device_id !== candidate.device_id || !backgroundIdentityConfigured(env)) return false;
       const context = cloudConsent();
@@ -365,6 +378,7 @@ export async function dispatchPendingOutboundPushes({
       ));
     }
     async function authorizeSend() {
+      if (qaMock) { const identity=mockIdentity(); return Boolean(identity && await verifyQaMockAuthorization(store,env,identity,clock)); }
       if (revision == null) return true;
       const context = cloudConsent();
       return Boolean(context && await verifyBackgroundAccountDeviceSession({
@@ -2376,9 +2390,16 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         if (!userId || userId === OWNER_USER_ID) {
           throw new ApiError(401, 'ACCOUNT_SESSION_REQUIRED', '请先登录 MAO 账号');
         }
+        const session = await accountAuth.getAuthenticatedAccount(request);
+        const characterId=readCharacterId(mockContact[1]);
+        const identity = {userId, deviceId:device.id, characterId, sessionId:session?.session_id,
+          runId:env.MAO_QA_MOCK_RUN_ID, globalRevision:store.getUserAutonomy(userId)?.updated_at,
+          roleRevision:store.getCharacterAutonomy(userId,characterId)?.updated_at};
+        if (session?.account_id!==userId || !await verifyQaMockAuthorization(store,env,identity,now)) {
+          throw new ApiError(403, 'AUTONOMY_NOT_AUTHORIZED', '仅已授权的测试角色与设备可使用此固定消息诊断');
+        }
         const status = store.queueQaMockContact({
-          id: randomToken(16), userId, deviceId: device.id,
-          characterId: readCharacterId(mockContact[1]), now: now()
+          id: randomToken(16), ...identity, now: now(), env
         });
         if (status === 'disabled') throw new ApiError(403, 'AUTONOMY_NOT_AUTHORIZED', '请先开启主动联系并授权此角色');
         if (status === 'limited') throw new ApiError(429, 'ACTIVITY_QUEUE_FULL', '已有测试待执行，或距离上次测试不足五分钟');

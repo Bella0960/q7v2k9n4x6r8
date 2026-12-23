@@ -281,8 +281,8 @@ export class CloudDatabase {
     if (url.pathname.startsWith('/api/')) return this.handleApi(request);
     if (url.pathname === '/internal/maintenance' && request.method === 'POST') {
       const timestamp = Date.now();
-      if (this.env.MAOMAO_QA_MOCK_CONTACT === 'true') {
-        try { this.store.runQaMockContacts(timestamp); }
+      {
+        try { await this.store.runQaMockContacts(this.env, Date.now); }
         catch { console.error('QA mock contact deferred'); }
       }
       const removed = this.store.cleanupSubscriptions(timestamp);
