@@ -534,7 +534,7 @@ test('聊天页接线：新线上回复缺字段按 auto，旧记录重生成仍
   assert.ok(!/bubbles\.length > 5/.test(detailSource), '已存内容渲染不得截断到 5 条');
   assert.match(policySource, /!legacyUncapped && bubbles\.length > REPLY_BUBBLE_MAX/);
   assert.match(detailSource, /本轮只输出一条完整消息，不要用空行分隔多个气泡/);
-  assert.match(detailSource, /按语义分成 2–5 条消息，每条以换行分隔/);
+  assert.match(detailSource, /仅在独立表达节点换行分隔消息/);
   assert.match(detailSource, /最多 5 条/);
   assert.match(detailSource, /沿用角色原有的自然分段，不设置固定条数/);
 });
@@ -550,21 +550,81 @@ test('设置页接线：复用 ai_custom_characters，三选一模式，不新�
 });
 
 
-test('new online replies split long unformatted answers only at sentence endings', () => {
+test('new online replies preserve one thought and use only explicit natural message boundaries', () => {
   const raw = '今天阳光很好！我刚刚买了一杯咖啡。等会儿准备去书店。';
-  const messages = policy.buildReplyMessages(raw,'auto',{naturalSplit:true,time:1000,turnId:'natural'});
-  assert.deepEqual(Array.from(messages,m=>m.text),['今天阳光很好！','我刚刚买了一杯咖啡。','等会儿准备去书店。']);
+  const mode = { naturalSplit:true,time:1000,turnId:'natural' };
+  assert.deepEqual(Array.from(policy.buildReplyMessages(raw,'auto',mode),m=>m.text),[raw]);
+  assert.deepEqual(Array.from(policy.buildReplyMessages(raw,'multi',mode),m=>m.text),[raw]);
+  const varied = ['嗯。','我刚刚买了一杯咖啡。等会儿准备去书店。','你先忙！'];
+  const messages = policy.buildReplyMessages(varied.join('\n\n'),'auto',mode);
+  assert.deepEqual(Array.from(messages,m=>m.text),varied);
   assert.equal(new Set(messages.map(m=>m.mid)).size,3);
-  assert.equal(messages.map(m=>m.text).join(''),raw);
+  assert.deepEqual(Array.from(messages,m=>[m.turnId,m.bubbleIndex,m.bubbleCount]),[['natural',0,3],['natural',1,3],['natural',2,3]]);
+  assert.deepEqual(Array.from(policy.buildReplyMessages(varied.join('\n'),'multi',mode),m=>m.text),varied);
+  assert.equal(policy.buildReplyMessages(varied.join('\n\n'),'single',mode).length,1);
   assert.equal(policy.getMessageBubbles({mid:'old',text:raw}).bubbles.length,1);
-  assert.equal(policy.buildReplyMessages(raw,'single',{naturalSplit:true}).length,1);
-  assert.equal(policy.buildReplyMessages('好。','auto',{naturalSplit:true}).length,1);
-  assert.equal(policy.buildReplyMessages('看这个 https://example.test/a?b=1！很有趣。','auto',{naturalSplit:true}).length,1);
-  const bilingual=policy.buildReplyMessages('Hello! How are you?[中译:你好！你好吗？]','multi',{naturalSplit:true});
+  assert.equal(policy.getMessageBubbles({mid:'old',text:varied.join('\n\n')}).bubbles.length,3);
+  assert.equal(policy.buildReplyMessages('好。','auto',mode).length,1);
+  const quoted = '你说“真的吗？我不信。”我看你一眼。';
+  assert.equal(policy.buildReplyMessages(quoted,'auto',mode)[0].text,quoted);
+  assert.equal(policy.buildReplyMessages('看这个 https://example.test/a?b=1！很有趣。','auto',mode).length,1);
+  const bilingual=policy.buildReplyMessages('Hello! How are you?\n[中译:你好！你好吗？]','multi',mode);
   assert.equal(bilingual.length,1);
   assert.equal(bilingual[0].translation,'你好！你好吗？');
-  const long='一。二。三。四。五。六。七。';
-  const capped=policy.buildReplyMessages(long,'multi',{naturalSplit:true});
+  const long=['一。','二、三。','四。','五。','六。','七。','八。'].join('\n');
+  const capped=policy.buildReplyMessages(long,'multi',mode);
   assert.equal(capped.length,5);
-  assert.equal(capped.map(m=>m.text).join('').replace(/\n/g,''),long);
+  assert.equal(capped.map(m=>m.text).join('\n'),long);
+});
+
+test('natural boundaries preserve fenced code, quoted markers, structured JSON and speaker attribution', () => {
+  const mode={naturalSplit:true,time:1000,turnId:'group-natural',memberId:'M2',name:'角色乙'};
+  const code='```js\nconst a = 1;\n\n// [中译:literal]\nconst b = 2;\n```';
+  const json='{\n  "text":"一段普通资料",\n\n  "nested":{"key":"值"}\n}';
+  for (const m of ['auto','multi']) {
+    const sep=m==='auto'?'\n\n':'\n';
+    const rows=policy.buildReplyMessages(['先给你看看。', code,json,'这样可以吗？'].join(sep),m,mode);
+    assert.deepEqual(Array.from(rows,r=>r.text),['先给你看看。',code,json,'这样可以吗？']);
+    assert.ok(rows.every(r=>r.memberId==='M2'&&r.name==='角色乙'&&r.turnId==='group-natural'));
+    for(const row of rows) {
+      const view=policy.getMessageBubbles(row);
+      assert.equal(view.bubbles.length,1);
+      assert.equal(view.bubbles[0].id,row.mid);
+      assert.equal(view.bubbles[0].text,row.text);
+    }
+    assert.equal(rows[1].translation,undefined);
+  }
+  const one=policy.buildReplyMessages(code,'single',mode);
+  assert.equal(one[0].text,code);
+  assert.equal(policy.getMessageBubbles(one[0]).bubbles[0].text,code);
+  const narration=policy.buildReplyMessages('<narratage>门外下雨。</narratage>\n\n嗯。\n\n回来再说吧。','auto',mode);
+  assert.equal(narration.length,2);
+  assert.match(narration[0].text,/<narratage>门外下雨。<\/narratage>/);
+  assert.equal(narration[1].text,'回来再说吧。');
+});
+
+test('formal R21 single and group prompt use the same effective mode for the one existing generation', () => {
+  const runtime=read('shared/js/chat-v21-chat-runtime.js');
+  assert.match(runtime,/var bubbleMode = speaker\.replyBubbleMode \|\| config\.replyBubbleMode/);
+  assert.match(runtime,/formalBubbleSettings && formalBubbleSettings\.bubbleMode/);
+  assert.ok(runtime.indexOf('naturalReplyPrompt(bubbleMode)')<runtime.indexOf('var turnId = \'turn_\''));
+  // Execute the production resolution block: role/group records without
+  // a saved mode used to dereference a hoisted but uninitialized config.
+  const sourceStart=runtime.indexOf('var config = aiConfig() || {};',runtime.indexOf('// Snapshot the active API profile before resolving the mode'));
+  const sourceEnd=runtime.indexOf('var identitySnapshot = profile(group);',sourceStart);
+  assert.ok(sourceStart>=0&&sourceEnd>sourceStart);
+  const resolve=(speaker,config,type,formal)=>runInNewContext(runtime.slice(sourceStart,sourceEnd)+';bubbleMode;',{
+    speaker,aiConfig:()=>config,conversation:{type,id:'synthetic'},NS:{chatSettings:()=>formal}
+  });
+  assert.equal(resolve({},undefined,'role',null),'auto');
+  assert.equal(resolve({},{},'group',null),'auto');
+  assert.equal(resolve({},{replyBubbleMode:'single'},'role',null),'single');
+  assert.equal(resolve({},{replyBubbleMode:'multi'},'group',{bubbleMode:'single'}),'multi');
+  assert.equal(resolve({replyBubbleMode:'multi'},{},'role',{bubbleMode:'single'}),'single');
+  assert.equal(resolve({replyBubbleMode:'single'},{replyBubbleMode:'auto'},'group',null),'single');
+  for(const mode of ['single','auto','multi']){
+    const prompt=policy.naturalReplyPrompt(mode);
+    assert.match(prompt,/角色人设、当前情绪与语义/);
+    assert.match(prompt,/不要按标点每句拆开/);
+  }
 });

@@ -177,8 +177,22 @@ test('online and offline group chats have non-contradictory style guidance for o
   const offline=f(true,{settings:{chatMode:'offline'}},'online',false,()=>'multi');
   assert.equal(online.isGroupOfflineMode,false);
   assert.equal(offline.isGroupOfflineMode,true);
-  assert.match(online.outputFormat,/2–5 条消息，每条以换行分隔/);
-  assert.doesNotMatch(offline.outputFormat,/2–5 条消息|换行分隔/);
+  // Online conversations now follow semantic message boundaries: the old
+  // 2–5 quota encouraged mechanical sentence splitting. Keep the actual
+  // group/offline boundary test, require the new natural guidance and its cap.
+  assert.match(online.outputFormat,/仅在独立表达节点换行分隔消息，最多 5 条/);
+  assert.match(online.outputFormat,/短回答一条即可，多句同一意思保持一条，不按标点硬拆/);
+  assert.doesNotMatch(online.outputFormat,/2–5 条消息|通常 2–3 条|一句一条/);
+  assert.doesNotMatch(offline.outputFormat,/2–5 条消息|最多 5 条|换行分隔|按标点硬拆/);
+  const onlineAuto=f(true,{settings:{chatMode:'online'}},'online',false,()=>'auto');
+  const onlineSingle=f(true,{settings:{chatMode:'online'}},'online',false,()=>'single');
+  assert.match(onlineAuto.outputFormat,/需要分成多条消息时用双换行分隔，最多 5 条/);
+  assert.match(onlineSingle.outputFormat,/本轮只输出一条完整消息/);
+  for (const mode of ['auto','single','multi']) {
+    const omitted=f(true,{settings:{chatMode:'offline'}},'online',false,()=>mode);
+    assert.doesNotMatch(omitted.outputFormat,/换行分隔|分隔多个气泡|最多 5 条/);
+    assert.match(omitted.outputFormat,/<narratage>/);
+  }
   assert.match(detail,/【群聊模式：线下共同场景】/);
   assert.match(detail,/if \(!isGroupChat && activeChatModeForPrompt === 'narration'\)/);
 });

@@ -112,7 +112,7 @@ try {
     assert.equal(await voice.textContent(), '其实我今天有点累。');
     await page.locator('#overlay .close').click();
     await heart.first().click();
-    await page.waitForTimeout(150);
+    await page.locator('#overlay.active #specialVoice').waitFor({ timeout: 3000 });
     assert.equal(await page.locator('#specialVoice').textContent(), '******', '重新打开必须重新隐藏');
     await page.locator('#overlay .close').click();
 

@@ -208,6 +208,7 @@
     var ownerId = chatMediaOwnerId(conversation, mid);
     return repo.putBlob(input, {
       type: 'chat-media',
+      binaryStorage: /^image\/(png|jpeg|webp)$/.test(mimeType || '') ? 'bytes-v1' : undefined,
       mimeType: mimeType || 'application/octet-stream',
       ownerType: 'chat-message',
       ownerId: ownerId
@@ -718,9 +719,119 @@
   }
 
 
+  // WeChat-style local interaction. The event is data, never an API/system instruction.
+  function pokePreference() {
+    var key = 'mao_chat_poke_v1_' + encodeURIComponent(profile().maskId || 'profile');
+    var saved = readJSON(key, {});
+    return { key:key, verb:saved && saved.verb === 'poke' ? 'poke' : 'pat',
+      suffix:cleanPokeSuffix(saved && saved.suffix) };
+  }
+  function cleanPokeSuffix(value) {
+    return typeof value === 'string' ? Array.from(value.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,24).join('') : '';
+  }
+  NS.pokePreference = function(){var p=pokePreference();return {verb:p.verb,suffix:p.suffix,ownerKey:p.key};};
+  NS.savePokePreference = function(spec) {
+    var p=pokePreference();
+    if (global.__MAO_ACCOUNT_SCOPE__ && global.__MAO_ACCOUNT_SCOPE__.ready!==true) return {ok:false,code:'ACCOUNT_NOT_READY'};
+    if (!spec || (spec.ownerKey!=null&&spec.ownerKey!==p.key) || !['pat','poke'].includes(spec.verb) || typeof spec.suffix !== 'string' ||
+        Array.from(spec.suffix).length>24 || cleanPokeSuffix(spec.suffix)!==spec.suffix.trim()) return {ok:false,code:'INVALID_POKE_PREFERENCE'};
+    try {
+      var value=JSON.stringify({verb:spec.verb,suffix:cleanPokeSuffix(spec.suffix)});
+      global.localStorage.setItem(p.key,value);
+      return {ok:global.localStorage.getItem(p.key)===value};
+    } catch(_){return {ok:false,code:'POKE_PREFERENCE_WRITE_FAILED'};}
+  };
+  function strictPokeMember(group,id) {
+    return groupMemberList(group).find(function(m){return String(m.id)===String(id);})||null;
+  }
+  function pokeLabel(group, id, fallback) {
+    if (id==='user') return '我';
+    if (group) {
+      var m=strictPokeMember(group,id);
+      if (!m) return '成员';
+      if (isGroupMemberSecret(group,m)) return groupMemberAlias(group,m);
+      return String(m.nickname || m.name || (findCharacter(id)||{}).name || '成员');
+    }
+    return String(fallback || '对方');
+  }
+  function pokeText(message, group) {
+    var p=message.poke;
+    if (!p || !['pat','poke'].includes(p.verb) || !p.actorId || !p.targetId) return '';
+    var actor=pokeLabel(group,p.actorId,message.groupId?'成员':p.actorLabel);
+    var target=p.actorId===p.targetId?'自己':pokeLabel(group,p.targetId,message.groupId?'成员':p.targetLabel);
+    return actor+(p.verb==='poke'?'戳了戳':'拍了拍')+target+cleanPokeSuffix(p.suffix);
+  }
+  function createPoke(owner, actorId, targetId, verb) {
+    actorId=String(actorId||'');targetId=String(targetId||'');
+    if (!owner || !['pat','poke'].includes(verb) || !actorId || !targetId) return null;
+    var group=owner.type==='group'?findGroup(owner.id):null;
+    if(owner.type==='group'){
+      if(!group)return null;
+      var settings=resolveGroupSettings(group);
+      if(settings.spectatorMode && (actorId==='user'||targetId==='user'))return null;
+      var actor=actorId==='user'?null:strictPokeMember(group,actorId);
+      if(actorId!=='user'&&(!actor||isGroupMemberMuted(actor,Date.now())))return null;
+      if(targetId!=='user'&&!strictPokeMember(group,targetId))return null;
+    } else if (owner.type!=='role' || !findCharacter(owner.id) || NS.chatSettings(owner.id).blocked ||
+      !['user',String(owner.id)].includes(actorId)||!['user',String(owner.id)].includes(targetId))return null;
+    var roleLabel=owner.type==='role'?String((findCharacter(owner.id)||{}).name||owner.name||'对方'):'';
+    var targetRole=targetId!=='user'?(findCharacter(targetId)||{}):{};
+    var suffix=targetId==='user'?pokePreference().suffix:cleanPokeSuffix(targetRole.pokeSuffix);
+    var message={mid:uid('mid_'),time:Date.now(),role:actorId==='user'?'user':'assistant',type:'poke',
+      senderId:actorId, poke:{verb:verb,actorId:actorId,targetId:targetId,
+        actorLabel:pokeLabel(group,actorId,roleLabel),targetLabel:pokeLabel(group,targetId,roleLabel),suffix:suffix}};
+    if(group){message.groupId=String(owner.id);if(actorId!=='user')message.memberId=actorId;}
+    message.name=message.poke.actorLabel;message.senderName=message.name;
+    message.text=pokeText(message,group);
+    return message;
+  }
+  // A role may choose only its own future portrait interaction suffix. The
+  // user's mask preference and already-saved interaction events never change.
+  function saveOwnPokeSuffix(owner, roleId, scope, account, expectedRole, suffix) {
+    if (!owner || current!==owner || !scope || scope.ready!==true || global.__MAO_ACCOUNT_SCOPE__!==scope ||
+        scope.accountId!==account || accountIdNow()!==account || global.document && global.document.hidden ||
+        !viewingConversation(owner.id) || !expectedRole) return false;
+    if (owner.type==='role') {
+      if (String(owner.id)!==roleId || NS.chatSettings(owner.id).blocked) return false;
+    } else if (owner.type==='group') {
+      var group=findGroup(owner.id), member=group&&strictPokeMember(group,roleId);
+      if (!member || isGroupMemberMuted(member,Date.now()) || isGroupMemberSecret(group,member) ||
+          resolveGroupSettings(group).spectatorMode) return false;
+    } else return false;
+    try {
+      var raw=global.localStorage.getItem('ai_custom_characters'), rows=JSON.parse(raw);
+      if (!Array.isArray(rows)) return false;
+      var matches=rows.filter(function(row){return row&&String(row.id)===roleId;});
+      if (matches.length!==1 || JSON.stringify(matches[0])!==expectedRole ||
+          global.localStorage.getItem('ai_custom_characters')!==raw) return false;
+      matches[0].pokeSuffix=suffix;
+      var next=JSON.stringify(rows);
+      global.localStorage.setItem('ai_custom_characters',next);
+      if(global.localStorage.getItem('ai_custom_characters')!==next)return false;
+      if(owner.type==='role')owner.entity=matches[0];
+      return true;
+    } catch (_) {return false;}
+  }
+  NS.pokeMessage = async function(mid) {
+    var owner=current, account=accountIdNow(), scope=global.__MAO_ACCOUNT_SCOPE__;
+    if(!owner||!mid||scope&&scope.ready!==true)return {ok:false,code:'NO_ACTIVE_CONVERSATION'};
+    var message=loadRaw(owner.id).find(function(m){return m&&String(m.mid)===String(mid);});
+    if(!message||message.hiddenInV21||['date','system','sys','poke','recalled'].includes(message.type))return {ok:false,code:'POKE_TARGET_UNAVAILABLE'};
+    var mine=message.role==='user'||message.from==='me';
+    var target=mine?'user':owner.type==='group'?String(message.memberId||message.senderId||message.privateRoleId||''):String(owner.id);
+    var event=createPoke(owner,'user',target,pokePreference().verb);
+    if(!event || current!==owner || accountIdNow()!==account || global.__MAO_ACCOUNT_SCOPE__!==scope)return {ok:false,code:'POKE_TARGET_UNAVAILABLE'};
+    try {
+      await appendMessages(owner.id,[event],true);
+      if(current===owner&&accountIdNow()===account&&global.__MAO_ACCOUNT_SCOPE__===scope)NS.refresh();
+      return {ok:true,message:event};
+    } catch(e) {return {ok:false,code:e.message||'HISTORY_WRITE_FAILED'};}
+  };
+
   function messagePlainText(message) {
     if (!message || typeof message !== 'object') return '';
     if (message.hiddenInV21 === true || message.type === 'recalled') return '';
+    if (message.type === 'poke') return pokeText(message,message.groupId?findGroup(message.groupId):null);
     if (message.type === 'call' && message.call) {
       var call = message.call;
       var title = call.type === 'video' ? '视频通话' : '语音通话';
@@ -893,6 +1004,7 @@
       };
     }
     if (message.type === 'date') return { type: 'date', text: message.text || '' };
+    if (message.type === 'poke') return { type:'sys',mid:message.mid,poke:true,text:pokeText(message,message.groupId?findGroup(message.groupId):null) };
     if (message.type === 'system' || message.type === 'sys') {
       var systemText = String(message.text || '');
       if (message.role === 'system') {
@@ -2831,7 +2943,7 @@
     return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
   }
 
-  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment'];
+  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment', 'poke', 'set_poke_suffix'];
 
   function actionJournal(conversationId, entry) {
     try {
@@ -3048,6 +3160,59 @@
     var source = String(raw || '');
     var ranges = [];
     var wires = [];
+    // Poke is an explicitly bare, single-line action, not a code example or
+    // quoted dialogue. Check source boundaries before normalization. Other
+    // action types intentionally retain their existing extraction contract.
+    function isBarePoke(start, end) {
+      var original = source.slice(start, end);
+      if (!/^\{[^\r\n]*\}$/.test(original.trim())) return false;
+      var lineStart = source.lastIndexOf('\n', start - 1) + 1;
+      var lineEnd = source.indexOf('\n', end);
+      if (source.slice(lineStart, start).trim() ||
+          source.slice(end, lineEnd < 0 ? source.length : lineEnd).trim()) return false;
+      var fence = null, quotes = [], containers = [];
+      var pairs = {'“':'”','‘':'’','「':'」','『':'』'};
+      var beforeLines = source.slice(0, lineStart).split('\n');
+      for (var li = 0; li < beforeLines.length; li++) {
+        var line = beforeLines[li];
+        var delimiter = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+        if (delimiter) {
+          if (!fence) fence = delimiter[1];
+          else if (delimiter[1].charAt(0) === fence.charAt(0) &&
+                   delimiter[1].length >= fence.length && !delimiter[2].trim()) fence = null;
+          continue;
+        }
+        if (fence) continue;
+        // A preceding valid standalone action/JSON value is not spoken dialogue.
+        if (!quotes.length && !containers.length && /^\s*[\[{]/.test(line)) {
+          try { JSON.parse(line); continue; } catch (_) {}
+        }
+        for (var j = 0; j < line.length; j++) {
+          var c = line.charAt(j);
+          if (c === '\\') { j++; continue; }
+          if (quotes.length && quotes[quotes.length - 1] === c) quotes.pop();
+          else if (pairs[c]) quotes.push(pairs[c]);
+          else if (c === '"') quotes.push(c);
+          else if (c === "'" && (j === 0 || /\s/.test(line.charAt(j - 1))) &&
+                   (j === line.length - 1 || /\s/.test(line.charAt(j + 1)))) quotes.push(c);
+          else if (!quotes.length) {
+            // Structural containers can span physical lines. A complete JSON
+            // value nested inside one is still an example, not a top-level
+            // bare action. Recognize JSON-like prefixes or a delimiter at
+            // the line end; don't interpret ordinary prose like [备注 as JSON.
+            var closing = c === '{' ? '}' : c === '[' ? ']' : c === '(' ? ')' : '';
+            if (closing) {
+              var rest = line.slice(j + 1).trim();
+              var structural = !rest ||
+                (c === '{' && /^["}]/.test(rest)) ||
+                (c === '[' && /^(?:["{\[\]\d-]|true\b|false\b|null\b)/.test(rest));
+              if (containers.length || structural) containers.push(closing);
+            } else if (containers.length && containers[containers.length - 1] === c) containers.pop();
+          }
+        }
+      }
+      return !fence && !quotes.length && !containers.length;
+    }
     function consider(block, start, end) {
       var trimmed = String(block || '').trim().replace(/^```(?:json|javascript|js)?\s*/i, '').replace(/\s*```$/i, '').trim();
       if (!trimmed) return false;
@@ -3056,7 +3221,8 @@
       if (ACTION_WIRE_TYPES.indexOf(hint) < 0) return false;
       // Simulated voice accepts only strict JSON on a standalone line, never quoted examples.
       var obj;
-      if (hint === 'voice') {
+      if ((hint === 'poke' || hint === 'set_poke_suffix') && !isBarePoke(start, end)) return false;
+      if (hint === 'voice' || hint === 'poke' || hint === 'set_poke_suffix') {
         var before = source.slice(source.lastIndexOf('\n', start - 1) + 1, start);
         var nextLine = source.indexOf('\n', end);
         var after = source.slice(end, nextLine < 0 ? source.length : nextLine);
@@ -3137,6 +3303,19 @@
       }
       return { ok: true, action: { kind:'voice', type:type, duration:wire.duration, transcript:wire.transcript.trim() } };
     }
+    if (type === 'poke') {
+      if (Object.keys(wire).some(function(k){return ['type','targetId','verb'].indexOf(k)<0;}) ||
+          typeof wire.targetId!=='string' || !wire.targetId || wire.targetId.length>128 ||
+          !['pat','poke'].includes(wire.verb)) return {ok:false,code:'INVALID_POKE',type:type};
+      return {ok:true,action:{kind:'poke',targetId:wire.targetId,verb:wire.verb}};
+    }
+    if (type === 'set_poke_suffix') {
+      if (Object.keys(wire).some(function(k){return ['type','suffix'].indexOf(k)<0;}) ||
+          typeof wire.suffix!=='string' || !wire.suffix.trim() || wire.suffix!==wire.suffix.trim() ||
+          Array.from(wire.suffix).length>24 || /[<>&\[\]{}\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(wire.suffix))
+        return {ok:false,code:'INVALID_POKE',type:type};
+      return {ok:true,action:{kind:'set_poke_suffix',suffix:wire.suffix}};
+    }
     if (type === 'call') {
       if (Object.keys(wire).some(function (k) { return ['type', 'call'].indexOf(k) < 0; })) return { ok: false, code: 'INVALID_CALL', type: type };
       var callType = wire.call && typeof wire.call === 'object' ? String(wire.call.type || '') : '';
@@ -3183,11 +3362,11 @@
   }
 
   function failureNote(code, type) {
-    var labels = { transfer: '转账', packet: '红包', call: '通话', moment: '朋友圈', photo: '图片', location: '位置', gift: '礼物', family: '亲属卡', anniversary: '纪念日', music: '音乐', narration: '旁白' };
+    var labels = { transfer: '转账', packet: '红包', call: '通话', moment: '朋友圈', photo: '图片', location: '位置', gift: '礼物', family: '亲属卡', anniversary: '纪念日', music: '音乐', narration: '旁白', poke:'拍一拍 / 戳一戳',set_poke_suffix:'角色互动后缀' };
     var label = labels[type] || '动作';
     var reasons = {
       INVALID_AMOUNT: '金额无效', AMOUNT_REQUIRED: '缺少金额', INVALID_PAYMENT: '参数无效', INVALID_PACKET_SHARES: '份数无效',
-      INVALID_CALL: '通话类型无效', INVALID_MOMENT: '动态内容无效', INVALID_PHOTO: '图片请求无效', MOMENT_ROLE_ONLY: '仅支持单聊角色',
+      INVALID_POKE:'互动参数无效', POKE_TARGET_UNAVAILABLE:'互动对象不可用', INVALID_CALL: '通话类型无效', INVALID_MOMENT: '动态内容无效', INVALID_PHOTO: '图片请求无效', MOMENT_ROLE_ONLY: '仅支持单聊角色',
       CALL_ROLE_ONLY: '仅支持单聊角色', GROUP_PACKET_ROLE_ONLY: '请进入群聊发送', DISABLED_BY_SETTING: '当前设置未开启',
       INSUFFICIENT_BALANCE: '虚拟余额不足', PHOTO_SERVICE_UNAVAILABLE: '生图服务未配置或角色缺少外貌描述',
       PHOTO_FAILED: '图片生成失败', ACTION_TIMEOUT: '执行超时', MOMENT_SAVE_FAILED: '动态保存失败',
@@ -3481,6 +3660,20 @@
         speakerName = speaker.name || current.name;
       }
 
+      var pokeSuffixScope=global.__MAO_ACCOUNT_SCOPE__;
+      var pokeSuffixRoleId=String(group ? speaker.id : generationCid);
+      var pokeSuffixRoleBefore=findCharacter(pokeSuffixRoleId);
+      var pokeSuffixSnapshot=pokeSuffixRoleBefore ? JSON.stringify(pokeSuffixRoleBefore) : '';
+      // Snapshot the active API profile before resolving the mode, including
+      // characters/groups created before a per-role preference existed.
+      var config = aiConfig() || {};
+      // Use the same bubble preference for the prompt and the final reply;
+      // a settings change or conversation switch while streaming cannot alter this turn.
+      var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
+      if (conversation.type === 'role') {
+        var formalBubbleSettings = NS.chatSettings(conversation.id);
+        if (formalBubbleSettings && formalBubbleSettings.bubbleMode) bubbleMode = formalBubbleSettings.bubbleMode;
+      }
       var identitySnapshot = profile(group);
       var context = buildSystemPrompt(speaker, {
         text: options.text || '',
@@ -3489,10 +3682,13 @@
         identity: identitySnapshot
       });
       if (group) context.system += '\n\n' + groupPromptSections(group, speaker, speakerName).join('\n\n');
+      if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.naturalReplyPrompt === 'function') {
+        context.system += '\n\n[本轮消息节奏]\n' + global.ChatMessagePolicy.naturalReplyPrompt(bubbleMode);
+      }
       if (group && options.groupFollowup === true && Number(options.groupAutoDepth) > 0) {
         context.system += '\n\n[自主接话回合 ' + Number(options.groupAutoDepth) + ']' +
           '\n这是系统安排的自动接话，不是用户新发的消息。请接着最近一位群成员的话题说，' +
-          '当前发言者应当与上一位发言者不同，只输出你自己的 1-3 句群聊消息。' +
+          '当前发言者应当与上一位发言者不同，只输出你自己自然、简洁的群聊消息。' +
           '如果话题已经自然结束、没有值得补充的内容，请只输出隐藏标记 [群聊结束]，不必硬聊。' +
           '禁止把“继续”当成用户实际说的话。';
       }
@@ -3507,6 +3703,19 @@
       }
       var explicitPlan = actionSource && !options.groupFollowup
         ? planExplicitAction(actionSource.text || '', { group: conversation.type === 'group' }) : null;
+      // Only a freshly sent (or genuinely failed retry) explicit text command
+      // may bind a locally persisted image. GEN, auto turns, regeneration and
+      // groups do not receive an avatar-change capability.
+      var avatarPolicy = global.MaoChatRoleAvatarRequest;
+      var avatarScope = global.__MAO_ACCOUNT_SCOPE__;
+      var avatarPlan = !group && !regenTarget && !options.autoChat && !options.groupFollowup &&
+        avatarPolicy && actionSource && options.userAvatarRequestMid === String(actionSource.mid) &&
+        avatarScope && avatarScope.ready === true && avatarScope.accountId === generationAccountId
+        ? avatarPolicy.plan(history, String(actionSource.mid)) : null;
+      var avatarRoleBefore = avatarPlan && findCharacter(generationCid);
+      var avatarPortraitBefore = avatarRoleBefore ? JSON.stringify([avatarRoleBefore.avatar || '', avatarRoleBefore.avatarAssetId || '']) : '';
+      if (avatarPlan && !avatarRoleBefore) avatarPlan = null;
+      if (avatarPlan) { receiptTarget = null; explicitPlan = null; context.system += avatarPolicy.prompt(); }
       if (explicitPlan) receiptTarget = null;
       if (receiptTarget) {
         context.system += '\n\n[本轮唯一可处理的虚拟收款卡]' +
@@ -3527,11 +3736,13 @@
         global.localStorage.getItem('call_dnd') !== 'true';
       var allowExplicitCall = explicitPlan && explicitPlan.type === 'call' && !explicitPlan.invalid &&
         global.localStorage.getItem('call_dnd') !== 'true';
-      if (!regenTarget) {
+      if (!regenTarget && !avatarPlan) {
         context.system += '\n\n[应用内动作协议 v2]' +
           '\n你可以按角色人设与当前语境自然使用应用内功能。执行动作时，在回复的最后另起一行输出一个独立 JSON 对象；也可以只输出该 JSON 对象。JSON 只表达动作，最终是否执行、参数与权限由正式运行时校验。' +
           '\n可用能力：' +
           '\n- voice: 模拟语音消息 {"type":"voice","duration":8,"transcript":"说话内容"}；只显示语音条与文字，不录音不通话。只有符合当前发言角色的人设和当下语境才发，普通文字仍可用，寡言或不爱语音的角色不必发；一轮至多一条，时长填 1–60 的整数秒。语音正文只写进 transcript，不在普通对白重复。' +
+          '\n- poke: 如果符合本轮人设、上下文，可以拍一拍或戳一戳；单独一行严格JSON {"type":"poke","targetId":"user","verb":"pat"}（戳一戳用 poke；目标是用户 user，或当前群准确成员ID）。每轮最多一次，不要因引用、讨论、否定而执行，不要冒用其他发言者，不要输出后缀或姓名。' +
+          '\n- set_poke_suffix: 若本轮你想按自己的人设设置自己的拍一拍/戳一戳后缀（用户以后拍你时显示），正常回复后单独一行严格JSON {"type":"set_poke_suffix","suffix":"的头发"}，24字以内的非空纯文本。仅设置你本人，不得指定其他角色或用户、不与其他动作同轮使用、不声称已经保存，未谈及此功能不必修改。' +
           (group
             ? '\n- packet: 发送虚拟群红包 {"type":"packet","amount":正数(最多两位小数),"shares":份数,"text":"祝福语"}（仅当前允许发群红包的群成员可用；每份金额由系统拆分，不能代替用户领取）'
             : '\n- transfer: 虚拟转账 {"type":"transfer","amount":正数(最多两位小数),"text":"简短备注"}' +
@@ -3551,6 +3762,7 @@
       } else {
         context.system += '\n\n[角色心声]\n每一轮角色回复都必须生成一条隐藏心声，在整条回复最后另起一行输出且只输出一次 [心声:简短的内心念头]。无论界面是否显示心声都不得省略；心声不得混入可见正文或译文，不要解释标记，不替用户或其他成员发言。';
       }
+      if (avatarPlan) context.system += '\n本轮头像请求例外：心声仍须独立保留，但应位于头像决定行之前，头像决定标记为整条回复最后一行。';
       var privacy = dynamicPrivacy(conversation, speaker, group);
       if (privacy && privacy.text) {
         context.privacyText = '\n\n' + privacy.text;
@@ -3559,7 +3771,7 @@
       // 用当前实际说话角色的贴纸集；群聊不继承单聊的全部表情选项。
       var roleStickerCatalog = [];
       var stickerSpeakerId = group ? String(speaker.id || '') : String(conversation.id);
-      if (stickerSpeakerId && !regenTarget && global.RoleStickerLibrary &&
+      if (stickerSpeakerId && !regenTarget && !avatarPlan && global.RoleStickerLibrary &&
           typeof global.RoleStickerLibrary.resolveSelected === 'function' &&
           typeof global.RoleStickerLibrary.buildReplyPrompt === 'function') {
         try {
@@ -3577,7 +3789,6 @@
         } catch (_) { roleStickerCatalog = []; }
       }
       var apiMessages = buildApiMessages(promptHistory, context.system, speaker);
-      var config = aiConfig();
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
       var fields = requestFields(config.model, config, generationCid);
@@ -3612,10 +3823,10 @@
         beforeSend: beforeSend,
         privacyVerify: privacyVerify,
         onPaint: function (text) {
-          var shown = text;
+          var shown = avatarPolicy ? avatarPolicy.strip(text) : text;
           if (global.RoleStickerLibrary &&
               typeof global.RoleStickerLibrary.stripStreamMarker === 'function') {
-            shown = global.RoleStickerLibrary.stripStreamMarker(text);
+            shown = global.RoleStickerLibrary.stripStreamMarker(shown);
           }
           // 心声通过隐藏解密入口按需查看，不混入流式正文（兼顾全角/圆括号与未闭合的流式片段）。
           shown = String(shown || '');
@@ -3639,6 +3850,8 @@
       }
       var streamResult = result.streamResult || {};
       var rawFullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
+      var avatarDecision = avatarPolicy ? avatarPolicy.parse(rawFullText, avatarPlan) : {text:rawFullText,decision:'none'};
+      rawFullText = avatarDecision.text;
       // Unlike sending actions, acceptance must be a single strict JSON result.
       // Mixed prose (including a refusal), nested/loose JSON and other targets never commit.
       var receiptDecision = streamResult.ok && receiptTarget && parseRolePaymentDecision(rawFullText, receiptTarget.mid);
@@ -3649,6 +3862,7 @@
         return null;
       }
       var extraction = extractActionWires(rawFullText);
+      if (avatarPlan && extraction.actions.length) avatarDecision.decision = 'none';
       function isRoleReceiptWire(item) {
         return String(item.wire && item.wire.type || '').toLowerCase() === 'receive_payment';
       }
@@ -3657,7 +3871,7 @@
         clearPaint(conversation, false);
         return null;
       }
-      var wireResults = extraction.actions.filter(function (item) {
+      var wireResults = (avatarPlan ? [] : extraction.actions).filter(function (item) {
         return !isRoleReceiptWire(item);
       }).map(function (item) {
         var validated = validateActionWire(item.wire);
@@ -3665,6 +3879,10 @@
         if (type === 'redpacket') type = 'packet';
         return { type: type, ok: validated.ok, action: validated.action, code: validated.code, wire: item.wire };
       });
+      // A suffix edit must be the only autonomous wire in this turn. Do not
+      // execute a second action smuggled alongside a harmless role setting.
+      if(!explicitPlan && wireResults.some(function(w){return w.type==='set_poke_suffix';}) && wireResults.length!==1)
+        wireResults=[{type:'set_poke_suffix',ok:false,code:'INVALID_POKE'}];
       var actionSelections = [];
       var sameWireType = function (planType, wr) {
         if (!wr.ok || !wr.action) return false;
@@ -3718,7 +3936,7 @@
         });
       }
       var fullText = String(extraction.text || '');
-      var legacyInviteRequested = allowInvite && /\[发起语音通话\]\s*$/.test(fullText) &&
+      var legacyInviteRequested = !avatarPlan && allowInvite && /\[发起语音通话\]\s*$/.test(fullText) &&
         !actionSelections.some(function (sel) { return sel.ok && sel.action && sel.action.kind === 'call'; });
       if (legacyInviteRequested) {
         fullText = fullText.replace(/\[发起语音通话\]/g, '').trim();
@@ -3811,11 +4029,6 @@
         fullText = parsedRoleSticker.text;
         if (!fullText && !(parsedRoleSticker.stickers || []).length) throw Error('EMPTY_REPLY');
       }
-      var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
-      if (conversation.type === 'role') {
-        var formalBubbleSettings = NS.chatSettings(conversation.id);
-        if (formalBubbleSettings && formalBubbleSettings.bubbleMode) bubbleMode = formalBubbleSettings.bubbleMode;
-      }
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
       var replyMeta = {
         naturalSplit: true,
@@ -3835,7 +4048,7 @@
       var currentProfileName = String((profile(group || null) || {}).name || '我');
       var hadActionSuccess = false;
       var hadActionFailure = false;
-      var hadPhotoFailure = false;
+      var hadPhotoFailure = false, pendingPokeSuffix = null;
       for (var ai = 0; ai < actionSelections.length; ai++) {
         var sel = actionSelections[ai];
         var failType = sel.type || 'unknown';
@@ -3939,6 +4152,22 @@
               actionId: actionId, senderName: speakerName });
             hadActionSuccess = true;
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
+          } else if (act.kind === 'set_poke_suffix') {
+            if (!streamResult.ok || regenTarget || options.autoChat || options.groupFollowup || receiptTarget || !source || !source.mid ||
+                !actionKey || actionSelections.length!==1 || !fullText.trim() || !pokeSuffixSnapshot ||
+                current!==conversation || !pokeSuffixScope || pokeSuffixScope.ready!==true ||
+                global.__MAO_ACCOUNT_SCOPE__!==pokeSuffixScope || accountIdNow()!==generationAccountId ||
+                history.some(function(m){return m&&m.actionId===actionId;})) throw Error('SPECIAL_ACTION_DENIED');
+            pendingPokeSuffix={suffix:act.suffix,actionId:actionId};
+          } else if (act.kind === 'poke') {
+            if (!streamResult.ok || regenTarget || !source || !source.mid || !actionKey ||
+                current!==conversation || accountIdNow()!==generationAccountId ||
+                history.some(function(m){return m&&m.actionId===actionId;})) throw Error('SPECIAL_ACTION_DENIED');
+            var pokeMsg=createPoke(conversation,String(speaker.id||generationCid),act.targetId,act.verb);
+            if(!pokeMsg)throw Error('POKE_TARGET_UNAVAILABLE');
+            pokeMsg.time=replyMeta.time+ai;pokeMsg.turnId=turnId;pokeMsg.actionId=actionId;
+            replies.push(pokeMsg);hadActionSuccess=true;
+            actionJournal(generationCid,{actionId:actionId,type:failType,status:'succeeded'});
           } else if (act.kind === 'voice') {
             if (!streamResult.ok || regenTarget || !source || !source.mid || !actionKey ||
                 current !== conversation || accountIdNow() !== generationAccountId ||
@@ -4109,10 +4338,51 @@
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies);
       }
+      if(pendingPokeSuffix){
+        var suffixSaved=saveOwnPokeSuffix(conversation,pokeSuffixRoleId,pokeSuffixScope,generationAccountId,pokeSuffixSnapshot,pendingPokeSuffix.suffix);
+        actionJournal(generationCid,{actionId:pendingPokeSuffix.actionId,type:'set_poke_suffix',status:suffixSaved?'succeeded':'failed'});
+        if(current===conversation && global.__MAO_ACCOUNT_SCOPE__===pokeSuffixScope && accountIdNow()===generationAccountId)
+          toast(suffixSaved?'TA 已设置自己的互动后缀':'互动后缀未更换，原设置保留');
+      }
+      if (avatarPlan && avatarDecision.decision === 'accept' && streamResult.ok && replies.length) {
+        function sameAvatarAccount() {
+          return global.__MAO_ACCOUNT_SCOPE__ === avatarScope && avatarScope.ready === true &&
+            avatarScope.accountId === generationAccountId && accountIdNow() === generationAccountId;
+        }
+        function avatarStillCurrent() {
+          if (!sameAvatarAccount() || current !== conversation || current.type !== 'role' ||
+              !viewingConversation(generationCid) || global.document && global.document.hidden ||
+              NS.chatSettings(generationCid).blocked) return false;
+          var liveRole = findCharacter(generationCid);
+          return !!(liveRole && JSON.stringify([liveRole.avatar || '', liveRole.avatarAssetId || '']) === avatarPortraitBefore &&
+            avatarPolicy.stillMatches(avatarPlan, loadRaw(generationCid)));
+        }
+        if (avatarStillCurrent()) {
+          var adoption = await avatarPolicy.commit(avatarPlan, {
+            roleId:generationCid, isCurrent:avatarStillCurrent, sameAccount:sameAvatarAccount,
+            library:global.RoleAvatarLibrary, media:mediaRepository(),
+            ownerId:chatMediaOwnerId(conversation, avatarPlan.imageMid, generationAccountId)
+          });
+          if (current === conversation && sameAvatarAccount() && viewingConversation(generationCid)) {
+            if (adoption.ok) {
+              current.entity = adoption.value;
+              // Non-incremental portrait paint resets the existing viewport cache,
+              // preserving scroll and leaving the signed DOM/interaction intact.
+              try { NS.refresh({preserveScroll:true}); } catch (_) {}
+              toast('TA 已换上这张头像');
+            } else if (adoption.code !== 'AVATAR_OWNER_CHANGED') {
+              toast(adoption.code === 'AVATAR_ROLLBACK_INCOMPLETE' || adoption.code === 'AVATAR_READBACK_FAILED'
+                ? '头像更换未能确认，请查看角色档案' : '头像未更换，原头像保留');
+            }
+          }
+        }
+      }
       if (!group && !regenTarget) replies.forEach(function (reply) {
         if (reply.type === 'family' && reply.familyWallet && !syncFamilyWallet(reply, generationCid, generationAccountId) &&
             current === conversation && accountIdNow() === generationAccountId) toast('亲属卡暂未同步到钱包，可点卡片重试');
       });
+      // The explicit avatar decision has already consumed this turn's user intent.
+      if (avatarPlan) actionSource=null;
       if (!regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === 'role' && !group && !transactional && actionSource && !explicitPlan) {
         scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);
       }
@@ -4455,7 +4725,7 @@
 
     try {
       if (current !== conversation || accountIdNow() !== account) return { ok: true, persisted: true, backgrounded: true };
-      var reply = await runGeneration({ text: text, prioritizePaint: true });
+      var reply = await runGeneration({ text: text, prioritizePaint: true, userAvatarRequestMid: String(userMessage.mid) });
       // 用户已切到别的会话：回复已在 runGeneration 内写回原会话，不再驱动群自动连锁或当前 UI。
       if (reply && reply.backgrounded) {
         return { ok: true, persisted: true, backgrounded: true, conversationId: conversationId, reply: reply };
@@ -4516,7 +4786,7 @@
     if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY', retryMid: String(mid) };
 
     try {
-      var reply = await runGeneration({ text: target.text || '', retryMid: String(mid) });
+      var reply = await runGeneration({ text: target.text || '', retryMid: String(mid), userAvatarRequestMid: target.sendFailed === true ? String(mid) : '' });
       if (reply && reply.backgrounded) {
         // 用户重试后切走：回复已写回原会话，按原会话 id 清除失败标记，不触碰当前会话。
         await clearUserSendFailed(conversationId, mid);
@@ -5221,7 +5491,7 @@
     var interactive = ['packet', 'transfer', 'groupInvite', 'group_poll', 'poll', 'group_chain', 'chain',
       'gift', 'family', 'gameResult', 'todo', 'privateHint'];
     var copy;
-    if (source.rolePaymentReceiptFor) {
+    if (source.rolePaymentReceiptFor || source.type==='poke') {
       // Forwarding preserves readable text, never presents a receipt as
       // an authenticated system event in a different conversation.
       copy = { type: 'text', text: messagePlainText(source) };

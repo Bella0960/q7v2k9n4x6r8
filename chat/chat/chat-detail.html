@@ -4603,7 +4603,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     (msg.role === 'assistant' || msg.role === 'received');
                 var _pendingExtras = []; // 收集 think/narration/extra rows，主 row 之后再 append
                 if (isAiMsg && rawText) {
-                    var parsed = parseReplyContent(rawText);
+                    var parsed = msg.naturalBubble === true && window.ChatMessagePolicy && typeof window.ChatMessagePolicy.parseNaturalReply === 'function'
+                        ? window.ChatMessagePolicy.parseNaturalReply(rawText, 'single') : parseReplyContent(rawText);
                     // 旁白块（居中淡化）
                     parsed.narrations.forEach(function (nc) {
                         _pendingExtras.push(renderNarratageBlock(nc));
@@ -7156,11 +7157,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const bubbleSplitRule = replyBubbleMode === 'single'
                 ? '本轮只输出一条完整消息，不要用空行分隔多个气泡。'
                 : (replyBubbleMode === 'multi'
-                    ? '按语义分成 2–5 条消息，每条以换行分隔；通常 2–3 条，尽量一句一条，短回答不机械凑数。'
+                    ? '仅在独立表达节点换行分隔消息，最多 5 条；短回答一条即可，多句同一意思保持一条，不按标点硬拆。'
                     : (replyBubbleMode === 'legacy'
                         ? '沿用角色原有的自然分段，不设置固定条数。'
                         : (naturalOnlineBubbles
-                            ? '像日常聊天一样，用简短自然的句子回应，通常分成 2–3 条独立消息，最多 5 条，每条用双换行分隔；简单回答只需一条，不机械凑数。'
+                            ? '像角色日常说话，按人设、情绪和语义决定长短；仅独立表达节点用双换行分隔，最多 5 条；短可一条，长也可多句一条，不机械凑数。'
                             : '需要分成多条消息时用双换行分隔，最多 5 条。')));
             const outputFormat = [
                 '【本轮输出形式】',

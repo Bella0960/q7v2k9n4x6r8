@@ -63,7 +63,7 @@ try {
   await personal.locator('.drawer .setting-row').first().waitFor({ state: 'visible' });
   await personal.locator('.folder-head').tap();
   assert.equal(await personal.evaluate(el => el.classList.contains('open')), false);
-  await page.locator('#p-me button', { hasText: '[ EDIT ]' }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '旧昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '旧简介');
@@ -82,7 +82,7 @@ try {
   assert.equal((await json('myProfile')).nickname, '旧昵称');
   assert.equal((await json('myProfile')).sign, '旧简介');
   assert.deepEqual(await json('user_masks'), [MASK1, MASK2]);
-  await page.locator('#p-me button', { hasText: '[ EDIT ]' }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '旧昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '旧简介');
@@ -111,7 +111,7 @@ try {
   assert.deepEqual(await json('user_masks'), [MASK1, MASK2]);
 
   // 编辑当前面具资料 + 头像 + 封面并保存
-  await page.locator('#p-me button', { hasText: '[ EDIT ]' }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '旧昵称');
   await page.locator('#record-name').fill('日常新昵称');
@@ -187,7 +187,7 @@ try {
   assert.equal(await page.locator('#p-me .me-portrait .name').innerText(), '日常新昵称');
   assert.equal(await page.locator('#p-me .me-portrait .bio').innerText(), '日常新简介');
   assert.match(await page.locator('#p-me .me-portrait .sheet-photo').evaluate(el => el.style.backgroundImage), /data:image\/jpeg/);
-  await page.locator('#p-me button', { hasText: '[ EDIT ]' }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '日常新昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '日常新简介');
@@ -247,7 +247,7 @@ try {
   await page.evaluate(() => {
     localStorage.setItem('user_masks', JSON.stringify(MaskSystem.getMasks().filter(m => m.id === 'm2')));
   });
-  await page.locator('#p-me button', { hasText: '[ EDIT ]' }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
   const maskEntry = page.locator('#p-editRecord button.record-mask', { hasText: 'SWITCH MASK' });
   const addMask = page.getByRole('button', { name: '新增面具' });
   await maskEntry.tap();
@@ -273,7 +273,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#p-me.active').waitFor({ timeout: 15000 });
   assert.equal(await page.evaluate(() => MaskSystem.getActiveId()), newMask.id);
-  await page.locator('#p-me button', { hasText: '[ EDIT ]' }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
   await maskEntry.tap();
   await page.locator('#overlayContent .setting-row', { hasText: '工作设定' }).tap();
   assert.ok((await portraitBg()).includes('WORK_AVATAR'));

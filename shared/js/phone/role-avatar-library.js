@@ -539,6 +539,7 @@
             character.avatarAssetId = item.assetId;
             try {
                 global.localStorage.setItem('ai_custom_characters', JSON.stringify(characters));
+                if (global.localStorage.getItem('ai_custom_characters') !== JSON.stringify(characters)) throw new Error('PORTRAIT_READBACK_FAILED');
             } catch (error) {
                 try {
                     if (indexBefore == null) global.localStorage.removeItem(storageKey(roleId));
@@ -705,7 +706,8 @@
             ownerType: OWNER_TYPE,
             ownerId: String(roleId),
             type: 'image',
-            mimeType: mime || 'image/jpeg'
+            mimeType: mime || 'image/jpeg',
+            binaryStorage: options.binaryStorage === 'bytes-v1' ? 'bytes-v1' : undefined
         }).then(function (saved) {
             if (!saved || !saved.ok || !saved.value || !ASSET_RE.test(String(saved.value.assetId || ''))) {
                 return saved && saved.ok === false ? saved : failure('CORRUPT_DATA', 'image asset could not be stored');

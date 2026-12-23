@@ -245,6 +245,16 @@
 
     // base64 → Blob。传入裸 base64 字符串 + MIME，返回 Blob 实例。
     // 无法解码（非法字符 / 长度不合法）时 throw 让调用方决定怎么处理。
+    function base64ToBytes(b64) {
+        // 非法字符拦截：base64 字母数字 + + / =，其他一律视为损坏
+        if (!/^[A-Za-z0-9+/=]+$/.test(b64)) throw new Error('base64 invalid characters');
+        var binStr;
+        try { binStr = atob(b64); } catch (e) { throw new Error('base64 decode error'); }
+        var len = binStr.length;
+        var bytes = new Uint8Array(len);
+        for (var i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
+        return bytes;
+    }
     function base64ToBlob(b64, mime) {
         // 非法字符拦截：base64 字母数字 + + / =，其他一律视为损坏
         if (!/^[A-Za-z0-9+/=]+$/.test(b64)) throw new Error('base64 invalid characters');
@@ -874,6 +884,16 @@
                     continue;
                 }
 
+                // A narrow compatible image record uses real binary bytes if native
+                // WebKit Blob preparation fails. Export through the existing Blob caps and format.
+                if (storeDef.store === 'blobs' && rawValue && rawValue.blobStorage === 'bytes-v1') {
+                    if (!(rawValue.blob instanceof ArrayBuffer) || !rawValue.blob.byteLength ||
+                        !/^image\/(png|jpeg|webp)$/.test(rawValue.mimeType || '')) {
+                        skipped.push({id:idForReport,reason:'兼容图片二进制损坏',bytes:0});idx++;continue;
+                    }
+                    rawValue=Object.assign({},rawValue,{blob:new Blob([rawValue.blob],{type:rawValue.mimeType})});
+                }
+
                 // ---- 体积检查（拿到 value 后立即判断；blob 还没做转换） ----
                 var skipThis = false;
                 var skipReason = '';
@@ -1089,7 +1109,12 @@
                                 try {
                                     var mimeKey = '__blobMime_' + f;
                                     var mime = value[mimeKey] || value.format || 'application/octet-stream';
-                                    value[f] = base64ToBlob(v, mime);
+                                    if (storeName === 'blobs' && f === 'blob' && value.blobStorage === 'bytes-v1') {
+                                        // The MIME in the record is authoritative when an older archive lacks the companion field.
+                                        mime = value[mimeKey] || value.mimeType;
+                                        if (!/^image\/(png|jpeg|webp)$/.test(mime) || value.mimeType !== mime) throw new Error('invalid compatible image MIME');
+                                        value[f] = base64ToBytes(v).buffer;
+                                    } else value[f] = base64ToBlob(v, mime);
                                     // 清理伴生字段，不写进 IndexedDB
                                     delete value[mimeKey];
                                 } catch (e) {
@@ -1361,6 +1386,13 @@
         blobs.forEach(function (rec) {
             if (!rec || rec.assetId == null) return;
             var id = String(rec.assetId);
+            if (rec.blobStorage === 'bytes-v1') {
+                var asset = assetMap[id];
+                if (!asset || !/^image\/(png|jpeg|webp)$/.test(rec.mimeType || '') ||
+                    asset.mimeType !== rec.mimeType || (rec.__blobMime_blob && rec.__blobMime_blob !== rec.mimeType)) {
+                    result.errors.push('兼容图片类型不一致：'+id);return;
+                }
+            }
             if (base64PayloadValid(rec.blob)) blobMap[id] = rec;
         });
         assets.forEach(function (rec) {

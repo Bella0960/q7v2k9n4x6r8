@@ -124,7 +124,7 @@ try {
   // 同轮第二气泡头像也应显示同一生成批次心声，而不是最新记录或空白。
   const secondBubble = page.locator('#chatStream .msg.them').filter({ hasText: '第二句。' }).first();
   await secondBubble.locator('.chat-avatar-mini').click();
-  await page.locator('#specialVoice').waitFor({ timeout: 3000 });
+  await page.locator('#overlay.active #specialVoice').waitFor({ timeout: 3000 });
   assert.equal(await page.locator('#specialVoice').textContent(), '******', '每次打开必须重新隐藏');
   await page.locator('#specialVoice').click();
   await page.waitForFunction(() => document.getElementById('specialVoice')?.textContent === '第一轮隐藏心声', null, { timeout: 5000 });
@@ -141,7 +141,7 @@ try {
   assert.equal(/非流式心声/.test(secondStored.text), false);
   const secondBubbleNew = page.locator('#chatStream .msg.them').filter({ hasText: '非流式正文。' }).first();
   await secondBubbleNew.locator('.chat-avatar-mini').click();
-  await page.locator('#specialVoice').waitFor({ timeout: 3000 });
+  await page.locator('#overlay.active #specialVoice').waitFor({ timeout: 3000 });
   await page.locator('#specialVoice').click();
   await page.waitForFunction(() => document.getElementById('specialVoice')?.textContent === '非流式心声', null, { timeout: 5000 });
   await page.locator('#overlay .close').click();
@@ -160,12 +160,12 @@ try {
   // 点击最新消息头像读取自己的心声；再点第一轮气泡仍读取第一轮心声（防“永远读最新”）。
   const thirdBubble = page.locator('#chatStream .msg.them').filter({ hasText: 'JSON正文。' }).first();
   await thirdBubble.locator('.chat-avatar-mini').click();
-  await page.locator('#specialVoice').waitFor({ timeout: 3000 });
+  await page.locator('#overlay.active #specialVoice').waitFor({ timeout: 3000 });
   await page.locator('#specialVoice').click();
   await page.waitForFunction(() => document.getElementById('specialVoice')?.textContent === 'JSON隐藏心声', null, { timeout: 5000 });
   await page.locator('#overlay .close').click();
   await firstBubble.locator('.chat-avatar-mini').click();
-  await page.locator('#specialVoice').waitFor({ timeout: 3000 });
+  await page.locator('#overlay.active #specialVoice').waitFor({ timeout: 3000 });
   await page.locator('#specialVoice').click();
   await page.waitForFunction(() => document.getElementById('specialVoice')?.textContent === '第一轮隐藏心声', null, { timeout: 5000 });
   await page.locator('#overlay .close').click();
@@ -190,7 +190,7 @@ try {
   await page.locator('#overlay .close').click();
   const refreshedFirst = page.locator('#chatStream .msg.them').filter({ hasText: '第一句。' }).first();
   await refreshedFirst.locator('.chat-avatar-mini').click();
-  await page.locator('#specialVoice').waitFor({ timeout: 3000 });
+  await page.locator('#overlay.active #specialVoice').waitFor({ timeout: 3000 });
   await page.locator('#specialVoice').click();
   await page.waitForFunction(() => document.getElementById('specialVoice')?.textContent === '第一轮隐藏心声', null, { timeout: 5000 });
   await page.locator('#overlay .close').click();
