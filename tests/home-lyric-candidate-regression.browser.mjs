@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit,devices} from 'playwright';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const apple=process.env.ENGINE==='webkit',browser=await(apple?webkit:chromium).launch({executablePath:apple?undefined:process.env.CHROMIUM_PATH});
+const server=await startPwaBuiltServer();
+try{
+const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],serviceWorkers:'block',reducedMotion:'no-preference'});
+await ctx.route('**/*',r=>r.request().url().startsWith(server.origin+'/')?r.continue():r.abort());
+await ctx.route('**/api/accounts/me',r=>r.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}}));
+await ctx.addInitScript(()=>{if(!location.pathname.endsWith('/chat/v21/home.html'))return;
+localStorage.setItem('v19.lyric.effect','dust');
+let hidden=false;Object.defineProperties(document,{visibilityState:{configurable:true,get:()=>hidden?'hidden':'visible'},hidden:{configurable:true,get:()=>hidden}});window.__homeHidden=v=>{hidden=v;document.dispatchEvent(new Event('visibilitychange'))};
+const set=window.setInterval.bind(window),clear=window.clearInterval.bind(window),handles=new Set();let ticks=0;
+window.setInterval=(fn,ms,...a)=>{if(typeof fn==='function'&&fn.name==='tickMusic'&&ms===100){const id=set((...b)=>{ticks++;fn(...b)},ms,...a);handles.add(id);return id;}return set(fn,ms,...a)};
+window.clearInterval=id=>{handles.delete(id);return clear(id)};
+window.__homeProbe=()=>({ticks,active:handles.size,elapsed:state.elapsed,playing:state.playing,lyricOn:state.lyricOn});
+});
+const p=await ctx.newPage();await p.goto(server.origin+'/index.html');await p.locator('[data-drag=app_chat]').first().tap();await p.waitForURL('**/chat/v21/home.html');await p.waitForFunction(()=>typeof window.__homeProbe==='function'&&typeof state==='object');const read=()=>p.evaluate(()=>window.__homeProbe());
+const errors=[];p.on('pageerror',e=>errors.push(e.message));
+const layer=p.locator('#lyricFloat');
+await layer.locator('.lyric-rise').first().waitFor({state:'attached'});
+const output=process.env.OUT||'/tmp/mao-home-lyric-'+(apple?'webkit':'chromium');
+const fs=(await import('node:fs/promises'));await fs.mkdir(output,{recursive:true});
+const snap=async(name)=>{const r=await layer.evaluate(el=>{const child=el.firstElementChild, s=getComputedStyle(child), outer=getComputedStyle(el), rect=child.getBoundingClientRect(), a=child.getAnimations().find(x=>x.animationName==='r28LyricDrift'||x.animationName==='r32Fade');return {name:child.textContent,top:rect.top,opacity:Number(s.opacity),transform:s.transform,animation:s.animationName,elapsed:a?.currentTime,layer:el.getBoundingClientRect().toJSON(),mask:outer.maskImage,visibility:s.visibility,playing:state.playing,lyric:state.lyricOn,reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,children:el.children.length,glyphs:child.querySelectorAll('.r28-lyric-glyph').length,canvases:el.querySelectorAll('canvas').length};});const png=await p.screenshot({path:output+'/'+name+'.png',scale:'css'});const stats=await p.evaluate(async({data,r})=>{const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const cx=c.getContext('2d');cx.drawImage(image,0,0);const x=Math.max(0,Math.floor(r.layer.x)),y=Math.max(0,Math.floor(r.layer.y));const w=Math.min(image.width-x,Math.floor(r.layer.width)),h=Math.min(image.height-y,Math.floor(r.layer.height));const b=cx.getImageData(x,y,w,h).data;let count=0,ys=0;for(let k=0;k<b.length;k+=4){if(b[k]-b[k+1]>=12&&b[k]-b[k+2]>=9&&b[k]<240){count++;ys+=Math.floor(k/4/w)+y;}}return{count,y:count?ys/count:null};},{data:png.toString('base64'),r});console.log('frame',name,JSON.stringify(r),JSON.stringify(stats));return {r,stats};};
+const initial=await snap('first');await p.waitForTimeout(300);assert.equal(await layer.locator('.lyric-rise').count(),1,'startup only one active first lyric; no duplicate dust cost');await p.waitForTimeout(750);const second=await snap('next');await p.waitForTimeout(650);const third=await snap('third');assert.ok(third.r.top<initial.r.top-10||third.r.name!==initial.r.name,'lyric moves upward or cycles');
+assert.ok(second.stats.count>50&&third.stats.count>50&&third.stats.y<second.stats.y-10,'actual colored text visibly rises');console.log('COLOR',initial.stats,second.stats,third.stats);
+await p.waitForTimeout(6500);console.log('cycle',await layer.evaluate(e=>[...e.children].map(x=>x.textContent)));assert.ok(await layer.locator('.lyric-rise').count()<=3);assert.equal(await layer.evaluate(e=>new Set([...e.children].map(x=>x.textContent)).size===e.children.length),true,'no repeated live row');
+await p.evaluate(()=>{window.__homeHidden(true)});const h=await read();await p.waitForTimeout(350);assert.equal(await layer.locator('.lyric-rise').count(),0);assert.equal((await read()).ticks,h.ticks);
+await p.evaluate(()=>{window.__homeHidden(false)});await layer.locator('.lyric-rise').first().waitFor({state:'attached'});await p.waitForTimeout(750);await snap('resumed');
+await p.evaluate(()=>window.dispatchEvent(new Event('pagehide')));assert.equal(await layer.locator('.lyric-rise').count(),0);await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await layer.locator('.lyric-rise').first().waitFor({state:'attached'});console.log('LIFECYCLE',await read(),errors);assert.deepEqual(errors,[]);
+await ctx.close();
+}finally{await browser.close();await server.close();}

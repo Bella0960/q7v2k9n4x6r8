@@ -631,7 +631,7 @@ let drawerSwipe=null;$('#drawer').addEventListener('touchstart',e=>{if(phone.cla
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeOverlay();closeSwipeRows();closeAccountPopover();closeLyricSheet();closeDrawer()}});
 window.__MAO_V21_INSTALL_R34_AVATARS__?.();
 renderHome();renderDrawer();renderMusic();renderLyricSheet();applyHomeCover();activatePage($('#p-home'));
-syncHomeMusicTimer();setTimeout(()=>{if(state.lyricOn&&homeMusicVisible())spawnCurrentLyric()},350);
+syncHomeMusicTimer();setTimeout(()=>{if(lastSpawned<0&&state.playing&&state.lyricOn&&homeMusicVisible())spawnCurrentLyric()},350);
 
 
 </script>

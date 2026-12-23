@@ -150,9 +150,28 @@
         messageTimeSize: 10, messageTimePosition: 'above', messageTimeShowRead: true,
         messageReadPosition: 'inline', messageShowDate: false, imageBubbleRadius: 16
     };
+    // The account-scoped Storage proxy exposes a key-only iterator. Object.keys
+    // asks its descriptors for each value, including unrelated large histories.
+    // Native Storage similarly exposes key(index) without retrieving values.
+    function storageKeyNames() {
+        try {
+            if (global.__MAO_ACCOUNT_SCOPE__ && global.__MAO_ACCOUNT_SCOPE__.ready &&
+                typeof Symbol === 'function' && typeof localStorage[Symbol.iterator] === 'function') {
+                return Array.from(localStorage).filter(function (key) { return typeof key === 'string'; });
+            }
+            if (typeof localStorage.key === 'function') {
+                var names = [], length = localStorage.length;
+                for (var i = 0; i < length; i += 1) {
+                    var name = localStorage.key(i);
+                    if (typeof name === 'string') names.push(name);
+                }
+                return names;
+            }
+            return Object.keys(localStorage);
+        } catch (e) { return []; }
+    }
     function cleanupLegacyThemeValues() {
-        var keys = [];
-        try { keys = Object.keys(localStorage); } catch (e) { return; }
+        var keys = storageKeyNames();
         keys.forEach(function (key) {
             if (key !== GLOBAL_KEY && key.indexOf(ROLE_PREFIX) !== 0) return;
             var cfg = readJSON(key, null);
@@ -769,8 +788,7 @@
                 if (gv) writeJSON(GLOBAL_KEY, { v: 1, updatedAt: Date.now(), vars: gv });
             }
             // 单聊：theme_bubble_role_<id> → beauty_chat_<id>
-            var keys = [];
-            try { keys = Object.keys(localStorage); } catch (e) {}
+            var keys = storageKeyNames();
             keys.forEach(function (k) {
                 var m = /^theme_bubble_role_(.+)$/.exec(k);
                 if (!m) return;

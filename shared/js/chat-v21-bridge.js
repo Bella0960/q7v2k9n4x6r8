@@ -1375,6 +1375,25 @@
         });
         return;
       }
+      // Ordinary chat already has the authoritative favorite bit on the rendered
+      // formal message. A long press must not deserialize every other conversation
+      // or use an unrelated conversation's same mid to infer its status.
+      if (action === 8 && message && message.mid != null && typeof message.favorite === 'boolean' && runtime) {
+        if (typeof window.r12Allowed === 'function' && !window.r12Allowed(message, action)) return;
+        var nextFavorite = !message.favorite;
+        var favoriteOwner = runtime.current();
+        return Promise.resolve(runtime.setFavorite(message.mid, nextFavorite)).then(function (result) {
+          if (runtime.current() !== favoriteOwner) return;
+          if (!result || result.ok === false) {
+            reportChatError(result && result.code || 'FAVORITE_UPDATE_FAILED');
+            return;
+          }
+          if (typeof window.closeOverlay === 'function') window.closeOverlay();
+          if (typeof window.toast === 'function') window.toast(nextFavorite ? '已存入收藏档案' : '已取消收藏');
+          var state = window.__MAO_V21_R21_STATE__;
+          if (state && state.page === 'favorites') return syncFavorites();
+        }).catch(function () { if (runtime.current() === favoriteOwner) reportChatError('FAVORITE_UPDATE_FAILED'); });
+      }
       var returned = originalMessageAction.apply(this, arguments);
       if (action === 8 && message && message.mid && runtime) {
         var favored = false;
@@ -1382,7 +1401,8 @@
           favored = typeof window.r12FavoriteIndex === 'function' && window.r12FavoriteIndex(message) >= 0;
         } catch (_) {}
         Promise.resolve(runtime.setFavorite(message.mid, favored)).then(function () {
-          return syncFavorites();
+          var state = window.__MAO_V21_R21_STATE__;
+          if (state && state.page === 'favorites') return syncFavorites();
         }).catch(function () {});
       }
       return returned;
@@ -1477,11 +1497,17 @@
 
     if (typeof window.r12FavoriteIndex === 'function') {
       var originalFavoriteIndex = window.r12FavoriteIndex;
+      window.__MAO_V21_IS_FAVORITE__ = function (message) {
+        if (message && message.mid != null && typeof message.favorite === 'boolean') return message.favorite;
+        return window.r12FavoriteIndex(message) >= 0;
+      };
       window.r12FavoriteIndex = function (message) {
         if (message && message.mid != null && Array.isArray(favoriteRecords)) {
           var byMid = favoriteRecords.findIndex(function (record) {
             var stored = record.message || record.original;
-            return stored && String(stored.mid) === String(message.mid);
+            var active = runtime && runtime.current();
+            return stored && active && String(record.contactId) === String(active.id) &&
+              (!record.conversationType || record.conversationType === active.type) && String(stored.mid) === String(message.mid);
           });
           if (byMid >= 0) return byMid;
         }
@@ -2735,7 +2761,8 @@
             try { window.history.replaceState(null,'','r21.html?'+params.toString()); } catch (_) {}
           }
           applySettingsBackground();
-          syncFavorites();
+          // The collection is populated on the explicit favorites route, not
+          // every ordinary conversation entry (which already carries its own bits).
         }
       }, 0);
     } else {

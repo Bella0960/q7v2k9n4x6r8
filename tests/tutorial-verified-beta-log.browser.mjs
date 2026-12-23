@@ -8,6 +8,9 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['聊天入口 · 收藏按需读取','beta-chat-favorites-visible-1223',/未打开的收藏页扫描所有角色历史.*点击收藏才读取已收藏记录.*已有收藏.*旧美化记录全部保留/],
+  ['聊天首页 · 歌词原动效修正','beta-chat-lyric-dedupe-1223',/重复生成导致的重影.*向上漂浮、淡出、暂停和恢复.*实际音乐播放不受影响/],
+  ['我的人设 · 苹果编辑焦点','beta-me-persona-focus-1223',/聚焦原输入框.*保留原弹层、键盘交互和保存.*不改变已有资料/],
   ['聊天互动 · 拍一拍与戳一戳','beta-chat-poke-1223',/双击聊天头像.*单击仍使用原有资料或心声.*按实际成员.*不另发模型请求/],
   ['单聊与群聊 · 自然分段','beta-chat-natural-segments-1223',/不再机械按每个句号拆分.*单气泡／多气泡偏好保留.*按实际发言人归属/],
   ['发图片让角色更换头像','beta-chat-role-avatar-1223',/正常一轮回复.*接受或拒绝.*真实保存成功.*保留原头像/],
@@ -145,7 +148,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /双击聊天头像.*单击仍使用原有资料或心声.*按实际成员.*不另发模型请求/);
+  assert.match(await activeText.textContent(), topics[0][2], "latest real announcement is active on opening LOG");
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

@@ -1018,6 +1018,7 @@
       turnId: message.turnId ? String(message.turnId) : '',
       speakerId: String(message.memberId || message.senderId || message.privateRoleId || ''),
       heartCleared: message.heartCleared === true,
+      favorite: message.favorite === true,
       from: mine ? 'me' : 'them',
       name: mine ? String(message.userName || message.authorName || (renderIdentity.selfName ?? (renderIdentity.selfName = profile(renderIdentity.group).name))) : String(message.name || message.authorName || fallbackName || ''),
       text: messagePlainText(message),
