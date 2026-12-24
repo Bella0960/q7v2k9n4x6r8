@@ -363,9 +363,20 @@
             });
         } catch (err) { toast('备份操作未完成：' + (err && err.message || '无法获取安全操作权限')); }
     }
+    function readerBackupExclusive(task){
+        if(typeof navigator==='undefined'||!navigator.locks||!navigator.locks.request)return task();
+        var scope=typeof window!=='undefined'&&window.__MAO_ACCOUNT_SCOPE__||null;
+        var token=encodeURIComponent(JSON.stringify([currentAccountId()||'local-development',scope]));
+        return navigator.locks.request('maomao_reader_request_v1:'+token,{mode:'exclusive',ifAvailable:true},function(lock){
+            if(!lock){toast('阅读正在保存或共读，请结束本次操作后再备份');return;}
+            if((typeof window!=='undefined'&&window.__MAO_ACCOUNT_SCOPE__||null)!==scope){toast('账号已变化，已取消备份');return;}
+            return task();
+        });
+    }
     async function doExport() {
         var sectionId = arguments[0];
-        return musicBackupExclusive(function(){ return doExportLocked(sectionId); });
+        var task=function(){return musicBackupExclusive(function(){ return doExportLocked(sectionId); });};
+        return !sectionId||sectionId==='reading'?readerBackupExclusive(task):task();
     }
     async function doExportLocked(sectionId) {
         try {
@@ -533,7 +544,9 @@
             // 对最终写入备份的数据再做一次跨库媒体配对检查
             //（音频目录、封面引用、图片 assets/refs/blobs、字体预设）。
             var mediaReport = analyzeBackupMedia(snap, dbData);
-            var allMediaErrors = uniqueStrings(mediaDbErrors.concat(mediaReport.errors));
+            var liveHashErrors = await verifyLiveBackgroundContent(snap, dbData, exportAccountId);
+            var readerErrors=verifyReaderBackupOwnership(snap,dbData,exportAccountId);
+            var allMediaErrors = uniqueStrings(mediaDbErrors.concat(mediaReport.errors, readerErrors, liveHashErrors,await verifyMomentImages(snap,dbData),await verifyChatLivePhotos(snap,dbData,exportAccountId)));
             var backupComplete = dbWarnings.length === 0 && allSkipped.length === 0
                 && !hasAudioMeta && missingAudioIds.length === 0 && missingMusicMedia.length === 0
                 && allMediaErrors.length === 0;
@@ -741,7 +754,7 @@
         Object.keys(localStorage).forEach(function(k) {
             if (!registry.belongsTo(scope,k) || neverBackupKey(k) ||
                 SECRET_KEYS.indexOf(k) >= 0) return;
-            if (PRESERVE_ON_MISSING_KEYS.indexOf(k) >= 0) return;
+            if (PRESERVE_ON_MISSING_KEYS.indexOf(k) >= 0 || /^maomao_reader_/.test(k)) return;
             if (Object.prototype.hasOwnProperty.call(snap,k)) return;
             try { localStorage.removeItem(k); } catch(e) { failed = true; }
         });
@@ -970,9 +983,9 @@
 
                 // A narrow compatible Theme Studio image record uses real binary bytes if native
                 // WebKit Blob preparation fails. Export through the existing Blob caps and format.
-                if (storeDef.store === 'blobs' && rawValue && rawValue.blobStorage === 'bytes-v1') {
+                if (storeDef.store === 'blobs' && rawValue && (rawValue.blobStorage === 'bytes-v1'||rawValue.blobStorage==='live-video-bytes-v1')) {
                     if (!(rawValue.blob instanceof ArrayBuffer) || !rawValue.blob.byteLength ||
-                        (!/^image\/(png|jpeg|webp)$/.test(rawValue.mimeType || '') && !(rawValue.mimeType==='image/gif' && compatibleDecorGifBytes(rawValue.blob)))) {
+                        !(rawValue.blobStorage==='live-video-bytes-v1'?(/^video\/(mp4|quicktime)$/.test(rawValue.mimeType||'')&&chatLiveVideoHeader(new Uint8Array(rawValue.blob))):/^image\/(png|jpeg|webp|gif)$/.test(rawValue.mimeType || ''))) {
                         skipped.push({id:idForReport,reason:'兼容图片二进制损坏',bytes:0});idx++;continue;
                     }
                     rawValue=Object.assign({},rawValue,{blob:new Blob([rawValue.blob],{type:rawValue.mimeType})});
@@ -1236,8 +1249,11 @@
                                     var mimeKey = '__blobMime_' + f;
                                     var mime = value[mimeKey] || value.format || 'application/octet-stream';
                                     if (storeName === 'blobs' && f === 'blob' && value.blobStorage === 'bytes-v1') {
-                                        if ((!/^image\/(png|jpeg|webp)$/.test(mime) && !(mime==='image/gif'&&compatibleDecorGifEncoded(v))) || (value.mimeType && value.mimeType!==mime)) throw new Error('invalid compatible image MIME');
+                                        if (!/^image\/(png|jpeg|webp|gif)$/.test(mime) || (value.mimeType && value.mimeType!==mime)) throw new Error('invalid compatible image MIME');
                                         value.mimeType=mime;value[f]=base64ToBytes(v).buffer;
+                                    } else if(storeName==='blobs'&&f==='blob'&&value.blobStorage==='live-video-bytes-v1'){
+                                        if(!/^video\/(mp4|quicktime)$/.test(mime)||value.mimeType!==mime||!chatLiveVideoHeader(base64ToBytes(v)))throw Error('invalid live photo video');
+                                        value[f]=base64ToBytes(v).buffer;
                                     } else if (storeName === 'fonts' && f === 'bytes') {
                                         if (value.binaryStorage !== 'bytes-v1' || !packageFontMetaValid(value) ||
                                             mime !== packageFontMime(value.format) ||
@@ -1374,10 +1390,95 @@
 
     // 将旧版备份缺失的可选偏好并入同一次受恢复点保护的写入。
     // 不修改传入备份或恢复点；显式备份值优先，缺键才保留本机值。
+    function readingTokenOwner(token){
+        try{
+            var parsed=JSON.parse(token);
+            if(!Array.isArray(parsed)||typeof parsed[0]!=='string'||!parsed[0])return '';
+            if(parsed[1]&&parsed[1].accountId&&parsed[1].accountId!==parsed[0])return '';
+            return parsed[0];
+        }catch(e){return '';}
+    }
+    function readingBackupKeyOwner(key){
+        var m=String(key).match(/^maomao_reader_(?:budget|coread|progress)_v1:([^:]+)(?::.*)?$/);
+        if(!m)return null;
+        try{return readingTokenOwner(decodeURIComponent(m[1]));}catch(e){return '';}
+    }
+    function readReadingLedger(raw){
+        var l=JSON.parse(raw);
+        if(!l||typeof l.day!=='string'||!/^\d{4}-\d{1,2}-\d{1,2}$/.test(l.day)||!Number.isSafeInteger(l.count)||l.count<0||
+           !Number.isFinite(l.lastAuto)||l.lastAuto<0||!Array.isArray(l.attempted)||l.attempted.length>5000||
+           l.attempted.some(function(x){return typeof x!=='string'||x.length>3000;}))throw Error('共读额度记录损坏');
+        return l;
+    }
+    function readReadingConsent(raw){
+        var c=JSON.parse(raw);
+        if(!c||typeof c.auto!=='boolean'||![60,180,300,600].includes(c.interval)||![5,10,20,30,50].includes(c.limit))throw Error('共读设置损坏');
+        return c;
+    }
+    function verifyReaderBackupOwnership(data,idb,account){
+        var owner=account||'local-development';
+        try{
+            Object.keys(data||{}).forEach(function(k){
+                var keyOwner=readingBackupKeyOwner(k);
+                if(/^maomao_reader_(?:budget|coread|progress)_v1:/.test(k)&&keyOwner!==owner)throw Error('阅读进度或共读授权属于其他账号或格式不完整，请切回原账号');
+                if(/^maomao_reader_budget_v1:/.test(k))readReadingLedger(data[k]);
+                if(/^maomao_reader_coread_v1:/.test(k))readReadingConsent(data[k]);
+            });
+            function checkRows(rows){
+                if(!Array.isArray(rows))throw Error('阅读备份结构无效');
+                rows.forEach(function(r){if(r&&r.accountToken&&readingTokenOwner(r.accountToken)!==owner)throw Error('阅读段评或书籍设置属于其他账号，请切回原账号');});
+            }
+            var db=idb&&idb['maomao-reading-library'];
+            if(db){if(db.books!==undefined)checkRows(db.books);if(db.comments!==undefined)checkRows(db.comments);}
+            ['maomao_reader_local_books_v1','maomao_reader_comments_v1'].forEach(function(key){if(data&&data[key]!=null)checkRows(JSON.parse(data[key]));});
+            return [];
+        }catch(e){return ['阅读备份验证失败：'+e.message];}
+    }
+    // A restored archive is not fresh permission to start background calls.
+    // Keep local explicit authorization, and never rewind today's budget.
+    function mergeReaderRestoreSafety(incoming,beforeSnap,scope){
+        var target=Object.assign(Object.create(null),incoming),before=beforeSnap||{};
+        if(scope&&scope!=='reading')return target;
+        var readerKeys=Object.keys(target).concat(Object.keys(before)).filter(function(k){return /^maomao_reader_/.test(k);});
+        if(!readerKeys.length)return target;
+        Object.keys(before).forEach(function(k){if(/^maomao_reader_/.test(k)&&!Object.prototype.hasOwnProperty.call(target,k))target[k]=before[k];});
+        var owner=currentAccountId()||'local-development',scopeToken=typeof window!=='undefined'?window.__MAO_ACCOUNT_SCOPE__:null;
+        var token=encodeURIComponent(JSON.stringify([owner,scopeToken||null]));
+        var budgetKey='maomao_reader_budget_v1:'+token,consentKey='maomao_reader_coread_v1:'+token,budgetKeys=new Set(),consentKeys=new Set();
+        var date=new Date(),today=date.getFullYear()+'-'+(date.getMonth()+1)+'-'+date.getDate(),ledgers=[],consents=[];
+        function collect(source){
+            Object.keys(source).forEach(function(k){
+                if(readingBackupKeyOwner(k)!==owner)return;
+                if(/^maomao_reader_budget_v1:/.test(k)){ledgers.push(source[k]);budgetKeys.add(k);}
+                if(/^maomao_reader_coread_v1:/.test(k)){consents.push(source[k]);consentKeys.add(k);}
+            });
+        }
+        collect(before);collect(incoming);
+        // Do not transport foreign or obsolete active authorizations.
+        Object.keys(target).forEach(function(k){
+            if(/^maomao_reader_(?:budget|coread)_v1:/.test(k)){if(readingBackupKeyOwner(k)===owner||!Object.prototype.hasOwnProperty.call(before,k))delete target[k];else target[k]=before[k];}
+        });
+        if(ledgers.length){
+            try{
+                var merged={day:today,count:0,lastAuto:0,attempted:[]},set=new Set();
+                ledgers.forEach(function(raw){var l=readReadingLedger(raw);merged.lastAuto=Math.max(merged.lastAuto,l.lastAuto);
+                    if(l.day===today){merged.count=Math.max(merged.count,l.count);l.attempted.forEach(function(x){set.add(x);});}});
+                merged.attempted=Array.from(set);if(merged.attempted.length>5000)throw Error('共读额度记录异常');
+                budgetKeys.add(budgetKey);budgetKeys.forEach(function(k){target[k]=JSON.stringify(merged);});
+            }catch(e){
+                // A corrupt local ledger must remain fail-closed, not reset to zero.
+                budgetKeys.add(budgetKey);budgetKeys.forEach(function(k){var existing=before[k];target[k]=existing!=null?existing:'{"invalid":true}';});
+            }
+        }
+        consentKeys.forEach(function(k){if(k!==consentKey&&Object.prototype.hasOwnProperty.call(before,k)){try{var c=readReadingConsent(before[k]);target[k]=JSON.stringify({auto:false,interval:c.interval,limit:c.limit});}catch(e){target[k]=before[k];}}});
+        if(Object.prototype.hasOwnProperty.call(before,consentKey))target[consentKey]=before[consentKey];
+        else if(consents.length){try{var c=readReadingConsent(consents[0]);target[consentKey]=JSON.stringify({auto:false,interval:c.interval,limit:c.limit});}catch(e){target[consentKey]=JSON.stringify({auto:false,interval:180,limit:20});}}
+        return target;
+    }
     function restoreIncoming(incoming, scope, beforeSnap) {
         try {
-            if (scope) return restoreScoped(incoming, scope);
-            var target = Object.assign(Object.create(null), incoming);
+            var target=mergeReaderRestoreSafety(incoming,beforeSnap,scope);
+            if (scope) return restoreScoped(target, scope);
             PRESERVE_ON_MISSING_KEYS.forEach(function(k) {
                 if (!Object.prototype.hasOwnProperty.call(target,k) &&
                     beforeSnap && Object.prototype.hasOwnProperty.call(beforeSnap,k) &&
@@ -1385,7 +1486,7 @@
             });
             if (!restore(target)) return false;
             // 兼容静默写入失败；让调用方走现有恢复点回滚，不能报告成功。
-            return PRESERVE_ON_MISSING_KEYS.every(function(k) {
+            return PRESERVE_ON_MISSING_KEYS.concat(Object.keys(target).filter(function(k){return /^maomao_reader_/.test(k);})).every(function(k) {
                 return !Object.prototype.hasOwnProperty.call(target,k) ||
                     localStorage.getItem(k) === String(target[k]);
             });
@@ -1425,6 +1526,140 @@
         return typeof value === 'string' && value.length >= 4
             && value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value);
     }
+    function liveBackgroundAssetRefs(raw) {
+        if (!raw) return [];
+        var map = JSON.parse(raw);
+        if (!map || typeof map !== 'object' || Array.isArray(map)) throw new Error('invalid live background map');
+        var refs = [];
+        Object.keys(map).forEach(function(key) {
+            var entry = map[key];
+            if (!entry || typeof entry !== 'object') throw new Error('invalid live background entry');
+            if (entry.type === 'asset') {
+                if (typeof entry.assetId !== 'string' || !/^as_[A-Z2-7]{32}$/.test(entry.assetId))
+                    throw new Error('invalid live background asset ID');
+                refs.push({id:entry.assetId,ownerId:key});
+            }
+        });
+        return refs;
+    }
+    function liveBackgroundAssetsComplete(raw, stores) {
+        var refs;
+        try { refs = liveBackgroundAssetRefs(raw); } catch(e) { return false; }
+        if (!refs.length) return true;
+        stores=stores||{};
+        var assets=Array.isArray(stores.assets)?stores.assets:[],blobs=Array.isArray(stores.blobs)?stores.blobs:[],links=Array.isArray(stores.refs)?stores.refs:[];
+        return refs.every(function(ref){
+            var meta=assets.find(function(x){return x&&x.assetId===ref.id;});
+            var blob=blobs.find(function(x){return x&&x.assetId===ref.id;});
+            var row=links.find(function(x){return x&&x.assetId===ref.id;});
+            if(!meta||meta.type!=='image'||!/^image\/(png|jpeg|webp|gif)$/.test(meta.mimeType||'')||!blob||!musicBackupBlobEncoded(blob.blob)||!row)return false;
+            var bytes=blob.blob.length/4*3-(blob.blob.endsWith('==')?2:blob.blob.endsWith('=')?1:0);
+            if(!Number.isSafeInteger(meta.size)||meta.size<=0||bytes!==meta.size)return false;
+            if(blob.mimeType&&blob.mimeType!==meta.mimeType)return false;
+            var entries=Array.isArray(row.refs)?row.refs:[row];
+            return entries.some(function(x){return x&&x.ownerType==='live-background'&&x.ownerId===ref.ownerId;});
+        });
+    }
+    // Asset IDs are SHA-256's first 20 bytes in the shared media repository.
+    // Length and MIME alone cannot detect a same-length corrupt backup.
+    function liveImageHeaderValid(bytes, mime) {
+        if (!bytes || bytes.length < 4) return false;
+        var ascii = function(start, count) { return String.fromCharCode.apply(null, Array.from(bytes.slice(start, start+count))); };
+        if (mime === 'image/png') return bytes.length >= 24 && bytes[0] === 137 && ascii(1,3)==='PNG' && bytes[4]===13 && bytes[5]===10 && bytes[6]===26 && bytes[7]===10;
+        if (mime === 'image/jpeg') return bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+        if (mime === 'image/gif') return bytes.length>=13 && /^(GIF87a|GIF89a)$/.test(ascii(0,6));
+        if (mime === 'image/webp') return bytes.length>=12 && ascii(0,4)==='RIFF' && ascii(8,4)==='WEBP';
+        return false;
+    }
+    function chatLiveVideoHeader(bytes){
+        if(!(bytes instanceof Uint8Array)||bytes.length<32||bytes.length>12*1024*1024)return false;
+        var d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),p=0,count=0,ftyp=false,moov=false,mdat=false;
+        while(p<bytes.length&&++count<=4096){
+            if(bytes.length-p<8)return false;
+            var size=d.getUint32(p),head=8,t=String.fromCharCode.apply(null,bytes.subarray(p+4,p+8));
+            if(size===1){if(bytes.length-p<16||d.getUint32(p+8)!==0)return false;size=d.getUint32(p+12);head=16;}
+            if(size===0){if(t!=='mdat')return false;size=bytes.length-p;}
+            if(size<head||size>bytes.length-p)return false;
+            if(t==='ftyp'){if(p!==0||size<head+8||(size-head)%4!==0)return false;ftyp=true;}
+            if(t==='moov')moov=size>head;
+            if(t==='mdat')mdat=size>head;
+            p+=size;
+        }return p===bytes.length&&ftyp&&moov&&mdat;
+    }
+    async function verifyChatLivePhotos(snap,idb,account){
+        try{
+            var refs=[];
+            Object.keys(snap||{}).filter(function(k){return k.indexOf('chat_history_')===0;}).forEach(function(k){
+                var rows;try{rows=JSON.parse(snap[k]);}catch(e){if(String(snap[k]).includes('livePhoto'))throw e;return;}
+                if(!Array.isArray(rows))return;
+                rows.forEach(function(m){
+                    if(!m||!m.livePhoto)return;
+                    var x=m.livePhoto, cid=k.slice('chat_history_'.length);
+                    if(m.type!=='image'||!m.mid||!cid||!account||x.version!==1||!(x.source==='paired-files'||(x.source==='android-motion-jpeg-v1'&&x.mime==='video/mp4'))||
+                        !/^as_[A-Z2-7]{32}$/.test(m.photoAssetId||'')||!/^as_[A-Z2-7]{32}$/.test(x.videoAssetId||'')||
+                        m.photoAssetId===x.videoAssetId||!Number.isInteger(x.durationMs)||x.durationMs<500||x.durationMs>6000||!/^video\/(mp4|quicktime)$/.test(x.mime||''))throw Error('动态照片消息引用无效');
+                    var owners=['role','group'].map(function(type){return String(account)+':'+type+':'+cid+':'+m.mid;});
+                    refs.push({id:m.photoAssetId,owners:owners,kind:'image',mime:x.source==='android-motion-jpeg-v1'?'image/jpeg':'image',limit:8*1024*1024},{id:x.videoAssetId,owners:owners,kind:'video',mime:x.mime,limit:12*1024*1024});
+                });
+            });
+            if(!refs.length)return [];
+            var stores=idb&&idb['maomao-assets'];if(!stores)throw Error('原图或动态视频存储缺失');
+            var assets=new Map((stores.assets||[]).map(function(r){return [r.assetId,r];}));
+            var blobs=new Map((stores.blobs||[]).map(function(r){return [r.assetId,r];}));
+            var links=new Map((stores.refs||[]).map(function(r){return [r.assetId,r];}));
+            var seen=new Set();
+            for(var ref of refs){
+                var meta=assets.get(ref.id),blob=blobs.get(ref.id),link=links.get(ref.id);
+                if(!meta||!blob||!link||!(Array.isArray(link.refs)?link.refs:[link]).some(function(r){return r&&r.ownerType==='chat-message'&&ref.owners.includes(r.ownerId);})||
+                    !base64PayloadValid(blob.blob)||!Number.isSafeInteger(meta.size)||meta.size<1||meta.size>ref.limit||base64DecodedLength(blob.blob)!==meta.size||
+                    (blob.mimeType&&blob.mimeType!==meta.mimeType)||(blob.__blobMime_blob&&blob.__blobMime_blob!==meta.mimeType)||
+                    !(ref.mime==='image'?/^image\/(jpeg|png|webp)$/.test(meta.mimeType):meta.mimeType===ref.mime))throw Error('动态照片原图、视频或消息归属不完整');
+                if(seen.has(ref.id))continue;
+                var bytes=base64ToBytes(blob.blob);
+                if(!(ref.kind==='image'?liveImageHeaderValid(bytes,meta.mimeType):chatLiveVideoHeader(bytes)))throw Error('动态照片原始格式损坏');
+                var hex=await packageFontSha(bytes),alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',id='as_',acc=0,bits=0;
+                for(var i=0;i<40;i+=2){acc=(acc<<8)|parseInt(hex.slice(i,i+2),16);bits+=8;while(bits>=5){bits-=5;id+=alphabet[(acc>>>bits)&31];}}
+                if(id!==ref.id||(meta.hash&&meta.hash!==id.slice(3)))throw Error('动态照片SHA-256不一致');
+                seen.add(ref.id);
+            }
+            return [];
+        }catch(e){return ['动态照片完整性验证失败：'+e.message];}
+    }
+    async function verifyLiveBackgroundContent(snap, idb, account) {
+        var raw=snap&&snap.maomao_live_bg_v2;
+        if(raw==null)return [];
+        try {
+            var refs=liveBackgroundAssetRefs(raw),map=JSON.parse(raw),stores=idb&&idb['maomao-assets'];
+            var roomPrefix=(account||'local')+'::';
+            if(Object.keys(map).some(function(k){return k.indexOf(roomPrefix)!==0||k.length<=roomPrefix.length;}))
+                return ['直播背景属于其他账号，请切回原账号恢复；其他不含直播背景的分类可单独恢复'];
+            if(!liveBackgroundAssetsComplete(raw,stores))return ['直播背景原图、元数据或对应房间引用不完整'];
+            for(var key of Object.keys(map)){
+                var entry=map[key];
+                if(entry.type==='preset'){
+                    if(!['neon','sunset','midnight','mint','rose'].includes(entry.key))throw Error('预设无效');
+                    continue;
+                }
+                if(entry.type==='image'){
+                    var m=typeof entry.data==='string'&&entry.data.match(/^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]*={0,2})$/);
+                    if(!m||!base64PayloadValid(m[2])||base64DecodedLength(m[2])>2*1024*1024||!liveImageHeaderValid(base64ToBytes(m[2]),m[1]))throw Error('本机背景图片无效');
+                }else if(entry.type!=='asset')throw Error('背景类型无效');
+            }
+            var verified=new Set();
+            for(var ref of refs){
+                if(verified.has(ref.id))continue;
+                var meta=stores.assets.find(function(a){return a.assetId===ref.id;}),blob=stores.blobs.find(function(a){return a.assetId===ref.id;});
+                if(meta.size>8*1024*1024)throw Error('原图超过8MB');
+                var bytes=base64ToBytes(blob.blob);
+                if(!liveImageHeaderValid(bytes,meta.mimeType))throw Error('原图格式不一致');
+                var hex=await packageFontSha(bytes),alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',id='as_',acc=0,bits=0;
+                for(var i=0;i<40;i+=2){acc=(acc<<8)|parseInt(hex.slice(i,i+2),16);bits+=8;while(bits>=5){bits-=5;id+=alphabet[(acc>>>bits)&31];}}
+                if(id!==ref.id|| (meta.hash&&meta.hash!==id.slice(3)))throw Error('原图SHA-256不一致');
+                verified.add(ref.id);
+            }
+            return [];
+        }catch(e){return ['直播背景验证失败：'+e.message];}
+    }
     function backupMissingMusicImages(obj) {
         var data = obj && obj.data || {};
         var imageIds = [];
@@ -1437,6 +1672,7 @@
             });
         }
         if (data.music_background_asset_v1) imageIds.push(String(data.music_background_asset_v1));
+        if (!liveBackgroundAssetsComplete(data.maomao_live_bg_v2,obj.indexedDB&&obj.indexedDB['maomao-assets'])) return true;
         if (!imageIds.length) return false;
         var records = obj.indexedDB && obj.indexedDB['maomao-assets']
             && obj.indexedDB['maomao-assets'].blobs;
@@ -1530,6 +1766,14 @@
         var images = Array.isArray(stores.image_records) ? stores.image_records : [];
         var assetMap = Object.create(null);
         var blobMap = Object.create(null);
+        var decorRefs = new Set();
+        function isDecorRef(item){
+            return item && item.ownerType==='theme-studio' &&
+                (/^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion)Image$/.test(item.ownerId)||/^theme-package-(?:capture|import):tp_[0-9a-f]{32}$/.test(item.ownerId));
+        }
+        refs.forEach(function(rec){
+            if(rec && rec.assetId!=null && (isDecorRef(rec)||(Array.isArray(rec.refs)&&rec.refs.some(isDecorRef))))decorRefs.add(String(rec.assetId));
+        });
 
         assets.forEach(function (rec) {
             if (rec && rec.assetId != null) assetMap[String(rec.assetId)] = rec;
@@ -1539,10 +1783,15 @@
             var id = String(rec.assetId);
             if (rec.blobStorage === 'bytes-v1') {
                 var asset = assetMap[id];
-                if (!asset || (!/^image\/(png|jpeg|webp)$/.test(rec.mimeType || '') && !(rec.mimeType==='image/gif'&&compatibleDecorGifEncoded(rec.blob))) ||
-                    asset.mimeType !== rec.mimeType || (rec.__blobMime_blob && rec.__blobMime_blob !== rec.mimeType)) {
+                if (!asset || !/^image\/(png|jpeg|webp|gif)$/.test(rec.mimeType || '') ||
+                    asset.mimeType !== rec.mimeType || (rec.__blobMime_blob && rec.__blobMime_blob !== rec.mimeType) || (rec.mimeType==='image/gif'&&(decorRefs.has(id)||isDecorRef(asset))&&!compatibleDecorGifEncoded(rec.blob))) {
                     result.errors.push('兼容图片类型不一致：'+id);return;
                 }
+            }
+            if(rec.blobStorage==='live-video-bytes-v1'){
+                var videoMeta=assetMap[id];
+                if(!videoMeta||!/^video\/(mp4|quicktime)$/.test(rec.mimeType||'')||videoMeta.mimeType!==rec.mimeType||
+                    (rec.__blobMime_blob&&rec.__blobMime_blob!==rec.mimeType)||videoMeta.size>12*1024*1024){result.errors.push('动态照片视频类型不一致：'+id);return;}
             }
             if (base64PayloadValid(rec.blob)) blobMap[id] = rec;
         });
@@ -1789,6 +2038,81 @@
     }
 
     // 同时服务于导出（检查即将写进备份的内容）和导入（检查备份文件）。
+    function momentImageHeaderValid(bytes, mime) {
+        if (!bytes || bytes.length < 4) return false;
+        var ascii = function(start, count) { return String.fromCharCode.apply(null, Array.from(bytes.slice(start, start+count))); };
+        if (mime === 'image/png') return bytes.length >= 24 && bytes[0] === 137 && ascii(1,3)==='PNG' && bytes[4]===13 && bytes[5]===10 && bytes[6]===26 && bytes[7]===10;
+        if (mime === 'image/jpeg') return bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+        if (mime === 'image/gif') return bytes.length>=13 && /^(GIF87a|GIF89a)$/.test(ascii(0,6));
+        if (mime === 'image/webp') return bytes.length>=12 && ascii(0,4)==='RIFF' && ascii(8,4)==='WEBP';
+        return false;
+    }
+    function momentAssetRefs(raw) {
+        if (raw == null || raw === '') return [];
+        var posts=JSON.parse(raw),refs=[];
+        if(!Array.isArray(posts))throw Error('朋友圈列表不可读');
+        posts.forEach(function(post){
+            if(!post)return;
+            if(post.imageAssetIds==null){if(post.mediaItemsV1!=null)throw Error('动态照片缺少原图');return;}
+            if(!Array.isArray(post.imageAssetIds))throw Error('朋友圈图片引用不可读');
+            var items=post.mediaItemsV1;
+            if(items!=null&&(!Array.isArray(items)||items.length!==post.imageAssetIds.length||items.length>9))throw Error('动态照片列表不完整');
+            post.imageAssetIds.forEach(function(id,index){
+                if(!post.id||typeof id!=='string'||!/^as_[A-Z2-7]{32}$/.test(id))throw Error('朋友圈图片引用无效');
+                refs.push({id:id,ownerId:String(post.id),kind:'image'});
+                if(items==null)return;
+                var row=items[index];
+                if(!row||row.photoAssetId!==id||!['image','livePhoto'].includes(row.kind))throw Error('动态照片槽位不一致');
+                if(row.kind==='image'){if(row.livePhoto!=null)throw Error('普通图槽不应含动态视频');return;}
+                var x=row.livePhoto;
+                if(!x||x.version!==1||!(x.source==='paired-files'||(x.source==='android-motion-jpeg-v1'&&x.mime==='video/mp4'))||!/^as_[A-Z2-7]{32}$/.test(x.videoAssetId||'')||x.videoAssetId===id||
+                    !Number.isInteger(x.durationMs)||x.durationMs<500||x.durationMs>6000||!/^video\/(mp4|quicktime)$/.test(x.mime||''))throw Error('动态照片视频引用无效');
+                if(x.source==='android-motion-jpeg-v1')refs[refs.length-1].mime='image/jpeg';
+                refs.push({id:x.videoAssetId,ownerId:String(post.id),kind:'video',mime:x.mime});
+            });
+        });
+        return refs;
+    }
+    function momentAssetsComplete(raw,stores) {
+        try {
+            var refs=momentAssetRefs(raw);
+            if(!refs.length)return true;
+            stores=stores||{};
+            var assets=new Map((stores.assets||[]).filter(Boolean).map(function(row){return [row.assetId,row];}));
+            var blobs=new Map((stores.blobs||[]).filter(Boolean).map(function(row){return [row.assetId,row];}));
+            var links=new Map((stores.refs||[]).filter(Boolean).map(function(row){return [row.assetId,row];}));
+            return refs.every(function(ref){
+                var meta=assets.get(ref.id),blob=blobs.get(ref.id),row=links.get(ref.id);
+                if(!meta||!(ref.mime?meta.mimeType===ref.mime:/^image\/(png|jpeg|webp|gif)$/.test(meta.mimeType||''))||!blob||!musicBackupBlobEncoded(blob.blob)||!row)return false;
+                var bytes=blob.blob.length/4*3-(blob.blob.endsWith('==')?2:blob.blob.endsWith('=')?1:0);
+                if(!Number.isSafeInteger(meta.size)||meta.size<=0||meta.size!==bytes||meta.size>(ref.kind==='video'?12:8)*1024*1024)return false;
+                if((blob.mimeType&&blob.mimeType!==meta.mimeType)||(blob.__blobMime_blob&&blob.__blobMime_blob!==meta.mimeType))return false;
+                return (Array.isArray(row.refs)?row.refs:[row]).some(function(owner){return owner&&owner.ownerType==='moment-image'&&owner.ownerId===ref.ownerId;});
+            });
+        }catch(e){return false;}
+    }
+    async function verifyMomentImages(snap,idb) {
+        if(!snap||snap.moments==null)return [];
+        try{
+            var refs=momentAssetRefs(snap.moments);
+            if(!refs.length)return [];
+            var stores=idb&&idb['maomao-assets'];
+            if(!momentAssetsComplete(snap.moments,stores))return ['朋友圈原图、元数据或所属动态引用不完整'];
+            var assets=new Map(stores.assets.map(function(row){return [row.assetId,row];}));
+            var blobs=new Map(stores.blobs.map(function(row){return [row.assetId,row];}));
+            var verified=new Set();
+            for(var ref of refs){
+                if(verified.has(ref.id))continue;
+                var meta=assets.get(ref.id),blob=blobs.get(ref.id),bytes=base64ToBytes(blob.blob);
+                if(!(ref.kind==='video'?chatLiveVideoHeader(bytes):momentImageHeaderValid(bytes,meta.mimeType)))throw Error('图片或动态视频格式不一致');
+                var hex=await packageFontSha(bytes),alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',id='as_',acc=0,bits=0;
+                for(var i=0;i<40;i+=2){acc=(acc<<8)|parseInt(hex.slice(i,i+2),16);bits+=8;while(bits>=5){bits-=5;id+=alphabet[(acc>>>bits)&31];}}
+                if(id!==ref.id||(meta.hash&&meta.hash!==id.slice(3)))throw Error('原图SHA-256不一致');
+                verified.add(ref.id);
+            }
+            return [];
+        }catch(e){return ['朋友圈原图验证失败：'+e.message];}
+    }
     function analyzeBackupMedia(snap, indexedDBData) {
         snap = snap && typeof snap === 'object' ? snap : {};
         var idb = indexedDBData && typeof indexedDBData === 'object' ? indexedDBData : {};
@@ -1840,6 +2164,8 @@
             }
         }
         if (snap.music_background_asset_v1) coverRefs.push(String(snap.music_background_asset_v1));
+        if(!liveBackgroundAssetsComplete(snap.maomao_live_bg_v2,assetStores))result.errors.push('直播背景原图、元数据或对应房间引用不完整');
+        if(!momentAssetsComplete(snap.moments,assetStores))result.errors.push('朋友圈原图、元数据或所属动态引用不完整');
         coverRefs.forEach(function (id) {
             if (!assetBlobIds[id]) result.missingImages.push(id);
         });
@@ -2225,7 +2551,7 @@
         if (musicBackupPendingClear()) { musicBackupBlockedMessage(); return; }
         var reader = new FileReader();
         reader.onload = async function (ev) {
-            return musicBackupExclusive(async function(){
+            var task=function(){return musicBackupExclusive(async function(){
             var obj;
             try { obj = JSON.parse(String(ev.target.result)); }
             catch (e) { toast('导入失败：文件不是合法 JSON'); return; }
@@ -2246,7 +2572,7 @@
                 toast('旧备份没有本地歌曲原始音频，已禁止恢复，避免覆盖现有歌曲'); return;
             }
             if (backupMissingMusicImages(obj)) {
-                toast('备份缺少音乐自定义封面或背景原图，已阻止恢复以保护原素材'); return;
+                toast('备份缺少音乐封面或自定义背景原图（音乐／直播），已阻止恢复以保护原素材'); return;
             }
 
             // B04-05：恢复前校验全部数据。此步骤在任何 confirm、恢复点写入
@@ -2257,7 +2583,8 @@
                 toast(backupValidationMessage(payloadReport)); return;
             }
             var hashAccountId = currentAccountId();
-            var packageHashErrors = await verifyPackageFontHashes(obj.indexedDB);
+            var packageHashErrors = (await verifyPackageFontHashes(obj.indexedDB)).concat(await verifyLiveBackgroundContent(obj.data, obj.indexedDB, hashAccountId),await verifyMomentImages(obj.data,obj.indexedDB),await verifyChatLivePhotos(obj.data,obj.indexedDB,hashAccountId));
+            packageHashErrors=packageHashErrors.concat(verifyReaderBackupOwnership(obj.data,obj.indexedDB,hashAccountId));
             if (currentAccountId() !== hashAccountId) {
                 toast('校验期间账号已切换，已取消恢复'); return;
             }
@@ -2464,7 +2791,8 @@
             var tail = backupFileWarn || '';
             toast(parts.join('，') + tail + '，正在刷新…');
             setTimeout(function () { location.reload(); }, 700);
-            });
+            });};
+            return !requestedScope||requestedScope==='reading'?readerBackupExclusive(task):task();
         };
         reader.onerror = function () { toast('导入失败：文件读取失败'); };
         reader.readAsText(file);

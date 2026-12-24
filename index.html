@@ -702,6 +702,40 @@
     </div>
 
 <script>
+  // Remember only a small desktop page index in the existing account-scoped
+  // session storage. App pages keep their original return destinations.
+  const maoDesktopPageMemory = (function () {
+    'use strict';
+    var key = 'mao_desktop_page_return_v1', launchPending = false;
+    function storage() {
+      // Private HTML must not read an unscoped fallback during invalidation.
+      var meta = document.querySelector('meta[name="mao-account-id"]');
+      if (meta && !window.__MAO_ACCOUNT_SCOPE__?.ready) return null;
+      try { return window.sessionStorage; } catch (_) { return null; }
+    }
+    function read() {
+      try {
+        var raw = storage()?.getItem(key);
+        return typeof raw === 'string' && /^[0-3]$/.test(raw) ? Number(raw) : 0;
+      } catch (_) { return 0; }
+    }
+    function write(page) {
+      if (!Number.isInteger(page) || page < 0 || page > 3) return;
+      try { var store = storage(); if (store && store.getItem(key) !== String(page)) store.setItem(key, String(page)); } catch (_) {}
+    }
+    function pageAtViewport() {
+      var home = document.getElementById('homeScreen');
+      if (!home || !home.clientWidth) return read();
+      return Math.max(0, Math.min(home.querySelectorAll('.home-page').length - 1, Math.round(home.scrollLeft / home.clientWidth)));
+    }
+    function launching(tile) {
+      var page = tile.closest('.home-page'), number = page && /^\d+$/.test(page.dataset.page) ? Number(page.dataset.page) : pageAtViewport();
+      write(number);
+      launchPending = true;
+    }
+    return { read:read, write:write, launching:launching, pageAtViewport:pageAtViewport,
+      pending:function(){return launchPending;}, arrived:function(){launchPending=false;} };
+  })();
   // Register the same tile navigation early on Apple mobile only. Safari can
   // paint the desktop before its later scripts have finished downloading.
   const maoDesktopTileNavigation = (function () {
@@ -723,6 +757,7 @@
         try { destination = new URL(href, document.baseURI); } catch (error) { return; }
         if (destination.origin !== window.location.origin) return;
         event.preventDefault();
+        maoDesktopPageMemory.launching(tile);
         window.location.assign(destination.href);
       }, true);
     }
@@ -900,6 +935,29 @@
         var oldTile=document.querySelector('[data-drag="'+oldId+'"]');if(oldTile)oldTile.remove();
       })();
 
+
+      // QA15 shipped the two beauty shortcuts on separate pages. Its exact untouched
+      // snapshot loses one first-page tile when QA18 merges them. Restore that slot
+      // from its existing second-page workbench only, never infer from a sparse grid.
+      (function fillUnchangedMergedDefaultSlot(){
+        var previous=readJSON('ds_layout_v14_before_workbench_merge_v1');
+        if(!isValidLayout(previous)||previous.v!==14)return;
+        var expected=getDefaultLayout(),oldId='app_beauty',studio='app_theme_studio';
+        var firstSlot=expected.pages[0].indexOf(studio),studioSlot=expected.pages[1].indexOf('app_tutorial')+1;
+        expected.pages[0][firstSlot]=oldId;expected.pages[1].splice(studioSlot,0,studio);
+        function withoutOriginalOwnerTile(value){
+          var pages=value.pages.map(function(x){return x.slice();}), second=pages[1]||[];
+          var admin=second.indexOf('app_admin_center'),settings=second.indexOf('app_settings');
+          if(admin>=0&&settings>=0&&admin===settings+1)second.splice(admin,1);
+          return JSON.stringify([pages,value.dock,value.removed]);
+        }
+        if(withoutOriginalOwnerTile(previous)!==withoutOriginalOwnerTile(expected))return;
+        expected.pages[0].splice(firstSlot,1);
+        if(withoutOriginalOwnerTile(currentLayout)!==withoutOriginalOwnerTile(expected))return;
+        var second=currentLayout.pages[1];second.splice(second.indexOf(studio),1);
+        currentLayout.pages[0].splice(firstSlot,0,studio);
+        if(!saveLayout(currentLayout)){currentLayout.pages[0].splice(firstSlot,1);second.splice(second.indexOf('app_tutorial')+1,0,studio);}
+      })();
 
       // 迁移旧桌面布局：通话/通讯录归入聊天应用，不再作为 Dock 独立应用。
       // 仅过滤已经移除的入口 ID，保留其他应用和用户自定义排列，不清空整个布局。
@@ -1230,6 +1288,20 @@
         if (!homeScreen) return 0;
         var pw = homeScreen.clientWidth || 360;
         return Math.max(0, Math.min(homeScreen.querySelectorAll(".home-page").length - 1, Math.round(homeScreen.scrollLeft / pw)));
+      }
+
+      function restoreDesktopPage() {
+        if (!homeScreen || !homeScreen.clientWidth || isDragging || editing) return;
+        var pages = getPages();
+        if (!pages.length) return;
+        var next = Math.min(pages.length - 1, Math.max(0, maoDesktopPageMemory.read()));
+        activePageIndex = next;
+        // Restore immediately after final layout, not with a smooth animation
+        // across several pages. BFCache return uses the same guarded path.
+        homeScreen.scrollTo({ left: next * homeScreen.clientWidth, behavior: 'instant' });
+        updateDotsUI();
+        maoDesktopPageMemory.write(next);
+        maoDesktopPageMemory.arrived();
       }
 
       function updateDotsUI() {
@@ -2356,6 +2428,7 @@
           scrollIdle = setTimeout(function () {
             scrollIdle = null;
             document.body.classList.remove('home-paging');
+            if (!editing && !isDragging && !maoDesktopPageMemory.pending()) maoDesktopPageMemory.write(getCurrentPageFromScroll());
           }, 140);
           if (scrollFrame === null) scrollFrame = requestAnimationFrame(updateScrolledPage);
         }, { passive: true });
@@ -2476,6 +2549,15 @@
 
       // 初始化桌面恢复。若开关状态要求调整 Dock，先更新数据模型再渲染。
       if (!window.MAOMAOReconcileDockLayout()) restoreLayout();
+      // One synchronous restore after the valid layout is rendered. Pageshow
+      // also handles BFCache; no background timers or per-frame storage writes.
+      restoreDesktopPage();
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) restoreDesktopPage();
+      });
+      window.addEventListener('pagehide', function () {
+        if (!editing && !isDragging && !maoDesktopPageMemory.pending()) maoDesktopPageMemory.write(getCurrentPageFromScroll());
+      });
     })();
 
     // ===== 挂件数据读写（全局）：明信片/拍立得/小对话/音乐箱/待办/倒数日/便签共用 =====
@@ -3614,68 +3696,124 @@
       var appliedIcons = new WeakMap();
       var iconRefreshRevision = 0;
       var iconRefreshTimer = null;
+      var shapeSyncPending=false;
+      function noteShapeChanged(){
+        if(shapeSyncPending||document.documentElement.dataset.theme!=='liquid-glass')return;
+        shapeSyncPending=true;
+        requestAnimationFrame(function(){shapeSyncPending=false;if(!document.hidden)window.dispatchEvent(new CustomEvent('mao:desktop-icon-shape'));});
+      }
 
       function applyIcon(source, iconEl, revision) {
-        return source.then(function (dataUrl) {
+        return source.then(function (record) {
           if (revision !== iconRefreshRevision || !iconEl.isConnected) return;
-          dataUrl = dataUrl || '';
-          if (appliedIcons.get(iconEl) === dataUrl) return;
+          var dataUrl=record.dataUrl||'',shape=record.shape||'',fingerprint=shape+'|'+dataUrl;
+          if (appliedIcons.get(iconEl) === fingerprint) return;
+          var previousShape=iconEl.dataset.maoIconShape||'';
+          if(dataUrl&&shape)iconEl.dataset.maoIconShape=shape;
+          else delete iconEl.dataset.maoIconShape;
+          if(previousShape!==shape)noteShapeChanged();
           var svg = iconEl.querySelector('svg');
           if (!dataUrl) {
             // 预设切换或单个恢复为默认图标时，清除上一次自定义图标留下的内联样式。
             iconEl.style.removeProperty('background-image');
             iconEl.style.removeProperty('background-size');
+            iconEl.style.removeProperty('background-repeat');
             iconEl.style.removeProperty('background-position');
             iconEl.style.removeProperty('background-color');
             iconEl.style.removeProperty('border-radius');
             if (svg) svg.style.removeProperty('display');
-            appliedIcons.set(iconEl, dataUrl);
+            appliedIcons.set(iconEl, fingerprint);
             return;
           }
           /* CSS 里 .app-icon 有 background: var(--icon-bg) !important，必须用 !important 内联样式才能覆盖 */
           iconEl.style.setProperty('background-image', 'url("' + dataUrl + '")', 'important');
-          iconEl.style.setProperty('background-size', 'cover', 'important');
+          iconEl.style.setProperty('background-size', shape==='original'?'contain':'cover', 'important');
+          if(shape)iconEl.style.setProperty('background-repeat','no-repeat','important');
+          else iconEl.style.removeProperty('background-repeat');
           iconEl.style.setProperty('background-position', 'center', 'important');
           iconEl.style.setProperty('background-color', 'transparent', 'important');
           iconEl.style.borderRadius = '22%';
           if (svg) svg.style.display = 'none';
-          appliedIcons.set(iconEl, dataUrl);
+          appliedIcons.set(iconEl, fingerprint);
         }).catch(function () {});
       }
 
       var visibleIcons = new Set();
       var requestedIcons = new WeakMap();
+      var seenIconIntersection = new WeakSet();
+      var appleIconProbeTimer = null;
+      var appleIconViewport = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       var iconObserver = window.IntersectionObserver && new IntersectionObserver(function(entries) {
         entries.forEach(function(entry) {
+          seenIconIntersection.add(entry.target);
           if (entry.intersectionRatio > 0) visibleIcons.add(entry.target);
           else visibleIcons.delete(entry.target);
         });
         readVisibleIcons();
       }, {threshold: 0.001});
 
+      function cancelAppleIconProbe() {
+        if (appleIconProbeTimer !== null) clearTimeout(appleIconProbeTimer);
+        appleIconProbeTimer = null;
+      }
+      function confirmAppleVisibleIcons(revision, retry) {
+        appleIconProbeTimer = null;
+        if (document.hidden || revision !== iconRefreshRevision) return;
+        // Some WebKit reloads never deliver the initial intersection at all.
+        // Confirm only missing deliveries on the current painted grid and Dock;
+        // the hit test also excludes collapsed, covered, or clipped shortcuts.
+        var dot = document.querySelector('.page-dots .dot.active');
+        var page = /^\d+$/.test(dot?.dataset.page||'') ?
+          document.querySelector('.home-page[data-page="'+dot.dataset.page+'"] .desktop-grid') : null;
+        var dock = document.getElementById('dockBar');
+        var hits = [];
+        [page,dock].forEach(function(group) {
+          if(!group)return;
+          group.querySelectorAll('.app-tile[data-drag]').forEach(function(btn) {
+            if(seenIconIntersection.has(btn)||requestedIcons.get(btn)===revision)return;
+            var box=btn.getBoundingClientRect();
+            var left=Math.max(0,box.left),right=Math.min(innerWidth,box.right);
+            var top=Math.max(0,box.top),bottom=Math.min(innerHeight,box.bottom);
+            if(right<=left||bottom<=top)return;
+            var hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+            if(hit&&(hit===btn||btn.contains(hit)))hits.push(btn);
+          });
+        });
+        if(hits.length)readVisibleIcons(hits);
+        // A single additional painted-state check covers a WebKit entry
+        // transition that outlives the first probe. No background loop.
+        if(!retry&&!document.hidden&&revision===iconRefreshRevision)
+          appleIconProbeTimer=setTimeout(function(){confirmAppleVisibleIcons(revision,true);},600);
+      }
       function refreshAll() {
         if (iconRefreshTimer !== null) clearTimeout(iconRefreshTimer);
+        cancelAppleIconProbe();
         iconRefreshTimer = null;
         ++iconRefreshRevision;
         document.querySelectorAll('.app-tile[data-drag]').forEach(function(btn) {
           if (iconObserver) iconObserver.observe(btn);
           else visibleIcons.add(btn);
         });
+        if(appleIconViewport&&iconObserver&&!document.hidden){
+          var revision=iconRefreshRevision;
+          appleIconProbeTimer=setTimeout(function(){confirmAppleVisibleIcons(revision);},180);
+        }
         return readVisibleIcons();
       }
-      function readVisibleIcons() {
+      function readVisibleIcons(confirmed) {
         if (document.hidden) return Promise.resolve([]);
         var revision = iconRefreshRevision;
         var reads = new Map();
         var work = [];
-        visibleIcons.forEach(function (btn) {
+        (confirmed||visibleIcons).forEach(function (btn) {
           if (!btn.isConnected || requestedIcons.get(btn) === revision) return;
           requestedIcons.set(btn, revision);
           var appId = btn.dataset.drag;
           if (!appId || appId.indexOf('app_') !== 0) return;
           var iconEl = btn.querySelector('.app-icon');
           if (!iconEl) return;
-          if (!reads.has(appId)) reads.set(appId, store.getByKey(KEY_PREFIX + appId));
+          if (!reads.has(appId)) reads.set(appId, store.getDesktopIcon ? store.getDesktopIcon(KEY_PREFIX + appId) : store.getByKey(KEY_PREFIX + appId).then(function(url){return {dataUrl:url};}));
           work.push(applyIcon(reads.get(appId), iconEl, revision));
         });
         return Promise.all(work);
@@ -3686,6 +3824,7 @@
       }
       refreshAll();
       window.MAOMAORefreshCustomIcons = refreshAll;
+      window.addEventListener('mao:desktop-theme-change',function(e){if(e.detail&&e.detail.icons)scheduleIconRefresh();});
 
       // Focus and visibility normally arrive together. Do not start two full reads.
       // Browser Back may revive the desktop from BFCache without focus.
@@ -3695,7 +3834,9 @@
       window.addEventListener('focus', scheduleIconRefresh);
       document.addEventListener('visibilitychange', function () {
         if (!document.hidden) scheduleIconRefresh();
+        else cancelAppleIconProbe();
       });
+      window.addEventListener('pagehide',cancelAppleIconProbe);
     })();
   </script>
     <script>

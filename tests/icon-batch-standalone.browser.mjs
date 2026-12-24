@@ -15,14 +15,16 @@ try{
     (function(){
       const store=window.MAOMAOWallpaperStore,read=store.getByKey,presence=store.getExistingKeys,batch=store.saveDesktopIconBatch;
       window.__iconReads=[];window.__iconPresence=[];window.__iconBatchWrites=0;store.saveDesktopIconBatch=function(entries){window.__iconBatchWrites++;return batch(entries);};
-      store.getByKey=function(key){
+      function observe(reading){return function(key){
         window.__iconReads.push(key);
         if(window.__holdIconRead===key){
           window.__holdIconRead=null;
-          return read(key).then(value=>new Promise(resolve=>{window.__releaseIconRead=()=>resolve(value);}));
+          return reading(key).then(value=>new Promise(resolve=>{window.__releaseIconRead=()=>resolve(value);}));
         }
-        return read(key);
-      };
+        return reading(key);
+      };}
+      store.getByKey=observe(read);
+      if(store.getDesktopIcon)store.getDesktopIcon=observe(store.getDesktopIcon);
       store.getExistingKeys=function(keys){window.__iconPresence.push(keys);return presence(keys);};
     })();
    `});

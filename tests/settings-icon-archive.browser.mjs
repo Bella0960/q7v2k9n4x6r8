@@ -92,10 +92,7 @@ try {
   assert.ok(geometry.scroll <= geometry.viewport + 1, 'settings overflows horizontally');
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await open('/index.html');
-  await page.locator('[data-drag="app_wallet"] .app-icon').first().evaluate(async el => {
-    await window.MAOMAORefreshCustomIcons();
-    if (!el.style.backgroundImage.includes('data:image/jpeg')) throw Error('desktop did not paint imported icon');
-  });
+  await page.waitForFunction(()=>document.querySelector('[data-drag="app_wallet"] .app-icon')?.style.backgroundImage.includes('data:image/jpeg'));
   await iconSettings();
   await target('聊天').waitFor();
   await target('聊天').tap();
@@ -110,6 +107,7 @@ try {
   const chooser = page.waitForEvent('filechooser');
   await row.tap();
   await (await chooser).setFiles(img('single.png'));
+  await page.locator('#desktopIconGlass.open [data-icon-glass-save]').tap();
   await page.getByText('「记账」桌面图标已替换', { exact: true }).waitFor();
   const financeBeforeMaterialPreview = await readIcon('app_finance');
   const material = await page.evaluate(() => {
@@ -131,7 +129,10 @@ try {
   await open('/index.html');
   await page.evaluate(() => window.MAOMAORefreshCustomIcons());
   assert.equal(await page.locator('[data-drag="app_chat"] .app-icon svg').first().evaluate(el => el.outerHTML.replace(' style=""', '')), original.replace(' style=""', ''));
-  assert.ok((await page.locator('[data-drag="app_finance"] .app-icon').first().evaluate(el => el.style.backgroundImage)).includes('data:image/jpeg'));
+  // Icons load when their own page is visible; do not require page 2 bytes while still on page 1.
+  await page.locator('.page-dots .dot[data-page="1"]').tap();
+  await page.waitForFunction(()=>document.querySelector('.page-dots .dot.active')?.dataset.page==='1');
+  await page.waitForFunction(()=>document.querySelector('[data-drag="app_finance"] .app-icon')?.style.backgroundImage.includes('data:image/jpeg'));
   await iconSettings();
   const ids = await page.locator('.mao-icon-line button[aria-label^="恢复"]').evaluateAll(rows =>
     rows.map(row => row.getAttribute('aria-label').slice(2, -4)));

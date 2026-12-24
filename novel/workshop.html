@@ -669,6 +669,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 .page-readers .comment-item.is-hidden-extra{display:none}
 .page-readers .comment-item .comment-time{opacity:1}
 .page-author .profile-avatar img{background:#dedede}
+.page-author .edit-target:empty::before{content:attr(data-empty-label);color:var(--muted);pointer-events:none}
 @media(max-width:380px){.novel-modal{padding:20px 18px 16px}.novel-modal::before{margin:-20px -18px 15px}.novel-modal-shade{padding-left:17px;padding-right:17px}}
 @media(prefers-reduced-motion:reduce){.novel-modal-shade,.novel-modal{transition:none}}
 </style><style>
@@ -723,44 +724,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 </div>
 </div>
 <div class="book-list" id="bookList">
-<!-- 书籍 1 -->
-<div class="book-item" data-status="writing" data-words="12400" onclick="window.__novel_library.openBook('雾雨山庄')">
-<div class="book-cover">
-<img class="book-img" id="cover-1" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3Cpath%20d%3D%22M0%20160L160%2080V220H0Z%22%20fill%3D%22%23d5d5d5%22%2F%3E%3C%2Fsvg%3E"/>
-<div class="cover-upload" onclick="event.stopPropagation(); document.getElementById('upload-1').click();">
-                        [ + ]
-                        <input accept="image/*" id="upload-1" onchange="window.__novel_library.changeCover(event, 'cover-1')" type="file"/>
-</div>
-<span class="cover-tag">F_01</span>
-</div>
-<div class="book-info">
-<div class="book-title-row">
-<div class="book-title">雾雨山庄的来信</div>
-<span class="status-text status-writing">active</span>
-</div>
-<div class="book-meta"><span>WORDS: 12,400</span><span>UPDATED: 2H</span></div>
-<div class="book-desc">雨水顺着玻璃窗蜿蜒流下，像是一道道没有擦干的泪痕...</div>
-</div>
-</div>
-<!-- 书籍 2 -->
-<div class="book-item" data-status="done" data-words="85200" onclick="window.__novel_library.openBook('夏日终曲')">
-<div class="book-cover">
-<img class="book-img" id="cover-2" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3Cpath%20d%3D%22M0%20160L160%2080V220H0Z%22%20fill%3D%22%23d5d5d5%22%2F%3E%3C%2Fsvg%3E"/>
-<div class="cover-upload" onclick="event.stopPropagation(); document.getElementById('upload-2').click();">
-                        [ + ]
-                        <input accept="image/*" id="upload-2" onchange="window.__novel_library.changeCover(event, 'cover-2')" type="file"/>
-</div>
-<span class="cover-tag">F_02</span>
-</div>
-<div class="book-info">
-<div class="book-title-row">
-<div class="book-title">夏日终曲</div>
-<span class="status-text status-done">done</span>
-</div>
-<div class="book-meta"><span>WORDS: 85,200</span><span>UPDATED: 3D</span></div>
-<div class="book-desc">那个夏天，蝉鸣声响彻了整个小镇。他站在铁轨旁，看着列车...</div>
-</div>
-</div>
 </div>
 </div>
 <div aria-hidden="true" class="bottom-nav" style="display:none!important">
@@ -773,21 +736,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 <canvas id="snowCanvas"></canvas>
 <div class="scene-header">
 <div class="header-left">
-<span class="chapter-tag">[ CH.01 / DRAFT ]</span>
-<div class="doc-title">雾雨山庄的来信</div>
+<span class="chapter-tag">[ DRAFT ]</span>
+<div class="doc-title">尚未选择作品</div>
 </div>
 <div class="header-status">
 <span class="clickable-text" onclick="this.innerText='[ SAVING... ]'; setTimeout(()=&gt;this.innerText='[ SAVED ]', 800)">[ SAVED ]</span>
-<span id="word-count">[ 1,240 WORDS ]</span>
+<span id="word-count">[ 0 WORDS ]</span>
 </div>
 </div>
 <div class="scroll-area" id="scrollArea">
-<!-- 已有正文 -->
-<div class="text-content">雨水顺着玻璃窗蜿蜒流下，像是一道道没有擦干的泪痕。庄园里的空气总是带着一股潮湿的霉味。</div>
-<div class="dialogue-block text-block">
-<div class="dialogue-meta">[ DIALOGUE ]</div>
-<div class="dialogue-text">“你终于还是来了。”他头也不抬地说。</div>
-</div>
 <!-- 目标插入点 -->
 <div id="insert-point"></div>
 </div>
@@ -830,69 +787,39 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 </div>
 <div class="header-status">
 <!-- 加了一个悬停微调 -->
-<span class="clickable-text" onmouseout="this.innerText='[ 12 NEW ]'" onmouseover="this.innerText='[ VIEW ALL ]'">[ 12 NEW ]</span>
+<span class="clickable-text" onmouseout="this.innerText='[ 0 ENTRIES ]'" onmouseover="this.innerText='[ VIEW ALL ]'">[ 0 ENTRIES ]</span>
 </div>
 </div>
 <div class="scroll-area" id="scrollArea">
 <div class="book-archive text-block">
 <div class="archive-cover" onclick="window.__novel_readers.flashCover(this)">
-<img alt="cover" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3Cpath%20d%3D%22M0%20160L160%2080V220H0Z%22%20fill%3D%22%23d5d5d5%22%2F%3E%3C%2Fsvg%3E"/>
+<img alt="cover" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3C%2Fsvg%3E"/>
 </div>
 <div class="archive-info">
-<div class="archive-title">雾雨山庄的来信</div>
-<div class="archive-desc">雨水顺着玻璃窗蜿蜒流下，像是一道道没有擦干的泪痕...</div>
+<div class="archive-title">尚未选择作品</div>
+<div class="archive-desc">请从书架创建或选择作品。</div>
 <div class="archive-meta">
 <!-- 加入了心跳小圆点 -->
-<span><span class="status-pulse"></span> 正在连载</span>
-<span>CH.01</span>
+<span>尚无作品</span><span>0 WORDS</span>
 </div>
 </div>
 </div>
 <div class="stats-panel text-block">
 <div class="stat-item">
 <span class="stat-label">[ SUBSCRIBERS ]</span>
-<span class="stat-value"><span data-target="1024" id="val-sub">0</span><span>人追更</span></span>
+<span class="stat-value"><span id="val-sub">0</span><span>人追更</span></span>
 </div>
 <div class="stat-item">
 <span class="stat-label">[ COMMENTS ]</span>
-<span class="stat-value"><span data-target="328" id="val-com">0</span><span>条</span></span>
+<span class="stat-value"><span id="val-com">0</span><span>条</span></span>
 </div>
 <div class="stat-item">
 <span class="stat-label">[ VOTES ]</span>
-<span class="stat-value"><span data-target="89" id="val-vote">0</span><span>%</span></span>
+<span class="stat-value"><span id="val-vote">—</span><span>%</span></span>
 </div>
 </div>
 <div class="section-title">[ 最新回音 / LATEST ]</div>
 <div class="comment-list">
-<div class="comment-item text-block">
-<div class="comment-meta">
-<span class="comment-user">@_雾岛听雨_</span>
-<span class="comment-time">2 HRS AGO</span>
-</div>
-<div class="comment-text">
-                    这种极简的排版看着真的很舒服。雨水和霉味的描写太有画面感了，感觉作者是真的在那种老房子里待过。
-                </div>
-<div class="comment-actions">
-<span class="action-text" onclick="window.__novel_readers.toggleLike(this)">+ LIKE (12)</span>
-<span class="action-text">[ REPLY ]</span>
-</div>
-</div>
-<div class="comment-item text-block">
-<div class="comment-meta">
-<span class="comment-user">@匿名档案</span>
-<span class="comment-time">5 HRS AGO</span>
-</div>
-<div class="comment-quote">
-                    “他头也不抬地说。”
-                </div>
-<div class="comment-text">
-                    这句太绝了。那种冷淡和疏离感一下子就出来了。不知道主角接下来会怎么应对？
-                </div>
-<div class="comment-actions">
-<span class="action-text liked" onclick="window.__novel_readers.toggleLike(this)">+ LIKE (45)</span>
-<span class="action-text">[ REPLY ]</span>
-</div>
-</div>
 </div>
 </div>
 <div aria-hidden="true" class="bottom-nav" style="display:none!important">
@@ -918,18 +845,18 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
                     <input accept="image/*" id="bg-uploader" onchange="window.__novel_author.changeBg(event)" type="file"/>
 </div>
 <div class="profile-avatar" onclick="document.getElementById('avatar-uploader').click()">
-<img alt="avatar" id="avatar-img" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3Cpath%20d%3D%22M0%20160L160%2080V220H0Z%22%20fill%3D%22%23d5d5d5%22%2F%3E%3C%2Fsvg%3E"/>
+<img alt="avatar" id="avatar-img" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3C%2Fsvg%3E"/>
 <input accept="image/*" id="avatar-uploader" onchange="window.__novel_author.previewImage(event, 'avatar-img')" type="file"/>
 </div>
-<div class="avatar-id">ID-0714</div>
+<div class="avatar-id">—</div>
 </div>
 <div class="profile-info">
 <div class="profile-name-row">
-<div class="profile-name edit-target" contenteditable="false">耳骨钉_Rodeo</div>
-<div class="profile-handle">@rodeo_archive</div>
+<div class="profile-name edit-target" contenteditable="false" data-empty-label="未设置作者名"></div>
+<div class="profile-handle">—</div>
 </div>
-<div class="profile-attr edit-target" contenteditable="false">水瓶 / INFP / 低能量星人</div>
-<div class="profile-bio edit-target" contenteditable="false">“回忆是暗潮涌窜在潮湿栖寒的雨季。”</div>
+<div class="profile-attr edit-target" contenteditable="false" data-empty-label="未设置属性"></div>
+<div class="profile-bio edit-target" contenteditable="false" data-empty-label="未设置简介"></div>
 <div class="profile-links">
 <a href="javascript:void(0)">WEIBO</a>
 <a href="javascript:void(0)">INS</a>
@@ -947,7 +874,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 <span class="stat-label">DAYS WRITING</span>
 </div>
 <div class="stat-box">
-<span class="stat-val">1024</span>
+<span class="stat-val">—</span>
 <span class="stat-label">FANS</span>
 </div>
 </div>
@@ -956,15 +883,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 <div class="terminal-data">
 <div class="data-row">
 <span>JOINED_DATE:</span>
-<span>2021-11-04</span>
+<span>—</span>
 </div>
 <div class="data-row">
 <span>DEVICE:</span>
-<span>iPhone 15 Pro</span>
+<span>—</span>
 </div>
 <div class="data-row">
 <span>LOCATION:</span>
-<span class="hl">[ SAPPORO, JP ]</span>
+<span class="hl">—</span>
 </div>
 </div>
 </div>
@@ -973,15 +900,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 <div class="writing-log">
 <div class="log-line">
 <span class="log-label">最近一次码字</span>
-<span class="log-value">今天 03:42 AM</span>
+<span class="log-value">—</span>
 </div>
 <div class="log-line">
 <span class="log-label">本周累计时长</span>
-<span class="log-value">18.5 <span>HRS</span></span>
+<span class="log-value">— <span>HRS</span></span>
 </div>
 <div class="log-line">
 <span class="log-label">连续打卡记录</span>
-<span class="log-value">12 <span>DAYS</span></span>
+<span class="log-value">— <span>DAYS</span></span>
 </div>
 </div>
 </div>
@@ -993,21 +920,21 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 <span class="badge-sys">[01]</span>
 <span class="badge-name"><span class="badge-icon">✦</span> 年度连载王</span>
 </div>
-<span class="badge-date">UNLOCKED 2023</span>
+<span class="badge-date">未记录</span>
 </div>
 <div class="badge-item">
 <div class="badge-info">
 <span class="badge-sys">[02]</span>
 <span class="badge-name"><span class="badge-icon">✧</span> 连续码字 100 天</span>
 </div>
-<span class="badge-date">UNLOCKED 2024</span>
+<span class="badge-date">未记录</span>
 </div>
 <div class="badge-item">
 <div class="badge-info">
 <span class="badge-sys">[03]</span>
 <span class="badge-name"><span class="badge-icon">†</span> 处女作完结</span>
 </div>
-<span class="badge-date">UNLOCKED 2022</span>
+<span class="badge-date">未记录</span>
 </div>
 </div>
 </div>
@@ -1495,14 +1422,7 @@ const root=document.querySelector('.page-readers');
         window.requestAnimationFrame(step);
     }
 
-    window.addEventListener('load', () => {
-        setTimeout(() => {
-            root.querySelectorAll('.stat-value span[id^="val-"]').forEach(el => {
-                const target = parseInt(el.getAttribute('data-target'));
-                animateValue(el, 0, target, 1500); 
-            });
-        }, 300);
-    });
+
 
     // ================= 雪花引擎 =================
     const canvas = root.querySelector('#snowCanvas');
@@ -1694,12 +1614,7 @@ const root=document.querySelector('.page-author');
         window.requestAnimationFrame(step);
     }
 
-    window.addEventListener('load', () => {
-        setTimeout(() => {
-            animateValue(root.querySelector('#total-words'), 0, 124300, 1500);
-            animateValue(root.querySelector('#days-writing'), 0, 365, 1500);
-        }, 300);
-    });
+
 
     // ================= 雪花引擎 =================
     const canvas = root.querySelector('#snowCanvas');
@@ -1899,6 +1814,9 @@ function bindComment(item){item.addEventListener('click',e=>{if(e.target.closest
 function bindReaders(){const list=$('.page-readers .comment-list');list.replaceChildren();$$('.comment-item',list).forEach(bindComment);state.comments.slice().reverse().forEach(c=>{const exists=false;if(!exists){const oldId=c.bookId||state.books[0]?.id||'';const prev=readerBookId;readerBookId=oldId;addComment(c.user,c.text,false);list.firstElementChild.dataset.commentId=c.id;readerBookId=prev}});}
 function authorSave(){const p=$('.page-author');const fields=$$('.edit-target',p);state.author={...state.author,name:fields[0]?.textContent||'',attr:fields[1]?.textContent||'',bio:fields[2]?.textContent||''};return persist();}
 function authorRestore(){const p=$('.page-author');const f=$$('.edit-target',p);if(state.author.name&&f[0])f[0].textContent=state.author.name;if(state.author.attr&&f[1])f[1].textContent=state.author.attr;if(state.author.bio&&f[2])f[2].textContent=state.author.bio;}
+function updateAuthorStats(){const p=$('.page-author');const readCount=html=>{const t=document.createElement('template');t.innerHTML=bridge.cleanMarkup(String(html||''));return t.content.textContent.replace(/\s/g,'').length;};const count=(state.books||[]).reduce((n,b)=>n+(b.chapters?.length?b.chapters.reduce((m,c)=>m+readCount(c.content),0):readCount(b.content)),0);$('#total-words',p).textContent=count.toLocaleString();$('#days-writing',p).textContent='—';}
+$('.page-author').addEventListener('novel:pageactive',updateAuthorStats);
+
 function bindAll(){
 // Clear demo inline handlers so every visible control is backed by an intentional action.
 $$('[onclick],[onmouseover],[onmouseout]').forEach(el=>{el.removeAttribute('onclick');el.removeAttribute('onmouseover');el.removeAttribute('onmouseout')});
@@ -1966,12 +1884,13 @@ function applyReaderBook(){
  const root=$('.page-readers'),book=state.books.find(b=>b.id===readerBookId),list=$('.comment-list',root);if(!root||!list)return;
  const cover=$('.archive-cover img',root),title=$('.archive-title',root),desc=$('.archive-desc',root),meta=$('.archive-meta',root);
  if(book){if(title)title.textContent=book.title;if(desc)desc.textContent=book.description||'这部作品暂时还没有简介。';if(cover)cover.src=book.cover||'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 220"%3E%3Crect width="160" height="220" fill="%23dedede"/%3E%3C/svg%3E';if(meta)meta.innerHTML='<span><span class="status-pulse"></span> '+(book.status==='done'?'已完结':'正在连载')+'</span><span>'+Number(book.words||0).toLocaleString()+' WORDS</span>'}
+ else{if(title)title.textContent='尚未选择作品';if(desc)desc.textContent='请从书架创建或选择作品。';if(cover)cover.src='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3C%2Fsvg%3E';if(meta)meta.innerHTML='<span>尚无作品</span><span>0 WORDS</span>';}
  let visible=0;$$('.comment-item',list).forEach(row=>{const show=!!book&&row.dataset.bookId===book.id;row.hidden=!show;if(show)visible++});
  let empty=$('.reader-empty',root);if(!empty){empty=document.createElement('div');empty.className='reader-empty';empty.textContent='这部作品暂时还没有读者回音。';list.after(empty)}empty.hidden=visible>0||!book;
- const stat=$$('.stats-panel .stat-item',root);if(stat[0])$('.stat-value',stat[0]).innerHTML='<span>'+Number(book?.subscribers||0).toLocaleString()+'</span><span>人追更</span>';if(stat[1])$('.stat-value',stat[1]).innerHTML='<span>'+visible+'</span><span>条</span>';
+ const stat=$$('.stats-panel .stat-item',root);if(stat[0])$('.stat-value',stat[0]).innerHTML='<span>'+Number(book?.subscribers??book?.follows??0).toLocaleString()+'</span><span>人追更</span>';if(stat[1])$('.stat-value',stat[1]).innerHTML='<span>'+visible+'</span><span>条</span>';
  const all=$('.header-status .clickable-text',root);if(all)all.textContent='[ '+visible+' ENTRIES ]';
 }
-initBooks();renderBooks();bindAll();bindReaders();setupReaderBookSwitcher();authorRestore();restoreAuthorImages();
+initBooks();renderBooks();bindAll();bindReaders();setupReaderBookSwitcher();authorRestore();restoreAuthorImages();updateAuthorStats();
 // New book trigger is intentionally bound by its unique location, not a fragile text selector.
 const newBtn=$('.page-library .action-bar > .tool-text');if(newBtn)newBtn.addEventListener('click',createBook);
 // The selected work's editor state is saved before leaving Studio through shared navigation.
@@ -1979,7 +1898,7 @@ $$('.global-nav button').forEach(btn=>btn.addEventListener('click',()=>{
   if(btn.dataset.target!=='studio')return;
   const area=$('.page-studio #scrollArea');
   if(state.selected && area.dataset.bookId!==state.selected)openBook(state.selected);
-  if(!state.selected)area.replaceChildren();
+  if(!state.selected){area.replaceChildren();$('.page-studio .doc-title').textContent='尚未选择作品';$('.page-studio #word-count').textContent='[ 0 WORDS ]';}
 }));
 })();
 </script>

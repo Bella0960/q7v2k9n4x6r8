@@ -113,7 +113,7 @@
     var toneAmount = state.tone / 100;
 
     icons.forEach(function (icon) {
-      if (!shouldUseGlass) {
+      if (!shouldUseGlass || icon.hasAttribute('data-mao-icon-shape')) {
         if (icon.classList.contains('maomao-liquid-glass-icon')) {
           icon.classList.remove('glass', 'maomao-liquid-glass-icon');
           icon.removeAttribute('data-glass');
@@ -365,6 +365,7 @@
 
   /* Expose one explicit entry point for the long-press menu and edit toolbar. */
   window.MAOMAOOpenIconCustomize = openPanel;
+  window.addEventListener('mao:desktop-icon-shape',syncLiquidGlassIcons);
 
   document.addEventListener('click', function (event) {
     var target = event.target && event.target.closest ? event.target : null;

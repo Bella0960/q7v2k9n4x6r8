@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const root=resolve(new URL('..',import.meta.url).pathname);
 const server=createServer(async(req,res)=>{
@@ -18,7 +18,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
- browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ browser=await (process.env.ENGINE==='webkit'?webkit.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']}));
  for(const width of [375,390,430]){
   const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true});
   const page=await context.newPage();
@@ -28,7 +28,7 @@ try{
    const u=new URL(route.request().url());
    if(u.origin!==base)return route.abort();
    if(u.pathname.endsWith('/phone_storage.js'))return route.fulfill({contentType:'application/javascript',body:'window.PhoneStorage={getCharacters:()=>[{id:"r1",name:"Test role",worldBookIds:[]}],getApiConfig:()=>({apiKey:"mock-only"}),getChatHistory:()=>[],getMemories:()=>[],getWorldbooks:()=>[]};'});
-   if(u.pathname.endsWith('/phone_api.js'))return route.fulfill({contentType:'application/javascript',body:'window.mockRequests=[];window.PhoneAPI={complete:opts=>new Promise(resolve=>window.mockRequests.push({opts,resolve}))};'});
+   if(u.pathname.endsWith('/phone_api.js'))return route.fulfill({contentType:'application/javascript',body:'window.mockRequests=[];window.PhoneAPI={complete:async opts=>{opts.verifyDispatch();return new Promise((resolve,reject)=>{window.mockRequests.push({opts,resolve});opts.signal.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")),{once:true});});}};'});
    return route.continue();
   });
   await context.addInitScript(()=>{
@@ -93,22 +93,25 @@ try{
   await page.waitForFunction(()=>window.mockRequests.length===1);
   assert.ok(!(await page.evaluate(()=>window.mockRequests[0].opts.user)).includes('未读内容测试'));
   await page.locator('#closeParagraphSheet').click();
+  await page.waitForFunction(()=>window.mockRequests[0].opts.signal.aborted);
   await secondParagraph.locator('.reader-paragraph').press('Enter');
-  assert.equal(await page.locator('#generateParagraphComment').isDisabled(),true);
-  await page.evaluate(()=>window.mockRequests[0].resolve('第一段评论'));
-  await page.waitForFunction(()=>!document.getElementById('generateParagraphComment').disabled);
   assert.ok(!(await page.locator('#paragraphCommentThread').innerText()).includes('第一段评论'));
-  await page.locator('#closeParagraphSheet').click();await first.click();
+  await page.locator('#closeParagraphSheet').click();
+  await firstParagraph.locator('.reader-paragraph').press('Enter');
+  await openInvite();
+  await generate.click();
+  await page.waitForFunction(()=>window.mockRequests.length===2);
+  await page.evaluate(()=>window.mockRequests[1].resolve('第一段评论'));
   await page.locator('#paragraphCommentThread').getByText('第一段评论',{exact:false}).waitFor();
   await page.locator('#coReadReplyInput').fill('我的讨论');
   await page.locator('#coReadReplySend').click();
   await page.locator('#paragraphCommentThread').getByText('我的讨论',{exact:false}).waitFor();
-  assert.equal(await page.evaluate(()=>window.mockRequests.length),1);
+  assert.equal(await page.evaluate(()=>window.mockRequests.length),2);
   await openInvite();
   await generate.click();
-  await page.waitForFunction(()=>window.mockRequests.length===2);
-  assert.match(await page.evaluate(()=>window.mockRequests[1].opts.user),/我的讨论/);
-  await page.evaluate(()=>window.mockRequests[1].resolve('讨论回复'));
+  await page.waitForFunction(()=>window.mockRequests.length===3);
+  assert.match(await page.evaluate(()=>window.mockRequests[2].opts.user),/我的讨论/);
+  await page.evaluate(()=>window.mockRequests[2].resolve('讨论回复'));
   await page.locator('#paragraphCommentThread').getByText('讨论回复',{exact:false}).waitFor();
   await page.reload();
   await first.click();

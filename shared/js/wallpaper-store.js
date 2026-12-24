@@ -64,14 +64,14 @@
     }
   }
 
-  function readDB(key) {
+  function readDB(key, original) {
     return openDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(STORE_NAME, 'readonly');
         var request = tx.objectStore(STORE_NAME).get(key || WALLPAPER_KEY);
         request.onsuccess = function () {
           var value = request.result;
-          resolve(typeof value === 'string' ? value : (value && value.dataUrl) || '');
+          resolve(original ? value : typeof value === 'string' ? value : (value && value.dataUrl) || '');
         };
         request.onerror = function () { reject(request.error || new Error('Could not read wallpaper')); };
         tx.onabort = function () { reject(tx.error || new Error('Wallpaper read was aborted')); };
@@ -79,14 +79,12 @@
     });
   }
 
-  function writeDB(key, dataUrl) {
+  function writeDB(key, dataUrl, shape) {
     return openDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put({
-          dataUrl: dataUrl,
-          updatedAt: Date.now()
-        }, key || WALLPAPER_KEY);
+        var record={dataUrl:dataUrl,updatedAt:Date.now()};if(shape)record.iconShape=shape;
+        tx.objectStore(STORE_NAME).put(record,key||WALLPAPER_KEY);
         tx.oncomplete = function () {
           try { window.localStorage.removeItem(key || WALLPAPER_KEY); } catch (error) {}
           resolve(true);
@@ -229,6 +227,18 @@
     });
   }
 
+  function iconShape(value) { return ['original','square','circle','heart'].indexOf(value)>=0 ? value : ''; }
+  function isDesktopIconKey(key){return /^home_icon_(?:img_|preset_img_v1_icons_[a-z0-9_]+_)app_[a-z0-9_-]+$/.test(key);}
+  function getDesktopIcon(key) {
+    if(!isDesktopIconKey(key))return Promise.reject(Error('Invalid desktop icon key'));
+    function record(value){return value&&typeof value==='object'?{dataUrl:value.dataUrl||'',shape:iconShape(value.iconShape)}:{dataUrl:value||'',shape:''};}
+    return readDB(key,true).catch(function(){return null;}).then(function(row){
+      if(row)return record(row);
+      if(isDeleted(key)||!readLegacy(key))return record('');
+      return getByKey(key).then(function(url){return readDB(key,true).then(function(saved){return record(saved||url);},function(){return record(url);});});
+    });
+  }
+
   // Read-only exact-key existence list for large icon galleries. IDB getKey/count
   // does not clone image payloads, and legacy existence never triggers migration.
   function getExistingKeys(keys) {
@@ -246,15 +256,16 @@
   }
 
   /* 图片优先进入 IndexedDB，避免和聊天记录/记忆挤占 localStorage 配额。 */
-  function saveByKey(key, dataUrl) {
+  function saveByKey(key, dataUrl, shape) {
     key = String(key || WALLPAPER_KEY);
-    if (typeof dataUrl !== 'string' || !/^data:image\//i.test(dataUrl)) {
+    if (typeof dataUrl !== 'string' || !/^data:image\//i.test(dataUrl)||shape&&(!isDesktopIconKey(key)||!iconShape(shape))) {
       return Promise.reject(new Error('Invalid wallpaper image'));
     }
-    return writeDB(key, dataUrl).then(function (result) {
+    return writeDB(key, dataUrl, shape).then(function (result) {
       clearDeleted(key);
       return result;
-    }).catch(function () {
+    }).catch(function (error) {
+      if(shape)throw error; // LocalStorage's old string format cannot preserve a shape.
       try {
         window.localStorage.setItem(key, dataUrl);
         clearDeleted(key);
@@ -317,7 +328,8 @@
         entries.some(function (entry) {
           if (!entry || typeof entry.key !== 'string' || !/^home_icon_img_app_[a-z0-9_-]+$/.test(entry.key) ||
               typeof entry.dataUrl !== 'string' ||
-              !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.dataUrl) ||
+              !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(entry.dataUrl) ||
+              entry.dataUrl.length>500000 || entry.shape&&!iconShape(entry.shape) ||
               seen[entry.key]) return true;
           seen[entry.key] = true;
           return false;
@@ -328,7 +340,13 @@
         try {
           var images = tx.objectStore(STORE_NAME);
           entries.forEach(function (entry) {
-            images.put({ dataUrl: entry.dataUrl, updatedAt: Date.now() }, entry.key);
+            function write(){var value={dataUrl:entry.dataUrl,updatedAt:Date.now()};if(entry.shape)value.iconShape=entry.shape;images.put(value,entry.key);}
+            if(entry.expected){
+              var req=images.get(entry.key);
+              req.onsuccess=function(){var cur=req.result,url=typeof cur==='string'?cur:cur&&cur.dataUrl;
+                if(url!==entry.expected.dataUrl||iconShape(cur&&cur.iconShape)!==entry.expected.shape){tx.abort();return;}write();
+              };
+            }else write();
           });
         } catch (error) {
           try { tx.abort(); } catch (ignored) {}
@@ -436,6 +454,7 @@
       });
     },
     saveDesktopIconBatch: saveDesktopIconBatch,
+    getDesktopIcon: getDesktopIcon,
     saveByKey: saveByKey,
     removeByKey: removeByKey
   };

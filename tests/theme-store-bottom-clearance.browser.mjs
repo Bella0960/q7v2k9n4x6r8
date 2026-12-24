@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit,devices} from 'playwright';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const apple=process.env.ENGINE==='webkit';
+const browser=apple?await webkit.launch():await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+const server=await startPwaBuiltServer();
+try{for(const width of [360,375,390,393,412,430,600,768]){
+ const height=width>=600?960:844;const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width,height},screen:{width,height},serviceWorkers:'block',reducedMotion:'reduce'});
+ try{
+  await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MAO-STORETEST001',role:'user',status:'active'}}});return r.continue()});
+  await ctx.addInitScript(()=>{if(!location.pathname.endsWith('/theme-store/theme-store.html'))return;window.__storeResize=(l,v)=>{Object.defineProperty(window,'innerHeight',{configurable:true,get:()=>l});Object.defineProperty(visualViewport,'height',{configurable:true,get:()=>v});window.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));};});
+  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(server.origin+'/theme-store/theme-store.html');const nav=p.locator('#categoryNav');const hit=p.locator('.maomao-global-home-indicator-hit-target');await hit.waitFor();
+  async function verify(){await p.waitForFunction(()=>{const n=document.querySelector('#categoryNav');return Math.abs(n.getBoundingClientRect().bottom-Math.min(innerHeight,visualViewport.height))<=1},null,{timeout:1000,polling:30});const g=await p.evaluate(()=>{const n=document.querySelector('#categoryNav'),r=n.getBoundingClientRect(),h=document.querySelector('.maomao-global-home-indicator-hit-target').getBoundingClientRect(),v=document.querySelector('.maomao-global-home-indicator'),line=v.getBoundingClientRect(),tabs=[...n.querySelectorAll('button')].map(b=>{const q=b.getBoundingClientRect();return {text:b.textContent,bottom:q.bottom,hit:b.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2))}});return {visible:Math.min(innerHeight,visualViewport.height),navBottom:r.bottom,hitTop:h.top,hitBottom:h.bottom,hitHeight:h.height,hitWidth:h.width,visualLineTop:line.top+(line.height-4)/2,tabs,scroll:document.documentElement.scrollWidth,innerWidth}});assert.deepEqual(g.tabs.map(b=>b.text),['首页','主题','分类','我的']);assert.ok(g.tabs.every(b=>b.hit&&b.bottom<=g.hitTop-2),JSON.stringify(g));assert.ok(g.hitBottom<=g.visible+1&&g.hitHeight===4&&g.hitWidth===84&&Math.abs(g.visualLineTop-g.hitTop)<=1&&g.scroll<=g.innerWidth+1,JSON.stringify(g));return g;}
+  console.log('STORE',width,'initial');const normal=await verify();console.log('STORE',width,'VV shrink');await p.evaluate(h=>window.__storeResize(h,h-130),height);await verify();console.log('STORE',width,'layout shrink');await p.evaluate(h=>window.__storeResize(h-130,h-50),height);await verify();console.log('STORE',width,'restore');await p.evaluate(h=>window.__storeResize(h,h),height);await verify();
+  for(const cat of ['themes','categories','mine','discover']){await nav.locator('[data-category="'+cat+'"]').tap();await p.waitForFunction(cat=>document.querySelector('#categoryNav button.active')?.dataset.category===cat,cat);await verify();}
+  await hit.tap();await p.waitForURL('**/index.html');assert.deepEqual(errors,[]);console.log('PASS original market four tabs and home return',apple?'WebKit':'Chromium',width,JSON.stringify(normal));
+ }finally{await ctx.close();}
+}}finally{await browser.close();await server.close();}

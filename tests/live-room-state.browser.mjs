@@ -89,7 +89,7 @@ try {
   await page.getByText('主播暂未连接回复服务').waitFor();
   check('未连服务不会以主播身份显示套话', await page.locator('#chatStream .bubble.host').count()===0);
   await page.evaluate(() => {
-    localStorage.setItem('api_profiles_v1', JSON.stringify([{id:'live-test',apiKey:'synthetic-not-real',model:'live-active-test'}]));
+    localStorage.setItem('api_profiles_v1', JSON.stringify([{id:'live-test',apiKey:'synthetic-not-real',baseUrl:'https://fixture.invalid/v1',model:'live-active-test'}]));
     localStorage.setItem('api_active_profile','live-test');
     window.PhoneAPI.complete = async opts => {
       opts.verifyDispatch();

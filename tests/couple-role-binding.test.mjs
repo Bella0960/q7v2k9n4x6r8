@@ -29,7 +29,151 @@ test('情侣空间直接使用最终增强原稿：仅允许已登记的适配�
   let normalized = page;
   normalized = normalized.replace('<script src="../shared/js/phone/phone_storage.js?v=20261218a"></script>\n', '');
   normalized = normalized.replace('<script src="../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>\n', '');
+  normalized = normalized.replace('<script src="../shared/js/phone/couple-ai-invitation.js"></script>\n', '');
   normalized = normalized.replace('\n<script src="./couple-adapter.js?v=20261218a"></script>', '');
+  // 仅正式入口静态空态/失效保护允许变化；样稿原文逐字还原再比较。
+  const neutralized = [
+  [
+    "    $('profileSave').addEventListener('click',()=>{\n      if(!window.__maoCoupleAdapterReady) return;\n      const next = {\n        nameA:$('profileNameA').value.trim() || 'AKI',\n        nickA:$('profileNickA').value.trim(),\n        bioA:$('profileBioA').value.trim(),\n        nameB:$('profileNameB').value.trim() || 'UNA',\n        nickB:$('profileNickB').value.trim(),\n        bioB:$('profileBioB').value.trim(),\n        startDate:$('profileStartDate').value,\n        anniversary:$('profileAnniversary').value\n      };\n      if(next.startDate && next.startDate > todayISO()){\n        alert('在一起的日期不能晚于今天。'); return;\n      }\n      try{\n        localStorage.setItem(STORE_KEY,JSON.stringify(next));\n        const check = JSON.parse(localStorage.getItem(STORE_KEY)||'null');\n        if(!check || check.nameA!==next.nameA || check.nameB!==next.nameB) throw new Error('save verify failed');\n        profile = next;\n        render();\n        closeEditor();\n      }catch(e){alert('资料没有保存成功，请检查浏览器存储空间后重试。');}\n    });",
+    "    // 正式资料保存由角色隔离适配层独占；加载失败时不写样机档案。\n    $('profileSave').addEventListener('click',()=>{});"
+  ],
+  [
+    "    function persistWishState(){\n      try{\n        const items = [...document.querySelectorAll('.todo-item')].map(el=>({\n          text:el.querySelector('.todo-text')?.childNodes[0]?.textContent?.trim() || el.innerText.trim(),\n          done:el.classList.contains('done')\n        }));\n        localStorage.setItem('maoer_our_space_wishes_v1',JSON.stringify(items));\n      }catch(e){}\n    }\n    try{\n      const savedWishes = JSON.parse(localStorage.getItem('maoer_our_space_wishes_v1')||'null');\n      if(Array.isArray(savedWishes) && savedWishes.length){\n        const list = document.querySelectorAll('.todo-item');\n        savedWishes.slice(0,list.length).forEach((w,i)=>{if(w.done)list[i].classList.add('done');else list[i].classList.remove('done');});\n      }\n    }catch(e){}\n    document.querySelectorAll('.todo-item').forEach(el=>el.addEventListener('click',()=>setTimeout(persistWishState,0)));\n",
+    "    // 正式心愿由角色隔离适配层独占读写，不再读写全局样机键。\n"
+  ],
+  [
+    "item.addEventListener('click',()=>{item.classList.toggle('done');box.textContent=item.classList.contains('done')?'[ ✓ ]':'[  ]';persistWishState();});",
+    "item.addEventListener('click',()=>{item.classList.toggle('done');box.textContent=item.classList.contains('done')?'[ ✓ ]':'[  ]';});"
+  ],
+  [
+    "          form.remove();persistWishState();",
+    "          form.remove();"
+  ],
+  [
+    "    window.transmitInvite=function(btn){\n      if(!window.__maoCoupleAdapterReady){$('inviteStatus').textContent='邀请暂不可用，未发送';return;}\n      const identities=renderInvitePeople();\n      const payload={\n        type:'couple_invitation',\n        status:'pending',\n        createdAt:new Date().toISOString(),\n        sender:identities.me,\n        recipient:identities.partner,\n        title:'同频之约',\n        text:'邀请你与我建立双人档案。'\n      };\n      // Emit a typed event for the MAOMAO chat adapter. Standalone preview does not pretend\n      // that a real chat message was delivered when no app bridge is connected.\n      const bridgeAvailable=typeof window.maomaoSendChatMessage==='function';\n      if(bridgeAvailable){\n        Promise.resolve(window.maomaoSendChatMessage(payload)).then(result=>{\n          if(result===false) throw new Error('chat send rejected');\n          localStorage.setItem('maoer_our_space_invite_v1',JSON.stringify(payload));\n          $('inviteStatus').textContent='SENT TO CHAT · WAITING FOR ACCEPTANCE';\n          btn.textContent='[ SENT ]';\n          btn.classList.remove('waiting');\n        }).catch(()=>{\n          $('inviteStatus').textContent='NOT SENT · CHAT DELIVERY FAILED';\n          btn.textContent='[ RETRY ]';\n          btn.classList.remove('waiting');\n        });\n        return;\n      }\n      window.dispatchEvent(new CustomEvent('maomao:couple-invite',{detail:payload}));\n      localStorage.setItem('maoer_our_space_invite_preview_v1',JSON.stringify(payload));\n      $('inviteStatus').textContent='PREVIEW ONLY · CHAT BRIDGE NOT CONNECTED';\n      btn.textContent='[ PREVIEW READY ]';\n      btn.classList.remove('waiting');\n    };",
+    "    // 未加载正式适配器时，不能写预览凭证、发送旧样机事件或假报成功。\n    window.transmitInvite=function(btn){\n      $('inviteStatus').textContent='邀请暂不可用，未发送';\n    };"
+  ],
+  [
+    "LOVE LOG / EST. 2026",
+    "LOVE LOG / UNBOUND"
+  ],
+  [
+    "SAPPORO · -2°C",
+    "PRIVATE · LOCAL"
+  ],
+  [
+    "<div class=\"card-meta\">AKI / 2026</div>",
+    "<div class=\"card-meta\">MY PROFILE</div>"
+  ],
+  [
+    "<div class=\"card-meta right\">UNA / 2026</div>",
+    "<div class=\"card-meta right\">NOT CONNECTED</div>"
+  ],
+  [
+    "<div class=\"name-line name-aki\">AKI</div>",
+    "<div class=\"name-line name-aki\">我</div>"
+  ],
+  [
+    "<div class=\"name-line name-una\">UNA</div>",
+    "<div class=\"name-line name-una\">未绑定</div>"
+  ],
+  [
+    "<strong>128 <span style=\"font-size:10px; font-weight:400; color:var(--muted);\">DAYS</span></strong>",
+    "<strong>—</strong>"
+  ],
+  [
+    "<div class=\"progress-track\"><div class=\"progress-fill\"></div></div>",
+    "<div class=\"progress-track\"><div class=\"progress-fill\" style=\"width:0%\"></div></div>"
+  ],
+  [
+    "<span>NEXT TARGET</span><br>\n        <span style=\"font-family: var(--serif); font-size: 11px; color: var(--body);\">520 DAYS</span>",
+    "<span>STATUS</span><br>\n        <span style=\"font-family: var(--serif); font-size: 11px; color: var(--body);\">未绑定</span>"
+  ],
+  [
+    "      <div class=\"todo-item\" onclick=\"this.classList.toggle('done')\">\n        <span class=\"todo-box\">[  ]</span>\n        <span class=\"todo-text\">去北海道看一场真正的雪<span class=\"todo-tag\">[ 旅行 ]</span></span>\n      </div>\n      <div class=\"todo-item done\" onclick=\"this.classList.toggle('done')\">\n        <span class=\"todo-box\">[ ✓ ]</span>\n        <span class=\"todo-text\">在街角咖啡馆一起喝拿铁<span class=\"todo-tag\">[ 日常 ]</span></span>\n      </div>",
+    "      <!-- 正式心愿由已验证的角色档案填充 -->"
+  ],
+  [
+    "      <div class=\"log-item\">\n        <span class=\"log-name\">初雪的日子</span>\n        <span class=\"log-val\">2026.11.12</span>\n      </div>\n      <div class=\"log-item\">\n        <span class=\"log-name\">双人同频状态 <span class=\"pulse-dot\"></span></span>\n        <span class=\"log-val\">在听歌 / 同在</span>\n      </div>",
+    "      <div class=\"log-item\">\n        <span class=\"log-name\">双人同频状态</span>\n        <span class=\"log-val\">未绑定</span>\n      </div>"
+  ],
+  [
+    "placeholder=\"AKI\"",
+    "placeholder=\"输入名字\""
+  ],
+  [
+    "placeholder=\"UNA\"",
+    "placeholder=\"输入角色名字\""
+  ],
+  [
+    "<div class=\"invite-avatar\" id=\"inviteAvatarMe\">我</div>",
+    "<div class=\"invite-avatar\" id=\"inviteAvatarMe\"></div>"
+  ],
+  [
+    "<div class=\"invite-avatar\" id=\"inviteAvatarPartner\">TA</div>",
+    "<div class=\"invite-avatar\" id=\"inviteAvatarPartner\"></div>"
+  ],
+  [
+    "<span id=\"inviteNamePartner\">PARTNER</span>",
+    "<span id=\"inviteNamePartner\">未选定接收方</span>"
+  ],
+  [
+    "<div class=\"invite-status\" id=\"inviteStatus\">INVITATION READY · WAITING TO SEND</div>",
+    "<div class=\"invite-status\" id=\"inviteStatus\">邀请尚未发送</div>"
+  ],
+  [
+    "<span class=\"invite-date\">EST. 2026 · FOREVER</span>",
+    "<span class=\"invite-date\">INVITATION · UNSENT</span>"
+  ],
+  [
+    "<span class=\"invite-countdown\">AWAITING YOUR VOW</span>",
+    "<span class=\"invite-countdown\">AWAITING ROLE DECISION</span>"
+  ],
+  [
+    "<button class=\"invite-btn\" id=\"transmitBtn\" onclick=\"transmitInvite(this)\">",
+    "<button class=\"invite-btn\" id=\"transmitBtn\" onclick=\"transmitInvite(this)\" disabled>"
+  ],
+  [
+    "  setTimeout(typeQuote, 1000);",
+    "  // 正式页面不启动样稿虚构语录。"
+  ],
+  [
+    "    render();\n  })();",
+    "    // 正式页面等待适配层读取实际账号、角色与绑定状态。\n  })();"
+  ],
+  [
+    "    function openEditor(){\n",
+    "    function openEditor(){\n      if(!window.__maoCoupleAdapterReady) return;\n"
+  ],
+  [
+    "    $('profileSave').addEventListener('click',()=>{\n",
+    "    $('profileSave').addEventListener('click',()=>{\n      if(!window.__maoCoupleAdapterReady) return;\n"
+  ],
+  [
+    "      wishAdd.addEventListener('click',()=>{\n",
+    "      wishAdd.addEventListener('click',()=>{\n        if(!window.__maoCoupleAdapterReady) return;\n"
+  ],
+  [
+    "    window.openInvite=function(){\n      renderInvitePeople();",
+    "    window.openInvite=function(){\n      if(!window.__maoCoupleAdapterReady){if(typeof originalOpen==='function')originalOpen();$('inviteStatus').textContent='邀请暂不可用，未发送';return;}\n      renderInvitePeople();"
+  ],
+  [
+    "    window.transmitInvite=function(btn){\n      const identities=renderInvitePeople();",
+    "    window.transmitInvite=function(btn){\n      if(!window.__maoCoupleAdapterReady){$('inviteStatus').textContent='邀请暂不可用，未发送';return;}\n      const identities=renderInvitePeople();"
+  ],
+  [
+    "    renderInvitePeople();\n  })();",
+    "    // 正式页面由适配层绘制真实邀请对象。\n  })();"
+  ],
+  [
+    "  function transmitInvite(btn) {\n    btn.innerText = '[ AWAITING VOW... ]';\n    btn.classList.add('waiting');\n    setTimeout(() => {\n      if(document.getElementById('inviteOverlay').classList.contains('active')) {\n        btn.innerText = '[ BOUND ]';\n        btn.classList.remove('waiting');\n        btn.style.color = 'var(--accent)';\n        btn.style.borderColor = 'var(--accent)';\n        setTimeout(() => {\n           closeInvite();\n           alert('对方已签下誓约，同频档案已建立。');\n        }, 1000);\n      }\n    }, 3000);\n  }",
+    "  function transmitInvite(btn) {\n    document.getElementById('inviteStatus').textContent = '邀请暂不可用，未发送';\n  }"
+  ]
+];
+  for (const [original, production] of neutralized) {
+    assert.equal(normalized.split(production).length, 2, '正式入口允许替换必须唯一');
+    normalized = normalized.replace(production, original);
+  }
   // 全站统一的平板流式适配覆盖（600×960 验收），只在 480–1100px 生效，不改原稿内容。
   normalized = normalized.replace('<style id="tablet-fluid-fit">@media (min-width:480px) and (max-width:1100px){html,body{background:#f7f7f7!important}.phone{width:100%!important;max-width:none!important;box-shadow:none!important}}</style>\n', '');
   normalized = normalized.replace('<div class="portrait" style="background-color:#dedede;background-image:none"></div>\n        <div class="card-meta">AKI / 2026</div>',
@@ -70,7 +214,7 @@ test('适配层：绑定正式角色、角色隔离键与旧存储键全部保�
   assert.ok(adapter.includes('getCurrentContactId'), '必须优先用共享当前角色');
   assert.ok(adapter.includes('validatedRoleId'), 'URL/当前角色必须校验正式角色');
   assert.equal(/roleId\s*=\s*.*\|\|\s*'default'/.test(adapter), false, '不得回落到共享 default');
-  assert.ok(adapter.includes("makeLogRow('双人同频状态', '未绑定', false)"));
+  assert.ok(adapter.includes("makeLogRow('双人同频状态', inviteRecord()?"));
   assert.doesNotMatch(adapter, /初雪的日子|在听歌|对方已签下誓约/);
 });
 
@@ -84,9 +228,10 @@ test('适配层：写失败有返回、损坏与其他标签页数据不覆盖�
 });
 
 test('适配层：无可信服务时保留邀请草稿，不写入聊天或预览状态', () => {
-  assert.ok(adapter.includes('邀请暂不可用，未发送'));
+  assert.ok(adapter.includes('邀请发送尚未确认，请重试'));
   assert.doesNotMatch(adapter, /window\.maomaoSendChatMessage\s*=|ChatHistoryAtomic\.appendIf|SENT TO CHAT|已绑定 ·/);
-  assert.match(adapter, /window\.transmitInvite = function/);
+  assert.match(adapter, /window\.transmitInvite=async function/);
+  assert.match(adapter,/invitationService\.send\(roleId\)/);
   assert.match(adapter, /!Object\.prototype\.hasOwnProperty\.call\(storedProfile, 'partnerId'\)/);
 });
 

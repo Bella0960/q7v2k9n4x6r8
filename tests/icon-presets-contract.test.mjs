@@ -23,8 +23,8 @@ test('preset metadata stays small while image copies use the existing IndexedDB 
   assert.match(iconSettings, /PRESET_LIST_KEY = 'home_icon_presets_v1'/);
   assert.match(iconSettings, /ACTIVE_PRESET_KEY = 'home_icon_active_preset_v1'/);
   assert.match(iconSettings, /PRESET_IMAGE_PREFIX = 'home_icon_preset_img_v1_'/);
-  assert.match(iconSettings, /store\.saveByKey\(presetImageKey\(presetId, snapshot\[i\]\.appId\), snapshot\[i\]\.dataUrl\)/);
-  assert.match(iconSettings, /store\.getByKey\(presetImageKey\(preset\.id, appId\)\)/);
+  assert.match(iconSettings, /store\.saveByKey\(presetImageKey\(presetId,\s*snapshot\[i\]\.appId\),\s*snapshot\[i\]\.dataUrl,\s*snapshot\[i\]\.shape\)/);
+  assert.match(iconSettings, /iconAsset\(presetImageKey\(preset\.id,\s*appId\)\)/);
   assert.match(backup, /Object\.keys\(localStorage\)/, 'preset metadata is included in the existing full localStorage backup');
   assert.match(backup, /\{ store: 'wallpapers', keyPath: null \}/, 'preset image records are included in the existing wallpaper IndexedDB backup');
 });

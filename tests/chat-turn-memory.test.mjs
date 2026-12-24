@@ -9,7 +9,7 @@ const generationStart=code.indexOf('  async function runGeneration(');
 const generationEnd=code.indexOf('  var GROUP_AUTO_TOTAL_HARD_LIMIT',generationStart);
 assert.ok(generationStart>=0&&generationEnd>generationStart);
 const generation=code.slice(generationStart,generationEnd);
-const memoryScheduleGuard='if (!regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === \'role\' && !group && !transactional && actionSource && !explicitPlan) {';
+const memoryScheduleGuard='if (!couplePlan && !regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === \'role\' && !group && !transactional && actionSource && !explicitPlan) {';
 const appendAt=generation.indexOf('else await appendMessages(generationCid, replies);');
 const guardAt=generation.indexOf(memoryScheduleGuard);
 const scheduleAt=generation.indexOf('scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);');
@@ -37,10 +37,16 @@ function fixture(){
    }},
    setTimeout:f=>jobs.push(f)
   }};
+ vm.runInNewContext(fs.readFileSync(new URL('../shared/js/phone/memory_recall.js',import.meta.url),'utf8'),{window:env.global});
+ env.global.PhoneStorage.beginMemorySummary=()=>async(list)=>{saved.splice(0,saved.length,...list);return true};
  const run=vm.runInNewContext(fn+'scheduleTurnMemory',env);
  return {db,calls,saved,run:(u=msg,r=[reply])=>run('role','A',u,r),enable:()=>db.set('chat_turn_memory_optin_v1_role','1'),
   flush:async()=>{while(jobs.length){jobs.shift()();await new Promise(setImmediate);}},setRaw:v=>raw=v,
-  changeAccount:()=>{identity='B';scope.accountId='B';},setHistory:v=>history=v};
+  changeAccount:()=>{identity='B';scope.accountId='B';},setHistory:v=>history=v,
+  enableDaily:at=>{db.set('chat_daily_memory_optin_v1_role',JSON.stringify({version:1,role:'role',account:'A',startAt:at}));db.set('chat_turn_memory_optin_v1_role','1')},
+  setHidden:()=>{env.global.document={visibilityState:'hidden'}},
+  rejectCommit:()=>{env.global.PhoneStorage.beginMemorySummary=()=>async()=>false}
+ };
 }
 test('default off; enabled canonical completed turn writes scoped, pending extraction exactly once',async()=>{
  const f=fixture(); f.run();await f.flush();assert.equal(f.calls.length,0);
@@ -49,7 +55,7 @@ test('default off; enabled canonical completed turn writes scoped, pending extra
  f.enable();f.run();await f.flush();assert.equal(f.calls.length,1);
  assert.deepEqual(JSON.parse(f.calls[0].user),{user_message:msg.text,assistant_reply:reply.text,existing_memories:['already remembered']});
  const row=f.saved.at(-1);assert.equal(row.accountId,'A');assert.equal(row.sourceRoleId,'role');
- assert.equal(row.sourceTurnId,'u1');assert.equal(row.status,'pending');assert.equal(row.memoryType,'relationship');
+ assert.equal(row.source,'daily-summary');assert.equal(row.status,'pending');assert.equal(row.category,'plot');assert.deepEqual(JSON.stringify(row.evidence.map(e=>e.id)),JSON.stringify(['u1','r1']));
  f.run();await f.flush();assert.equal(f.calls.length,1);
 });
 test('strict no-memory and malformed JSON, absent committed reply, and switched account never save',async()=>{
@@ -60,4 +66,60 @@ test('strict no-memory and malformed JSON, absent committed reply, and switched 
  const stale=fixture();stale.enable();stale.setRaw(()=>{stale.changeAccount();return JSON.stringify({has_memory:true,memories:[memory]});});
  stale.run();await stale.flush();assert.equal(stale.calls.length,1);assert.equal(stale.saved.length,0);
  const privateOnly=fixture();privateOnly.enable();privateOnly.run({...msg,hiddenInV21:true});await privateOnly.flush();assert.equal(privateOnly.calls.length,0);
+});
+test('separately confirmed daily windows cover 300 fresh messages with <=12 actual calls and no per-turn rows',async()=>{
+ const f=fixture(); const now=Date.now(),start=now-500000;f.enableDaily(start);
+ const old={role:'user',type:'text',mid:'old',text:'pre-consent actual history must never leave device',time:start-100};
+ const rows=[old];let counter=0;
+ f.setRaw(()=>{
+   const p=JSON.parse(f.calls.at(-1).user);
+   assert.ok(p.messages.length<=30);
+   const source=p.messages[0];
+   const item={...memory,content:'本轮资料说明双方有一个需要持续记住的约定，具体安排尚未最终确认，需要下一次再商议落实。'+String(++counter),evidence:[{n:1,quote:source.text}]};
+   return JSON.stringify({has_memory:true,memories:[item]});
+ });
+ for(let i=0;i<150;i++){
+   const u={role:'user',type:'text',mid:'u'+i,text:'真正需要整理的事项 '+i,time:start+i*100+1};
+   const r={role:'assistant',mid:'r'+i,text:'角色对该事项回应 '+i,time:start+i*100+2};
+   rows.push(u,r);f.setHistory(rows);f.run(u,[r]);await f.flush();
+ }
+ assert.ok(f.calls.length>=10&&f.calls.length<=12);
+ assert.ok(f.calls.every(c=>!c.user.includes(old.text)));
+ const journal=JSON.parse(f.db.get('chat_turn_memory_done_v1_role'));
+ const union=new Set(journal.flatMap(x=>x.covered||[]).map(x=>x.id));
+ assert.ok(union.size>=280&&union.size<=300);
+ assert.equal(f.saved.length,1);
+ assert.equal(f.saved[0].source,'daily-summary');
+ assert.ok(!f.saved[0].content.includes(old.text));
+ assert.ok(f.saved[0].content.length<=1000);
+ assert.equal(f.saved[0].status,'pending');
+ const before=f.calls.length; f.run(rows.at(-2),[rows.at(-1)]);await f.flush();assert.equal(f.calls.length,before);
+});
+test('daily failures leave no successful coverage and never recur in a hidden page',async()=>{
+ const f=fixture();const start=Date.now()-1000;
+ const a={...msg,time:start+1},b={...reply,time:start+2};f.setHistory([a,b]);f.enableDaily(start);
+ f.setRaw(()=>JSON.stringify({has_memory:true,memories:[{...memory,evidence:[{n:9,quote:'wrong'}]}]}));
+ f.run(a,[b]);await f.flush();assert.equal(f.calls.length,1);assert.equal(f.saved.length,0);
+ assert.ok(!JSON.parse(f.db.get('chat_turn_memory_done_v1_role'))[0].covered);
+ f.setHidden();f.run({...a,mid:'new'},[{...b,mid:'new-reply'}]);await f.flush();assert.equal(f.calls.length,1);
+});
+test('a new foreground turn after midnight flushes the previous day tail separately from current day',async()=>{
+ const f=fixture(),today=new Date();today.setHours(0,0,0,0);
+ const midnight=today.getTime(),oldTime=midnight-3000,newTime=midnight+1;
+ const oldUser={...msg,mid:'old-u',text:'昨天发生了独立的重要事情',time:oldTime};
+ const oldReply={...reply,mid:'old-r',time:oldTime+1};
+ const user={...msg,mid:'today-u',text:'今天讨论另一件事情',time:newTime};
+ const response={...reply,mid:'today-r',time:newTime+1};
+ const u2={...user,mid:'today-u2',time:newTime+2},r2={...response,mid:'today-r2',time:newTime+3};
+ f.setHistory([oldUser,oldReply,user,response]);f.enableDaily(oldTime-1);
+ f.setRaw(()=>{
+   const p=JSON.parse(f.calls.at(-1).user);
+   return JSON.stringify({has_memory:true,memories:[{...memory,content:p.messages[0].text.startsWith('昨天')?
+     '用户和角色昨日谈到另一件有长远价值的事情，直到今天仍需核对后续安排及实际落实情况。':
+     '今天讨论一项新的具体计划，双方均没有确认最终方案，将在双方准备完成后继续沟通落实。',evidence:[{n:1,quote:p.messages[0].text}]}]});
+ });
+ f.run(user,[response]);await f.flush();
+ f.setHistory([oldUser,oldReply,user,response,u2,r2]);f.run(u2,[r2]);await f.flush();
+ assert.equal(f.saved.length,2);assert.notEqual(f.saved[0].episodeDay,f.saved[1].episodeDay);
+ assert.equal(f.calls.length,2);assert.ok(JSON.parse(f.calls[0].user).messages.every(x=>!x.text.includes('今天')));
 });
