@@ -119,3 +119,18 @@ html[data-workbench-v2] .edit-section-rail .edit-section-link{border-radius:9px;
 .css-exchange{margin:24px 0 14px;min-width:0;scroll-margin-top:52px}.css-exchange p{font:11px/1.7 serif;color:#777;margin:7px 0 10px}.css-exchange textarea{scroll-margin-top:52px;display:block;width:100%;max-width:100%;min-width:0;min-height:132px;max-height:45vh;resize:vertical;box-sizing:border-box;padding:12px;border:1px solid #d6d6d6;border-radius:10px;background:#fafafa;color:#444;font:12px/1.65 'Courier New',monospace;white-space:pre;overflow:auto;outline:none;tab-size:2;-webkit-text-size-adjust:100%}.css-exchange textarea:focus{border-color:#aaa}.css-exchange-actions{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:8px 0}.css-exchange-actions button,.css-exchange .subsection-head button{border:0;background:transparent;padding:8px 0;min-height:36px;font:12px serif;color:#555}.css-exchange output{display:block;min-height:16px;font:11px/1.6 serif;color:#666;overflow-wrap:anywhere}
 
 .css-exchange>summary{display:flex;align-items:center;gap:8px;list-style:none;min-height:44px;cursor:pointer;color:#333;font:14px serif}.css-exchange>summary::-webkit-details-marker{display:none}.css-exchange>summary small{font:10px serif;color:#777;margin-left:auto}.css-exchange>summary:after{content:'[ + ]';font:10px 'Courier New',monospace;color:#888}.css-exchange[open]>summary:after{content:'[ − ]'}
+/* Compact code exchange: two clear actions, one empty paste surface. */
+html[data-workbench-v2] .css-exchange{margin:9px 0 15px}
+.css-exchange .code-primary,.card-exchange .code-primary,.cw-code .code-primary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+.css-exchange .code-primary button{min-height:44px;border:0;border-radius:9px;background:#e9e9e9;color:#333;font:13px serif}
+.css-exchange .code-primary button:last-child{background:#333;color:#fff}
+.css-exchange textarea{min-height:100px;height:112px;border:0;border-radius:10px;background:#eeeeee;white-space:pre-wrap;overflow-wrap:anywhere}
+.css-exchange textarea:focus{outline:1px solid #aaa}
+.css-exchange output{margin-top:6px}
+.css-exchange-actions{justify-content:space-between;gap:5px 10px;margin:3px 0}
+.css-exchange-actions button{min-height:44px}
+html[data-workbench-v2][data-code-mode="1"] .preview-area .preview-surface:not(.wb-float-window){height:clamp(142px,22dvh,200px)}
+html[data-workbench-v2][data-code-mode="1"] #previewSurface[data-native-messages=true] .mock-messages{gap:13px!important;padding-block:9px}
+
+html[data-workbench-v2][data-code-mode="1"] .edit-section-rail{position:static}
+html[data-workbench-v2] .css-exchange textarea{scroll-margin-top:0}

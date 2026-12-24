@@ -88,7 +88,7 @@
   drafts.detail=detailDraft(state);
   var tab = 'list', scope = 'global', noticeTimer, chosenImageSlot = null;
   var photoLeases = Object.create(null), previewAway=false;
-  var bubbleDraftChanged=false;
+  var bubbleDraftChanged=false,codeInput=null;
   var imageFields = {list:[['coverImage','聊天主页封面','封面图片'],['listImage','聊天卡片底纸','列表图片']], detail:[['chatImage','聊天背景图','背景图片']]};
   var $ = function (id) { return document.getElementById(id); };
   function toast(message) {
@@ -376,6 +376,7 @@
     });
   }
   function setTab(next) {
+    if(codeInput&&next!==tab){codeInput.flush();codeInput.show('',true);exchangeStatus('仅编辑当前区域的代码，其他区域不会改变。');}
     tab=next;document.documentElement.dataset.edition=next;
     $('editionIndex').textContent=next==='list'?'01':next==='detail'?'02':'03';
     $('editionEnglish').textContent=next==='list'?'Index.':next==='detail'?'Dialogue.':'Forms.';
@@ -391,6 +392,7 @@
     $('editor').scrollTop=0;drawFields();drawPreview();renderImageSlots();renderPresets();
   }
   function saveCurrent() {
+    if(codeInput&&!codeInput.flush()){toast('请先修正代码；没有应用旧草稿');return;}
     if(tab==='bubble'){
       if(!window.MaoBubbleStyle){toast('聊天美化模块未加载');return;}
       if(modern&&!hasAppliedBubbleStyle()&&!bubbleDraftChanged){toast('当前已使用新版原始样式，无需覆盖');return;}
@@ -403,6 +405,7 @@
       state=api.read();
     }
     toast('已应用，重新打开聊天即可查看');
+    if($('cssExchange').open)exchangeStatus('已应用到聊天。');
     try{window.dispatchEvent(new CustomEvent('maomao:chat-theme-change',{detail:{source:'theme-studio',tab:tab,scope:scope}}));}catch(e){}
   }
   function disableCurrent() {
@@ -445,61 +448,78 @@
   function exportJSON() {
     makeDownload('theme-studio.json',JSON.stringify(exportObject(),null,2),'application/json');
   }
-  function serializeCSS() {
-    var rows=['/* 主题工作台可重新导入的变量配置；不会执行陌生 CSS。 */',':root {'];
+  function serializeCSS(selected) {
+    var label={list:'聊天主页',detail:'聊天详情',bubble:'聊天气泡'};var rows=['/* '+(label[selected]||'全套聊天')+'：请 AI 仅调整下面已有 --ts-* 变量及数值，保留变量名，不要添加选择器或脚本。 */',':root {'];
     ['list','detail'].forEach(function(group){
+      if(selected&&selected!==group)return;
       Object.keys(api.SPECS[group]).forEach(function(key){
         if(api.SPECS[group][key][0]==='asset')return; // Blob bytes never exported as CSS.
         rows.push('  --ts-'+group+'-'+api.cssKey(key)+': '+cssValue(group,key)+';');
       });
     });
-    BUBBLE.forEach(function(field){
+    if(!selected||selected==='bubble')BUBBLE.forEach(function(field){
       var value=drafts.bubble[field[0]];
       rows.push('  --ts-bubble-'+api.cssKey(field[0])+': '+value+(field[2]==='number'?(field[6]||''):'')+';');
     });
     rows.push('}');
     return rows.join('\n');
   }
-  function exportCSS() {makeDownload('theme-studio.css',serializeCSS(),'text/css');}
+  function exportCSS() {makeDownload('mao-chat-'+({list:'home',detail:'detail',bubble:'bubble'}[tab])+'.css',serializeCSS(tab),'text/css');}
   function exchangeStatus(message){$('cssExchangeStatus').textContent=message;}
   function refreshCssText(focus){
-    $('cssExchangeText').value=serializeCSS();
-    exchangeStatus('已生成当前草稿的变量，可以复制给 AI。');
+    codeInput.show(serializeCSS(tab),true);
+    exchangeStatus('当前样式代码，可直接复制或替换。');
     if(focus){$('cssExchangeText').scrollIntoView({block:'center',behavior:'auto'});}
   }
   function copyCssText(){
-    var field=$('cssExchangeText'),value=field.value;
-    if(!value.trim()){exchangeStatus('还没有代码，请生成或粘贴 CSS。');return;}
-    function fallback(){field.focus();field.select();try{if(document.execCommand('copy')){exchangeStatus('已复制 CSS');return;}}catch(e){}exchangeStatus('代码已选中，长按即可复制。');}
-    if(navigator.clipboard?.writeText){navigator.clipboard.writeText(value).then(function(){exchangeStatus('已复制 CSS');},fallback);}else fallback();
+    var field=$('cssExchangeText'),value=serializeCSS(tab);
+    function fallback(){
+      var temp=document.createElement('textarea');temp.value=value;temp.readOnly=true;temp.style.cssText='position:fixed;left:0;top:0;opacity:0;pointer-events:none';
+      document.body.appendChild(temp);temp.select();var copied=false;try{copied=document.execCommand('copy');}catch(e){}finally{temp.remove();}
+      exchangeStatus(copied?'已复制，可以发给 AI。':'自动复制不可用，点「查看当前代码」后长按复制。');
+    }
+    if(navigator.clipboard?.writeText){navigator.clipboard.writeText(value).then(function(){exchangeStatus('已复制，可以发给 AI。');},fallback);}else fallback();
   }
-  function importCssText(){
-    try{var count=unpackImport($('cssExchangeText').value,'pasted.css');
+  function previewCssText(source){
+    try{var count=unpackImport(source,'pasted.css',true);
       drawFields();drawPreview();renderImageSlots();
-      exchangeStatus('已导入 '+count+' 项兼容变量到草稿，未应用。请切换各区域检查，再点「应用到聊天」。');
-      toast('已导入草稿，未应用');
-    }catch(error){exchangeStatus(error&&error.message||'导入失败，原草稿不变');}
+      exchangeStatus('已预览 '+count+' 项 · 当前区域，确认后应用。'+(ignoredCode?' 其他区域或不支持的规则未导入。':''));
+      return true;
+    }catch(error){exchangeStatus(error&&error.message||'导入失败，原草稿不变');return false;}
   }
+  var ignoredCode=0;
+  codeInput=window.MaoWorkbenchCodeInput.attach({field:$('cssExchangeText'),paste:$('importCssText'),ready:function(){return !window.__MAO_ACCOUNT_SCOPE__||window.__MAO_ACCOUNT_SCOPE__.ready===true;},lease:function(){return scope+'|'+tab+'|'+(window.__MAO_ACCOUNT_SCOPE__?.accountId||'');},status:exchangeStatus,parse:previewCssText});
+  $('cssExchange').addEventListener('toggle',function(){if(this.open)document.documentElement.dataset.codeMode='1';else{delete document.documentElement.dataset.codeMode;codeInput.flush();}});
 
-  function unpackImport(text,filename) {
+  function unpackImport(text,filename,track) {
     if(text.length>65536)throw new Error('文件过大（最多 64KB）');
     if(/\.css$/i.test(filename)){
       text=text.replace(/\/\*[\s\S]*?\*\//g,' ');
       if(text.includes('/*')||text.includes('*/'))throw new Error('CSS 注释没有闭合，草稿未变更');
-      var found=0,changes=[],match,regex=/--ts-(list|detail|bubble)-([a-z0-9-]+)\s*:\s*([^;{}]+);/gi;
+      ignoredCode=0;var found=0,changes=[],match,regex=/--ts-(list|detail|bubble)-([a-z0-9-]+)\s*:\s*([^;{}]+)(?:;|(?=})|$)/gi;
       while((match=regex.exec(text))){
         var group=match[1].toLowerCase(),key=match[2].replace(/-([a-z])/g,function(_,c){return c.toUpperCase();});
         var defs=group==='bubble'?BUBBLE.map(function(p){return [p[0],p[2],p[4],p[5],p[3]];}):Object.keys(api.SPECS[group]).map(function(k){var s=api.SPECS[group][k];return [k,s[0],s[2],s[3],s[1]];});
-        var d=defs.filter(function(def){return def[0]===key;})[0];if(!d)continue;
+        var d=defs.filter(function(def){return def[0]===key;})[0];if(!d||(track&&group!==tab)){ignoredCode++;continue;}
         var value=match[3].trim();
-        if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value)){changes.push([group,key,value]);found++;}
-        else if(d[1]==='choice'&&d[2].includes(value)){changes.push([group,key,value]);found++;}
+        var checked;
+        if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value))checked=value;
+        else if(d[1]==='choice'&&d[2].includes(value))checked=value;
         else if(d[1]==='number'&&/^-?\d+(?:\.\d+)?(?:px|%)?$/.test(value)){
-          var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3]){changes.push([group,key,number]);found++;}
+          var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3])checked=number;
         }
+        if(checked===undefined){if(track)throw Error('参数 --ts-'+group+'-'+match[2]+' 无效或超出范围，原草稿保留。');ignoredCode++;continue;}
+        changes.push([group,key,checked]);found++;
       }
-      if(!found)throw new Error('未找到兼容的 --ts-* 变量，请使用 JSON 或工作台导出的 CSS');
-      changes.forEach(function(row){drafts[row[0]][row[1]]=row[2];if(row[0]==='bubble')bubbleDraftChanged=true;});return found;
+      if(!found)throw new Error(track?'未找到当前区域兼容的 --ts-* 变量，请使用当前区域复制的代码；其他区域不会改变。':'未找到兼容的 --ts-* 变量，请使用 JSON 或工作台导出的 CSS');
+      if(track){
+        var extras=text.replace(regex,'').replace(/:root\s*\{|\}/g,'').trim();if(extras)ignoredCode++;
+      }
+      changes.forEach(function(row){
+        var old=drafts[row[0]][row[1]],diff=String(old).toLowerCase()!==String(row[2]).toLowerCase();
+        drafts[row[0]][row[1]]=row[2];
+        if(row[0]==='bubble'&&(diff||!track))bubbleDraftChanged=true;
+      });return found;
     }else{
       var value=JSON.parse(text);
       if(value.format!=='maomao-theme-studio'||value.version!==1)throw new Error('主题格式不兼容');
@@ -529,14 +549,14 @@
     var button=event.target.closest('[data-tab]');if(button)setTab(button.dataset.tab);
   });
   $('bubbleScope').addEventListener('change',function(){
-    scope=this.value;loadBubble();drawFields();drawPreview();
+    codeInput.cancel();codeInput.show('',true);scope=this.value;loadBubble();drawFields();drawPreview();exchangeStatus('应用范围已切换，请粘贴该范围的代码。');
   });
   $('applyButton').addEventListener('click',saveCurrent);
   $('disableButton').addEventListener('click',disableCurrent);
   $('savePreset').addEventListener('click',storePreset);
   $('restoreDraft').addEventListener('click',function(){
     var saved=api.read();
-    if(tab==='bubble')loadBubble();else drafts[tab]=tab==='detail'?detailDraft(saved):api.clean(tab,saved[tab]);
+    if(tab==='bubble')loadBubble();else drafts[tab]=tab==='detail'?detailDraft(saved):api.clean(tab,saved[tab]);codeInput.show('',true);
     drawFields();drawPreview();renderImageSlots();toast('已还原到最后保存的配置');
   });
   $('exportButton').addEventListener('click',exportJSON);
@@ -544,14 +564,15 @@
   $('openCssExchange').addEventListener('click',function(){var panel=$('cssExchange');panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});});
   $('refreshCssText').addEventListener('click',function(){refreshCssText(false);});
   $('copyCssText').addEventListener('click',copyCssText);
-  $('importCssText').addEventListener('click',importCssText);
+  $('importCssFile').addEventListener('click',function(){$('importFile').click();});
   $('downloadCssText').addEventListener('click',exportCSS);
   $('importButton').addEventListener('click',function(){$('importFile').click();});
   $('importFile').addEventListener('change',function(){
-    var file=this.files&&this.files[0];if(!file)return;
+    var file=this.files&&this.files[0],fileTab=tab,fileScope=scope,fileAccount=window.__MAO_ACCOUNT_SCOPE__?.accountId;if(!file)return;
     if(file.size>65536){toast('文件过大（最多 64KB）');this.value='';return;}
     file.text().then(function(text){
-      unpackImport(text,file.name);drawFields();drawPreview();renderImageSlots();toast('导入成功，请分别检查并应用各区域');
+      if(fileTab!==tab||fileScope!==scope||fileAccount!==window.__MAO_ACCOUNT_SCOPE__?.accountId){toast('区域已切换，未导入文件');return;}
+      if(/\.css$/i.test(file.name)){$('cssExchange').open=true;codeInput.show(text,false);if(codeInput.flush())toast('导入成功，预览已更新');}else{unpackImport(text,file.name);drawFields();drawPreview();renderImageSlots();toast('导入成功，请分别检查并应用各区域');}
     }).catch(function(error){toast(error && error.message ? error.message : '导入失败');});
     this.value='';
   });
@@ -582,6 +603,6 @@
   var entryParams=new URLSearchParams(location.search);
   if(entryParams.get('workbench')==='1'){var back=document.querySelector('a.back');if(back){back.href='workbench.html';back.setAttribute('aria-label','返回美化工作台');}}
   var requestedPanel=entryParams.get('panel');
-  populateScopes();loadBubble();setTab(['list','detail','bubble'].includes(requestedPanel)?requestedPanel:'list');refreshCssText(false);
+  populateScopes();loadBubble();setTab(['list','detail','bubble'].includes(requestedPanel)?requestedPanel:'list');codeInput.show('',true);exchangeStatus('在此粘贴 AI 返回的代码，自动预览。');
   if(window.MaoWorkbenchPreview)window.MaoWorkbenchPreview.install({preview:'#previewSurface',controls:'.preview-caption'});
 })();

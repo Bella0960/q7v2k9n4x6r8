@@ -9,3 +9,15 @@
 .cw-preview:has(.mao-custom-specimen[data-cw-height="4"]){height:auto;min-height:150px;aspect-ratio:1/1;max-height:270px;margin:auto}
 .cw-preview .mao-custom-specimen[data-cw-height="4"]{width:min(100%,258px);height:auto;aspect-ratio:1/1}
 .cw-code{padding:0 0 16px 26px;min-width:0}.cw-code textarea{display:block;min-height:120px;max-height:36vh;margin-top:10px;padding:10px;border:1px solid #d4d4d4;border-radius:6px;color:#444;background:#fafafa;font:12px/1.6 var(--mono);white-space:pre;overflow:auto;resize:vertical}.cw-code-actions{display:flex;gap:5px 14px;flex-wrap:wrap;margin:5px 0 10px}.cw-code-actions button{min-height:38px;padding:0;color:#555;font:12px var(--serif)}.cw-code output{display:block;color:#777;font:11px/1.5 var(--serif);overflow-wrap:anywhere}
+.cw-code{padding-left:0}
+.cw-code .code-primary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+.cw-code .code-primary button{min-height:44px;border:0;border-radius:9px;background:#e9e9e9;color:#333;font:13px var(--serif)}
+.cw-code .code-primary button:last-child{background:#333;color:#fff}
+.cw-code textarea{width:100%;min-height:100px;height:112px;border:0;border-radius:10px;background:#eeeeee;white-space:pre-wrap;overflow-wrap:anywhere}
+.cw-code textarea:focus{outline:1px solid #aaa}
+.cw-code-actions{justify-content:space-between;gap:5px 10px;margin:4px 0}
+.cw-code-actions button{min-height:44px}
+/* WebKit may size an auto-height flex parent from the small specimen before
+   resolving the large aspect ratio. Reserve the true docked large footprint. */
+.cw-preview-layout:has(> #cwPreview .mao-custom-specimen[data-cw-height="4"]){min-height:270px}
+.cw-preview-layout > #cwPreview:has(.mao-custom-specimen[data-cw-height="4"]){height:270px;min-height:270px;aspect-ratio:auto}

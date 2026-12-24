@@ -530,7 +530,7 @@
 
     <!-- ============ Tab 1：可视化调节 ============ -->
     <div class="tab-view" id="tabVisual">
-      <div style="display:flex;justify-content:flex-end;margin:8px 22px 4px"><a href="../theme-studio/message-cards.html?workbench=1&amp;from=advanced" style="font:11px serif;color:#777;text-decoration:none;border-bottom:1px solid #bbb;padding:7px 0">消息组件 / 编辑</a></div>
+      <div class="vb-component-link" style="display:flex;justify-content:flex-end;margin:8px 22px 4px"><a href="../theme-studio/message-cards.html?workbench=1&amp;from=advanced" style="font:11px serif;color:#777;text-decoration:none;border-bottom:1px solid #bbb;padding:7px 0">消息组件 / 编辑</a></div>
       <div class="vb-preview-bar">
         <div class="vb-preview-modes" id="vbPreviewModes" role="group" aria-label="切换预览模式">
           <div class="vb-preview-mode-buttons">
@@ -1350,7 +1350,92 @@ window.addEventListener('pageshow',renderList);
   var currentScope = 'global';
   var draft = null, nativeUntouched = null;
   var modern = document.documentElement.dataset.workbenchV2==='1';
-  if(modern)document.querySelectorAll('#tabVisual details[open]').forEach(function(section){section.open=false;});
+  // The modern workbench is a different editor presentation, not a copy of
+  // the old screen. Reparent the existing control nodes (never clone or
+  // rename them) so the same draft, handlers and compatibility fields remain.
+  function layoutAdvancedWorkbench(){
+    var panel=document.getElementById('tabVisual'),settings=document.getElementById('vbSettingsScroll');
+    var container=settings.querySelector('.vb-advanced'),scope=document.getElementById('vbScope').parentNode;
+    var modeBar=panel.querySelector('.vb-preview-bar'),side=container.querySelector('.vb-advanced-sides');
+    var oldFolders=Array.from(settings.querySelectorAll('details[data-mode="basic"]'));
+    var decorate=oldFolders.find(function(d){return !!d.querySelector('#vbDecorList');});
+    var background=settings.querySelector('.vb-bg'),componentLink=panel.querySelector('.vb-component-link');
+    var oldColors=settings.querySelector('.vb-colors');
+    function field(id){
+      var node=document.getElementById(id);
+      return node&&node.closest('.vb-advanced-control,.vb-advanced-field,.vb-check-field,.vb-slider,.vb-side-color-channel');
+    }
+    function addFields(body,ids){
+      ids.forEach(function(id){var node=field(id);if(node)body.appendChild(node);});
+    }
+    function group(key,title,note,ids){
+      var details=document.createElement('details');details.className='vb-advanced-card vb-workbench-group';
+      details.dataset.mode='basic';details.dataset.advancedGroup=key;
+      var summary=document.createElement('summary'),copy=document.createElement('span');
+      copy.className='vb-group-copy';
+      var name=document.createElement('span');name.className='vb-group-name';name.textContent=title;
+      var desc=document.createElement('small');desc.textContent=note;
+      copy.appendChild(name);copy.appendChild(desc);summary.appendChild(copy);details.appendChild(summary);
+      var body=document.createElement('div');body.className='vb-advanced-grid';details.appendChild(body);
+      container.appendChild(details);addFields(body,ids||[]);return body;
+    }
+    // Put the real target before the specimen, like the typed message editor.
+    scope.classList.add('vb-workbench-scope');
+    var label=document.createElement('label');label.htmlFor='vbScope';label.textContent='应用范围';
+    scope.insertBefore(label,scope.firstChild);panel.insertBefore(scope,componentLink);
+    var title=document.createElement('div');title.className='vb-preview-caption';
+    var titleLabel=document.createElement('span');titleLabel.textContent='草稿预览';title.appendChild(titleLabel);
+    componentLink.classList.add('vb-workbench-component');title.appendChild(componentLink);
+    panel.insertBefore(title,modeBar);
+    side.classList.add('vb-workbench-side');
+    side.querySelector('label > span').textContent='编辑气泡';
+    var sideNote=document.createElement('small');sideNote.className='vb-side-note';sideNote.textContent='配色、形状、文字、尾巴与阴影可分开调整';
+    side.appendChild(sideNote);
+    settings.insertBefore(side,container);
+    container.querySelector('.vb-advanced-heading').hidden=true;
+
+    group('layout','排列与间距','气泡宽度 · 左右与上下间距',['vbBubbleGap','vbBubbleGapX','vbBubbleMaxWidth','vbBubblePadding']);
+    var colors=group('colors','双方气泡配色','底色 · 字色 · 明暗 · 透明度',['vbSideOpacity','vbSideFillHue','vbSideBorderHue']);
+    colors.insertBefore(oldColors,colors.firstChild);
+    group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle']);
+    group('text','文字细节','字号 · 字体 · 行高',['vbSideFontSize','vbSideFontFamily','vbSideLineHeight']);
+    group('tail','气泡尾巴','大小 · 形状 · 颜色 · 位置',['vbSideTailSize','vbSideTailShape','vbSideTailX','vbSideTailY','vbSideTailColor']);
+    group('shadow','阴影','开关 · 颜色 · 偏移与扩散',['vbSideShadowVisible','vbSideShadowColor','vbSideShadowX','vbSideShadowY','vbSideShadowBlur','vbSideShadowSpread']);
+    group('avatar','头像与标签','大小 · 方圆 · 位置 · 小标签',['vbAvatarSize','vbAvatarRadius','vbAvatarBorderColor','vbAvatarBorderWidth','vbPartnerAvatarPos','vbMyAvatarPos','vbPartnerBadge','vbPartnerBadgeX','vbPartnerBadgeY','vbPartnerBadgeSize','vbMyBadge','vbMyBadgeX','vbMyBadgeY','vbMyBadgeSize']);
+    group('time','时间与已读','显示 · 位置 · 字号 · 日期',['vbTimeColor','vbTimeSize','vbTimeVisible','vbTimePosition','vbShowTime','vbShowDate','vbTimeShowRead','vbReadPosition']);
+    var images=group('image','图片与聊天背景','图片透明度 · 圆角 · 更换背景',['vbImageOpacity','vbImageRadius']);
+    images.appendChild(background);
+    // Keep the working decoration form and list exactly as they were.
+    decorate.dataset.advancedGroup='decor';decorate.classList.add('vb-workbench-group');
+    var oldSummary=decorate.querySelector('summary'),oldNumber=oldSummary.querySelector('.vb-card-number');
+    if(oldNumber)oldNumber.hidden=true;
+    var decorCopy=document.createElement('span');decorCopy.className='vb-group-copy';
+    var decorTitle=oldSummary.querySelector('.vb-card-title');decorTitle.classList.add('vb-group-name');
+    var decorNote=document.createElement('small');decorNote.textContent='多张图片 · 位置 · 缩放 · 透明度';
+    decorCopy.appendChild(decorTitle);decorCopy.appendChild(decorNote);oldSummary.appendChild(decorCopy);
+    container.appendChild(decorate);
+    // Future controls are never silently discarded. Unclassified controls keep
+    // their original folder and remain reachable until explicitly grouped.
+    oldFolders.forEach(function(old){if(old!==decorate&&!old.querySelector('input,select,textarea,button'))old.remove();});
+    // Exact numeric entry already belongs to the original safe slider. Keep
+    // its existing mirrored output for assistive tech and update handlers,
+    // but do not show the same value twice. The unit travels with the label.
+    if(window.MaoWorkbenchSlider){
+      settings.querySelectorAll('[data-advanced-group] input[type="range"]').forEach(function(range){
+        var wrapper=range.closest('.vb-advanced-control,.vb-slider');
+        var head=wrapper&&wrapper.querySelector('.vb-slider-head,.vb-advanced-control-head');
+        var value=head&&head.querySelector('output,.vb-val');
+        var label=head&&head.querySelector('label,.vb-name');
+        if(value&&label){
+          var unit=value.textContent.trim().match(/(px|%)$/);
+          if(unit){var tag=document.createElement('small');tag.className='vb-range-unit';tag.textContent=' '+unit[1];label.appendChild(tag);}
+          value.classList.add('vb-range-mirror');
+        }
+      });
+    }
+    settings.querySelectorAll('details[open]').forEach(function(section){section.open=false;});
+  }
+  if(modern)layoutAdvancedWorkbench();
   function nativeDraftState(){
     if(!draft)return null;
     return JSON.stringify(VISUAL_FIELDS.map(function(k){return k==='chatBg'?(draft.__chatBgStoreRef||draft.chatBg||''):draft[k];}));
@@ -2309,6 +2394,10 @@ window.addEventListener('pageshow',renderList);
   function loadVisualScope(scope) {
     releasePreviewMedia();
     currentScope = scope;
+    if(modern){
+      var componentLink=document.querySelector('.vb-workbench-component a');
+      if(componentLink)componentLink.href='../theme-studio/message-cards.html?workbench=1&from=advanced'+(scope==='global'?'':'&roleId='+encodeURIComponent(scope));
+    }
     try {
       draft = window.MaoBubbleStyle?.draft(scope==='global'?'global':'role',scope==='global'?'':scope)||ChatBeauty.resolve(scope === 'global' ? null : scope);
     } catch (e) {
@@ -2577,6 +2666,11 @@ window.addEventListener('pageshow',renderList);
     document.getElementById('tabTheme').classList.toggle('hide', tab !== 'theme');
     var headerActions = document.querySelector('.header-actions');
     var pageTitle = document.querySelector('.header .title');
+    if(modern&&headerActions){
+      var destination=tab==='visual'?document.querySelector('.phone'):document.querySelector('.header');
+      if(headerActions.parentNode!==destination)destination.appendChild(headerActions);
+      headerActions.classList.toggle('vb-workbench-dock',tab==='visual');
+    }
     if (headerActions) headerActions.style.display = tab === 'theme' ? 'none' : '';
     // The original CSS New/Cancel action is otherwise permanently hidden by .h-act-sub.
     // Keep the visual tab's approved layout and its existing preset action unchanged.

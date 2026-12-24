@@ -50,33 +50,33 @@ function exchangeReady(){var a=window.__MAO_ACCOUNT_SCOPE__;
 function codeLease(){return exchangeReady()?{account:exchangeAccount,key:key(),kind:kind,draft:current()}:null;}
 function codeLeaseMatches(lease){return !!(lease&&exchangeReady()&&lease.account===exchangeAccount&&lease.key===key()&&lease.kind===kind&&lease.draft===current());}
 function portableDraft(){if(!exchangeReady()||!exchange)return {ok:false,error:'账号或样式工具未就绪，请重新进入编辑器。'};return exchange.encode(kind,current());}
-function syncCode(){if(!$('cardExchange').open)return;
- if(!exchangeReady()){ $('cardCode').value='';codeStatus('账号未就绪或已切换，请重新进入编辑器。');return; }
- var dirty=exchangeTexts.get(key()),result=portableDraft();$('cardCode').value=dirty!==undefined?dirty:result.ok?result.source:'';
- codeStatus(dirty!==undefined?'保留此组件与范围尚未载入的代码。':result.ok?'显示当前组件可交换的样式参数。':result.error);
+function syncCode(){
+ if(!exchangeReady()){codeInput.show('',true);codeStatus('账号未就绪或已切换，请重新进入编辑器。');return;}
+ var entry=exchangeTexts.get(key());codeInput.show(entry?entry.text:'',!!(entry&&entry.valid));
+ if(entry&&!entry.valid)codeInput.flush();else codeStatus(entry?'预览已更新，确认后应用。':'在此粘贴 AI 返回的代码，自动预览。');
 }
-function readCode(){var result=portableDraft();if(!result.ok){codeStatus(result.error);return;}exchangeTexts.delete(key());$('cardCode').value=result.source;codeStatus('已读取当前预览参数；不会应用到聊天。');}
-function loadCode(source,lease){if(!codeLeaseMatches(lease)){codeStatus('组件、范围或草稿已变更；未覆盖当前参数。');return;}
- var checked=exchange.decode(kind,source,current());if(!checked.ok){codeStatus(checked.error);return;}
- drafts.set(key(),checked.values);exchangeTexts.delete(key());draw();readCode();codeStatus('已载入 '+checked.count+' 项样式参数到当前草稿，确认后点「应用到聊天」。');
+function readCode(){var result=portableDraft();if(!result.ok){codeStatus(result.error);return;}exchangeTexts.set(key(),{text:result.source,valid:true});codeInput.show(result.source,true);codeStatus('当前样式代码，可直接复制或替换。');}
+function loadCode(source,lease){
+ if(!codeLeaseMatches(lease)){codeStatus('组件、范围或草稿已变更；未覆盖当前参数。');return false;}
+ var checked=exchange.decode(kind,source,current());if(!checked.ok){exchangeTexts.set(key(),{text:$('cardCode').value,valid:false});codeStatus(checked.error+' 原草稿保留。');return false;}
+ drafts.set(key(),checked.values);exchangeTexts.set(key(),{text:$('cardCode').value,valid:true});renderFields();renderStyle();renderState();status('草稿已更改，尚未应用。');codeStatus('已载入 '+checked.count+' 项 · 预览已更新，确认后应用。');return true;
 }
-$('cardExchange').addEventListener('toggle',function(){if(this.open)syncCode();});
-$('cardCode').addEventListener('input',function(){if(!exchangeReady())return;exchangeTexts.set(key(),this.value);codeStatus('代码尚未载入；点击「载入草稿」检查并预览。');});
+var codeInput=window.MaoWorkbenchCodeInput.attach({field:$('cardCode'),paste:$('cardCodeLoad'),ready:exchangeReady,lease:function(){return exchangeAccount+'|'+key();},status:function(message){if(!$('cardCode').value.trim())exchangeTexts.delete(key());codeStatus(message);},parse:function(source){return loadCode(source,codeLease());}});
+$('cardExchange').addEventListener('toggle',function(){if(this.open){document.documentElement.dataset.codeMode='1';syncCode();}else{delete document.documentElement.dataset.codeMode;codeInput.flush();}});
 $('cardCodeRead').addEventListener('click',readCode);
-$('cardCodeLoad').addEventListener('click',function(){var lease=codeLease();if(!lease){codeStatus('账号未就绪或已切换；未载入。');return;}loadCode($('cardCode').value,lease);});
 $('cardCodeCopy').addEventListener('click',async function(){var lease=codeLease(),result=portableDraft();if(!lease||!result.ok){codeStatus(result.error||'账号未就绪。');return;}
  var copied=false;try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw Error();await navigator.clipboard.writeText(result.source);copied=true;}catch(_){
   if(!codeLeaseMatches(lease))return;
   var input=document.createElement('textarea');input.value=result.source;input.readOnly=true;input.style.cssText='position:fixed;left:0;top:0;opacity:0;pointer-events:none';document.body.append(input);input.select();try{copied=document.execCommand('copy');}catch(e){}finally{input.remove();}
  }
- if(codeLeaseMatches(lease))codeStatus(copied?'已复制当前预览参数。':'浏览器不允许自动复制，可点「读取当前」后长按文本手动复制。');
+ if(codeLeaseMatches(lease))codeStatus(copied?'已复制，可以发给 AI。':'浏览器不允许自动复制，可点「查看当前代码」后长按复制。');
 });
 $('cardCodeImport').addEventListener('click',function(){exchangeFileLease=codeLease();if(!exchangeFileLease){codeStatus('账号未就绪，未打开文件。');return;}$('cardCodeFile').click();});
 $('cardCodeFile').addEventListener('change',async function(){var file=this.files&&this.files[0],lease=exchangeFileLease||codeLease();this.value='';exchangeFileLease=null;if(!file)return;
  if(!codeLeaseMatches(lease)){codeStatus('组件、范围或草稿已变更；未导入。');return;}
  if(!/\.(?:json|txt)$/i.test(file.name)||file.size>exchange.LIMIT){codeStatus('请选择 16 KiB 以内的 JSON 或 TXT 样式代码。');return;}
  try{var bytes=typeof file.arrayBuffer==='function'?await file.arrayBuffer():await new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(reader.result);};reader.onerror=reject;reader.readAsArrayBuffer(file);});
-  var source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);loadCode(source,lease);
+  var source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);if(!codeLeaseMatches(lease))return;codeInput.show(source,false);codeInput.flush();
  }catch(_){if(codeLeaseMatches(lease))codeStatus('文件读取失败或不是有效 UTF-8；当前草稿保留。');}
 });
 function releaseCodeDownload(url){if(!exchangeDownloads.has(url))return;clearTimeout(exchangeDownloads.get(url));exchangeDownloads.delete(url);URL.revokeObjectURL(url);}
@@ -126,9 +126,9 @@ $('cardImageFile').addEventListener('change',function(){var file=this.files&&thi
 document.addEventListener('visibilitychange',function(){if(document.hidden)releasePreviewImage();else renderImagePreview();});window.addEventListener('pagehide',releasePreviewImage);window.addEventListener('pageshow',renderImagePreview);
 function renderState(){var t=target(),own=api.entry(kind,t.type,t.id),effective=api.resolve(kind,t.type,t.id);$('cardState').textContent=own?(own.enabled?'当前范围 / 已应用':'当前范围 / 已停用'):effective?'跟随全局 / 已应用':'原稿 / 未应用';$('cardInherit').hidden=t.type==='global';$('cardLegacy').hidden=!api.hasSaved(kind,t.type,t.id);}
 function draw(){ releasePreviewImage();$('cardImageFile').accept=api.decoration(kind)?'image/png,image/gif,image/webp':'image/png,image/jpeg,image/webp';$('cardDecorationHelp').hidden=!api.decoration(kind);$('cardBusinessHelp').hidden=api.decoration(kind);$('cardSpecimenName').textContent=api.types[kind].label;renderSample();renderFields();renderState();status('');syncCode();}
-$('cardKind').addEventListener('change',function(){kind=this.value;if(decorationWorkspace)$('cardDecorationRail').querySelectorAll('button').forEach(function(btn){btn.setAttribute('aria-pressed',String(btn.dataset.decorationKind===kind));});draw();});$('cardScope').addEventListener('change',function(){scope=this.value;draw();});
+$('cardKind').addEventListener('change',function(){codeInput.flush();kind=this.value;if(decorationWorkspace)$('cardDecorationRail').querySelectorAll('button').forEach(function(btn){btn.setAttribute('aria-pressed',String(btn.dataset.decorationKind===kind));});draw();});$('cardScope').addEventListener('change',function(){if($('cardCode').value.trim()&&codeInput.dirty())exchangeTexts.set(key(),{text:$('cardCode').value,valid:false});codeInput.cancel();scope=this.value;draw();});
 $('cardLegacy').addEventListener('click',function(){var t=target();drafts.set(key(),api.legacy(kind,t.type,t.id));draw();status('已读取保存的兼容样式，确认后应用，不会自动改动聊天。');});
-$('cardApply').addEventListener('click',function(){if($('cardScope').selectedOptions[0]?.disabled){status('请选择可用角色。');return;}var t=target();if(api.save(kind,t.type,t.id,current(),true)){renderState();status('已应用当前类型与范围的样式。');}else status('未能保存。请检查账号或本机存储。');});
+$('cardApply').addEventListener('click',function(){if(!codeInput.flush()){status('请先修正样式代码，未应用。');return;}if($('cardScope').selectedOptions[0]?.disabled){status('请选择可用角色。');return;}var t=target();if(api.save(kind,t.type,t.id,current(),true)){renderState();status('已应用当前类型与范围的样式。');}else status('未能保存。请检查账号或本机存储。');});
 $('cardStop').addEventListener('click',function(){if($('cardScope').selectedOptions[0]?.disabled){status('请选择可用角色。');return;}var t=target();if(api.save(kind,t.type,t.id,current(),false)){renderState();status('已停用当前类型与范围，聊天恢复原稿。');}else status('未能保存。请检查账号或本机存储。');});
 $('cardInherit').addEventListener('click',function(){if($('cardScope').selectedOptions[0]?.disabled){status('请选择可用角色。');return;}var t=target();if(api.inherit(kind,t.type,t.id)){drafts.delete(key());draw();status('已移除独立样式，恢复跟随全局。');}else status('未能保存。请检查账号或本机存储。');});
 draw();if(window.IntersectionObserver){previewIO=new IntersectionObserver(function(entries){previewVisible=entries[0]?.isIntersecting===true;if(api.decoration(kind)){if(previewVisible)renderImagePreview();else releasePreviewImage();}});previewIO.observe($('mao-card-preview'));}matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',function(){releasePreviewImage();renderImagePreview();});window.MaoWorkbenchPreview?.install({preview:'#mao-card-preview',controls:'#cardPreviewControls'});
