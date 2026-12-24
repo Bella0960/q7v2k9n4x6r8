@@ -1,0 +1,84 @@
+import * as ort from './runtime/ort.wasm.bundle.min.mjs';
+import {phonemizeMandarin} from './mandarin-phonemize.mjs';
+let session=null,loading=null,manifest=null,vocab=null,voiceCache=new Map(),busy=false;
+ort.env.wasm.numThreads=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||1):1;
+ort.env.wasm.wasmPaths=new URL('./runtime/',import.meta.url).href;
+const MODEL_SHA='05d793700b0b507f760c183c0e39bdd6a97b43d32fdc7bf7b54a5179f1b11222';
+const CACHE='mao-builtin-voice-kokoro-05d793700b0b-v1';
+const CHUNK_SHA=["8f8fc9d039ad286bf5ce3ee2fe23bbcf2c80769623813ed7132a69707e4779c4","cfab3c52e29da778a8cb087b60b2a9ba07c6161880113d7c7625fcde1a8ffe1a","57e0588d5c9796c0d4aa4c356b34757162628d9f02dbc22cef83616fbb49f18c","e44b5b86751d861ae4e26f4374b130c35286992cce8f6e57511fe5999017dbf4","5d38035b8032c830e98028e60c11092656774d2523bdc273ca001dfb7c1b32b9","48eb41bcba23f701f1319ec6ea8970da5edc3a7c8e43f817b746988d66397360"];
+const VOICE_SHA={zf_001:'0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8',zf_002:'452f96e1e3c20b14b228b5336a8d7e833b105f837d98ef53b4ddfce18eed39bf',zm_010:'73b088f7e0dc47adca4d6a642ee68843df90ff56ec2800c29d96609989d6de0a',zm_011:'ec4d7d934b9aa47e0e98e6ec802bb7b0a221be6f1b67d923d33b7082d9bbfe9f',zm_029:'ff78cb9f64d43fe6179c9479257775bea94dc31eade9362b0c630749025d8ecd',zm_095:'4d4dac7245ea4c4c4740137fca229932055e376aed2b1ad7cd0e3e3859a13b75'};
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+// Public model bytes only: use versioned IndexedDB rather than CacheStorage.
+// WebKit's ephemeral test context can discard CacheStorage responses on a
+// document change; IndexedDB retains the installed voice pack across routes.
+let packDb;
+function openPackDb(){
+ if(packDb)return packDb;
+ packDb=new Promise((resolve,reject)=>{
+  const req=indexedDB.open(CACHE,1);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('assets'))req.result.createObjectStore('assets');};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('cache-unavailable'));req.onblocked=()=>reject(Error('cache-unavailable'));
+ });return packDb;
+}
+async function dbOp(mode,method,key,value){
+ const db=await openPackDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('assets',mode),store=tx.objectStore('assets');let result;
+  const req=method==='put'?store.put(value,key):store[method](key);
+  req.onsuccess=()=>{result=req.result;};
+  tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(Error('cache-unavailable'));tx.onabort=()=>reject(Error('cache-unavailable'));
+ });
+}
+async function bytes(url,item){
+ const target=new URL(url,import.meta.url),key=target.href+'#'+item.sha256;
+ let stored=await dbOp('readonly','get',key);
+ if(stored){
+  const a=new Uint8Array(stored);
+  if(a.length===item.bytes&&hex(await crypto.subtle.digest('SHA-256',a))===item.sha256)return a;
+  await dbOp('readwrite','delete',key);
+ }
+ const r=await fetch(target,{cache:'no-cache'});if(!r.ok)throw Error('pack-fetch');
+ const a=new Uint8Array(await r.arrayBuffer());
+ if(a.length!==item.bytes||hex(await crypto.subtle.digest('SHA-256',a))!==item.sha256)throw Error('pack-integrity');
+ await dbOp('readwrite','put',key,a.buffer);
+ return a;
+}
+async function load(){
+ if(session)return;
+ if(loading)return loading;
+ loading=(async()=>{
+  const manifestResponse=await fetch(new URL('pack/manifest.json',import.meta.url));
+  if(!manifestResponse.ok)throw Error('pack-fetch');
+  manifest=await manifestResponse.json();
+  if(manifest.modelSha256!==MODEL_SHA||manifest.modelBytes!==114203914||!Array.isArray(manifest.chunks)||manifest.chunks.length!==6||
+     !manifest.chunks.every((x,i)=>x.name==='model-'+String(i).padStart(2,'0')+'.bin'&&x.bytes===(i<5?20*1024*1024:114203914-5*20*1024*1024)&&x.sha256===CHUNK_SHA[i])||
+     !Array.isArray(manifest.voices)||manifest.voices.length!==6||
+     !manifest.voices.every(v=>VOICE_SHA[v.id]===v.sha256&&v.bytes===522240))throw Error('pack-integrity');
+  vocab=(await (await fetch(new URL('phoneme-vocab.json',import.meta.url))).json()).model.vocab;
+  const total=manifest.modelBytes;const model=new Uint8Array(total);let pos=0;
+  for(const item of manifest.chunks){const b=await bytes('pack/'+item.name,item);model.set(b,pos);pos+=b.byteLength;postMessage({kind:'progress',bytes:pos,total});}
+  if(pos!==total)throw Error('pack-length');
+  session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
+  postMessage({kind:'ready',threads:ort.env.wasm.numThreads});
+ })();
+ try{await loading;}finally{loading=null;}
+}
+async function speak(message){
+ if(busy)throw Error('busy');busy=true;
+ try{
+  await load();
+  const voice=manifest.voices.find(x=>x.id===message.voice);if(!voice)throw Error('unknown-voice');
+  if(!voiceCache.has(voice.id)){const b=await bytes('voices/'+voice.id+'.bin',voice);voiceCache.set(voice.id,new Float32Array(b.buffer));}
+  const tokens=[0,...[...phonemizeMandarin(String(message.text))].map(x=>{if(!(x in vocab))throw Error('unknown-phoneme');return vocab[x];}),0];
+  if(tokens.length>200)throw Error('sentence-too-long');
+  const offset=Math.min(Math.max(tokens.length-2,0),509)*256;
+  const style=voiceCache.get(voice.id).slice(offset,offset+256);
+  const t=performance.now();
+  const output=await session.run({tokens:new ort.Tensor('int64',BigInt64Array.from(tokens,BigInt),[1,tokens.length]),style:new ort.Tensor('float32',style,[1,256]),speed:new ort.Tensor('float32',Float32Array.of(Math.max(.5,Math.min(2,Number(message.speed)||1))),[1])});
+  const pcm=Float32Array.from(output[session.outputNames[0]].data);
+  let power=0;for(const x of pcm){if(!Number.isFinite(x))throw Error('nonfinite-audio');power+=x*x;}
+  const rms=Math.sqrt(power/pcm.length);if(!pcm.length||rms<1e-5)throw Error('silent-audio');
+  postMessage({kind:'audio',voice:voice.id,pcm,sampleRate:manifest.sampleRate,ms:Math.round(performance.now()-t),rms},[pcm.buffer]);
+ }finally{busy=false;}
+}
+self.onmessage=async e=>{try{if(e.data.action==='speak')await speak(e.data);else if(e.data.action==='load')await load();else throw Error('invalid-action');}catch(error){postMessage({kind:'error',reason:String(error.message||'failed')});}};
