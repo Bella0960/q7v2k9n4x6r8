@@ -14,3 +14,5 @@ bbc3b5da19965257db0c8e6c9fb9381175b165a7 (Apache-2.0), altered to remove
 English phonemizer dependency. No GPL phonemizer or unverified lexicon shipped.
 ONNX Runtime Web 1.31.1 (MIT) and pinyin-pro 3.28.1 (MIT), pinned build
 dependencies. See the accompanying notices and source package licenses.
+
+2026-12-25: additional preset embeddings zm_012, zm_025, zm_037, zm_054, zm_064, zm_091 verified byte-for-byte between the pinned Sherpa archive and the ONNX-community revision above (Apache-2.0). Official speaker mapping: https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html. Anonymous preset voices only; no reference recording or cloning.

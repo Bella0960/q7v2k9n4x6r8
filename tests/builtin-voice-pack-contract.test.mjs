@@ -18,6 +18,6 @@ test('Build pack stays out of startup cache; every model byte and embedding chec
  const m=JSON.parse(fs.readFileSync(new URL('pack/manifest.json',base),'utf8')),h=createHash('sha256');let count=0;
  for(const c of m.chunks){const b=fs.readFileSync(new URL('pack/'+c.name,base));assert.ok(b.length<=25*1024*1024);assert.equal(b.length,c.bytes);assert.equal(createHash('sha256').update(b).digest('hex'),c.sha256);h.update(b);count+=b.length;}
  assert.equal(count,114203914);assert.equal(h.digest('hex'),'05d793700b0b507f760c183c0e39bdd6a97b43d32fdc7bf7b54a5179f1b11222');
- assert.equal(m.voices.length,6);for(const v of m.voices){const b=fs.readFileSync(new URL('voices/'+v.id+'.bin',base));assert.equal(createHash('sha256').update(b).digest('hex'),v.sha256);}
+ assert.equal(m.voices.length,12);for(const v of m.voices){const b=fs.readFileSync(new URL('voices/'+v.id+'.bin',base));assert.equal(createHash('sha256').update(b).digest('hex'),v.sha256);}
  const sw=src('dist/sw.js');const core=sw.match(/const BUILD_CORE_ASSETS = ([^;]+)/)?.[1];assert.ok(core);assert.doesNotMatch(core,/voice-pack/);assert.doesNotMatch(sw.match(/const APP_SHELL = \[([\s\S]*?)\];/)?.[1]||'',/voice-pack/);
 });

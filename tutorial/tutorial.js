@@ -19,7 +19,7 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
-    {date:'2026-12-24',taskId:'QA-LOCAL-ROLE-VOICE',guideIds:['app-settings'],title:'免费内置声音',status:'qa-pending',highlights:['03语音合成中打开自定义声音，选择普通话免费内置男女声线，首次按需下载后在设备内AI合成；按角色绑定、试听，推荐预设一键选用；高级细调支持音高语速音量、句间停顿和声音明暗。系统声线作为备用，原MiniMax保留但绝不自动收费。其他语言及混合英文仍待接入，不支持真人录音复刻。']},
+    {date:'2026-12-24',taskId:'QA-LOCAL-ROLE-VOICE',guideIds:['app-settings'],title:'免费内置声音',status:'qa-pending',highlights:['03语音合成中打开自定义声音，选择普通话免费内置2款女声、10款男声，先点独立「下载语音包」，显示进度、可暂停并续下已验证分块；下载后在设备内AI合成；按角色绑定、输入自定义试听文字并试听，推荐预设一键选用；高级细调支持音高语速音量、句间停顿和声音明暗。系统声线作为备用，原MiniMax保留但绝不自动收费。其他语言及混合英文仍待接入，不支持真人录音复刻。']},
     {
       date: '2026-12-16',
       pr: 656,
@@ -676,7 +676,7 @@
     {id:'app-theme-store',category:'外观',title:'主题商城',summary:'挑选并应用聊天列表主题、整套聊天主题、气泡预设和字体方案。',location:'桌面 → 主题商城。',steps:['打开主题商城，查看「聊天列表主题」「整套聊天主题」「聊天气泡预设」「字体方案」。','进入一个分类先预览，再选择需要的方案。','在「我的主题」里查看已保存或已应用的方案。'],test:'只切换一项主题方案，回到聊天列表和聊天详情检查；不满意就恢复原方案。',href:'../theme-store/theme-store.html',action:'打开主题商城'},
     {id:'app-characters',category:'角色',title:'角色库',summary:'创建和管理主角色，进入每个角色独立档案。',location:'桌面 → 角色库。',steps:['打开角色库，查看角色列表。','点开某个角色进入档案；可继续管理头像、基本资料、人设和说话习惯。','使用右上角添加入口创建新主角色，保存后回列表确认。'],test:'打开两位主角色档案，确认头像收藏和生活线数据各自独立。',href:'../worldbook/characters/characters.html',action:'打开角色库'},
     {id:'app-footprint',category:'角色',title:'角色足迹',summary:'按时间查看角色的行程和生活记录。',location:'桌面 → 角色足迹；也可从角色对话设置的 CHAT TOOLS → 足迹进入。',steps:['打开「角色足迹」，查看本周时间线和日期分组。','点开某条足迹记录，阅读当天行程和相关记忆。','切换角色或日期，查看对应记录是否更新。'],test:'打开一条足迹详情再返回时间线，确认页面导航和日期显示正常。',href:'../chat/footprint/footprint.html',action:'打开角色足迹'},
-    {id:'app-settings',category:'设置',title:'设置',summary:'管理 API、图片生成、语音和手机外观等全局配置。',location:'桌面 → 设置。',steps:['03 语音合成 → 自定义声音：选择免费本机声线和语言，调整音高、语速、音量并试听；设备未安装时不会自动调用收费服务。','打开设置，先查看 API 设置区域。','进入 API 设置，按服务商要求配置聊天模型；要生图还需单独配置图片模型。','回到设置，打开「角色生图与图库」可为某个角色保存外貌、生成图片和管理图库。'],test:'检查设置页和 API 设置能否打开；不要把 API Key 写入教程备注。',href:'../settings/settings.html',action:'打开设置'},
+    {id:'app-settings',category:'设置',title:'设置',summary:'管理 API、图片生成、语音和手机外观等全局配置。',location:'桌面 → 设置。',steps:['03 语音合成 → 自定义声音：选择免费内置声音，先点「下载语音包」，下载完再试听，保存绑定；也可选择本机声线。调整音高、语速、音量并试听；设备未安装时不会自动调用收费服务。','打开设置，先查看 API 设置区域。','进入 API 设置，按服务商要求配置聊天模型；要生图还需单独配置图片模型。','回到设置，打开「角色生图与图库」可为某个角色保存外貌、生成图片和管理图库。'],test:'检查设置页和 API 设置能否打开；不要把 API Key 写入教程备注。',href:'../settings/settings.html',action:'打开设置'},
     {id:'app-admin-center',category:'管理',title:'管理中心',summary:'只有登录并获得超级管理员授权的账号可以管理 MAOMAO 的账号与邀请码。',location:'桌面 → 管理中心（管理员专用）。',steps:['先在当前隔离 QA 使用已有管理员账号登录；未经授权的账号不能进入管理中心。','从桌面打开「管理中心」，确认账号状态、授权列表和审计入口是否正常显示。','仅做只读验收，确认错误账号被引导至登录页；不要在正式版停用、重置、撤销或清空任何账户。'],test:'在隔离 QA 中验证管理员能打开管理中心、普通账号不能访问；不修改正式数据或执行破坏性管理操作。',href:'../admin/admin-center.html',action:'打开管理中心'},
     {id:'app-finance',category:'应用',title:'记账',summary:'记录和回顾 MAOMAO 内的收支条目。',location:'桌面 → 记账。',steps:['打开记账页，查看最近交易列表。','按页面可见的新增入口填写一笔测试记录，再检查金额和分类。','确认新记录显示在最近交易中后再离开。'],test:'新增一笔可辨认的测试记录，确认列表出现；随后按页面功能清理测试数据。',href:'../wallet/finance.html',action:'打开记账'},
     {id:'app-takeout',category:'应用',title:'外卖',summary:'浏览菜单并体验应用内模拟点餐和结算。',location:'桌面 → 外卖。',steps:['打开外卖页面，先浏览店铺和菜品分类。','选一份测试商品，查看购物车的数量和金额变化。','结算前确认这是 MAOMAO 内模拟订单，不会向真实商家下单。'],test:'仅将商品加入购物车并核对金额；不填写真实地址、电话或支付信息。',href:'../wallet/takeout.html',action:'打开外卖'},

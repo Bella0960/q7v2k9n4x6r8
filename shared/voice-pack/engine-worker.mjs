@@ -6,7 +6,7 @@ ort.env.wasm.wasmPaths=new URL('./runtime/',import.meta.url).href;
 const MODEL_SHA='05d793700b0b507f760c183c0e39bdd6a97b43d32fdc7bf7b54a5179f1b11222';
 const CACHE='mao-builtin-voice-kokoro-05d793700b0b-v1';
 const CHUNK_SHA=["8f8fc9d039ad286bf5ce3ee2fe23bbcf2c80769623813ed7132a69707e4779c4","cfab3c52e29da778a8cb087b60b2a9ba07c6161880113d7c7625fcde1a8ffe1a","57e0588d5c9796c0d4aa4c356b34757162628d9f02dbc22cef83616fbb49f18c","e44b5b86751d861ae4e26f4374b130c35286992cce8f6e57511fe5999017dbf4","5d38035b8032c830e98028e60c11092656774d2523bdc273ca001dfb7c1b32b9","48eb41bcba23f701f1319ec6ea8970da5edc3a7c8e43f817b746988d66397360"];
-const VOICE_SHA={zf_001:'0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8',zf_002:'452f96e1e3c20b14b228b5336a8d7e833b105f837d98ef53b4ddfce18eed39bf',zm_010:'73b088f7e0dc47adca4d6a642ee68843df90ff56ec2800c29d96609989d6de0a',zm_011:'ec4d7d934b9aa47e0e98e6ec802bb7b0a221be6f1b67d923d33b7082d9bbfe9f',zm_029:'ff78cb9f64d43fe6179c9479257775bea94dc31eade9362b0c630749025d8ecd',zm_095:'4d4dac7245ea4c4c4740137fca229932055e376aed2b1ad7cd0e3e3859a13b75'};
+const VOICE_SHA={zf_001:'0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8',zf_002:'452f96e1e3c20b14b228b5336a8d7e833b105f837d98ef53b4ddfce18eed39bf',zm_010:'73b088f7e0dc47adca4d6a642ee68843df90ff56ec2800c29d96609989d6de0a',zm_011:'ec4d7d934b9aa47e0e98e6ec802bb7b0a221be6f1b67d923d33b7082d9bbfe9f',zm_029:'ff78cb9f64d43fe6179c9479257775bea94dc31eade9362b0c630749025d8ecd',zm_095:'4d4dac7245ea4c4c4740137fca229932055e376aed2b1ad7cd0e3e3859a13b75',zm_012:'50d1986f71ea1a2b3ab1bfc0c95bedc59e8de45e650bc5bde87fd99ceb83cdfb',zm_025:'cbb4cd1df85b5dde4cf742c61d9b93e179574935c1162d06604bc4be6a8e990d',zm_037:'535ec47cb6ed66c203f61ace51eddbc7a13ecaca2458c1d8d5a928fb3db4b315',zm_054:'4f7aeb1627fa1d406bcc1a83e4eeb8b014509dca492dec0ae7dd4d0d1cdbe8b3',zm_064:'6e712d18758f2d8654c97fb274c23b5148dbafc1027ee6539446d4c8aff308cd',zm_091:'6ab4a21b702ec57161f48e350de3fa0b0bd1d13a890657398cfa21452d85a9b3'};
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 // Public model bytes only: use versioned IndexedDB rather than CacheStorage.
 // WebKit's ephemeral test context can discard CacheStorage responses on a
@@ -29,16 +29,21 @@ async function dbOp(mode,method,key,value){
   tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(Error('cache-unavailable'));tx.onabort=()=>reject(Error('cache-unavailable'));
  });
 }
-async function bytes(url,item){
+async function bytes(url,item,onProgress){
  const target=new URL(url,import.meta.url),key=target.href+'#'+item.sha256;
  let stored=await dbOp('readonly','get',key);
  if(stored){
   const a=new Uint8Array(stored);
-  if(a.length===item.bytes&&hex(await crypto.subtle.digest('SHA-256',a))===item.sha256)return a;
+  if(a.length===item.bytes&&hex(await crypto.subtle.digest('SHA-256',a))===item.sha256){onProgress?.(a.length);return a;}
   await dbOp('readwrite','delete',key);
  }
  const r=await fetch(target,{cache:'no-cache'});if(!r.ok)throw Error('pack-fetch');
- const a=new Uint8Array(await r.arrayBuffer());
+ let a;
+ if(r.body?.getReader&&onProgress){
+  a=new Uint8Array(item.bytes);let offset=0,last=0;const reader=r.body.getReader();
+  try{while(true){const {done,value}=await reader.read();if(done)break;if(offset+value.length>a.length)throw Error('pack-integrity');a.set(value,offset);offset+=value.length;const now=performance.now();if(now-last>200||offset===a.length){onProgress(offset);last=now;}}}finally{reader.releaseLock();}
+  if(offset!==a.length)throw Error('pack-integrity');
+ }else{a=new Uint8Array(await r.arrayBuffer());onProgress?.(a.length);}
  if(a.length!==item.bytes||hex(await crypto.subtle.digest('SHA-256',a))!==item.sha256)throw Error('pack-integrity');
  await dbOp('readwrite','put',key,a.buffer);
  return a;
@@ -52,11 +57,11 @@ async function load(){
   manifest=await manifestResponse.json();
   if(manifest.modelSha256!==MODEL_SHA||manifest.modelBytes!==114203914||!Array.isArray(manifest.chunks)||manifest.chunks.length!==6||
      !manifest.chunks.every((x,i)=>x.name==='model-'+String(i).padStart(2,'0')+'.bin'&&x.bytes===(i<5?20*1024*1024:114203914-5*20*1024*1024)&&x.sha256===CHUNK_SHA[i])||
-     !Array.isArray(manifest.voices)||manifest.voices.length!==6||
+     !Array.isArray(manifest.voices)||manifest.voices.length!==Object.keys(VOICE_SHA).length||
      !manifest.voices.every(v=>VOICE_SHA[v.id]===v.sha256&&v.bytes===522240))throw Error('pack-integrity');
   vocab=(await (await fetch(new URL('phoneme-vocab.json',import.meta.url))).json()).model.vocab;
-  const total=manifest.modelBytes;const model=new Uint8Array(total);let pos=0;
-  for(const item of manifest.chunks){const b=await bytes('pack/'+item.name,item);model.set(b,pos);pos+=b.byteLength;postMessage({kind:'progress',bytes:pos,total});}
+  const total=manifest.modelBytes;const model=new Uint8Array(total);let pos=0;postMessage({kind:'progress',bytes:0,total});
+  for(const item of manifest.chunks){const b=await bytes('pack/'+item.name,item,n=>postMessage({kind:'progress',bytes:pos+n,total}));model.set(b,pos);pos+=b.byteLength;postMessage({kind:'progress',bytes:pos,total});}
   if(pos!==total)throw Error('pack-length');
   session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
   postMessage({kind:'ready',threads:ort.env.wasm.numThreads});
@@ -81,4 +86,21 @@ async function speak(message){
   postMessage({kind:'audio',voice:voice.id,pcm,sampleRate:manifest.sampleRate,ms:Math.round(performance.now()-t),rms},[pcm.buffer]);
  }finally{busy=false;}
 }
-self.onmessage=async e=>{try{if(e.data.action==='speak')await speak(e.data);else if(e.data.action==='load')await load();else throw Error('invalid-action');}catch(error){postMessage({kind:'error',reason:String(error.message||'failed')});}};
+// Explicit installation is user-initiated; it does not create AudioContext
+// or synthesize speech. Each verified model/voice chunk is kept in the same
+// public versioned database as normal playback. Closing the page cancels.
+async function prepare(){
+ if(busy)throw Error('busy');busy=true;
+ try{await load();var count=0;
+  for(const voice of manifest.voices){if(!voiceCache.has(voice.id)){const b=await bytes('voices/'+voice.id+'.bin',voice);voiceCache.set(voice.id,new Float32Array(b.buffer));}postMessage({kind:'voice-progress',count:++count,total:manifest.voices.length});}
+  postMessage({kind:'installed'});
+ }finally{busy=false;}
+}
+async function status(){
+ // getKey checks existence without materializing the 114 MiB payload; the
+ // full hash check still runs on installation/playback before any use.
+ let count=0;for(let i=0;i<CHUNK_SHA.length;i++){const name='model-'+String(i).padStart(2,'0')+'.bin',key=new URL('pack/'+name,import.meta.url).href+'#'+CHUNK_SHA[i];if(await dbOp('readonly','getKey',key)!==undefined)count++;}
+ let v=0;for(const id of Object.keys(VOICE_SHA)){const key=new URL('voices/'+id+'.bin',import.meta.url).href+'#'+VOICE_SHA[id];if(await dbOp('readonly','getKey',key)!==undefined)v++;}
+ postMessage({kind:'status',chunks:count,voices:v,installed:count===6&&v===Object.keys(VOICE_SHA).length});
+}
+self.onmessage=async e=>{try{if(e.data.action==='speak')await speak(e.data);else if(e.data.action==='load')await load();else if(e.data.action==='prepare')await prepare();else if(e.data.action==='status')await status();else throw Error('invalid-action');}catch(error){postMessage({kind:'error',reason:String(error.message||'failed')});}};

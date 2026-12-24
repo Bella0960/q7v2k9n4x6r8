@@ -43,7 +43,7 @@ try {
  });
 
  await ctx.addInitScript(()=>{
-   window.voiceProof={starts:[],systemCalls:0};
+   window.voiceProof={starts:[],systemCalls:0,spoken:[]};const workerPost=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...args){if(m?.action==='speak')window.voiceProof.spoken.push(m.text);return workerPost.call(this,m,...args);};
    const t=new EventTarget();
    Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
      getVoices:()=>[],addEventListener:(...a)=>t.addEventListener(...a),removeEventListener:(...a)=>t.removeEventListener(...a),
@@ -73,7 +73,7 @@ try {
  assert.equal(packRequests.length,0,'voice pack must not download on entry');
  assert.equal(await field('voice').locator('option').count(),1,'system voice empty');
  await field('mode').selectOption('builtin');
- assert.equal(await field('voice').locator('option').count(),7,'six real built-in voices independent of device');
+ assert.equal(await field('voice').locator('option').count(),13,'twelve real built-in voices independent of device');
  assert.equal(packRequests.length,0,'choosing mode is not permission to download');
  assert.equal(await field('voice').inputValue(),'2','user-preferred female 02 recommended in draft');
  assert.equal(await panel.locator('[data-speech-advanced]').getAttribute('open'),null,'advanced controls default folded');
@@ -88,12 +88,22 @@ try {
  await panel.locator('[data-voice-preset="soft"]').tap();
  await panel.locator('[data-advanced-label]').tap();
  await field('voice').selectOption('2');
+ await panel.locator('[data-pack-download]').waitFor();
+ if(process.env.VOICE_DOWNLOAD_SHOT){await panel.locator('[data-pack-download]').scrollIntoViewIfNeeded();await p.screenshot({path:process.env.VOICE_DOWNLOAD_SHOT});}
+ await panel.locator('[data-pack-download]').tap();
+ if(process.env.VOICE_PROGRESS_SHOT){await panel.locator('.voice-pack-download progress').waitFor();await p.screenshot({path:process.env.VOICE_PROGRESS_SHOT});}
+ await p.waitForFunction(()=>document.querySelector('.v9-shadow-host[data-v9-page="03"]').shadowRoot.querySelector('#localRoleSpeech03 [data-pack-download]').textContent.includes('检查已下载'),{},{timeout:150000});
+ assert.equal(await p.evaluate(()=>voiceProof.starts.length),0,'explicit download must not synthesize or play');
+ assert.equal(packRequests.length,6,'explicit download fetches exactly six verified model chunks');
+ assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('a').mode),'off','download must not bind role');
+ await panel.locator('[data-audition-text]').fill('你好');
  await panel.locator('[data-action="preview"]').tap();
  await p.waitForFunction(()=>window.voiceProof.starts.length===1,{},{timeout:150000});
- const female=await p.evaluate(()=>window.voiceProof.starts[0]);
+ const female=await p.evaluate(()=>window.voiceProof.starts[0]);assert.equal(await p.evaluate(()=>voiceProof.spoken[0]),'你好','typed audition reaches the actual worker');
  assert.ok(female.finite&&female.rms>0.001&&female.frames>0);assert.ok(Math.abs(female.rate-1.02)<.001);assert.equal(female.brightness,-1);assert.ok(Math.abs(female.volume-.94)<.001);
  await panel.locator('[data-action="preview"]').filter({hasText:'试听'}).waitFor({timeout:30000});
  assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('a').mode),'off','preview does not bind');
+ await panel.locator('[data-audition-text]').fill('');
  await field('voice').selectOption('3');await panel.locator('[data-voice-preset="deep"]').tap();
  await panel.locator('[data-action="preview"]').tap();
  await p.waitForFunction(()=>window.voiceProof.starts.length===2,{},{timeout:90000});
@@ -109,6 +119,11 @@ try {
  const extra=await p.evaluate(()=>voiceProof.starts[2]);
  assert.ok(extra.finite&&extra.rms>0.001);assert.notEqual(extra.rms,male.rms);
  await panel.locator('[data-action="preview"]').filter({hasText:'试听'}).waitFor({timeout:30000});
+ await panel.locator('[data-audition-text]').fill('你好');
+ const added=engine==='chromium'?[7,8,9]:[10,11,12],newProof=[];
+ for(const index of added){const n=await p.evaluate(()=>voiceProof.starts.length);await field('voice').selectOption(String(index));await panel.locator('[data-action="preview"]').tap();await p.waitForFunction(n=>voiceProof.starts.length===n+1,n,{timeout:90000});const audio=await p.evaluate(()=>voiceProof.starts.at(-1));assert.ok(audio.finite&&audio.rms>0.001&&audio.frames>0);newProof.push(audio.rms);await panel.locator('[data-action="preview"]').filter({hasText:'试听'}).waitFor({timeout:30000});}
+ assert.equal(new Set(newProof).size,3,'three additional actual male embeddings have distinct output');
+ console.log('NEW MALE PRESET PCM PASS',engine,newProof);
  await field('voice').selectOption('3');
  await panel.locator('[data-action="save"]').tap();
  assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('a').mode),'builtin');

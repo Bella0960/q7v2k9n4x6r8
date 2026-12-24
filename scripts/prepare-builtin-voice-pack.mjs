@@ -9,8 +9,8 @@ const MODEL_SHA='05d793700b0b507f760c183c0e39bdd6a97b43d32fdc7bf7b54a5179f1b1122
 const DIR='kokoro-int8-multi-lang-v1_1';
 const CHUNK=20*1024*1024;
 const VOICE_BYTES=522240;
-const VOICES=[['zf_001',3],['zf_002',4],['zm_010',59],['zm_011',60],['zm_029',68],['zm_095',98]];
-const MATCHING_VOICE_SHA=['0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8','452f96e1e3c20b14b228b5336a8d7e833b105f837d98ef53b4ddfce18eed39bf','73b088f7e0dc47adca4d6a642ee68843df90ff56ec2800c29d96609989d6de0a','ec4d7d934b9aa47e0e98e6ec802bb7b0a221be6f1b67d923d33b7082d9bbfe9f','ff78cb9f64d43fe6179c9479257775bea94dc31eade9362b0c630749025d8ecd','4d4dac7245ea4c4c4740137fca229932055e376aed2b1ad7cd0e3e3859a13b75'];
+const VOICES=[['zf_001',3],['zf_002',4],['zm_010',59],['zm_011',60],['zm_029',68],['zm_095',98],['zm_012',61],['zm_025',67],['zm_037',74],['zm_054',80],['zm_064',88],['zm_091',97]];
+const MATCHING_VOICE_SHA=['0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8','452f96e1e3c20b14b228b5336a8d7e833b105f837d98ef53b4ddfce18eed39bf','73b088f7e0dc47adca4d6a642ee68843df90ff56ec2800c29d96609989d6de0a','ec4d7d934b9aa47e0e98e6ec802bb7b0a221be6f1b67d923d33b7082d9bbfe9f','ff78cb9f64d43fe6179c9479257775bea94dc31eade9362b0c630749025d8ecd','4d4dac7245ea4c4c4740137fca229932055e376aed2b1ad7cd0e3e3859a13b75','50d1986f71ea1a2b3ab1bfc0c95bedc59e8de45e650bc5bde87fd99ceb83cdfb','cbb4cd1df85b5dde4cf742c61d9b93e179574935c1162d06604bc4be6a8e990d','535ec47cb6ed66c203f61ace51eddbc7a13ecaca2458c1d8d5a928fb3db4b315','4f7aeb1627fa1d406bcc1a83e4eeb8b014509dca492dec0ae7dd4d0d1cdbe8b3','6e712d18758f2d8654c97fb274c23b5148dbafc1027ee6539446d4c8aff308cd','6ab4a21b702ec57161f48e350de3fa0b0bd1d13a890657398cfa21452d85a9b3'];
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const read=p=>fs.readFileSync(p);
 function hashFile(p){return sha(read(p));}
@@ -56,7 +56,7 @@ export function prepareBuiltinVoicePack(projectRoot){
     const b=allVoices.subarray(index*VOICE_BYTES,(index+1)*VOICE_BYTES);fs.writeFileSync(path.join(out,'voices',id+'.bin'),b);
     return{id,bytes:b.length,sha256:sha(b)};
   });
-  // Verify all four exact upstream individual embeddings.
+  // Verify every exact upstream individual embedding.
   if(!voices.every((v,i)=>v.sha256===MATCHING_VOICE_SHA[i]))throw Error('Voice identity mismatch');
   fs.writeFileSync(manifestPath,JSON.stringify({modelBytes:model.length,modelSha256:MODEL_SHA,chunks,voices,sampleRate:24000},null,2));
  }
