@@ -7,7 +7,7 @@ try{
  await c.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});
  if(!u.pathname.endsWith('.html'))return r.continue();const resp=await r.fetch({maxRetries:2});const tags='<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/account/account-scope.js?v=2" data-mao-account-scope></script><script src="/shared/js/mao-account-scope.js?v=4&mao_rev='+server.release+'" data-mao-account-scope></script>';return r.fulfill({response:resp,body:(await resp.text()).replace(/<head\b[^>]*>/i,h=>h+tags)});});
  const p=await c.newPage();p.setDefaultTimeout(20000);
- await p.goto(server.origin+'/theme-studio/workbench.html');await p.locator('[data-select-area="chat"].object').tap();
+ await p.goto(server.origin+'/theme-studio/workbench.html?area=overview');await p.locator('[data-select-area="chat"].object').tap();
  await p.locator('[data-workbench-panel="chat-list"]').tap();await p.waitForURL('**/theme-studio/theme-studio.html?**');
  await p.locator('#edit-nameAlign').waitFor({state:'attached'});
  const before=await p.evaluate(()=>window.MAOMAOThemeStudio.read().list.nameAlign);
@@ -28,8 +28,16 @@ try{
 
  await p.locator('[data-tab="bubble"]').tap();
  const previewStyle=()=>p.evaluate(()=>{const pick=q=>{const s=getComputedStyle(document.querySelector(q));return{background:s.backgroundColor,color:s.color,radius:s.borderRadius,border:s.borderTopWidth,font:s.fontSize}};return{mine:pick('.mock-bubble-row.mine .mock-bubble'),partner:pick('.mock-bubble-row.partner .mock-bubble')}});
- const neutral=await p.evaluate(()=>['.studio','.editor-tabs','.edit-section-rail button[aria-pressed=true]','.actions .primary'].map(q=>getComputedStyle(document.querySelector(q)).backgroundColor));
+ // The user-approved editor now opens with all parameter groups folded.
+ // Prove that state first, then exercise the real selected group as before.
+ assert.equal(await p.locator('.field-folder[open]').count(),0,'new tab starts with all parameter folders folded');
+ assert.equal(await p.locator('.edit-section-rail button[aria-pressed=true]').count(),0,'no group is selected before user interaction');
+ const neutral=await p.evaluate(()=>['.studio','.editor-tabs','.edit-section-rail button','.actions .primary'].map(q=>getComputedStyle(document.querySelector(q)).backgroundColor));
  for(const color of neutral){const m=color.match(/\d+/g).map(Number);assert.equal(m[0],m[1],color);assert.equal(m[1],m[2],color);}
+ await p.locator('#editSectionRail [data-section-target="我的气泡"]').tap();
+ assert.equal(await p.locator('.field-folder[open]').count(),1);
+ const activeColor=await p.locator('.edit-section-rail button[aria-pressed=true]').evaluate(e=>getComputedStyle(e).backgroundColor);
+ const activeRGB=activeColor.match(/\d+/g).map(Number);assert.equal(activeRGB[0],activeRGB[1],activeColor);assert.equal(activeRGB[1],activeRGB[2],activeColor);
  const native=await previewStyle();assert.equal(await p.locator('#previewSurface').getAttribute('data-native-messages'),'true');
  for(const x of [native.mine,native.partner]){assert.equal(x.background,'rgba(0, 0, 0, 0)');assert.equal(x.border,'0px');assert.equal(x.radius,'0px');assert.equal(x.font,'14px');}
  assert.equal(native.mine.color,'rgb(102, 102, 102)');assert.equal(native.partner.color,'rgb(51, 51, 51)');

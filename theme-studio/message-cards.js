@@ -3,6 +3,19 @@
 var api=window.MaoMessageCardStyle,$=function(id){return document.getElementById(id);},kind='redpacket',scope='global',drafts=new Map(),previewKeys=[],imageTarget=null,previewAsset=null,previewImageIdentity='',previewImageEpoch=0,previewImageKind='';
 var groups=[['头像框与动态气泡',['myAvatarFrame','partnerAvatarFrame','myBubbleMotion','partnerBubbleMotion']],['交易',['redpacket','transfer','gift','family']],['聊天',['voice','heart','image','sticker','narration']],['生活与群聊',['file','music','location','anniversary','card','todo','momentShare','gameResult','poll','chain']]];
 var params=new URLSearchParams(location.search),requestedKind=params.get('kind');
+// Workbench only: start folded, and let a painted specimen open its associated
+// parameter group by touch or keyboard. The standalone editor and real chat
+// hit targets are unchanged. No forced always-open panel or recurring work.
+if(params.get('workbench')==='1'){
+ var stage=$('mao-card-preview');stage.tabIndex=0;stage.setAttribute('role','button');stage.setAttribute('aria-label','组件实时样式预览；点按打开对应样式参数');$('cardPreviewHint').textContent='点预览编辑 · 样式示例';
+ function selectPreview(event){
+   var detailed=event.target&&event.target.closest&&event.target.closest('.ptop,.amount,.pfoot,.ticket-title,.ticket-foot,.r11-voice-transcript,.chat-heart-entry');
+   var section=$(detailed?'cardAdvancedSection':'cardBasicSection');section.open=true;
+   section.querySelector('summary').scrollIntoView({block:'start',behavior:'auto'});
+ }
+ stage.addEventListener('click',selectPreview);
+ stage.addEventListener('keydown',function(event){if(event.key==='Enter'||event.key===' '){event.preventDefault();selectPreview(event);}});
+}
 var decorationWorkspace=params.get('workbench')==='1'&&!!requestedKind&&Object.hasOwn(api.types,requestedKind)&&api.decoration(requestedKind);
 if(decorationWorkspace){groups=groups.slice(0,1);document.documentElement.dataset.cardDecorationWorkspace='1';document.querySelector('.card-title h1').textContent='头像框与动态气泡';}
 
@@ -10,6 +23,10 @@ groups.forEach(function(group){var o=document.createElement('optgroup');o.label=
 function loadScopes(key,type){try{var rows=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(rows))return;rows.forEach(function(row){if(!row||row.id==null)return;var id=String(row.id),name=row.groupName||row.name||row.title;if(!name)return;var opt=document.createElement('option');opt.value=type+':'+id;opt.textContent=(type==='group'?'群聊 · ':'')+String(name);$('cardScope').appendChild(opt);});}catch(_){}}
 if(requestedKind&&Object.hasOwn(api.types,requestedKind))kind=requestedKind;
 $('cardKind').value=kind;loadScopes('ai_custom_characters','role');loadScopes('phone_groups','group');
+// Advanced text editor passes only an existing role's identity; never silently
+// switch a requested scoped edit to global when the role is not available.
+var requestedRole=params.get('roleId');
+if(params.get('from')==='advanced'&&requestedRole){var option=Array.from($('cardScope').options).find(function(o){return o.value==='role:'+requestedRole;});if(option){scope=option.value;$('cardScope').value=scope;}else {scope='role:'+requestedRole;var unavailable=document.createElement('option');unavailable.value=scope;unavailable.textContent='角色不可用 · 请重新选择';unavailable.disabled=true;$('cardScope').appendChild(unavailable);$('cardScope').value=scope;}}
 if(decorationWorkspace){
  var rail=$('cardDecorationRail');rail.hidden=false;
  $('cardKindRow').hidden=true;
@@ -20,6 +37,54 @@ function target(){var i=scope.indexOf(':');return i<0?{type:'global',id:''}:{typ
 function key(){return JSON.stringify([kind,scope]);}
 function current(){if(!drafts.has(key())){var t=target(),own=api.entry(kind,t.type,t.id),effective=api.resolve(kind,t.type,t.id);drafts.set(key(),Object.assign({},own?own.values:effective||api.defaults(kind)));}return drafts.get(key());}
 function status(msg){$('cardStatus').textContent=msg;}
+// Code exchange is scoped to the current in-memory component draft. It is
+// intentionally separate from api.save()/inherit() and the image upload path.
+var exchange=window.MaoMessageCardExchange,exchangeTexts=new Map(),exchangeAccount=null,exchangeFileLease=null,exchangeDownloads=new Map();
+function codeStatus(msg){$('cardCodeStatus').textContent=msg;}
+function exchangeReady(){var a=window.__MAO_ACCOUNT_SCOPE__;
+ var option=$('cardScope').selectedOptions[0];
+ if(!a||a.ready!==true||typeof a.accountId!=='string'||!a.accountId||!option||option.disabled||option.value!==scope)return false;
+ if(exchangeAccount===null)exchangeAccount=a.accountId;
+ return exchangeAccount===a.accountId;
+}
+function codeLease(){return exchangeReady()?{account:exchangeAccount,key:key(),kind:kind,draft:current()}:null;}
+function codeLeaseMatches(lease){return !!(lease&&exchangeReady()&&lease.account===exchangeAccount&&lease.key===key()&&lease.kind===kind&&lease.draft===current());}
+function portableDraft(){if(!exchangeReady()||!exchange)return {ok:false,error:'账号或样式工具未就绪，请重新进入编辑器。'};return exchange.encode(kind,current());}
+function syncCode(){if(!$('cardExchange').open)return;
+ if(!exchangeReady()){ $('cardCode').value='';codeStatus('账号未就绪或已切换，请重新进入编辑器。');return; }
+ var dirty=exchangeTexts.get(key()),result=portableDraft();$('cardCode').value=dirty!==undefined?dirty:result.ok?result.source:'';
+ codeStatus(dirty!==undefined?'保留此组件与范围尚未载入的代码。':result.ok?'显示当前组件可交换的样式参数。':result.error);
+}
+function readCode(){var result=portableDraft();if(!result.ok){codeStatus(result.error);return;}exchangeTexts.delete(key());$('cardCode').value=result.source;codeStatus('已读取当前预览参数；不会应用到聊天。');}
+function loadCode(source,lease){if(!codeLeaseMatches(lease)){codeStatus('组件、范围或草稿已变更；未覆盖当前参数。');return;}
+ var checked=exchange.decode(kind,source,current());if(!checked.ok){codeStatus(checked.error);return;}
+ drafts.set(key(),checked.values);exchangeTexts.delete(key());draw();readCode();codeStatus('已载入 '+checked.count+' 项样式参数到当前草稿，确认后点「应用到聊天」。');
+}
+$('cardExchange').addEventListener('toggle',function(){if(this.open)syncCode();});
+$('cardCode').addEventListener('input',function(){if(!exchangeReady())return;exchangeTexts.set(key(),this.value);codeStatus('代码尚未载入；点击「载入草稿」检查并预览。');});
+$('cardCodeRead').addEventListener('click',readCode);
+$('cardCodeLoad').addEventListener('click',function(){var lease=codeLease();if(!lease){codeStatus('账号未就绪或已切换；未载入。');return;}loadCode($('cardCode').value,lease);});
+$('cardCodeCopy').addEventListener('click',async function(){var lease=codeLease(),result=portableDraft();if(!lease||!result.ok){codeStatus(result.error||'账号未就绪。');return;}
+ var copied=false;try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw Error();await navigator.clipboard.writeText(result.source);copied=true;}catch(_){
+  if(!codeLeaseMatches(lease))return;
+  var input=document.createElement('textarea');input.value=result.source;input.readOnly=true;input.style.cssText='position:fixed;left:0;top:0;opacity:0;pointer-events:none';document.body.append(input);input.select();try{copied=document.execCommand('copy');}catch(e){}finally{input.remove();}
+ }
+ if(codeLeaseMatches(lease))codeStatus(copied?'已复制当前预览参数。':'浏览器不允许自动复制，可点「读取当前」后长按文本手动复制。');
+});
+$('cardCodeImport').addEventListener('click',function(){exchangeFileLease=codeLease();if(!exchangeFileLease){codeStatus('账号未就绪，未打开文件。');return;}$('cardCodeFile').click();});
+$('cardCodeFile').addEventListener('change',async function(){var file=this.files&&this.files[0],lease=exchangeFileLease||codeLease();this.value='';exchangeFileLease=null;if(!file)return;
+ if(!codeLeaseMatches(lease)){codeStatus('组件、范围或草稿已变更；未导入。');return;}
+ if(!/\.(?:json|txt)$/i.test(file.name)||file.size>exchange.LIMIT){codeStatus('请选择 16 KiB 以内的 JSON 或 TXT 样式代码。');return;}
+ try{var bytes=typeof file.arrayBuffer==='function'?await file.arrayBuffer():await new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(reader.result);};reader.onerror=reject;reader.readAsArrayBuffer(file);});
+  var source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);loadCode(source,lease);
+ }catch(_){if(codeLeaseMatches(lease))codeStatus('文件读取失败或不是有效 UTF-8；当前草稿保留。');}
+});
+function releaseCodeDownload(url){if(!exchangeDownloads.has(url))return;clearTimeout(exchangeDownloads.get(url));exchangeDownloads.delete(url);URL.revokeObjectURL(url);}
+window.addEventListener('pagehide',function(){Array.from(exchangeDownloads.keys()).forEach(releaseCodeDownload);});
+$('cardCodeExport').addEventListener('click',function(){var result=portableDraft();if(!result.ok){codeStatus(result.error);return;}
+ var link=document.createElement('a');if(!('download' in link)||typeof URL.createObjectURL!=='function'){codeStatus('当前浏览器不支持下载，请复制当前代码。');return;}
+ var url;try{url=URL.createObjectURL(new Blob([result.source],{type:'application/json;charset=utf-8'}));link.href=url;link.download=result.filename;link.hidden=true;document.body.append(link);link.click();link.remove();exchangeDownloads.set(url,setTimeout(function(){releaseCodeDownload(url);},1500));codeStatus('已导出当前预览参数；不包含本机图片。');}catch(_){link.remove();if(url)URL.revokeObjectURL(url);codeStatus('下载失败，可复制当前代码。');}
+});
 var simple=new Set(['background','color','opacity','fontSize','width','radius','imageOpacity','imageScale','frameColor','frameWidth']);
 var labels={solid:'实线',dashed:'虚线',dotted:'点线',double:'双线'};
 function renderFields(){var b=$('cardBasic'),a=$('cardAdvanced');b.querySelectorAll('input[type=range]').forEach(function(el){window.MaoWorkbenchSlider?.cancel(el);});a.querySelectorAll('input[type=range]').forEach(function(el){window.MaoWorkbenchSlider?.cancel(el);});b.replaceChildren();a.replaceChildren();
@@ -60,11 +125,11 @@ function renderImagePreview(){var root=document.documentElement,id=current().ima
 $('cardImageFile').addEventListener('change',function(){var file=this.files&&this.files[0],t=imageTarget;this.value='';imageTarget=null;if(!file||!t||!t.account)return;status('正在读取图片…');api.ensureAssets().then(function(a){if(!a||window.__MAO_ACCOUNT_SCOPE__?.accountId!==t.account)throw new Error('账号或素材仓库不可用');return a.upload(file,'cards.'+t.kind+'Image');}).then(function(id){if(window.__MAO_ACCOUNT_SCOPE__?.accountId!==t.account)return;var v=Object.assign({},drafts.get(t.draftKey)||api.defaults(t.kind),{image:id});drafts.set(t.draftKey,v);if(t.draftKey===key()){renderFields();renderStyle();status('图片已进入草稿，点击应用后才生效。');}}).catch(function(e){status(e.message||'图片上传失败');});});
 document.addEventListener('visibilitychange',function(){if(document.hidden)releasePreviewImage();else renderImagePreview();});window.addEventListener('pagehide',releasePreviewImage);window.addEventListener('pageshow',renderImagePreview);
 function renderState(){var t=target(),own=api.entry(kind,t.type,t.id),effective=api.resolve(kind,t.type,t.id);$('cardState').textContent=own?(own.enabled?'当前范围 / 已应用':'当前范围 / 已停用'):effective?'跟随全局 / 已应用':'原稿 / 未应用';$('cardInherit').hidden=t.type==='global';$('cardLegacy').hidden=!api.hasSaved(kind,t.type,t.id);}
-function draw(){ releasePreviewImage();$('cardImageFile').accept=api.decoration(kind)?'image/png,image/gif,image/webp':'image/png,image/jpeg,image/webp';$('cardDecorationHelp').hidden=!api.decoration(kind);$('cardBusinessHelp').hidden=api.decoration(kind);$('cardSpecimenName').textContent=api.types[kind].label;renderSample();renderFields();renderState();status('');}
+function draw(){ releasePreviewImage();$('cardImageFile').accept=api.decoration(kind)?'image/png,image/gif,image/webp':'image/png,image/jpeg,image/webp';$('cardDecorationHelp').hidden=!api.decoration(kind);$('cardBusinessHelp').hidden=api.decoration(kind);$('cardSpecimenName').textContent=api.types[kind].label;renderSample();renderFields();renderState();status('');syncCode();}
 $('cardKind').addEventListener('change',function(){kind=this.value;if(decorationWorkspace)$('cardDecorationRail').querySelectorAll('button').forEach(function(btn){btn.setAttribute('aria-pressed',String(btn.dataset.decorationKind===kind));});draw();});$('cardScope').addEventListener('change',function(){scope=this.value;draw();});
 $('cardLegacy').addEventListener('click',function(){var t=target();drafts.set(key(),api.legacy(kind,t.type,t.id));draw();status('已读取保存的兼容样式，确认后应用，不会自动改动聊天。');});
-$('cardApply').addEventListener('click',function(){var t=target();if(api.save(kind,t.type,t.id,current(),true)){renderState();status('已应用当前类型与范围的样式。');}else status('未能保存。请检查账号或本机存储。');});
-$('cardStop').addEventListener('click',function(){var t=target();if(api.save(kind,t.type,t.id,current(),false)){renderState();status('已停用当前类型与范围，聊天恢复原稿。');}else status('未能保存。请检查账号或本机存储。');});
-$('cardInherit').addEventListener('click',function(){var t=target();if(api.inherit(kind,t.type,t.id)){drafts.delete(key());draw();status('已移除独立样式，恢复跟随全局。');}else status('未能保存。请检查账号或本机存储。');});
+$('cardApply').addEventListener('click',function(){if($('cardScope').selectedOptions[0]?.disabled){status('请选择可用角色。');return;}var t=target();if(api.save(kind,t.type,t.id,current(),true)){renderState();status('已应用当前类型与范围的样式。');}else status('未能保存。请检查账号或本机存储。');});
+$('cardStop').addEventListener('click',function(){if($('cardScope').selectedOptions[0]?.disabled){status('请选择可用角色。');return;}var t=target();if(api.save(kind,t.type,t.id,current(),false)){renderState();status('已停用当前类型与范围，聊天恢复原稿。');}else status('未能保存。请检查账号或本机存储。');});
+$('cardInherit').addEventListener('click',function(){if($('cardScope').selectedOptions[0]?.disabled){status('请选择可用角色。');return;}var t=target();if(api.inherit(kind,t.type,t.id)){drafts.delete(key());draw();status('已移除独立样式，恢复跟随全局。');}else status('未能保存。请检查账号或本机存储。');});
 draw();if(window.IntersectionObserver){previewIO=new IntersectionObserver(function(entries){previewVisible=entries[0]?.isIntersecting===true;if(api.decoration(kind)){if(previewVisible)renderImagePreview();else releasePreviewImage();}});previewIO.observe($('mao-card-preview'));}matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',function(){releasePreviewImage();renderImagePreview();});window.MaoWorkbenchPreview?.install({preview:'#mao-card-preview',controls:'#cardPreviewControls'});
 })();

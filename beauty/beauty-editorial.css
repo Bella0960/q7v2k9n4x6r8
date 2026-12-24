@@ -56,3 +56,11 @@ html.motion-hidden .tab-view,html.motion-hidden .tab-view *,html.motion-hidden .
 html[data-workbench-v2] #beautyTabs .btab[data-tab="theme"]{display:none!important}
 html[data-workbench-v2] #beautyTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 html[data-workbench-v2] .header-store-link{display:none}
+
+/* Workbench advanced specimen: use the same neutral paper and native text as R21.
+   Other editor modes / saved style data are untouched. */
+html[data-workbench-v2] #vbPreview.vb-preview{border:0;border-radius:13px;background:#f7f7f7;box-shadow:0 2px 12px #0000000b}
+html[data-workbench-v2] #vbPreview .vbp-stage{background-image:var(--chat-bg-image,none);background-color:#f7f7f7;height:clamp(175px,29dvh,248px);max-height:248px}
+html[data-workbench-v2] #vbPreview .vbp-avatar{background:#dedede;color:transparent;font-weight:400}
+html[data-workbench-v2] #vbPreview .vbp-row.me .vbp-bubble{padding:var(--chat-bubble-my-padding,4px)!important}
+html[data-workbench-v2] #vbPreview .vbp-row.ta .vbp-bubble{padding:var(--chat-bubble-ta-padding,4px)!important}

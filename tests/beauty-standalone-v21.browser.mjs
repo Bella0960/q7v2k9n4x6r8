@@ -52,6 +52,7 @@ try {
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  await page.locator('#vbSideOpacity').evaluate(el=>{el.value='100';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.locator('#btnRight').click();
   await page.waitForFunction(() => {
     try { return String(JSON.parse(localStorage.beauty_chat_global_v1 || '{}')?.vars?.myBubbleBg || '').toLowerCase() === '#1c1c1e'; }
@@ -97,7 +98,7 @@ try {
   console.log('PASS beauty-page-reopens-with-saved-values');
 
   await page.locator('.back-btn').click();
-  await page.waitForURL('**/theme-studio/workbench.html');await page.locator('.nav a').first().tap();await page.waitForURL(/\/index\.html$/);
+  await page.waitForURL('**/theme-studio/workbench.html');await page.locator('.nav a').first().tap();await page.locator('#workbenchCover').waitFor();await page.locator('.nav a').first().tap();await page.waitForURL(/\/index\.html$/);
   console.log('PASS beauty-back-returns-to-real-desktop');
   assert.deepEqual(errors, []);
 } finally {

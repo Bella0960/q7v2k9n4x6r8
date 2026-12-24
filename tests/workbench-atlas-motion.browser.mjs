@@ -5,7 +5,7 @@ const apple=process.env.ENGINE==='webkit';const server=await startPwaBuiltServer
 try{
  const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},screen:{width:390,height:844},deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'no-preference'});
  await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});return r.continue();});
- const p=await ctx.newPage();await p.goto(server.origin+'/theme-studio/workbench.html');await p.locator('.object-spread').waitFor();
+ const p=await ctx.newPage();await p.goto(server.origin+'/theme-studio/workbench.html?area=overview');await p.locator('.object-spread').waitFor();
  const motion=()=>p.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running').map(a=>({name:a.animationName||a.transitionProperty,iterations:a.effect?.getTiming().iterations,target:a.effect?.target?.className})));
  assert.ok((await motion()).every(a=>a.iterations!==Infinity),'no repeating animations');
  await p.waitForTimeout(800);assert.deepEqual(await motion(),[],'entrance settled');
