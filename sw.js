@@ -466,6 +466,7 @@ self.addEventListener('fetch', event => {
   // Authenticated API responses are account-private; never store them in the shared origin cache.
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
   // Release manifest must never come from a previous shell cache.
+  if (url.pathname.startsWith('/shared/foreign-voice-pack/pack/')) { event.respondWith(fetch(req,{cache:'no-store'}));return; }
   if (url.pathname === '/pwa-release.json') {
     event.respondWith(fetch(req, { cache: 'no-store' }));
     return;

@@ -17,6 +17,7 @@ import { applyMigrations, runtimeMigrations } from './worker/lib/migrations.js';
 import { executeCloudTick } from './worker/lib/cloud-role-executor.js';
 import { createSchedulerGate } from './worker/lib/scheduler-gate.js';
 import { serveQaAndroidAppLinks } from './worker/lib/qa-android-app-links.js';
+import { isForeignVoiceModelPath, FOREIGN_VOICE_LICENSE_STATUS, FOREIGN_VOICE_LICENSE_VERSION } from './worker/lib/foreign-voice-license.js';
 
 const INSTANCE_NAME = 'maomao-global';
 
@@ -346,6 +347,22 @@ export class CloudDatabase {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // The optional, conditionally licensed foreign model must never be
+    // distributed as an anonymous public static asset. Signed-in users accept
+    // the exact upstream license once; verify it before every model request.
+    if (isForeignVoiceModelPath(url.pathname)) {
+      if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{allow:'GET, HEAD','cache-control':'no-store'}});
+      if(!env.CLOUD_DB||!env.ASSETS)return new Response(null,{status:503,headers:{'cache-control':'no-store'}});
+      try{
+        const stub=env.CLOUD_DB.get(env.CLOUD_DB.idFromName(INSTANCE_NAME));
+        const auth=await stub.fetch(new Request(new URL(FOREIGN_VOICE_LICENSE_STATUS,url),{headers:{cookie:request.headers.get('cookie')||''}}));
+        const payload=await auth.json().catch(()=>({}));
+        if(!auth.ok||payload.accepted!==true||payload.version!==FOREIGN_VOICE_LICENSE_VERSION)
+          return Response.json({ok:false,error:{code:'VOICE_LICENSE_REQUIRED',message:'请登录并确认外语语音模型使用许可'}},{status:403,headers:{'cache-control':'no-store'}});
+        const res=await env.ASSETS.fetch(request),headers=new Headers(res.headers);headers.set('cache-control','private, no-store');
+        return new Response(res.body,{status:res.status,statusText:res.statusText,headers});
+      }catch{return new Response(null,{status:503,headers:{'cache-control':'no-store'}});}
+    }
     if (url.pathname.startsWith('/api/')) {
       if (!env.CLOUD_DB) {
         return Response.json(

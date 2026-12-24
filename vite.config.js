@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 import { prepareBuiltinVoicePack } from './scripts/prepare-builtin-voice-pack.mjs';
+import { prepareForeignVoicePack } from './scripts/prepare-foreign-voice-pack.mjs';
 import { transpileChrome61 } from './scripts/transpile-chrome61.mjs';
 import { BEAUTY_SOURCE_REFERENCE_PATH, buildBeautySourceReference } from './scripts/beauty-source-reference.mjs';
 
@@ -12,6 +13,12 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 let resolvedBase = './';
 const accountEntry = resolve(__dirname, 'account/index.html');
 const isAccountEntry = filename => resolve(filename) === accountEntry;
+// Retain historical sample artwork in source, but do not distribute unused images.
+const retiredMusicSampleArtwork = new Set([
+  'music/covers/charcoal.jpg', 'music/covers/deep-blue.jpg',
+  'music/covers/grey-skies.jpg', 'music/covers/hero.jpg',
+  'music/covers/nightfall.jpg', 'music/covers/song-default.jpg'
+]);
 
 // vite preview 只负责静态文件，不会像生产 Worker 一样为带 mao_rev 的构建资源
 // 注入 X-Mao-Release。SW 对已盖章资源采用 fail-closed：缺少该头会返回 409，
@@ -229,6 +236,7 @@ export default defineConfig({
           // Keep test fixtures and locally generated regression screenshots out of production assets.
           if (/-test[^/]*\.png$/i.test(entry.name)) continue;
           if (excludedFiles.has(relativePath) || entry.name.endsWith('.html')) continue;
+          if (retiredMusicSampleArtwork.has(relativePath)) continue;
           const dot = entry.name.lastIndexOf('.');
           const extension = dot >= 0 ? entry.name.slice(dot).toLowerCase() : '';
           // Preserve complete upstream notices for distributed vendor code.
@@ -251,6 +259,12 @@ export default defineConfig({
       for (const [name,file] of prepareBuiltinVoicePack(__dirname)) {
         this.emitFile({type:'asset',fileName:'shared/voice-pack/'+name,source:fs.readFileSync(file)});
       }
+      for (const [name,file] of prepareForeignVoicePack(__dirname)) {
+        this.emitFile({type:'asset',fileName:'shared/foreign-voice-pack/pack/'+name,source:fs.readFileSync(file)});
+      }
+      for (const name of ['foreign-engine.mjs','supertonic-helper.mjs']) {
+        this.emitFile({type:'asset',fileName:'shared/foreign-voice-pack/'+name,source:fs.readFileSync(resolve(__dirname,'shared/foreign-voice-pack',name))});
+      }
       for (const name of ['engine-worker.mjs','mandarin-phonemize.mjs','zh-data.mjs']) {
         this.emitFile({type:'asset',fileName:'shared/voice-pack/'+name,source:fs.readFileSync(resolve(__dirname,'shared/voice-pack',name))});
       }
@@ -271,6 +285,10 @@ export default defineConfig({
       });
     },
     async closeBundle() {
+      // emptyOutDir is false: remove only retired generated copies from prior builds.
+      for (const file of retiredMusicSampleArtwork) {
+        fs.rmSync(resolve(__dirname, 'dist', file), {force:true});
+      }
       await transpileChrome61(resolve(__dirname, 'dist'));
       stampPwaRelease(resolve(__dirname, 'dist'));
     }

@@ -1,0 +1,11 @@
+Mao. optional foreign on-device voice pack (Supertonic 3).
+Model: Supertone/supertonic-3 at revision 3cadd1ee6394adea1bd021217a0e650ede09a323.
+https://huggingface.co/Supertone/supertonic-3 — OpenRAIL-M; complete upstream LICENSE-MODEL.txt accompanies distribution.
+Int8 conversion: sherpa-onnx-supertonic-3-tts-int8-2026-05-11, pinned official archive
+https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2
+SHA256 82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427.
+Files are split for delivery and reconstructed byte-exactly before inference; no model retraining or cloning.
+Original MIT helper code: https://github.com/supertone-inc/supertonic/blob/main/web/helper.js
+Original SHA256 f0d504722dc8196190cef48d1a6bd4165d4958c6bc05ec95e167c0a0abf8f338 (private proof changed import only); packaged copy changes import path to pinned local ONNX Runtime Web.
+Voice binary order F1..F5, M1..M5 verified byte-exact against all 10 official voice_style JSON tensors at pinned model revision.
+Use restrictions in license apply; explicit consent required before model download, AI-generated audio must be identified. No third-party provider calls, no reference recordings, no voice cloning.
