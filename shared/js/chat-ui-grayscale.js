@@ -1,5 +1,5 @@
-/* Account-local presentation only. Media, themes and the independent own
-   avatar preference remain the source of truth and are never rewritten. */
+/* Account-local presentation only. Media and themes are never rewritten. One account-scoped preference
+   governs every chat-owned image; outside-chat avatar preferences are separate. */
 (function (global) {
   'use strict';
   var key = 'mao_chat_ui_grayscale';
@@ -17,6 +17,7 @@
   }
   function paint() {
     var value = preference();
+    phone.setAttribute('data-mao-chat-gray-media', value || '0');
     var state = global.__MAO_V21_R21_STATE__;
     var isChat = screen === 'home' || !!state && (state.page === 'home' || state.page === 'chat');
     // The unchecked state applies to all chat content, even before the first toggle.

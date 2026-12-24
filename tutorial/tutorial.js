@@ -19,6 +19,7 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {date:'2026-12-25',taskId:'QA-CHAT-GRAY-ONE-WALLPAPER',guideIds:['app-chat'],title:'聊天 · 灰度总开关与背景清晰度',status:'qa-pending',highlights:['个人功能灰度一个开关控制聊天内所有头像、照片、表情与预览。上传背景减少默认叠白，保留独立图片和已设参数。']},
     {date:'2026-12-25',taskId:'QA-NOVEL-ARCHIVE-PLAN',guideIds:['app-novel'],title:'小说工坊 · 作品设定、资料库与章节策划',status:'qa-pending',highlights:['点击作品标题进入原作品管理，编辑设定、人物、时间线、伏笔及本章策划。原数据保存结构不变，续写使用本书本章策划。']},
     {date:'2026-12-25',taskId:'QA-NOVEL-NO-MOCK',guideIds:['app-novel'],title:'小说工坊 · 清理旧样机资料',status:'qa-pending',highlights:['原书架、创作区、读者回音、作者档案界面保留，仅显示真实保存的作品与作者资料；未知统计保持空值。']},
     {date:'2026-12-25',taskId:'QA-API-RENAME-VIEWPORT',guideIds:['app-settings'],title:'API 预设 · 重命名浮层',status:'qa-pending',highlights:['键盘弹出时重命名浮层在可见区域保持居中，原背景和预设参数不变。']},
