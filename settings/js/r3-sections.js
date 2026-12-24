@@ -43,7 +43,46 @@
   document.addEventListener('keydown',event=>{
     if (event.key==='Escape' && (panel || !chooser.inert)) close();
   },true);
-  function open(id) {
+  // An Apple deep link can leave native CSS transitions pending at their
+  // initial frame even though the requested Settings sheet is already active.
+  // Never change the signed transition/curves or other Settings entry paths.
+  function settleIconDeepLink(editor) {
+    const deck=byId('deck'),directory=byId('launchpad'),nav=byId('deckUi');
+    if(!editor||!deck?.hasAttribute('data-mao-apple-paint')||!editor.classList.contains('active'))return;
+    let timer,done=false;
+    const pending=new MutationObserver(()=>{
+      if(!editor.classList.contains('active')||!deck.classList.contains('active')||byId('backNum')?.textContent.trim()!=='05')cancel();
+    });
+    function cancel(){
+      if(done)return;
+      done=true;clearTimeout(timer);pending.disconnect();
+      window.removeEventListener('pagehide',cancel);document.removeEventListener('visibilitychange',cancel);
+    }
+    pending.observe(editor,{attributes:true,attributeFilter:['class']});
+    pending.observe(deck,{attributes:true,attributeFilter:['class']});
+    const number=byId('backNum');if(number)pending.observe(number,{childList:true});
+    window.addEventListener('pagehide',cancel,{once:true});
+    document.addEventListener('visibilitychange',cancel,{once:true});
+    timer=setTimeout(()=>{
+      cancel();
+      if(document.hidden||!editor.isConnected||!editor.classList.contains('active')||
+         !deck.classList.contains('active')||deck.inert||number?.textContent.trim()!=='05')return;
+      const shell=getComputedStyle(deck),page=getComputedStyle(editor);
+      if(page.visibility==='visible'&&Number(page.opacity)>.05&&Number(shell.opacity)>.05)return;
+      const exact=[
+        [directory,['opacity','transform']], [deck,['opacity']], [nav,['opacity']],
+        [editor,['opacity','visibility','transform']]
+      ];
+      for(const [node,properties] of exact){
+        for(const movement of node?.getAnimations?.()||[]){
+          if(properties.includes(movement.transitionProperty)&&movement.playState!=='finished'){
+            try{movement.finish();}catch(_){}
+          }
+        }
+      }
+    },600);
+  }
+  function open(id,fromDeepLink=false) {
     if (editors[id]) {
       close();
       owner.click();
@@ -52,6 +91,7 @@
         const button=host.shadowRoot?.querySelector(editors[id]);
         if (button) {
           button.click();
+          if(fromDeepLink&&id==='icon-manager')settleIconDeepLink(host.shadowRoot.querySelector('#iconsPage'));
           // Reuse the confirmed R3 source page verbatim; only its exit destination
           // depends on the explicit workbench route. Native save/close handlers run first.
           const query=new URLSearchParams(location.search);
@@ -326,7 +366,7 @@
       if(attempts++>100)return;
       owner=item;
       const host=document.querySelector('[data-v9-page="'+target.page+'"]');
-      if(window.R3Subpages?.canHandle(target.sub) || host?.shadowRoot || !editors[target.sub]) open(target.sub);
+      if(window.R3Subpages?.canHandle(target.sub) || host?.shadowRoot || !editors[target.sub]) open(target.sub,true);
       else requestAnimationFrame(activate);
     };
     setTimeout(activate,1050);

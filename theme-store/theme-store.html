@@ -202,6 +202,65 @@
 <link rel="stylesheet" href="./storefront.css?v=20261119isolated3">
 <link rel="stylesheet" href="./preview-scene.css?v=20261113m7">
 <link rel="stylesheet" href="store-editorial.css">
+<style id="store-home-indicator-clearance">
+  /* Local to the existing marketplace. The app line and its actual hit target
+     share the same measured visible bottom; the OS gesture bar stays native. */
+  :root {
+    --mao-home-bar-bottom:calc(var(--store-visible-gap,0px) - 11px + env(safe-area-inset-bottom,0px));
+    --mao-home-bar-hit-bottom:calc(var(--store-visible-gap,0px) + 2px + env(safe-area-inset-bottom,0px));
+  }
+  body .maomao-global-home-indicator{bottom:var(--mao-home-bar-bottom)!important}
+  body .maomao-global-home-indicator-hit-target{bottom:var(--mao-home-bar-hit-bottom)!important}
+  body>.store-app>#categoryNav{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+  @media(max-width:768px),(pointer:coarse){
+    body>.store-app{position:fixed;inset:0;bottom:auto;height:var(--store-visible-height,100vh)!important;min-height:0!important;max-height:none!important;margin:0 auto}
+    html[data-store-no-visual-viewport]:not([data-store-ime]) body>.store-app{max-height:100vh!important}
+  }
+</style>
+<script id="store-viewport-adapter">
+(function(){
+  'use strict';
+  var root=document.documentElement,viewport=window.visualViewport;
+  var mobile=window.matchMedia('(max-width:768px),(pointer:coarse)');
+  var normalHeight=0,normalWidth=0,frame=0,fallback=0,observer=null,active=true;
+  if(!viewport)root.setAttribute('data-store-no-visual-viewport','');
+  function setValue(key,value){value=Math.floor(value)+'px';if(root.style.getPropertyValue(key)!==value)root.style.setProperty(key,value);}
+  function sync(){
+    if(!active||document.hidden)return;
+    if(!mobile.matches){normalHeight=normalWidth=0;root.removeAttribute('data-store-ime');root.style.removeProperty('--store-visible-height');root.style.removeProperty('--store-visible-gap');return;}
+    if(viewport&&viewport.scale&&Math.abs(viewport.scale-1)>.02)return;
+    var layout=window.innerHeight||root.clientHeight;
+    if(!viewport&&root.clientHeight>0)layout=Math.min(layout||root.clientHeight,root.clientHeight);
+    var height=viewport?Math.min(viewport.height,layout||viewport.height):layout;
+    if(!(height>0))return;
+    var width=root.clientWidth||window.innerWidth;
+    if(Math.abs(width-normalWidth)>12){normalWidth=width;normalHeight=0;}
+    var input=document.activeElement;
+    var editing=input&&(input.isContentEditable||/^(TEXTAREA|INPUT)$/.test(input.tagName)&&!/^(button|checkbox|color|file|hidden|radio|range|reset|submit)$/i.test(input.type));
+    if(editing&&normalHeight-height>=120){root.setAttribute('data-store-ime','');return;}
+    root.removeAttribute('data-store-ime');normalHeight=height;
+    setValue('--store-visible-height',height);
+    setValue('--store-visible-gap',Math.max(0,(root.clientHeight||layout||height)-height));
+  }
+  function clearPending(){if(frame)cancelAnimationFrame(frame);if(fallback)clearTimeout(fallback);frame=fallback=0;}
+  function flush(){clearPending();sync();}
+  function schedule(){if(!active||document.hidden||frame||fallback)return;frame=requestAnimationFrame(flush);
+    // WebKit can stop delivering a visible viewport resize frame during
+    // transitions. One bounded fallback, never ongoing resize polling.
+    fallback=setTimeout(flush,120);}
+  function suspend(){if(observer)observer.disconnect();clearPending();}
+  function resume(){if(!active||document.hidden)return;if(observer)observer.observe(root);schedule();}
+  sync();
+  if(typeof ResizeObserver==='function'){observer=new ResizeObserver(schedule);if(!document.hidden)observer.observe(root);}
+  window.addEventListener('resize',schedule);
+  if(viewport)viewport.addEventListener('resize',schedule);
+  document.addEventListener('DOMContentLoaded',schedule);
+  document.addEventListener('focusout',schedule);
+  window.addEventListener('pagehide',function(){active=false;suspend();});
+  window.addEventListener('pageshow',function(){active=true;resume();});
+  document.addEventListener('visibilitychange',function(){if(document.hidden)suspend();else resume();});
+})();
+</script>
 </head>
 <body>
   <div class="store-app">

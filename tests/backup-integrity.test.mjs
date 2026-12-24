@@ -328,7 +328,7 @@ const EXTRACT_FUNCTIONS = [
     'base64PayloadValid', 'base64DecodedLength', 'uniqueStrings',
     'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
-        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
+        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'liveBackgroundAssetRefs', 'liveBackgroundAssetsComplete', 'liveImageHeaderValid', 'verifyLiveBackgroundContent', 'momentAssetRefs', 'momentAssetsComplete', 'momentImageHeaderValid', 'verifyMomentImages', 'chatLiveVideoHeader', 'verifyChatLivePhotos', 'readingTokenOwner', 'readingBackupKeyOwner', 'readReadingLedger', 'readReadingConsent', 'verifyReaderBackupOwnership', 'mergeReaderRestoreSafety', 'readerBackupExclusive', 'analyzeBackupMedia',
     'validateBackupPayload', 'backupValidationMessage',
     'base64ToBytes', 'base64ToBlob', 'blobToBase64', 'idbOpen',
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
@@ -1042,4 +1042,85 @@ test('18 原生 byte-backed 字体预设保留旧 30MiB 和 OTF 范围，作品�
     assert.equal(record.bytes,otf.toString('base64'));
     assert.equal(record.__blobMime_bytes,'font/otf');
     assert.equal((await ctx.verifyPackageFontHashes({[def.db]:dump.data})).length,0);
+});
+
+
+test('20 Moments image backups keep ordered nine asset slots and reject missing ownership and altered bytes',async()=>{
+    const ctx=buildSandbox({});
+    const original=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jARsAAAAASUVORK5CYII=','base64');
+    const digest=createHash('sha256').update(original).digest();
+    const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let hash='',acc=0,bits=0;
+    for(const byte of digest.subarray(0,20)){acc=(acc<<8)|byte;bits+=8;while(bits>=5){bits-=5;hash+=alphabet[(acc>>>bits)&31]}}
+    const id='as_'+hash,owner='moment_me_fixture';
+    // A shared chat asset can also carry a legitimate moment-image reference.
+    const data={moments:JSON.stringify([{id:owner,imageAssetIds:Array(9).fill(id)}])};
+    const stores={assets:[{assetId:id,hash,type:'chat-media',mimeType:'image/png',size:original.length}],
+        blobs:[{assetId:id,blob:original.toString('base64'),mimeType:'image/png',blobStorage:'bytes-v1'}],
+        refs:[{assetId:id,refs:[{ownerType:'chat-message',ownerId:'chat-owner'},{ownerType:'moment-image',ownerId:owner}]}]};
+    assert.equal(ctx.momentAssetRefs(data.moments).length,9);
+    assert.equal(ctx.momentAssetsComplete(data.moments,stores),true);
+    assert.deepEqual(Array.from(await ctx.verifyMomentImages(data,{'maomao-assets':stores})),[]);
+    const bad=deepClone(stores);bad.refs[0].refs.pop();
+    assert.equal(ctx.momentAssetsComplete(data.moments,bad),false);
+    assert.match((await ctx.verifyMomentImages(data,{'maomao-assets':bad}))[0],/引用不完整/);
+    const damaged=deepClone(stores),changed=Buffer.from(original);changed[changed.length-1]^=1;damaged.blobs[0].blob=changed.toString('base64');
+    assert.match((await ctx.verifyMomentImages(data,{'maomao-assets':damaged}))[0],/SHA-256/);
+    // Old posts containing only inline pictures are still a valid backup.
+    assert.deepEqual(Array.from(await ctx.verifyMomentImages({moments:JSON.stringify([{id:'old',image:'data:image/png;base64,'+original.toString('base64')}])},{})),[]);
+});
+
+test('21 Live Photo backup verifies ordered message pair, bytes and account, older histories unaffected',async()=>{
+    const ctx=buildSandbox({});
+    const still=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jARsAAAAASUVORK5CYII=','base64');
+    // Structural ISO BMFF fixture. Actual decoded playback is separately tested in Chromium/WebKit.
+    const box=(type,payload)=>{const head=Buffer.alloc(8);head.writeUInt32BE(payload.length+8);head.write(type,4);return Buffer.concat([head,payload])};
+    const video=Buffer.concat([box('ftyp',Buffer.from('isom0000')),box('moov',Buffer.from('moov-fixture')),box('mdat',Buffer.from('video-fixture'))]);
+    function hash(bytes){const d=createHash('sha256').update(bytes).digest(),alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let out='',acc=0,bits=0;for(const b of d.subarray(0,20)){acc=(acc<<8)|b;bits+=8;while(bits>=5){bits-=5;out+=alphabet[(acc>>>bits)&31]}}return out;}
+    const a='as_'+hash(still),b='as_'+hash(video),owner=ACCOUNT_ID+':role:a:mid_fixture';
+    const data={chat_history_a:JSON.stringify([{mid:'mid_fixture',type:'image',photoAssetId:a,livePhoto:{version:1,videoAssetId:b,durationMs:2000,mime:'video/mp4',source:'paired-files'}}])};
+    const stores={'maomao-assets':{assets:[{assetId:a,hash:hash(still),mimeType:'image/png',size:still.length},{assetId:b,hash:hash(video),mimeType:'video/mp4',size:video.length}],
+      blobs:[{assetId:a,blob:still.toString('base64'),mimeType:'image/png',blobStorage:'bytes-v1'},{assetId:b,blob:video.toString('base64'),mimeType:'video/mp4',blobStorage:'live-video-bytes-v1'}],refs:[a,b].map(id=>({assetId:id,refs:[{ownerType:'chat-message',ownerId:owner}]}))}};
+    assert.deepEqual(Array.from(await ctx.verifyChatLivePhotos(data,stores,ACCOUNT_ID)),[]);
+    const fakeAndroid=deepClone(data),fakeRow=JSON.parse(fakeAndroid.chat_history_a);fakeRow[0].livePhoto.source='android-motion-jpeg-v1';fakeAndroid.chat_history_a=JSON.stringify(fakeRow);
+    assert.equal((await ctx.verifyChatLivePhotos(fakeAndroid,stores,ACCOUNT_ID)).length,1,'Android origin cannot claim PNG as a JPEG');
+
+    assert.equal((await ctx.verifyChatLivePhotos(data,stores,'MAO-BBBBBBBBBBBB')).length,1);
+    var missing=deepClone(stores);missing['maomao-assets'].blobs.pop();
+    assert.equal((await ctx.verifyChatLivePhotos(data,missing,ACCOUNT_ID)).length,1);
+    var damaged=deepClone(stores),modified=Buffer.from(video);modified[modified.length-1]^=1;
+    damaged['maomao-assets'].blobs[1].blob=modified.toString('base64');
+    assert.match((await ctx.verifyChatLivePhotos(data,damaged,ACCOUNT_ID))[0],/SHA-256/);
+    assert.deepEqual(Array.from(await ctx.verifyChatLivePhotos({chat_history_a:JSON.stringify([{type:'image',photo:'data:image/png;base64,'+still.toString('base64')}])},{},ACCOUNT_ID)),[]);
+    const dest=buildSandbox({}),def=dest.IDB_TARGETS.find(t=>t.db==='maomao-assets');
+    const encoded=deepClone(stores['maomao-assets']);
+    encoded.blobs[0].__blobMime_blob='image/png';encoded.blobs[1].__blobMime_blob='video/mp4';encoded.image_records=[];
+    await dest.restoreDatabase(def.db,def.version,def.stores,encoded,false,true);
+    const restored=dest.__env.rows(def.db,'blobs').find(x=>x.assetId===b);
+    assert.ok(restored.blob instanceof ArrayBuffer);
+    assert.deepEqual(Buffer.from(restored.blob),video);
+
+});
+
+test('22 Moments mixed static/live ordered slots keep both source bytes and exact post owner',async()=>{
+    const ctx=buildSandbox({});
+    const still=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jARsAAAAASUVORK5CYII=','base64');
+    const box=(type,payload)=>{const h=Buffer.alloc(8);h.writeUInt32BE(payload.length+8);h.write(type,4);return Buffer.concat([h,payload])};
+    const clip=Buffer.concat([box('ftyp',Buffer.from('isom0000')),box('moov',Buffer.from('moov-fixture')),box('mdat',Buffer.from('video-fixture'))]);
+    function hash(bytes){const d=createHash('sha256').update(bytes).digest(),alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let out='',acc=0,bits=0;for(const b of d.subarray(0,20)){acc=(acc<<8)|b;bits+=8;while(bits>=5){bits-=5;out+=alphabet[(acc>>>bits)&31]}}return out;}
+    const a='as_'+hash(still),b='as_'+hash(clip),owner='moment-live-fixture';
+    const post={id:owner,imageAssetIds:[a,a,a],mediaItemsV1:[{kind:'image',photoAssetId:a},{kind:'livePhoto',photoAssetId:a,livePhoto:{version:1,videoAssetId:b,durationMs:2000,mime:'video/mp4',source:'paired-files'}},{kind:'image',photoAssetId:a}]};
+    const data={moments:JSON.stringify([post])};
+    const db={assets:[{assetId:a,hash:hash(still),mimeType:'image/png',size:still.length},{assetId:b,hash:hash(clip),mimeType:'video/mp4',size:clip.length}],
+      blobs:[{assetId:a,blob:still.toString('base64'),mimeType:'image/png',blobStorage:'bytes-v1'},{assetId:b,blob:clip.toString('base64'),mimeType:'video/mp4',blobStorage:'live-video-bytes-v1'}],
+      refs:[a,b].map(id=>({assetId:id,refs:[{ownerType:'moment-image',ownerId:owner}]}))};
+    assert.equal(ctx.momentAssetsComplete(data.moments,db),true);assert.equal(ctx.momentAssetRefs(data.moments).length,4);
+    assert.deepEqual(Array.from(await ctx.verifyMomentImages(data,{'maomao-assets':db})),[]);
+    const fakeAndroid=deepClone(post);fakeAndroid.mediaItemsV1[1].livePhoto.source='android-motion-jpeg-v1';
+    assert.equal(ctx.momentAssetsComplete(JSON.stringify([fakeAndroid]),db),false,'Android source cannot claim PNG as a JPEG');
+
+    var missing=deepClone(db);missing.blobs.pop();assert.equal(ctx.momentAssetsComplete(data.moments,missing),false);
+    var foreign=deepClone(db);foreign.refs[1].refs[0].ownerId='another-post';assert.equal(ctx.momentAssetsComplete(data.moments,foreign),false);
+    var wrong=deepClone(post);wrong.mediaItemsV1[0].photoAssetId=b;assert.equal(ctx.momentAssetsComplete(JSON.stringify([wrong]),db),false);
+    var damaged=deepClone(db),modified=Buffer.from(clip);modified[modified.length-1]^=1;damaged.blobs[1].blob=modified.toString('base64');
+    assert.match((await ctx.verifyMomentImages(data,{'maomao-assets':damaged}))[0],/SHA-256/);
 });

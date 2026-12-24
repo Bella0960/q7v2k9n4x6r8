@@ -28,7 +28,7 @@ function browser(initial={},writeHook=null) {
     console,Date,Promise,Blob,setTimeout,clearTimeout,URL,confirm:()=>true};
   runInNewContext(registrySource,ctx,{filename:'backup-modules.js'});
   const source=backupSource.replace(injection,
-    '    window.__probe = { snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore };\n'+injection);
+    '    window.__probe = { snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore, verifyReaderBackupOwnership };\n'+injection);
   runInNewContext(source,ctx,{filename:'backup.js'});
   return {reg:win.MAOMAOBackupRegistry,tools:win.__probe,storage};
 }
@@ -270,4 +270,26 @@ test('作品字体附件只属于 themes 与全量备份，不能借其他分类
   assert.ok(tools.backupTargets().some(x=>x.db===db));
   assert.ok(!tools.backupTargets('chats').some(x=>x.db===db));
   assert.match(tools.validateBackup(validPackage('chats',{chat_history_a:'[]'},{[db]:{fonts:[]}})),/不属于该模块/);
+});
+
+test('reading backup owns real maomao_reader keys, old archives preserve local preferences, and budget never rewinds',()=>{
+  const token=encodeURIComponent(JSON.stringify(['local-development',null])),budget='maomao_reader_budget_v1:'+token,consent='maomao_reader_coread_v1:'+token,progress='maomao_reader_progress_v1:'+token+':book1';
+  const d=new Date(),day=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+  const current={ [budget]:JSON.stringify({day,count:7,lastAuto:40,attempted:['a']}), [consent]:JSON.stringify({auto:false,interval:180,limit:20}), [progress]:'{"chapter":2}',maomao_reader_settings_v1:'{"fs":19}',maomao_reader_local_books_v1:'[{"id":"book1"}]'};
+  const {reg,tools,storage}=browser(current);
+  for(const key of Object.keys(current)){assert.ok(reg.belongsTo('reading',key));assert.ok(!reg.belongsTo('other',key));}
+  const old={ [budget]:JSON.stringify({day,count:2,lastAuto:20,attempted:['b']}), [consent]:JSON.stringify({auto:true,interval:60,limit:50}) };
+  assert.equal(tools.restoreIncoming(old,'reading',current),true);
+  assert.deepEqual(JSON.parse(storage[budget]),{day,count:7,lastAuto:40,attempted:['a','b']});
+  assert.equal(JSON.parse(storage[consent]).auto,false);
+  assert.equal(storage[progress],current[progress]);
+  assert.equal(storage.maomao_reader_settings_v1,current.maomao_reader_settings_v1);
+  assert.equal(storage.maomao_reader_local_books_v1,current.maomao_reader_local_books_v1);
+  const fresh=browser({});
+  assert.equal(fresh.tools.restoreIncoming(old,'reading',{}),true);
+  assert.equal(JSON.parse(fresh.storage[consent]).auto,false);
+  assert.equal(JSON.parse(fresh.storage[budget]).count,2);
+  const foreign='maomao_reader_budget_v1:'+encodeURIComponent(JSON.stringify(['MAO-BBBBBBBBBBBB',null]));
+  assert.match(tools.verifyReaderBackupOwnership({[foreign]:old[budget]}, {}, '')[0],/其他账号/);
+  assert.match(tools.verifyReaderBackupOwnership({}, {'maomao-reading-library':{comments:[{id:'1',accountToken:JSON.stringify(['MAO-BBBBBBBBBBBB',null])}]}},'')[0],/其他账号/);
 });

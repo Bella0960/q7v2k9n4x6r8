@@ -140,7 +140,7 @@
     register({
         id: 'reading', label: '书架与阅读',
         keys: [],
-        prefixes: ['reading_', 'library_', 'novel_', 'book_', 'reader_'],
+        prefixes: ['reading_', 'library_', 'novel_', 'book_', 'reader_', 'maomao_reader_'],
         databases: ['maomao-reading-library']
     });
     register({
@@ -159,7 +159,7 @@
     });
     register({
         id: 'media', label: '图片、壁纸与本地媒体',
-        keys: [],
+        keys: ['maomao_live_bg_v2'],
         prefixes: ['sticker_', 'gallery_', 'image_', 'media_', 'audio_'],
         databases: ['maomao-media-store','maomao-assets']
     });

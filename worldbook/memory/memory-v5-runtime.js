@@ -96,7 +96,9 @@
     var list = typeof S.getCharacters === 'function' ? S.getCharacters() : [];
     var groupIds = new Set((typeof S.getGroups === 'function' ? S.getGroups() : []).map(function (g) { return String(g && g.id); }));
     return (Array.isArray(list) ? list : []).filter(function (role) {
-      return role && role.id != null && role.type !== 'group' && role.isGroup !== true && !groupIds.has(String(role.id));
+      return role && role.id != null && role.type !== 'group' && role.isGroup !== true && !groupIds.has(String(role.id))&&
+        [role.accountId,role.ownerAccountId].every(function(a){return a==null||String(a)===String(window.__MAO_ACCOUNT_SCOPE__?.accountId||'');})&&
+        list.filter(function(r){return r&&String(r.id)===String(role.id);}).length===1;
     });
   }
   function activeRole() {
@@ -134,6 +136,29 @@
     var list = typeof S.getMemories === 'function' ? S.getMemories(roleId) : [];
     return Array.isArray(list) ? list.filter(Boolean) : [];
   }
+  function visibleMemories(roleId) {
+    var account=window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    return memories(roleId).filter(function(m){return R.dailyScoped(m,roleId,account);});
+  }
+  function groupedMemories(roleId) {
+    var days=new Map(),other=[];
+    for(var m of visibleMemories(roleId)){
+      if(R.isDailyMemory(m)||R.isTurnEvidence(m)||['manual-summary','auto-summary'].includes(m.source)){
+        if(m.dailyArchived)continue;
+        var day=R.dailyKey(m.episodeDay||R.dailyDay(m.episodeAt??m.sourceMessageTime));
+        if(!days.has(day))days.set(day,[]);
+        days.get(day).push(m);
+      }else other.push(m);
+    }
+    days.forEach(function(rows,day){
+      var preferred=rows.find(function(m){return m.status==='pending';})||rows[0],facts=[],seen=new Set();
+      for(var m of rows)for(var fact of R.isDailyMemory(m)?R.dailyFacts(m):[{content:m.content||m.text,importance:m.importance}]){
+        var key=R.normalize(fact.content);if(key&&!seen.has(key)){seen.add(key);facts.push(fact);}
+      }
+      other.push(Object.assign({},preferred,{episodeDay:day,__dailyText:R.dailyCompose(facts).content}));
+    });
+    return other;
+  }
   function saveMemories(roleId, list) {
     if (!roleId || typeof S.saveMemories !== 'function') return false;
     return S.saveMemories(roleId, list) === true;
@@ -164,9 +189,15 @@
     var list = memories(roleId).slice();
     var hit = null;
     for (var i = 0; i < list.length; i++) { if (sameMemory(list[i], target)) { hit = list[i]; break; } }
-    if (!hit) return false;
+    if (!hit||!R.dailyScoped(hit,roleId,window.__MAO_ACCOUNT_SCOPE__?.accountId)) return false;
+    var previousStatus=hit.status;
     Object.keys(patch).forEach(function (k) { hit[k] = patch[k]; });
     hit.updatedAt = Date.now();
+    if(R.isDailyMemory(hit)){
+      if(patch.content!=null)delete hit.dailyItems;
+      if(previousStatus==='pending'&&['confirmed','fixed'].includes(patch.status))R.dailyApprove(hit);
+      if(patch.status==='confirmed')R.dailyCollapseApproved(list,roleId,window.__MAO_ACCOUNT_SCOPE__?.accountId,hit.episodeDay);
+    }
     return saveMemories(roleId, list);
   }
   function removeMemory(roleId, target) {
@@ -174,7 +205,7 @@
     var list = memories(roleId).slice();
     var index = -1;
     for (var i = 0; i < list.length; i++) { if (sameMemory(list[i], target)) { index = i; break; } }
-    if (index < 0) return false;
+    if (index < 0||!R.dailyScoped(list[index],roleId,window.__MAO_ACCOUNT_SCOPE__?.accountId)) return false;
     list.splice(index, 1);
     return saveMemories(roleId, list);
   }
@@ -217,7 +248,7 @@
   /* ---------------- 记忆正文（固定记忆高亮首句，沿用母版 highlight 样式） ---------------- */
 
   function bodyHtml(memory) {
-    var text = String(memory && (memory.content || memory.text) || '').trim();
+    var text = String(memory && (memory.__dailyText || memory.content || memory.text) || '').trim();
     if (!text) return '';
     if (memory.status === 'fixed') {
       var cut = text.search(/[。！？!?\n]/);
@@ -261,8 +292,8 @@
     var roleId = currentRoleId();
     shown = [];
     if (!roleId) { list.innerHTML = '<div class="mao-empty">---- NO ARCHIVE ----</div>'; return; }
-    var all = memories(roleId).slice().sort(function (a, b) {
-      return (Number(b && b.createdAt) || 0) - (Number(a && a.createdAt) || 0);
+    var all = groupedMemories(roleId).slice().sort(function (a, b) {
+      return String(b.episodeDay==='undated'?'':b.episodeDay||'').localeCompare(String(a.episodeDay==='undated'?'':a.episodeDay||''))||(Number(b && b.createdAt) || 0) - (Number(a && a.createdAt) || 0);
     });
     if (!all.length) { list.innerHTML = '<div class="mao-empty">---- NO ARCHIVE RECORD ----</div>'; return; }
     shown = all;
@@ -273,12 +304,12 @@
         : '<div class="m-text" id="text_' + index + '">' + bodyHtml(memory) + '</div>';
       return '<div class="mem-block' + (index === 0 ? ' active' : '') + '" id="block_' + index + '">' +
         '<div class="m-head" onclick="toggleMemory(\'' + index + '\')">' +
-          '<span class="m-date">' + esc(mmdd(memory.createdAt)) + '</span>' +
+          '<span class="m-date">' + esc(memory.episodeDay?(memory.episodeDay==='undated'?'—':memory.episodeDay.slice(5).replace('-','.')):mmdd(memory.createdAt)) + '</span>' +
           '<span class="m-loc" onclick="switchLoc(event, this, \'' + attr(placeLabel(memory)) + '\', \'' + attr(placeTranslated(memory)) + '\')">' + esc(placeLabel(memory)) + '</span>' +
         '</div>' +
         '<div class="m-content">' +
           '<div class="m-text-wrap">' + body + '</div>' +
-          '<div class="m-controls"><div class="m-mood" onclick="changeMood(this)">' + moodLabel(ui.mood) + '</div></div>' +
+          '<div class="m-controls"></div>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -294,7 +325,7 @@
     var textEl = $('text_' + key);
     var memory = shown[Number(key)];
     if (!textEl || !memory || !textEl.classList.contains('encrypted-text')) return;
-    var plain = String(memory.content || memory.text || '');
+    var plain = String(memory.__dailyText || memory.content || memory.text || '');
     var html = bodyHtml(memory);
     textEl.className = 'm-text';
     textEl.innerHTML = '<span class="cursor"></span>';
@@ -381,8 +412,9 @@
       var btn = document.createElement('button');
       btn.className = 'mao-record-trigger';
       btn.type = 'button';
-      btn.textContent = '[ ... ]';
-      btn.setAttribute('aria-label', '记忆操作');
+      btn.textContent = '记忆管理';
+      btn.style.paddingRight = '0';
+      btn.setAttribute('aria-label', '记忆管理');
       btn.onclick = function () { openRecordMenu(key); };
       holder.prepend(btn);
       function sync() {
@@ -514,7 +546,10 @@
     var q = String(query || '').trim().toLowerCase();
     var out = [];
     list.forEach(function (message, index) {
-      if (!message || message.isError || message.sendFailed || message.silent || message.role === 'system_error') return;
+      if (!message || message.isError || message.sendFailed || message.silent || message.role === 'system_error' || message.hidden||message.hiddenInV21||message.deleted||message.recalled||message.privateRoleId||
+        ['private','role_only','hidden'].includes(message.visibility)||
+        [message.accountId,message.ownerAccountId].some(a=>a!=null&&String(a)!==String(window.__MAO_ACCOUNT_SCOPE__?.accountId||''))||
+        [message.sourceRoleId,message.characterId,message.roleId].some(r=>r!=null&&String(r)!==currentRoleId())) return;
       if (message.type === 'group_private' || message.type === 'group_game_private') return;
       if (['sent', 'user', 'received', 'assistant'].indexOf(message.role) < 0) return;
       var text = cleanMessage(message);
@@ -527,7 +562,7 @@
 
   function renderIndex() {
     var roleId = currentRoleId();
-    var mems = memories(roleId), history = chatHistory(roleId);
+    var mems = groupedMemories(roleId), history = chatHistory(roleId);
     var texts = history.filter(function (message) { return !!cleanMessage(message); });
     var stats = [
       [texts.length, '聊天记录'],
@@ -550,7 +585,7 @@
     var roleId = currentRoleId();
     var query = $('query') ? $('query').value : '';
     matched = matchHistory(chatHistory(roleId), query);
-    var mems = memories(roleId);
+    var mems = visibleMemories(roleId);
     var box = $('history');
     if (!box) return;
     box.innerHTML = matched.slice(0, pageSize).map(function (entry, position) {
@@ -567,7 +602,7 @@
 
   function renderLib() {
     var roleId = currentRoleId();
-    var arr = memories(roleId).slice().sort(function (a, b) {
+    var arr = visibleMemories(roleId).filter(function(m){return !m.dailyArchived;}).slice().sort(function (a, b) {
       var left = STATUS_ORDER[a.status] == null ? 3 : STATUS_ORDER[a.status];
       var right = STATUS_ORDER[b.status] == null ? 3 : STATUS_ORDER[b.status];
       return left - right || (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
@@ -588,7 +623,7 @@
   }
 
   function findByKey(roleId, key) {
-    var list = memories(roleId);
+    var list = visibleMemories(roleId);
     for (var i = 0; i < list.length; i++) { if (keyOf(list[i]) === key) return list[i]; }
     return null;
   }
@@ -725,6 +760,14 @@
     return config && typeof config === 'object' && !Array.isArray(config) ? config : {};
   }
 
+  function summaryRow(message,i){
+    var at=message.time??message.timestamp??message.createdAt??null;
+    var raw=String(message.text||message.content||message.desc||'').trim(),projection=R.dailyEvidenceProjection(raw);
+    return {n:i+1,id:String(message.mid??message.id??message.messageId??('legacy:'+R.dailyFingerprint(raw,at))),
+      day:R.dailyDay(at),date:R.dailyDay(at)?at:null,speaker:['sent','user'].includes(message.role)?'用户':'角色',
+      raw:raw,text:projection.text,...(projection.partial?{partial:true}:{})};
+  }
+  function summaryPayload(row){return {n:row.n,speaker:row.speaker,day:row.day,date:row.date,text:row.text,...(row.partial?{partial:true}:{})};}
   async function runSummary(roleId, slice, endIndex, button) {
     var commit = typeof S.beginMemorySummary === 'function' ? S.beginMemorySummary(roleId) : null;
     if (!commit) { say('记忆存储不可用，整理进度未推进。'); return; }
@@ -734,18 +777,24 @@
     var cats = ui.cats.slice();
     if (!cats.length) { say('请至少选择一个分类后再整理。'); return; }
     var catNames = cats.map(function (key) { return CAT_ZH[key] || '生活细节'; }).join('、');
-    var transcript = slice.map(function (message) {
-      if (!message || message.isError || message.role === 'system_error') return '';
-      var content = String(message.text || message.content || message.desc || '').trim();
-      return content ? (['sent', 'user'].indexOf(message.role) >= 0 ? '用户：' : '角色：') + content : '';
-    }).filter(Boolean).join('\n');
-    if (!transcript) { say('没有可整理的文字消息。'); return; }
-    if (transcript.length > 4000) transcript = transcript.slice(0, 3800) + '\n…（摘要输入达到上限，原文仍完整保留）';
+    var requestAccount = window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId;
+    var rows=slice.filter(function(message){
+      return message && !message.hidden && !message.hiddenInV21 && !message.recalled &&
+        !message.deleted && !message.privateRoleId && !message.isError && !message.error &&
+        !['private','role_only','hidden'].includes(message.visibility) &&
+        [message.accountId,message.ownerAccountId].every(function(a){return a==null||String(a)===String(requestAccount||'');}) &&
+        [message.characterId,message.sourceRoleId,message.roleId].every(function(r){return r==null||String(r)===String(roleId);}) &&
+        ['user','assistant','sent','received','ai','char','character'].includes(message.role);
+    }).map(summaryRow).filter(function(row){return !!row.text;});
+    rows.forEach(function(row,i){row.n=i+1;});
+    if(!rows.length){say('没有可整理的文字消息。');return;}
+    var outgoing=rows.map(summaryPayload);
+    if(!R.dailyEvidenceBudget(outgoing)){say('本批资料超出安全输入上限，请缩短本批重试。');return;}
+    var transcript=JSON.stringify(outgoing);
 
     var label = button ? button.textContent : '';
     if (button) { button.disabled = true; button.textContent = '正在整理...'; }
     try {
-      var requestAccount = window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId;
       var text = (await window.PhoneAPI.complete({
         usageContext:{feature:'memory',roleId:roleId,conversationId:roleId},
         apiConfig: config,
@@ -754,8 +803,8 @@
         onDiagnostic: function () {},
         maxTokens: Math.max(100, Math.min(1200, Number(sumConfig.maxOutput) || 500)),
         messages: [
-          { role: 'system', content: '你是记忆整理助手。阅读聊天记录，只提取以下分类的记忆：' + catNames + '。每条记忆输出一个 JSON 对象：{"content":"简短陈述","category":"' + cats.join('|') + '","importance":1到5的整数}。importance：关键事件5，重要4，一般3。只输出 JSON 数组，不要解释；没有值得记住的事就输出 []。' },
-          { role: 'user', content: '聊天记录：\n' + transcript }
+          { role: 'system', content: '你是记忆整理助手。阅读聊天记录，只提取以下分类的记忆：' + catNames + '。把同一天有价值的事整理成自然叙述，不抄录逐条消息，区分计划和已发生。同一条记忆只包含同一个日期的证据；partial 表示超长原文仅取首尾，勿猜中间；无依据不写。每项额外给 evidence 数组 {n,quote}（编号及对应资料中的连续原文短句）。每条记忆输出一个 JSON 对象：{"content":"简短陈述","category":"' + cats.join('|') + '","importance":1到5的整数}。importance：关键事件5，重要4，一般3。只输出 JSON 数组，不要解释；没有值得记住的事就输出 []。' },
+          { role: 'user', content: transcript }
         ]
       })).trim();
       if ((window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) !== requestAccount) return;
@@ -767,13 +816,28 @@
       if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
       var read = typeof R.readSummaryMemories === 'function' ? R.readSummaryMemories(roleId) : null;
-      if (!read || !read.ok || typeof R.mergeSummaryItems !== 'function') {
+      if (!read || !read.ok || typeof R.dailyUpsert !== 'function') {
         say('记忆存储读取失败，未保存，整理进度未推进。');
         return;
       }
-      var merged = R.mergeSummaryItems(read.value, items, {
-        now: Date.now(), roleId: roleId, source: 'manual-summary', messageCount: slice.length
+      if(items.length>30)throw Error('memory-json-invalid');
+      var facts=items.map(function(item){
+        if(!item||typeof item.content!=='string'||item.content.trim().length<12||!cats.includes(item.category)||
+          !Array.isArray(item.evidence)||!item.evidence.length||item.evidence.length>30||
+          rows.some(function(row){return R.normalize(row.text)===R.normalize(item.content);}))throw Error('memory-json-invalid');
+        var refs=[],dates=new Set(),seen=new Set();
+        for(var e of item.evidence){
+          var row=Number.isInteger(e?.n)?rows[e.n-1]:null;
+          if(!row||typeof e.quote!=='string'||!e.quote.trim()||!row.text.includes(e.quote)||!row.raw.includes(e.quote))throw Error('memory-json-invalid');
+          dates.add(R.dailyKey(row.day));
+          if(!seen.has(row.n))refs.push({id:row.id,date:row.date});
+          seen.add(row.n);
+        }
+        if(dates.size!==1)throw Error('memory-json-invalid');
+        return {content:item.content,category:item.category,importance:item.importance,episodeDay:[...dates][0],
+          episodeAt:refs.map(e=>e.date).filter(Boolean).sort((a,b)=>new Date(a)-new Date(b))[0]||null,evidence:refs};
       });
+      var merged=R.dailyUpsert(read.value,facts,{now:Date.now(),roleId:roleId,accountId:requestAccount});
       var saved = await commit(read.value, endIndex, Date.now());
       if (!saved) {
         say('记忆或进度保存失败，请刷新核对后重试。');
@@ -783,6 +847,7 @@
       var message = '已整理：' + merged.confirmed + ' 条新记忆';
       if (merged.pending > 0) message += '，' + merged.pending + ' 条待确认';
       if (merged.reinforced > 0) message += '，强化旧记忆 ' + merged.reinforced + ' 条';
+      if(rows.some(x=>x.partial))message+='。超长原文仅取首尾，完整记录在检索。';
       say(message);
       document.dispatchEvent(new Event('memory-space-change'));
       renderAll();
@@ -806,8 +871,19 @@
     if (!roleId) { say('请先创建角色。'); return; }
     if (!await recoverSummary()) return;
     var count = Math.max(1, Math.min(200, Number(ui.recent) || 30));
-    var slice = archiveMessages(roleId).slice(-count);
-    await runSummary(roleId, slice, null, button);
+    var sourceSnapshot=JSON.stringify(chatHistory(roleId));
+    var slice = archiveMessages(roleId).slice(-Math.min(count,30));
+    var last = slice.at(-1), day=R.dailyKey(R.dailyDay(last?.time??last?.timestamp??last?.createdAt));
+    slice=slice.filter(m=>R.dailyKey(R.dailyDay(m.time??m.timestamp??m.createdAt))===day).reverse();
+    var chosen=[],rows=[];
+    for(var m of slice){
+      var row=summaryPayload(summaryRow(m,rows.length));
+      if(!R.dailyEvidenceBudget([...rows,row]))break;
+      rows.push(row);chosen.push(m);
+    }
+    slice=chosen.reverse();
+    if(!slice.length){say('没有可整理的消息。');return;}
+    askDialog('确认总结？',slice.length+' 条同日对话。确认后调用配置的聊天 API。'+(slice.some(m=>R.dailyEvidenceProjection(m.text||m.content||m.desc).partial)?' 超长消息仅取首尾，原文保留。':''),()=>JSON.stringify(chatHistory(roleId))===sourceSnapshot?runSummary(roleId,slice,null,button):say('对话已变化，请重新整理。'));
   }
 
   async function summarizeBatch(button) {
@@ -826,13 +902,23 @@
     }
     while (start < total && !visible.has(start)) start++;
     if (start >= total) { say('没有待整理的消息。'); return; }
-    var hardEnd = Math.min(total, start + 30);
-    var end = start, chars = 0, slice = [];
-    while (end < hardEnd) {
+    var end = start, chars = 0, slice = [], day=null,rows=[];
+    var requestAccount=window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    while (end < total && slice.length<30) {
       if (visible.has(end)) {
         var message = history[end] || {};
-        var content = (message.isError || message.role === 'system_error') ? '' : String(message.text || message.content || message.desc || '').trim();
+        var eligible=!message.hidden&&!message.hiddenInV21&&!message.deleted&&!message.recalled&&!message.privateRoleId&&
+          !['private','role_only','hidden'].includes(message.visibility)&&
+          [message.accountId,message.ownerAccountId].every(a=>a==null||String(a)===String(requestAccount||''))&&
+          [message.characterId,message.sourceRoleId,message.roleId].every(r=>r==null||String(r)===String(roleId));
+        var content = (!eligible||message.isError || message.role === 'system_error') ? '' : String(message.text || message.content || message.desc || '').trim();
         if (content) {
+          var messageDay=R.dailyKey(R.dailyDay(message.time??message.timestamp??message.createdAt));
+          if(day!==null&&messageDay!==day)break;
+          var row=summaryPayload(summaryRow(message,rows.length));
+          if(!R.dailyEvidenceBudget([...rows,row]))break;
+          rows.push(row);
+          day=messageDay;
           slice.push(message);
           chars += content.length;
           if (chars >= 4000) { end++; break; }
@@ -841,7 +927,7 @@
       end++;
     }
     if (!slice.length) { say('这一批没有可整理的文字消息。'); return; }
-    await runSummary(roleId, slice, end, button);
+    askDialog('确认总结？',slice.length+' 条同日对话。确认后调用配置的聊天 API。'+(slice.some(m=>R.dailyEvidenceProjection(m.text||m.content||m.desc).partial)?' 超长消息仅取首尾，原文保留。':''),()=>JSON.stringify(chatHistory(roleId))===JSON.stringify(history)?runSummary(roleId,slice,end,button):say('对话已变化，请重新整理。'));
   }
 
   function normalizeText(value) {
@@ -868,7 +954,7 @@
   function findDuplicates(roleId) {
     var candidates = memories(roleId).map(function (memory, index) { return { memory: memory, index: index }; })
       .filter(function (entry) {
-        return entry.memory.status !== 'fixed' && entry.memory.category !== 'key' && entry.memory.category !== 'anniversary';
+        return R.dailyScoped(entry.memory,roleId,window.__MAO_ACCOUNT_SCOPE__?.accountId)&&!entry.memory.dailyArchived&&!R.isDailyMemory(entry.memory)&&!R.isTurnEvidence(entry.memory)&&entry.memory.status !== 'fixed' && entry.memory.category !== 'key' && entry.memory.category !== 'anniversary';
       });
     var pairs = [], seen = new Set();
     for (var a = 0; a < candidates.length; a++) {
@@ -919,8 +1005,8 @@
 
   function mergeEstimate(roleId) {
     var pools = { plot: 0, detail: 0, preference: 0 };
-    memories(roleId).forEach(function (memory) {
-      if (memory.status !== 'confirmed') return;
+    visibleMemories(roleId).forEach(function (memory) {
+      if (memory.status !== 'confirmed'||memory.dailyArchived||R.isDailyMemory(memory)||R.isTurnEvidence(memory)) return;
       var cat = catOf(memory);
       if (cat === 'key' || cat === 'anniversary') return;
       if (pools[cat] == null) return;
@@ -959,7 +1045,7 @@
         var item = estimate[i];
         var list = memories(roleId);
         var pool = list.filter(function (memory) {
-          return memory.status === 'confirmed' && catOf(memory) === item.cat;
+          return R.dailyScoped(memory,roleId,window.__MAO_ACCOUNT_SCOPE__?.accountId)&&!memory.dailyArchived&&!R.isDailyMemory(memory)&&!R.isTurnEvidence(memory)&&memory.status === 'confirmed' && catOf(memory) === item.cat;
         });
         if (pool.length < 3) continue;
         var requestAccount = window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId;
