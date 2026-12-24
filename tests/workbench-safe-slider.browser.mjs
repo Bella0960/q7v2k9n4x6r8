@@ -12,6 +12,7 @@ try{
   else{await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+dx,y+dy,{steps:6});if(cancel)await track.dispatchEvent('pointercancel',{pointerId:1,pointerType:'mouse',isPrimary:true});await p.mouse.up();}
  }
  async function verify(id,exact,delta){
+  const section=p.locator('details:has(#'+id+')');if(await section.count()===1&&await section.getAttribute('open')===null)await section.locator(':scope > summary').tap();
   const input=p.locator('#'+id),track=p.locator('.wb-safe-track:has(>#'+id+')'),number=p.locator('.wb-safe-slider:has(#'+id+') .wb-safe-value');await track.waitFor();await number.fill(String(exact));await number.press('Enter');assert.equal(Number(await input.inputValue()),exact,'precise numeric input updates real control');
   await drag(track,0,80);assert.equal(Number(await input.inputValue()),exact,'vertical scrolling/drag must not edit');
   // Use a geometry-derived target, not a fixed pixel distance: at 317px

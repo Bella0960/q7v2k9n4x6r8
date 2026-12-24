@@ -11,7 +11,7 @@ try{
  const p=await ctx.newPage();p.setDefaultTimeout(30000);await p.goto(server.origin+'/index.html');await p.waitForFunction(()=>JSON.parse(localStorage.ds_layout_v14).pages.flat().includes('app_theme_studio')&&!JSON.parse(localStorage.ds_layout_v14).pages.flat().includes('app_beauty'));
  assert.equal(await p.locator('[data-drag="app_beauty"]').count(),0);assert.equal(await p.locator('[data-drag="app_theme_studio"]').count(),1);assert.equal(await p.locator('[data-drag="app_theme_store"]').count(),1);
  const migrated=await p.evaluate(()=>JSON.parse(localStorage.ds_layout_v14));assert.ok(migrated.pages.flat().includes('app_music'));assert.ok(migrated.pages.flat().includes('app_wallet'));assert.ok(migrated.pages.flat().includes('app_characters'));assert.ok(migrated.dock.includes('app_chat'));assert.equal(await p.evaluate(()=>localStorage.getItem('ds_layout_v14_before_workbench_merge_v1')),JSON.stringify(old));
- await p.locator('[data-drag="app_theme_studio"]').tap();await p.waitForURL('**/theme-studio/workbench.html');assert.equal(await p.locator('h1').textContent(),'美化工作台');assert.equal(await p.locator('[data-workbench-panel]').count(),16);
+ await p.locator('[data-drag="app_theme_studio"]').tap();await p.waitForURL('**/theme-studio/workbench.html');assert.equal(await p.locator('h1').textContent(),'美化工作台');assert.equal(await p.locator('.atlas-wordmark').innerText(),'WORK\nbench.');assert.equal(await p.locator('[data-workbench-panel]').count(),10);await p.locator('summary[data-area="chat"]').tap();await p.waitForURL('**/workbench.html?area=chat');await p.locator('[data-area="overview"]').tap();assert.equal(await p.locator('[data-workbench-panel]').count(),16);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workbench fits viewport');
  assert.equal(await p.locator('[data-area-panel]:not([hidden])').count(),1);
  assert.equal(await p.locator('[data-area="overview"]').getAttribute('aria-pressed'),'true');
@@ -40,6 +40,8 @@ try{
  if(id==='animated-decoration'){
   assert.equal(await p.locator('#cardKind').inputValue(),'myAvatarFrame','direct active decoration editor, not a placeholder');
   assert.equal(await p.locator('[data-decoration-kind]').count(),4);
+  assert.equal(await p.locator('.card-section[open]').count(),0,'workbench decoration sections start folded');
+  await p.locator('#cardBasicSection summary').tap();
   for(const kind of ['partnerAvatarFrame','myBubbleMotion','partnerBubbleMotion','myAvatarFrame']){
    await p.locator('[data-decoration-kind="'+kind+'"]').tap();
    assert.equal(await p.locator('#cardKind').inputValue(),kind);assert.equal(await p.locator('[data-decoration-kind="'+kind+'"]').getAttribute('aria-pressed'),'true');
@@ -48,6 +50,6 @@ try{
  }
  if(id==='global-theme'){assert.equal(await p.locator('#themeClassicOption').isVisible(),true);assert.equal(await p.locator('#wallpaperPreviewBox').isVisible(),false);}
  await p.getByRole('button',{name:'返回美化工作台'}).or(p.getByRole('link',{name:'返回美化工作台'})).or(p.locator('.back-btn')).first().tap();await p.waitForURL(u=>u.pathname==='/theme-studio/workbench.html');}
- await openPanel('market');await p.waitForURL('**/theme-store/theme-store.html');await p.locator('#categoryNav [data-category="categories"]').tap();await p.locator('[data-sf="category"][data-id="studio"]').tap();await p.waitForURL('**/theme-studio/workbench.html');
+ await openPanel('market');await p.waitForURL('**/theme-store/theme-store.html');await p.locator('#categoryNav [data-category="categories"]').tap();await p.locator('[data-sf="category"][data-id="studio"]').tap();await p.waitForURL('**/theme-studio/workbench.html');assert.equal(await p.locator('.atlas-wordmark').count(),1);
  console.log('PASS two-app desktop migration, one workbench directory, contextual independent editor returns and marketplace entry',apple?'WebKit':'Chromium');await ctx.close();
 }finally{await browser.close();await server.close();}

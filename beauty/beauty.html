@@ -530,14 +530,14 @@
 
     <!-- ============ Tab 1：可视化调节 ============ -->
     <div class="tab-view" id="tabVisual">
-      <div style="display:flex;justify-content:flex-end;margin:8px 22px 4px"><a href="../theme-studio/message-cards.html" style="font:11px serif;color:#777;text-decoration:none;border-bottom:1px solid #bbb;padding:7px 0">消息组件 / 编辑</a></div>
+      <div style="display:flex;justify-content:flex-end;margin:8px 22px 4px"><a href="../theme-studio/message-cards.html?workbench=1&amp;from=advanced" style="font:11px serif;color:#777;text-decoration:none;border-bottom:1px solid #bbb;padding:7px 0">消息组件 / 编辑</a></div>
       <div class="vb-preview-bar">
         <div class="vb-preview-modes" id="vbPreviewModes" role="group" aria-label="切换预览模式">
           <div class="vb-preview-mode-buttons">
             <button type="button" class="vb-preview-mode on" data-preview-mode="basic" aria-pressed="true">普通气泡</button>
             <button type="button" class="vb-preview-mode" data-preview-mode="redpacket" aria-pressed="false">红包</button>
             <button type="button" class="vb-preview-mode" data-preview-mode="transfer" aria-pressed="false">转账</button>
-            <button type="button" class="vb-preview-mode" data-preview-mode="novel" aria-pressed="false">小说</button>
+
           </div>
         </div>
       </div>
@@ -587,7 +587,7 @@
             </div>
             <div class="vbp-image" id="vbPreviewImage" aria-label="图片消息预览"><span>IMAGE MESSAGE</span></div>
           </div>
-          <div class="vbp-novel-sample" id="vbPreviewNovel"><span class="vbp-novel-kicker">CHAPTER 01 / 午后</span><strong>雨停之前</strong><p>窗边落着一层很轻的光。你抬起头时，故事正好从这一句开始。</p><span class="vbp-novel-meta">细节叙事 · 实时样式预览</span></div>
+
         </div>
       </div>
       <div class="vb-settings-scroll" id="vbSettingsScroll">
@@ -597,7 +597,7 @@
         </select>
       </div>
 
-      <details class="vb-quick-folder" open data-mode="basic novel"><summary><span>01</span> 排列与间距</summary><div data-mode="basic novel">
+      <details class="vb-quick-folder" open data-mode="basic"><summary><span>01</span> 排列与间距</summary><div data-mode="basic">
       <div class="vb-slider">
         <div class="vb-slider-head"><span class="vb-name">头像大小</span><span class="vb-val" id="vbAvatarSizeVal">30px</span></div>
         <input type="range" id="vbAvatarSize" min="20" max="64" step="1" value="30">
@@ -620,11 +620,11 @@
       </div>
       <div class="vb-slider">
         <div class="vb-slider-head"><span class="vb-name">气泡内边距</span><span class="vb-val" id="vbBubblePaddingVal">10px</span></div>
-        <input type="range" id="vbBubblePadding" min="5" max="20" step="1" value="10">
+        <input type="range" id="vbBubblePadding" min="4" max="20" step="1" value="10">
       </div>
       </div></details>
 
-      <details class="vb-quick-folder" data-mode="basic novel"><summary><span>02</span> 双方气泡颜色</summary><div class="vb-colors" data-mode="basic novel">
+      <details class="vb-quick-folder" data-mode="basic"><summary><span>02</span> 双方气泡颜色</summary><div class="vb-colors" data-mode="basic">
         <div class="vb-color">
           <div class="vb-slider-head"><span class="vb-name">我的气泡 · 底色</span></div>
           <div class="vb-color-row"><input type="color" id="vbMyBg" value="#111111"><span class="vb-color-hex" id="vbMyBgHex">#111111</span></div>
@@ -649,14 +649,14 @@
           <span class="vb-live-mark"><i></i> 实时预览</span>
         </div>
 
-        <div class="vb-advanced-sides" data-mode="basic novel">
+        <div class="vb-advanced-sides" data-mode="basic">
           <label class="vb-advanced-field"><span>正在编辑</span>
             <select id="vbEditSide"><option value="my">我的气泡</option><option value="partner">对方气泡</option></select>
           </label>
           <button type="button" class="btn btn-secondary vb-copy-side" id="vbCopySideBtn">复制到另一侧</button>
         </div>
 
-        <details class="vb-advanced-card" open="" data-mode="basic novel">
+        <details class="vb-advanced-card" open="" data-mode="basic">
           <summary><span class="vb-card-number">01</span><span class="vb-card-title">气泡形状与文字</span></summary>
           <div class="vb-advanced-grid">
             <div class="vb-advanced-control">
@@ -691,7 +691,7 @@
             </div>
             <div class="vb-advanced-control">
               <div class="vb-advanced-control-head"><label for="vbSideOpacity">气泡不透明度</label><output id="vbSideOpacityVal">100%</output></div>
-              <input type="range" id="vbSideOpacity" min="20" max="100" step="1" value="100">
+              <input type="range" id="vbSideOpacity" min="0" max="100" step="1" value="100">
             </div>
             <div class="vb-side-color-channel">
               <div class="vb-side-color-head"><span>气泡描边色</span><output id="vbSideBorderHueHex">#111111</output></div>
@@ -1348,7 +1348,25 @@ window.addEventListener('pageshow',renderList);
   var previewEl = document.getElementById('vbPreview');
   var scopeSel = document.getElementById('vbScope');
   var currentScope = 'global';
-  var draft = null;
+  var draft = null, nativeUntouched = null;
+  var modern = document.documentElement.dataset.workbenchV2==='1';
+  if(modern)document.querySelectorAll('#tabVisual details[open]').forEach(function(section){section.open=false;});
+  function nativeDraftState(){
+    if(!draft)return null;
+    return JSON.stringify(VISUAL_FIELDS.map(function(k){return k==='chatBg'?(draft.__chatBgStoreRef||draft.chatBg||''):draft[k];}));
+  }
+  function prepareNativeDraft(scope){
+    nativeUntouched=null;
+    // The ordinary unstyled R21 route is signed pure text. The legacy store
+    // can still be explicitly restored; never rewrite it on page entry.
+    var style=window.MaoBubbleStyle,type=scope==='global'?'global':'role',id=scope==='global'?'':scope;
+    if(!modern||style?.resolve(type,id)||style?.canRestore(type,id)||(type==='role'&&style?.canRestore('global','')))return;
+    Object.assign(draft,{myBubbleBg:'#F7F7F7',partnerBubbleBg:'#F7F7F7',myBubbleColor:'#666666',partnerBubbleColor:'#333333',myBubbleOpacity:0,partnerBubbleOpacity:0,avatarBorderWidth:0,bubbleGap:30,bubblePadding:4});
+    ['myBubble','partnerBubble'].forEach(function(side){
+      Object.assign(draft,{[side+'Radius']:'0px 0px 0px 0px',[side+'RadiusSize']:0,[side+'RadiusTL']:0,[side+'RadiusTR']:0,[side+'RadiusBR']:0,[side+'RadiusBL']:0,[side+'BorderWidth']:0,[side+'FontSize']:14,[side+'FontFamily']:'serif',[side+'Padding']:4,[side+'TailSize']:0,[side+'ShadowVisible']:false,[side+'LineHeight']:1.8});
+    });
+    nativeUntouched=nativeDraftState();
+  }
   var activeTab = 'visual', visualAway=false, visualObserver=null, visualFrame=0, visualMediaBound=false, visualBgPending=null, visualHydrated=null;
   var VISUAL_PRESET_KEY = 'beauty_visual_presets_v1';
   var VISUAL_PRESET_DELETED_KEY = 'beauty_visual_presets_deleted_v1';
@@ -1512,6 +1530,7 @@ window.addEventListener('pageshow',renderList);
       return;
     }
     draft = JSON.parse(JSON.stringify(p.data));
+    nativeUntouched=null;
     setRange('vbAvatarSize', draft.avatarSize, 'px', 30);
     setRange('vbAvatarRadius', draft.avatarRadius, '%', 50);
     setRange('vbBubbleGap', draft.bubbleGap, 'px', 13);
@@ -1535,7 +1554,7 @@ window.addEventListener('pageshow',renderList);
   var previewModeButtons = document.querySelectorAll('#vbPreviewModes [data-preview-mode]');
   function setPreviewMode(mode) {
     if (!previewEl) return;
-    ['basic','redpacket','transfer','novel'].forEach(function (name) {
+    ['basic','redpacket','transfer'].forEach(function (name) {
       previewEl.classList.toggle('mode-' + name, name === mode);
     });
     previewModeButtons.forEach(function (button) {
@@ -1552,7 +1571,16 @@ window.addEventListener('pageshow',renderList);
   }
   previewModeButtons.forEach(function (button) {
     button.addEventListener('click', function () {
-      setPreviewMode(button.dataset.previewMode || 'basic');
+      // The R21 transactions have an active typed component editor. Keep the
+      // historic fields for standalone import/compatibility, but do not
+      // offer the obsolete card specimen in the workbench.
+      var kind=button.dataset.previewMode||'basic';
+      if(modern&&kind!=='basic'){
+        var target='../theme-studio/message-cards.html?workbench=1&from=advanced&kind='+encodeURIComponent(kind);
+        if(currentScope!=='global')target+='&roleId='+encodeURIComponent(currentScope);
+        location.href=target; return;
+      }
+      setPreviewMode(kind);
     });
   });
   setPreviewMode('basic');
@@ -1696,6 +1724,12 @@ window.addEventListener('pageshow',renderList);
     if (!draft || !canShowVisual(previewEl)) return;
     hydrateDraftBackground(currentScope);
     try { ChatBeauty.applyVars(draft, previewEl); } catch (e) {}
+    if(modern){
+      // color-mix(...,0%) can retain a non-transparent colour channel in
+      // computed style; use precisely R21's zero-alpha default.
+      if(Number(draft.myBubbleOpacity)===0)previewEl.style.setProperty('--chat-bubble-my-bg','transparent');
+      if(Number(draft.partnerBubbleOpacity)===0)previewEl.style.setProperty('--chat-bubble-ta-bg','transparent');
+    }
     previewEl.classList.toggle('time-above', draft.messageTimePosition === 'above');
     previewEl.classList.toggle('time-side', draft.messageTimePosition === 'side');
     var readPos = draft.messageReadPosition || 'inline';
@@ -2281,6 +2315,7 @@ window.addEventListener('pageshow',renderList);
       draft = {};
       console.warn('ChatBeauty.resolve failed, using empty draft:', e.message);
     }
+    prepareNativeDraft(scope);
     setRange('vbAvatarSize', draft.avatarSize, 'px', 30);
     setRange('vbAvatarRadius', draft.avatarRadius, '%', 50);
     setRange('vbBubbleGap', draft.bubbleGap, 'px', 13);
@@ -2439,6 +2474,7 @@ window.addEventListener('pageshow',renderList);
 
   // ---- 保存：背景图独立存放于 IndexedDB，配置 JSON 只保存短引用 ----
   function saveVisual() {
+    if(nativeUntouched!==null&&nativeUntouched===nativeDraftState()){showToast('当前使用新版原始样式，无需保存');return;}
     var scope = currentScope;
     var targetDraft = draft;
     var bgValue = targetDraft && typeof targetDraft.chatBg === 'string' ? targetDraft.chatBg : '';

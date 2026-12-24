@@ -10,7 +10,7 @@ try{const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],
  const el=e.target,record={name:e.animationName,frames:[]};window.__motionProof.push(record);const start=performance.now();function frame(){const cs=getComputedStyle(el),t=performance.now()-start;record.frames.push({time:t,opacity:Number(cs.opacity),transform:cs.transform,clip:cs.clipPath,visible:el.getBoundingClientRect().height>0});if(t<900&&el.isConnected&&record.frames.length<65)setTimeout(frame,16);}frame();},true);});
  const p=await ctx.newPage();p.setDefaultTimeout(20000);
  function visiblyMoves(r,threshold=.06){const f=r.frames.filter(f=>f.visible);return f.length>=3&&Math.max(...f.map(x=>x.opacity))-Math.min(...f.map(x=>x.opacity))>threshold&&new Set(f.map(x=>x.transform+'|'+x.clip)).size>1&&f[f.length-1].opacity>.95;}
- await p.goto(server.origin+'/theme-studio/workbench.html');await p.locator('.object-spread').waitFor();await p.waitForTimeout(1050);
+ await p.goto(server.origin+'/theme-studio/workbench.html?area=overview');await p.locator('.object-spread').waitFor();await p.waitForTimeout(1050);
  const running=()=>p.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running').length);
  assert.equal(await running(),0,'entry animation ended');
  const initial=await p.evaluate(()=>window.__motionProof.length);

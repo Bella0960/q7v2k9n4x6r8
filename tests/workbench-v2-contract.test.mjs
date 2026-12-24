@@ -4,7 +4,10 @@ import {readFileSync,existsSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import vm from 'node:vm';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
-const html=read('theme-studio/workbench.html'),css=read('theme-studio/workbench-editor.css');
+const source=read('theme-studio/workbench.html'),html=source.split('<template id="workbenchDirectory">')[1].split('</template>')[0],css=read('theme-studio/workbench-editor.css');
+test('approved original editorial cover restores exact atlas asset and its chapter route',()=>{
+ assert.match(source,/Mao\. \/ EDITORIAL/);assert.match(source,/class="atlas-wordmark"/);assert.match(source,/r21-ridge\.jpg/);assert.match(source,/workbench-atlas\.css/);assert.match(source,/summary class="group-title" data-area="chat"/);
+});
 const originalIds=['chat-list','chat-detail','bubble','css','desktop','widgets','font','icons','presets','market'];
 test('new workspace preserves every original tool and has actual scoped destinations',()=>{
  const links=[...html.matchAll(/<a\b[^>]*data-workbench-panel="[^"]+"[^>]*>/g)].map(x=>({url:x[0].match(/href="([^"]+)"/)[1].replaceAll('&amp;','&'),id:x[0].match(/data-workbench-panel="([^"]+)"/)[1]}));
