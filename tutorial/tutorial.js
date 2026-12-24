@@ -19,6 +19,7 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {date:'2026-12-23',taskId:'QA-LIVE-CORE',guideIds:['app-live'],title:'直播间 · 主播接话与背景',status:'qa-pending',highlights:['主动发送才触发角色回复；退后台停止未完成的接话，不自动重试；草稿与角色背景保留。媒体备份校验 GIF 和本账号归属。']},
     {
       date: '2026-12-16',
       pr: 656,
@@ -684,7 +685,7 @@
     {id:'app-games',category:'应用',title:'游戏大厅',summary:'查看可玩的互动游戏和调查类工具。',location:'桌面 → 游戏大厅。',steps:['打开游戏大厅，查看默契猜词、调查工具箱等卡片。','选择一个游戏进入，先阅读页面规则再开始。','结束后返回大厅，确认进度或结果按页面提示保存。'],test:'打开一个游戏并完成一次非破坏性练习，确认入口和返回流程正常。',href:'../games/games.html',action:'打开游戏大厅'},
     {id:'app-luckroom',category:'应用',title:'一点运气',summary:'和角色一起体验抽签、大转盘、78 张塔罗与今日运势。结果仅供娱乐参考。',location:'桌面 → 一点运气。',steps:['打开「一点运气」，可先选择一位角色，也可以选择独自游玩。','在「抽签」选择签筒并抽取；也能设置由你、角色或轮流抽签。','在「大转盘」中选择或编辑选项，点击旋转查看结果。','在「塔罗」中选择单张或过去／现在／未来三张牌阵，洗牌后点每张水晶牌翻开解读。','在「今日运势」查看娱乐化的今日卡片；通过历史记录检查不同角色的结果是否独立。'],test:'切换单张和三张塔罗，确认重新洗牌期间旧牌被隐藏、三张牌能分别翻开；切换角色后历史记录不串台。',href:'../luck-room/luck-room.html',action:'打开一点运气'},
     {id:'app-cafe',category:'应用',title:'咖啡馆',summary:'体验小店经营页面及经营事件。',location:'桌面 → 咖啡馆。',steps:['打开咖啡馆，查看「把一家小店，慢慢经营好」的首页内容。','按页面卡片进入经营项目或事件，先读清楚操作说明。','返回首页检查店铺状态或记录是否发生变化。'],test:'只进行一次低风险经营操作，检查页面响应及状态显示。',href:'../cafe/cafe.html',action:'打开咖啡馆'},
-    {id:'app-live',category:'应用',title:'直播间',summary:'进入直播间页面查看当前可用直播内容与互动入口。',location:'桌面 → 直播间。',steps:['打开直播间，确认页面加载。','查看当前直播内容、角色信息和页面上实际出现的互动控件。','若没有直播内容，先确认角色资料和相关数据是否已准备，不要把空状态当成已开播。'],test:'打开直播间并返回桌面，确认页面不白屏；未显示直播时记录空状态提示。',href:'../companion/live.html',action:'打开直播间'},
+    {id:'app-live',category:'应用',title:'直播间',summary:'应用内虚构直播互动，当前角色依据人设接话，不是真实视频直播。',location:'桌面 → 直播间；也可从对应单聊打开。',steps:['从桌面先选择主播角色，或从对应单聊进入。','主动发送弹幕；主播忙时第二条草稿会保留。退出或退后台会取消未完成的接话，不自动重试。','按原背景入口上传图片，背景按角色保存；设置的媒体备份仅恢复本账号有效图片。','设置 → 高级工具 → API 调用记录查看直播间调用。分享是本机角色入口，不是公开直播。'],test:'选定角色后查看背景和草稿，进出直播间确认正常；观众与礼物为应用内模拟，真实模型测试会消耗用户额度。',href:'../companion/live.html',action:'打开直播间'},
     {id:'app-poster',category:'应用',title:'视觉档案',summary:'浏览保存的视觉海报与档案展示。',location:'桌面 → 视觉档案。',steps:['打开视觉档案，查看 VISUAL Archive 页面。','浏览已有视觉作品，选择一项打开详情。','返回列表检查作品卡片和图片是否正常载入。'],test:'打开一张已有视觉作品并返回，确认图片资源可正常显示。',href:'../poster/poster.html',action:'打开视觉档案'},
     {id:'app-library',category:'应用',title:'阅读',summary:'在书架中浏览和阅读书籍，并查看阅读设置。',location:'桌面 → 阅读。',steps:['打开阅读页，先查看「书架」中的书目。','点一本书进入阅读内容，按页面操作翻页或继续阅读。','需要调整阅读体验时打开页面内「设置」，完成后返回书架。'],test:'打开一本已有书并返回书架，确认书目和阅读位置仍正常。',href:'../library/library.html',action:'打开阅读'},
     {id:'app-envelope',category:'应用',title:'信封',summary:'为选定角色写下私人信件并查看往来信笺。',location:'桌面 → 信封。',steps:['打开信封，先在页面的「选择通信对象」处选择收信角色。','进入写信界面，填写信件内容和标题，再按页面保存或发送。','返回信封列表，检查信件是否归属于正确通信对象。'],test:'给测试角色写一封不含隐私的短测试信，确认收件角色正确。',href:'../envelope/envelope.html',action:'打开信封'},

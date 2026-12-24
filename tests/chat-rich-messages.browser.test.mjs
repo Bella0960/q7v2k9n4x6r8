@@ -408,8 +408,9 @@ try {
   const livePage = await context.newPage();
   await openRole(livePage);
   await livePage.evaluate(() => window.extraMatrixAction(8));
-  await livePage.waitForURL('**/companion/live.html', { timeout: 10000 });
-  assert.match(livePage.url(), /\/companion\/live\.html$/);
+  const expectedLiveURL = new URL('/companion/live.html?roleId=A', server.origin).href;
+  await livePage.waitForURL((url) => url.href === expectedLiveURL, { timeout: 10000 });
+  assert.equal(livePage.url(), expectedLiveURL, '直播入口应携带准确角色ID');
   assert.equal(await livePage.evaluate(() => localStorage.getItem('phone_current_contact')), 'A');
   await livePage.close();
 
