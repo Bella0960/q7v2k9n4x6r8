@@ -387,7 +387,7 @@
     });
     $('panelTitle').textContent=next==='list'?'聊天主页':next==='detail'?'聊天详情':'聊天气泡';
     $('panelSubtitle').textContent=next==='bubble'?'全局或角色独立':next==='list'?'封面 · 列表 · 头像 · 图片':'顶部 · 对话 · 背景 · 输入栏';
-    $('bubbleScopeRow').hidden=next!=='bubble';$('studioComponentLinks').hidden=next!=='bubble';
+    $('bubbleScopeRow').hidden=next!=='bubble';$('studioComponentLinks').hidden=next!=='bubble';$('studioInterfaceLink').hidden=next==='list';
     $('disableButton').textContent=next==='bubble'?'清除气泡覆盖':'停用当前定制';
     $('editor').scrollTop=0;drawFields();drawPreview();renderImageSlots();renderPresets();
   }

@@ -1,0 +1,2 @@
+import test from 'node:test';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';
+for(const engine of ['chromium','webkit'])test('chat interface skin real browser '+engine,{timeout:120000},()=>{const r=spawnSync(process.execPath,['tests/chat-interface-skin.browser.mjs'],{env:{...process.env,ENGINE:engine},encoding:'utf8',timeout:115000});assert.equal(r.status,0,r.stdout+'\n'+r.stderr);});
