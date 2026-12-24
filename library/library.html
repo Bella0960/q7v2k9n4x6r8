@@ -161,6 +161,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 .reader-body{position:relative;z-index:1;flex:1;min-height:0;background:var(--reader-bg,#fff);color:var(--reader-ink,#171717);
   filter:brightness(var(--reader-bright,1));transition:background .3s ease;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .chapter-page{overflow-x:hidden}
+.reader-body.reader-windowed{overflow-anchor:none}
+[data-reader-spacer]{pointer-events:none;min-width:0;flex-shrink:0}
 .reader-content{max-width:330px;margin:0 auto}
 /* 上下模式（默认）：竖向滚动，禁止横向 */
 .reader-body.mode-scroll{display:block;overflow-y:auto;overflow-x:hidden;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
@@ -799,16 +801,17 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       return Promise.reject(e);
     }
   }
-  function idbRequest(storeName, mode, action) {
+  function idbRequest(storeName, mode, action, currentGuard) {
     return openReaderDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(storeName, mode);
-        var request = action(tx.objectStore(storeName));
+        var request;
+        try { if(currentGuard&&!currentGuard())throw Error('阅读状态已变化，未写入');request = action(tx.objectStore(storeName)); }catch(e){try{tx.abort();}catch(_){}reject(e);return;}
         var settled = false;
         var lastResult;
         function doResolve(value) { if (!settled) { settled = true; resolve(value); } }
         function doReject(err)   { if (!settled) { settled = true; reject(err); } }
-        request.onsuccess = function () { lastResult = request.result; };
+        request.onsuccess = function () { if(currentGuard&&!currentGuard()){try{tx.abort();}catch(_){}doReject(Error('阅读状态已变化，未写入'));return;}lastResult = request.result; };
         request.onerror    = function () { doReject(request.error || new Error('本地数据读写失败')); };
         tx.oncomplete      = function () { doResolve(lastResult); };
         tx.onerror         = function () { doReject(tx.error || new Error('本地数据读写失败')); };
@@ -817,7 +820,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     });
   }
   function idbGetAll(name) { return idbRequest(name, 'readonly', function (s) { return s.getAll(); }); }
-  function idbPut(name, value) { return idbRequest(name, 'readwrite', function (s) { return s.put(value); }); }
+  function idbPut(name, value, currentGuard) { return idbRequest(name, 'readwrite', function (s) { return s.put(value); },currentGuard); }
+  function idbGet(name,id){return idbRequest(name,'readonly',function(s){return s.get(id);});}
   function idbDelete(name, id) { return idbRequest(name, 'readwrite', function (s) { return s.delete(id); }); }
   function idbClear(name) { return idbRequest(name, 'readwrite', function (s) { return s.clear(); }); }
 
@@ -886,10 +890,40 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     return saved && backgroundSaved;
   }
   function readStoredBookFallback() {
-    try {
-      var list = JSON.parse(localStorage.getItem('maomao_reader_local_books_v1') || '[]');
-      return Array.isArray(list) ? list : [];
-    } catch (e) { return []; }
+    try { return readerFallbackSnapshot('maomao_reader_local_books_v1').items; }
+    catch(e){return [];}
+  }
+  function readerFallbackSnapshot(key){
+    var raw=localStorage.getItem(key),items=raw===null?[]:JSON.parse(raw);
+    if(!Array.isArray(items))throw Error('旧阅读数据无法读取，原资料保留');
+    return {key:key,raw:raw,items:items};
+  }
+  var readerConflictWarned=false;
+  function readerUnionRows(primary,fallback){
+    var map=new Map(),conflict=false;
+    function timestamp(item){return Number(item.readerSavedAt||item.createdAt||0)||0;}
+    (primary||[]).concat(fallback||[]).forEach(function(row){
+      if(!row||typeof row.id!=='string'||!row.id)return;
+      var old=map.get(row.id);
+      if(!old){map.set(row.id,row);return;}
+      if(JSON.stringify(old)===JSON.stringify(row))return;
+      conflict=true;
+      // Read the newest usable version, retain both original records on disk.
+      if(timestamp(row)>=timestamp(old))map.set(row.id,row);
+    });
+    if(conflict&&!readerConflictWarned){readerConflictWarned=true;showToast('发现旧版阅读记录冲突，原资料已保留，暂显示较新版本');}
+    return Array.from(map.values());
+  }
+  function readerCurrent(token,guard){
+    try{return readerAccountToken()===token&&(!guard||guard()===true);}catch(e){return false;}
+  }
+  function readerMediaLock(token,action){
+    if(!readerCurrent(token))return Promise.reject(Error('阅读账号已变化'));
+    var scope=window.__MAO_ACCOUNT_SCOPE__,account=scope&&String(scope.accountId||'')||'unscoped';
+    if(localStorage.getItem('music_clear_journal_v1')!==null)return Promise.reject(Error('媒体维护尚未完成，请稍后再试'));
+    function run(){if(!readerCurrent(token)||localStorage.getItem('music_clear_journal_v1')!==null)throw Error('阅读账号或媒体状态已变化');return action();}
+    if(typeof navigator==='undefined'||!navigator.locks||!navigator.locks.request)return Promise.resolve().then(run);
+    return navigator.locks.request('maomao:music-clear-v1:'+account,{mode:'exclusive',ifAvailable:true},function(lock){if(!lock)throw Error('备份或媒体正在维护，请稍后重试');return run();});
   }
   function seedShelfOverrideId(token,id){return '@seed:'+encodeURIComponent(token)+':'+id;}
   function applySeedShelfOverrides(stored,token){
@@ -899,89 +933,147 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       return out;
     },[]);
   }
-  function restoreLocalBooks() {
-    return idbGetAll('books').then(function (stored) {
-      var token=readerAccountToken();
-      books = applySeedShelfOverrides(stored,token).concat((stored || []).filter(function (b) {
-        return b && b.isLocal && b.id && Array.isArray(b.chapters);
-      }).sort(function (a, b) { return Number(b.createdAt || 0) - Number(a.createdAt || 0); }));
-    }).catch(function () {
-      books = seedBooks.concat(readStoredBookFallback());
-    });
+  async function restoreLocalBooks() {
+    var token=readerAccountToken(),stored=[],fallback=[];
+    try{stored=await idbGetAll('books');}catch(e){}
+    if(!readerCurrent(token))return;
+    try{fallback=readerFallbackSnapshot('maomao_reader_local_books_v1').items;}catch(e){showToast('旧书架资料暂不可读，原资料已保留');}
+    var usable=function(b){return b&&(!b.accountToken||b.accountToken===token);};
+    var rows=readerUnionRows((stored||[]).filter(usable),(fallback||[]).filter(usable));
+    books=applySeedShelfOverrides(rows,token).concat(rows.filter(function(b){return b&&b.isLocal&&b.id&&Array.isArray(b.chapters);}).sort(function(a,b){return Number(a.createdAt||0)-Number(b.createdAt||0);}));
+  }
+  function writeReaderFallback(key,row,guard){
+    if(guard&&!guard())throw Error('阅读状态已变化，未写入');
+    var snap=readerFallbackSnapshot(key),stored=snap.items;
+    var index=stored.findIndex(function(b){return b&&b.id===row.id;});
+    if(index>=0)stored[index]=row;else stored.push(row);
+    var payload=JSON.stringify(stored);
+    if(guard&&!guard()||localStorage.getItem(key)!==snap.raw)throw Error('阅读资料正在修改，未写入');
+    localStorage.setItem(key,payload);
+    if(localStorage.getItem(key)!==payload)throw Error('本机存储未能保存');
   }
   function persistLocalBook(book) {
-    return idbPut('books', book).catch(function () {
-      var raw = localStorage.getItem('maomao_reader_local_books_v1');
-      var stored = raw === null ? [] : JSON.parse(raw);
-      if (!Array.isArray(stored)) throw new Error('原书架数据无法读取');
-      var index = stored.findIndex(function (b) { return b.id === book.id; });
-      if (index >= 0) stored[index] = book; else stored.unshift(book);
-      var payload = JSON.stringify(stored);
-      localStorage.setItem('maomao_reader_local_books_v1', payload);
-      if (localStorage.getItem('maomao_reader_local_books_v1') !== payload) throw new Error('书籍未能保存');
-    });
-  }
-  function removeLocalBooks() {
-    var removedIds = books.filter(function (b) { return b.isLocal; }).map(function (b) { return b.id; });
-    return idbGetAll('comments').catch(function () { return []; }).then(function (items) {
-      return Promise.all((items || []).filter(function (c) { return removedIds.indexOf(c.bookId) !== -1; })
-        .map(function (c) { return idbDelete('comments', c.id).catch(function () {}); }));
-    }).catch(function () {}).then(function () {
-      return Promise.all(removedIds.map(function (id) { return idbDelete('books', id).catch(function () {}); }));
-    }).catch(function () {}).then(function () {
-      var fallback = readStoredBookFallback().filter(function (b) { return removedIds.indexOf(b.id) === -1; });
-      try { localStorage.setItem('maomao_reader_local_books_v1', JSON.stringify(fallback)); } catch (e) {}
-      try {
-        var savedComments = JSON.parse(localStorage.getItem('maomao_reader_comments_v1') || '[]');
-        if (Array.isArray(savedComments)) {
-          savedComments = savedComments.filter(function (c) { return removedIds.indexOf(c.bookId) === -1; });
-          localStorage.setItem('maomao_reader_comments_v1', JSON.stringify(savedComments));
-        }
-      } catch (e) {}
-      Object.keys(commentCache).forEach(function (key) {
-        if (removedIds.some(function (id) { return key.indexOf(String(id) + '|') === 0; })) delete commentCache[key];
+    var token=readerAccountToken(),row=Object.assign({},book,{readerSavedAt:Date.now()});
+    return readerMediaLock(token,function(){
+      var guard=function(){return readerCurrent(token);};
+      return idbPut('books',row,guard).catch(function(e){
+        if(!guard())throw e;
+        writeReaderFallback('maomao_reader_local_books_v1',row,guard);
       });
-      books = books.filter(function (b) { return !b.isLocal; });
-      renderShelf();
-      renderHome();
-      showToast('已清空本地书籍');
     });
   }
-
-  function loadReaderComments() {
-    return idbGetAll('comments').then(function (items) {
-      commentCache = Object.create(null);
-      (items || []).forEach(function (item) { if (item && item.id) commentCache[item.id] = item; });
-    }).catch(function () {
-      commentCache = Object.create(null);
-      try {
-        var items = JSON.parse(localStorage.getItem('maomao_reader_comments_v1') || '[]');
-        if (Array.isArray(items)) items.forEach(function (item) { if (item && item.id) commentCache[item.id] = item; });
-      } catch (e) {}
+  // A fallback-only record is copied to IndexedDB before removing the old
+  // copy. In case of ambiguous duplicate records, fail closed and keep both.
+  async function migrateReaderRowsForClear(token,ids) {
+    var bookSnap=readerFallbackSnapshot('maomao_reader_local_books_v1');
+    var commentSnap=readerFallbackSnapshot('maomao_reader_comments_v1');
+    var snaps=[{snap:bookSnap,store:'books',predicate:function(r){return !!r&&ids.has(r.id);}},
+      {snap:commentSnap,store:'comments',predicate:function(r){return !!r&&ids.has(r.bookId);}}];
+    var copies=[];
+    snaps.forEach(function(entry){entry.selected=entry.snap.items.filter(entry.predicate);entry.selected.forEach(function(row){
+      if(typeof row.id!=='string'||!row.id||entry.store==='books'&&(!row.isLocal||!Array.isArray(row.chapters))||entry.store==='comments'&&row.accountToken&&row.accountToken!==token)throw Error('旧阅读资料有冲突，未清空');
+      copies.push({store:entry.store,row:row});
+    });});
+    if(!copies.length)return;
+    if(typeof navigator==='undefined'||!navigator.locks||!navigator.locks.request)throw Error('当前浏览器无法安全迁移旧书库，原资料保留');
+    var db=await openReaderDb();if(!readerCurrent(token))throw Error('阅读账号已变化');
+    function identical(){return readerCurrent(token)&&snaps.every(function(e){return localStorage.getItem(e.snap.key)===e.snap.raw;});}
+    await new Promise(function(resolve,reject){
+      var tx=db.transaction(['books','comments'],'readwrite'),failed='';
+      function abort(message){failed=message;try{tx.abort();}catch(e){}}
+      tx.oncomplete=resolve;tx.onabort=tx.onerror=function(){reject(Error(failed||'旧书库迁移失败，原资料保留'));};
+      copies.forEach(function(copy){var store=tx.objectStore(copy.store),req=store.get(copy.row.id);
+        req.onsuccess=function(){try{
+          if(!identical())return abort('阅读资料已变化，未清空');
+          var old=req.result;if(old&&JSON.stringify(old)!==JSON.stringify(copy.row))return abort('旧阅读记录存在两个版本，已保留原资料，未清空');
+          if(!old)store.add(copy.row);
+        }catch(e){abort('旧阅读记录迁移失败，原资料保留');}};
+      });
+    });
+    if(!identical())throw Error('旧阅读资料已变化，未清空，迁移副本保留');
+    // Only delete old localStorage rows after the complete IDB transaction.
+    // If one storage write fails, the new IDB copies remain intact.
+    snaps.forEach(function(entry){
+      if(!entry.selected.length)return;
+      var payload=JSON.stringify(entry.snap.items.filter(function(r){return !entry.predicate(r);}));
+      localStorage.setItem(entry.snap.key,payload);
+      if(localStorage.getItem(entry.snap.key)!==payload)throw Error('旧阅读资料未能迁移完成，未清空');
     });
   }
-  /* IndexedDB 不可用时回落到 localStorage；回落也失败时必须给出可读原因，
-     否则调用方只能拿到 "QuotaExceededError" 这类原始异常文案，用户看不懂。 */
-  function saveReaderComment(comment) {
-    return idbPut('comments', comment).catch(function () {
-      var items;
-      try {
-        var stored = localStorage.getItem('maomao_reader_comments_v1');
-        items = stored === null ? [] : JSON.parse(stored);
-        if (!Array.isArray(items)) throw new Error('Invalid reader comments');
-      } catch (e) {
-        throw new Error('旧段评无法读取，已保留原资料，这条段评没能保存');
+  var clearReaderBusy=false;
+  async function removeLocalBooks() {
+    if(clearReaderBusy)throw Error('书籍正在清理');
+    var token=readerAccountToken(),ids=new Set(books.filter(function(b){return b.isLocal;}).map(function(b){return b.id;}));
+    if(!ids.size)return;
+    clearReaderBusy=true;
+    try{
+      async function execute(){
+        return readerMediaLock(token,async function(){
+          await migrateReaderRowsForClear(token,ids);
+          if(!readerCurrent(token))throw Error('阅读账号已变化');
+          var db=await openReaderDb();if(!readerCurrent(token))throw Error('阅读账号已变化');
+          var clearBookRaw=localStorage.getItem('maomao_reader_local_books_v1'),clearCommentRaw=localStorage.getItem('maomao_reader_comments_v1');
+          function clearCurrent(){return readerCurrent(token)&&localStorage.getItem('maomao_reader_local_books_v1')===clearBookRaw&&localStorage.getItem('maomao_reader_comments_v1')===clearCommentRaw;}
+          await new Promise(function(resolve,reject){
+            var tx=db.transaction(['books','comments'],'readwrite'),failed='';
+            function abort(reason){failed=reason;try{tx.abort();}catch(e){}}
+            tx.oncomplete=resolve;tx.onabort=tx.onerror=function(){reject(Error(failed||'清空失败，原书籍与段评已保留'));};
+            var bookStore=tx.objectStore('books'),bookCursor=bookStore.openCursor();
+            bookCursor.onsuccess=function(){try{if(!clearCurrent())return abort('阅读资料已变化，未清空');var cursor=bookCursor.result;if(!cursor)return;
+              var b=cursor.value;
+              if(b&&b.isLocal){if(!ids.has(b.id))return abort('书架已有新书，请重新确认清空');cursor.delete();}
+              cursor.continue();
+            }catch(e){abort('书籍删除失败，原资料已保留');}};
+            var commentStore=tx.objectStore('comments'),commentCursor=commentStore.openCursor();
+            commentCursor.onsuccess=function(){try{if(!clearCurrent())return abort('阅读资料已变化，未清空');var cursor=commentCursor.result;if(!cursor)return;
+              var c=cursor.value;if(c&&ids.has(c.bookId)){if(c.accountToken&&c.accountToken!==token)return abort('旧段评归属不一致，未清空');cursor.delete();}cursor.continue();
+            }catch(e){abort('段评删除失败，原资料已保留');}};
+          });
+          if(!readerCurrent(token))return;
+          var progressFailed=false;
+          ids.forEach(function(id){var key=coReadKey('progress',token)+':'+encodeURIComponent(id);try{localStorage.removeItem(key);if(localStorage.getItem(key)!==null)progressFailed=true;}catch(e){progressFailed=true;}});
+          Object.keys(commentCache).forEach(function(key){if(commentCache[key]&&ids.has(commentCache[key].bookId))delete commentCache[key];});
+          books=books.filter(function(b){return !ids.has(b.id);});
+          renderShelf();renderHome();showToast(progressFailed?'本地书籍已清空，部分阅读进度缓存未清除':'已清空本地书籍');
+        });
       }
-      var index = items.findIndex(function (item) { return item && item.id === comment.id; });
-      if (index >= 0) items[index] = comment; else items.push(comment);
-      try {
-        var payload = JSON.stringify(items);
-        localStorage.setItem('maomao_reader_comments_v1', payload);
-        if (localStorage.getItem('maomao_reader_comments_v1') !== payload) throw new Error('Comment not saved');
-      } catch (e) {
-        throw new Error('本机存储空间不足，这条段评没能保存');
-      }
-    }).then(function () { commentCache[comment.id] = comment; });
+      if(typeof navigator!=='undefined'&&navigator.locks&&navigator.locks.request){
+        await navigator.locks.request(coReadKey('request',token),{ifAvailable:true},function(lock){if(!lock)throw Error('阅读资料正在保存，请稍后再试');return execute();});
+      }else await execute();
+    }finally{clearReaderBusy=false;}
+  }
+  async function loadReaderComments() {
+    var token=readerAccountToken(),items=[],fallback=[];
+    try{items=await idbGetAll('comments');}catch(e){}
+    if(!readerCurrent(token))return;
+    try{fallback=readerFallbackSnapshot('maomao_reader_comments_v1').items;}catch(e){showToast('旧段评暂不可读，原资料已保留');}
+    commentCache=Object.create(null);
+    var usable=function(item){return item&&(!item.accountToken||item.accountToken===token);};
+    readerUnionRows((items||[]).filter(usable),(fallback||[]).filter(usable)).forEach(function(item){if(item&&item.id)commentCache[item.id]=item;});
+  }
+  async function readerBookStillStored(bookId,token){
+    if(!bookId||!readerCurrent(token))return false;
+    var seed=seedBooks.find(function(b){return b.id===bookId;});
+    if(seed){
+      try{var override=await idbGet('books',seedShelfOverrideId(token,bookId));if(override&&override.hidden)return false;}catch(e){}
+      return readerCurrent(token);
+    }
+    var stored=null;try{stored=await idbGet('books',bookId);}catch(e){}
+    if(!readerCurrent(token))return false;
+    var fallback=readerFallbackSnapshot('maomao_reader_local_books_v1').items.find(function(b){return b&&b.id===bookId;});
+    return [stored,fallback].some(function(b){return b&&b.isLocal&&(!b.accountToken||b.accountToken===token)&&Array.isArray(b.chapters);});
+  }
+  function saveReaderComment(comment,currentGuard) {
+    var token=readerAccountToken(),row=Object.assign({},comment,{readerSavedAt:Date.now()});
+    var guard=function(){return readerCurrent(token,currentGuard);};
+    return readerMediaLock(token,async function(){
+      if(!guard()||!await readerBookStillStored(row.bookId,token)||!guard())throw Error('阅读状态或书籍已变化，段评未保存');
+      return idbPut('comments',row,guard).catch(function(e){
+        if(!guard())throw e;
+        try{writeReaderFallback('maomao_reader_comments_v1',row,guard);}
+        catch(f){if(!guard())throw Error('阅读状态已变化，段评未保存');if(/旧阅读数据|JSON|原资料/.test(f.message||''))throw Error('旧段评无法读取，已保留原资料，这条段评没能保存');throw Error('本机存储空间不足，这条段评没能保存');}
+      }).then(function(){if(!guard())throw Error('阅读状态已变化');commentCache[row.id]=row;});
+    });
   }
   function getReaderRoles() {
     try {
@@ -1121,6 +1213,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   function setHidden(el, hidden) {
     el.classList.toggle('is-hidden', hidden);
     el.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+    if (el===readerView) reconcileReadingActivity();
   }
 
   var toastTimer = null;
@@ -1584,11 +1677,28 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 
   function refreshReaderParagraphs() {
     if (!state.book) return;
-    var current = state.ch;
-    buildReader(state.book);
-    renderToc();
-    setMode(settings.mode);
-    goChapter(current, true);
+    var anchor=anchorInView()||readerLastAnchor;
+    holdReaderLayout(function(){
+      withReaderCommentIndex(state.book,function(){
+        readerBody.querySelectorAll('.chapter-page').forEach(function(sec){
+          var chapter=Number(sec.dataset.ch);
+          sec.querySelectorAll('[data-reader-paragraph]').forEach(function(block){
+            var tools=block.querySelector('.paragraph-tools');
+            if(tools)tools.remove();
+            if(!settings.comments)return;
+            var index=Number(block.dataset.readerParagraph);
+            var count=mergedReadingThread({bookId:state.book.id,chapterIndex:chapter,paragraphIndex:index},settings.commentRoleId||'').length;
+            if(count)block.insertAdjacentHTML('beforeend',paragraphBubbleHtml(index,count));
+          });
+        });
+      });
+      if(readerWindow&&settings.mode==='scroll'){
+        var changed=false;
+        readerWindow.slots.forEach(function(slot,i){if(measureVirtualPage(readerWindow.metrics[i],slot.el))changed=true;});
+        if(changed){syncChapterOffsets(readerWindow);windowSpacer(readerWindow,'before');windowSpacer(readerWindow,'after');}
+      }
+      if(anchor)adjustReaderAnchor(anchor);
+    });
   }
 
   function openParagraphComment(chapterIndex, paragraphIndex) {
@@ -1722,6 +1832,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       var token=readerAccountToken(), cfg;
       try {cfg=coReadSettings(token);} catch(e) {cfg={auto:false,interval:180,limit:20};}
       writeCoReadValue(coReadKey('coread',token),Object.assign(cfg,patch));
+      abortStaleReadingRequest();
       syncCoReadControls();
     } catch(e) {showToast('共读设置保存失败'); syncCoReadControls();}
   }
@@ -1760,6 +1871,25 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     var count=mergedReadingThread(target,settings.commentRoleId||'').length;
     if(count)block.insertAdjacentHTML('beforeend',paragraphBubbleHtml(target.paragraphIndex,count));
   }
+  function isReadingRequestCurrent(turn) {
+    if (!turn || turn.controller.signal.aborted || document.hidden ||
+        readerView.getAttribute('aria-hidden') !== 'false' || !settings.comments ||
+        !state.book || state.book.id !== turn.target.bookId || state.ch !== turn.target.chapterIndex ||
+        state.book.chapters[turn.target.chapterIndex]?.paras[turn.target.paragraphIndex] !== turn.target.paragraph ||
+        !findBook(turn.target.bookId)) return false;
+    try {
+      if (readerAccountToken() !== turn.accountToken || !readerRoleById(turn.roleId)) return false;
+      var t = turn.automatic ? visibleReadingTarget() : activeParagraph;
+      if (!t || t.bookId !== turn.target.bookId || t.chapterIndex !== turn.target.chapterIndex ||
+          t.paragraphIndex !== turn.target.paragraphIndex || t.paragraph !== turn.target.paragraph) return false;
+      if (turn.automatic) return coReadSettings(turn.accountToken).auto && selectedReadingRoleIds().includes(turn.roleId);
+      return paragraphSheet.classList.contains('is-open') &&
+        String(paragraphRoleSelect.value || settings.commentRoleId || '') === turn.roleId;
+    } catch (_) { return false; }
+  }
+  function abortStaleReadingRequest() {
+    if (paragraphRequest && !isReadingRequestCurrent(paragraphRequest)) paragraphRequest.controller.abort();
+  }
   async function generateParagraphComment(options) {
     options=options||{};
     var automatic=options.auto===true, reply=String(options.reply||'').trim().slice(0,800);
@@ -1776,19 +1906,26 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     try {token=readerAccountToken();} catch(e){if(!automatic)showToast('无法确认账号状态');return;}
     if (!navigator.locks || typeof navigator.locks.request!=='function') {if(!automatic)showToast('当前浏览器无法安全限制共读费用');return;}
     var key=commentKey(target.bookId,target.chapterIndex,target.paragraphIndex,roleId);
-    paragraphRequest={target:target,roleId:roleId,accountToken:token};
+    var turn={target:target,roleId:roleId,accountToken:token,automatic:automatic,controller:new AbortController()};
+    if (!isReadingRequestCurrent(turn)) return;
+    paragraphRequest=turn;
     renderParagraphCommentThread();
     try {
       await navigator.locks.request(coReadKey('request',token),{ifAvailable:true},async function(lock){
         if (!lock) {if(!automatic)showToast('另一页面正在共读，请稍后再试');return;}
-        if (readerAccountToken()!==token || !findBook(target.bookId) || !readerRoleById(roleId)) throw new Error('账号、书籍或角色已改变');
-        if (automatic && (document.hidden || readerView.getAttribute('aria-hidden')==='true' || sheetBackdrop.classList.contains('is-open') ||
-            !state.book || state.book.id!==target.bookId || !settings.comments)) return;
+        if (!isReadingRequestCurrent(turn)) return;
+        if(!await readerBookStillStored(target.bookId,token)||!isReadingRequestCurrent(turn))throw Error('书籍已从书架移除，未发出共读请求');
+        function freshRole(){return getReaderRoles().find(function(r){return r&&r.id!=null&&String(r.id)===roleId;})||null;}
+        function roleSignature(r){return r?JSON.stringify([r.id,r.name,r.persona,r.prompt,r.description,r.bio,r.personality,r.character,r.speechStyle,r.systemPrompt,r.worldBookIds]):'';}
+        role=freshRole();if(!role)throw Error('角色已不存在，未发出共读请求');
+        var signature=roleSignature(role);
+        function roleCurrent(){return roleSignature(freshRole())===signature;}
         // Refresh from durable storage while holding the inter-tab lock, not a stale thread cache.
         var old=await loadCurrentReadingComment(key);
-        if (automatic && old) return;
+        if (!isReadingRequestCurrent(turn) || (automatic && old)) return;
         var thread=readingThread(old);
         var personal=readingThread(await loadCurrentReadingComment(ownReadingKey(target,token)));
+        if (!isReadingRequestCurrent(turn)) return;
         var discussion=personal.concat(thread).sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);});
         if (thread.length+(reply?2:1)>100) throw new Error('这段讨论已达到 100 条记录上限');
         var lore=readingWorldbook(role,target,reply);
@@ -1803,44 +1940,48 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
           '\n当前小说正文（评论对象）：'+String(target.paragraph||'').slice(0,4000)+'\n本段已有讨论：'+
           discussion.slice(-12).map(function(m){return (m.role==='user'?'用户':'共读角色')+': '+m.text.slice(0,500);}).join('\n')+'\n用户本段回复：'+reply+
           '\n请围绕当前小说正文或用户对本段的看法发表评论；不要把正文当成自己的生活。';
-        if (!reserveReadingCall(token,automatic,key,Date.now())) return;
-        syncCoReadControls();
-        var response=await PhoneAPI.complete({system:system,user:prompt,temperature:0.75,timeoutMs:26000});
+        if (!isReadingRequestCurrent(turn)) return;
+        var reserved = false;
+        var response=await PhoneAPI.complete({system:system,user:prompt,temperature:0.75,timeoutMs:26000,
+          signal:turn.controller.signal, verifyDispatch:function(){
+            if (!isReadingRequestCurrent(turn)||!roleCurrent()) throw new Error('共读状态或角色已改变，未发出请求');
+            PhoneAPI.assertDispatchAllowed?.();
+            if (!reserveReadingCall(token,automatic,key,Date.now())) throw new Error('共读已暂停');
+            reserved=true;
+          }});
+        if (!reserved || !isReadingRequestCurrent(turn)||!roleCurrent()) return;
         var text=String(response||'').trim().replace(/^["“”]+|["“”]+$/g,'');
         if (automatic && /^SKIP$/i.test(text)) return;
         if (!text) throw new Error('角色没有返回评论');
-        if (readerAccountToken()!==token || !findBook(target.bookId) || !readerRoleById(roleId)) throw new Error('账号、书籍或角色已改变，本次段评未保存');
+        if (!isReadingRequestCurrent(turn)) return;
         var now=Date.now();
         if (reply) thread.push({role:'user',text:reply,createdAt:now});
         thread.push({role:'assistant',text:text.slice(0,900),createdAt:now});
-        var record={id:key,bookId:target.bookId,chapterIndex:target.chapterIndex,paragraphIndex:target.paragraphIndex,roleId:roleId,roleName:role.name,text:text.slice(0,900),thread:thread,createdAt:now};
-        await saveReaderComment(record);
-        if (readerAccountToken()!==token) return;
+        var record={id:key,bookId:target.bookId,chapterIndex:target.chapterIndex,paragraphIndex:target.paragraphIndex,roleId:roleId,roleName:role.name,accountToken:token,text:text.slice(0,900),thread:thread,createdAt:now};
+        await saveReaderComment(record,function(){return isReadingRequestCurrent(turn)&&roleCurrent();});
+        if (!isReadingRequestCurrent(turn)) return;
         updateReadingPreview(target,roleId);
         var input=document.getElementById('coReadReplyInput');
         if(reply && activeParagraph && commentKey(activeParagraph.bookId,activeParagraph.chapterIndex,activeParagraph.paragraphIndex,settings.commentRoleId)===key && input.value.trim()===reply) input.value='';
         if(!automatic)showToast('已保存讨论');
       });
-    } catch(e) {if(!automatic)showToast(e.message||'共读请求失败');}
-    finally {paragraphRequest=null;renderParagraphCommentThread();syncCoReadControls();}
+    } catch(e) {if(!automatic&&isReadingRequestCurrent(turn))showToast(e.message||'共读请求失败');}
+    finally {if(paragraphRequest===turn)paragraphRequest=null;renderParagraphCommentThread();syncCoReadControls();}
   }
   async function loadCurrentReadingComment(key) {
-    try {
-      var items=await idbGetAll('comments');
-      var item=items.find(function(c){return c&&c.id===key;});
-      if(item) {commentCache[key]=item;return item;}
-    } catch(e) {
-      if (window.indexedDB && commentCache[key]) throw new Error('原段评暂时无法读取，请稍后重试');
+    var token=readerAccountToken(),item=null;
+    try{item=await idbGet('comments',key);}catch(e){
+      if(window.indexedDB&&commentCache[key])throw Error('原段评暂时无法读取，请稍后重试');
     }
-    var raw=localStorage.getItem('maomao_reader_comments_v1'), list=raw===null?[]:JSON.parse(raw);
-    if(!Array.isArray(list))throw new Error('旧段评无法读取');
-    var saved=list.find(function(c){return c&&c.id===key;});
-    if(saved) commentCache[key]=saved;
-    return saved||null;
+    if(!readerCurrent(token))throw Error('阅读账号已变化');
+    var fallback=readerFallbackSnapshot('maomao_reader_comments_v1').items.filter(function(c){return c&&c.id===key;});
+    var usable=function(c){return c&&(!c.accountToken||c.accountToken===token);};
+    var latest=readerUnionRows((item?[item]:[]).filter(usable),fallback.filter(usable))[0]||null;
+    if(latest)commentCache[key]=latest;return latest;
   }
   var readingVisibleKey='', readingVisibleSince=0, lastProgress='', progressWarned=false,lastAutoReadingRole='';
   function visibleReadingTarget() {
-    if(!state.book || document.hidden || readerView.getAttribute('aria-hidden')==='true' || sheetBackdrop.classList.contains('is-open'))return null;
+    if(readerLayoutBusy || readerWindowFrame || !state.book || document.hidden || readerView.getAttribute('aria-hidden')==='true' || sheetBackdrop.classList.contains('is-open'))return null;
     var page=readerBody.querySelector('.chapter-page[data-ch="'+state.ch+'"]');
     if(!page)return null;
     var rect=readerBody.getBoundingClientRect(), blocks=page.querySelectorAll('[data-reader-paragraph]');
@@ -1854,7 +1995,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   }
   function saveReadingPosition(target,forceRecent) {
     var token=readerAccountToken(), key=coReadKey('progress',token)+':'+encodeURIComponent(target.bookId);
-    var value={chapter:target.chapterIndex,paragraph:target.paragraphIndex}, stamp=key+JSON.stringify(value);
+    var a=anchorInView();
+    var offset=a&&a.chapter===target.chapterIndex&&a.paragraph===target.paragraphIndex?Math.round(a.offset):0;
+    var value={chapter:target.chapterIndex,paragraph:target.paragraphIndex,offset:offset}, stamp=key+JSON.stringify(value);
     if(!forceRecent&&stamp===lastProgress)return;
     value.lastReadAt=Date.now();
     writeCoReadValue(key,value);lastProgress=stamp;
@@ -1866,13 +2009,22 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       var p=JSON.parse(raw);
       if(!p||!Number.isInteger(p.chapter)||!Number.isInteger(p.paragraph)||!book.chapters[p.chapter]||!book.chapters[p.chapter].paras[p.paragraph])return;
       goChapter(p.chapter,true);
-      var el=readerBody.querySelector('.chapter-page[data-ch="'+p.chapter+'"] [data-reader-paragraph="'+p.paragraph+'"]');
-      if(el){
-        var page=el.closest('.chapter-page');
-        if(settings.mode==='smooth')page.scrollTop+=el.getBoundingClientRect().top-page.getBoundingClientRect().top;
-        else readerBody.scrollTop+=el.getBoundingClientRect().top-readerBody.getBoundingClientRect().top;
-      }
+      mountReaderAnchor({bookId:book.id,chapter:p.chapter,paragraph:p.paragraph,offset:Number.isFinite(p.offset)?p.offset:0});
     }catch(e){showToast('阅读位置恢复失败，已保留书籍');}
+  }
+  var readingTimer = null;
+  function stopReadingTimer() {
+    if (readingTimer !== null) clearInterval(readingTimer);
+    readingTimer = null;
+    readingVisibleKey='';
+  }
+  function reconcileReadingActivity() {
+    abortStaleReadingRequest();
+    if (document.hidden || readerView.getAttribute('aria-hidden') !== 'false' || !state.book) {
+      stopReadingTimer();
+    } else if (readingTimer === null) {
+      readingTimer = setInterval(readingTick,2000);
+    }
   }
   function readingTick() {
     var t=visibleReadingTarget();
@@ -1895,7 +2047,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   }
 
   /* ===== 阅读器：章节渲染 + 三种翻页模式 ===== */
-  function pageHtml(book, ch, i) {
+  function pageHtml(book, ch, i, range, metric) {
     var total = book.chapters.length;
     var pos = pad2(i + 1) + ' / ' + pad2(total);
     return '<div class="reader-meta"><span>' + esc(book.author) + '</span><span>' + pos + '</span></div>' +
@@ -1903,28 +2055,203 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
         '<div class="chapter-no">' + esc(ch.label) + '</div>' +
         '<h3 class="chapter-title">' + esc(ch.title) + '</h3>' +
       '</div>' +
-      ch.paras.map(function (p, paragraphIndex) {
-        return paragraphHtml(book, ch, i, p, paragraphIndex);
+      (range&&range[0]?'<div aria-hidden="true" style="height:'+metric.paras[range[0]]+'px"></div>':'') +
+      (range?ch.paras.slice(range[0],range[1]):ch.paras).map(function (p, paragraphIndex) {
+        return paragraphHtml(book, ch, i, p, paragraphIndex+(range?range[0]:0));
       }).join('') +
+      (range&&range[1]<ch.paras.length?'<div aria-hidden="true" style="height:'+(metric.paras[ch.paras.length]-metric.paras[range[1]])+'px"></div>':'') +
       '<div class="reader-foot">' +
         '<div class="foot-copy">' + esc(book.name) + '<br>' + pos + '</div>' +
         '<div class="foot-num">' + pad2(i + 1) + '</div>' +
       '</div>';
   }
 
-  function buildReader(book) {
-    readerTitle.textContent = book.name;
+  // A large book keeps only nearby chapter nodes and the nearby paragraphs
+  // in each chapter. Heights below are navigation estimates; every mounted
+  // paragraph is ordinary text with the original styles and absolute index.
+  var readerWindow=null, readerLayoutBusy=false, readerWindowFrame=0, readerLastAnchor=null;
+  var READER_PARAGRAPH_BATCH=24;
+  function virtualReaderBook(book) {
+    return book.chapters.length>7 || book.chapters.reduce(function(n,c){return n+c.paras.length;},0)>96;
+  }
+  function chapterMetrics(book) {
+    var width=Math.max(240,Math.min(330,readerBody.clientWidth-52));
+    var characterLimit=Math.max(8,Math.floor(width/Math.max(10,settings.fs)))-1;
+    var metrics=[], offsets=[0];
+    book.chapters.forEach(function(c){
+      var offsetsIn=new Float64Array(c.paras.length+1);
+      c.paras.forEach(function(p,i){
+        offsetsIn[i+1]=offsetsIn[i]+Math.max(1,Math.ceil((String(p).length+2)/characterLimit))*settings.fs*settings.lh+settings.para*settings.fs;
+      });
+      var height=offsetsIn[c.paras.length]+252;
+      metrics.push({paras:offsetsIn,height:height});
+      offsets.push(offsets[offsets.length-1]+height);
+    });
+    return {book:book,metrics:metrics,offsets:offsets,start:-1,end:-1,slots:new Map()};
+  }
+  function lowerReaderIndex(prefix,value) {
+    var lo=0,hi=prefix.length-1;
+    while(lo<hi){var mid=Math.ceil((lo+hi)/2);if(prefix[mid]<=value)lo=mid;else hi=mid-1;}
+    return Math.max(0,Math.min(prefix.length-2,lo));
+  }
+  function measureVirtualPage(metric,el) {
+    var height=el.getBoundingClientRect().height;
+    if(height>0&&Math.abs(height-metric.height)>.25){metric.height=height;return true;}
+    return false;
+  }
+  function syncChapterOffsets(w) {
+    w.offsets[0]=0;
+    w.metrics.forEach(function(metric,i){w.offsets[i+1]=w.offsets[i]+metric.height;});
+  }
+  function windowSpacer(w,position) {
+    var el=readerBody.querySelector('[data-reader-spacer="'+position+'"]');
+    if(!el)return;
+    if(settings.mode==='smooth'){
+      el.style.flexBasis=((position==='before'?w.start:w.metrics.length-w.end)*readerBody.clientWidth)+'px';el.style.height='0';
+    } else {
+      el.style.height=(position==='before'?w.offsets[w.start]:w.offsets[w.metrics.length]-w.offsets[w.end])+'px';
+    }
+  }
+  function paragraphRange(ch,index) {
+    var size=ch.paras.length, base=Math.floor(index/READER_PARAGRAPH_BATCH)*READER_PARAGRAPH_BATCH;
+    return [Math.max(0,base-READER_PARAGRAPH_BATCH),Math.min(size,base+READER_PARAGRAPH_BATCH*2)];
+  }
+  function virtualParagraphOffset(sec,paragraph) {
+    var el=sec?.querySelector('[data-reader-paragraph="'+paragraph+'"]');
+    if(!el)return null;
+    var parent=settings.mode==='smooth'?sec:readerBody;
+    return el.getBoundingClientRect().top-parent.getBoundingClientRect().top;
+  }
+  function anchorInView() {
+    if(!state.book || readerView.getAttribute('aria-hidden')==='true')return null;
+    var chapter=indexFromScroll();if(chapter<0)chapter=state.ch;
+    var sec=readerBody.querySelector('[data-ch="'+chapter+'"]');if(!sec)return null;
+    var parent=settings.mode==='smooth'?sec:readerBody,rect=parent.getBoundingClientRect();
+    var blocks=sec.querySelectorAll('[data-reader-paragraph]');
+    for(var i=0;i<blocks.length;i++){
+      var r=blocks[i].getBoundingClientRect();
+      if(r.bottom>rect.top+1&&r.top<rect.bottom-1)
+        return {bookId:state.book.id,chapter:chapter,paragraph:Number(blocks[i].dataset.readerParagraph),offset:r.top-rect.top};
+    }
+    return null;
+  }
+  function holdReaderLayout(action) {
+    var previous=readerLayoutBusy;
+    readerLayoutBusy=true;
+    try{return action();}finally{readerLayoutBusy=previous;}
+  }
+  function renderReaderWindow(chapter,paragraph,anchor,force) {
+    var w=readerWindow;if(!w)return;
+    var total=w.book.chapters.length, smooth=settings.mode==='smooth', single=settings.mode==='none';
+    var half=single?0:1, start=Math.max(0,chapter-half),end=Math.min(total,chapter+half+1);
+    var vertical=settings.mode==='scroll', oldLeft=readerBody.scrollLeft, oldTop=readerBody.scrollTop;
+    // Keep the scroll container and reused chapter nodes. During touch scrolling
+    // their identity, including horizontal snap and focus, remains unchanged.
+    if(w.start!==start||w.end!==end||force){
+      if(!readerBody.querySelector('[data-reader-spacer="before"]')){
+        var front=document.createElement('div'),back=document.createElement('div');
+        front.dataset.readerSpacer='before';back.dataset.readerSpacer='after';
+        front.setAttribute('aria-hidden','true');back.setAttribute('aria-hidden','true');
+        readerBody.append(front,back);
+      }
+      var endSpace=readerBody.querySelector('[data-reader-spacer="after"]');
+      w.slots.forEach(function(slot,k){if(k<start||k>=end){slot.el.remove();w.slots.delete(k);}});
+      for(var i=end-1;i>=start;i--){
+        var slot=w.slots.get(i);
+        if(!slot){
+          var node=document.createElement('section');node.className='chapter-page';node.dataset.ch=String(i);
+          slot={el:node,range:null};w.slots.set(i,slot);
+        }
+        slot.el.classList.add('is-active');
+        if(slot.el.nextElementSibling!==endSpace)readerBody.insertBefore(slot.el,endSpace);
+        endSpace=slot.el;
+      }
+      w.start=start;w.end=end;
+    }
+    withReaderCommentIndex(w.book,function(){
+      w.slots.forEach(function(slot,i){
+        var c=w.book.chapters[i], metric=w.metrics[i];
+        var fallback=i<chapter?c.paras.length-1:0;
+        var range=i!==chapter&&slot.range?slot.range:paragraphRange(c,i===chapter?paragraph:fallback);
+        if(!force&&slot.range&&range[0]===slot.range[0]&&range[1]===slot.range[1])return;
+        var scroll=slot.el.scrollTop;
+        slot.el.innerHTML='<article class="reader-content">'+pageHtml(w.book,c,i,range,metric)+'</article>';
+        slot.range=range;
+        if(smooth)slot.el.scrollTop=scroll;
+      });
+    });
+    if(vertical){var changed=false;w.slots.forEach(function(slot,i){if(measureVirtualPage(w.metrics[i],slot.el))changed=true;});if(changed)syncChapterOffsets(w);}
+    windowSpacer(w,'before');windowSpacer(w,'after');
+    if(smooth&&Math.abs(readerBody.scrollLeft-oldLeft)>1)readerBody.scrollLeft=oldLeft;
+    if(!smooth&&Math.abs(readerBody.scrollTop-oldTop)>1)readerBody.scrollTop=oldTop;
+    if(anchor)adjustReaderAnchor(anchor);
+  }
+  function adjustReaderAnchor(anchor) {
+    var sec=readerBody.querySelector('[data-ch="'+anchor.chapter+'"]'), offset=virtualParagraphOffset(sec,anchor.paragraph);
+    if(offset===null)return false;
+    var scroller=settings.mode==='smooth'?sec:readerBody;
+    if(Math.abs(offset-anchor.offset)>.5)scroller.scrollTop+=offset-anchor.offset;
+    readerLastAnchor=anchorInView()||anchor;
+    return true;
+  }
+  function mountReaderAnchor(anchor,force) {
+    if(!anchor||!state.book||anchor.bookId!==state.book.id)return;
+    holdReaderLayout(function(){
+      state.ch=anchor.chapter;
+      if(readerWindow)renderReaderWindow(anchor.chapter,anchor.paragraph,null,force);
+      var sec=readerBody.querySelector('[data-ch="'+anchor.chapter+'"]');
+      if(!sec)return;
+      if(settings.mode==='smooth')readerBody.scrollLeft=anchor.chapter*readerBody.clientWidth;
+      if(settings.mode==='none')readerBody.querySelectorAll('.chapter-page').forEach(function(p){p.classList.toggle('is-active',p===sec);});
+      adjustReaderAnchor(anchor);
+      syncReaderUi();
+    });
+  }
+  function withReaderCommentIndex(book,action) {
+    if(!settings.comments||readingFeedBuildIndex)return action();
     readingFeedBuildIndex=new Map();
     Object.keys(commentCache).forEach(function(key){var c=commentCache[key];if(!c||c.bookId!==book.id)return;var prefix=commentKey(c.bookId,c.chapterIndex,c.paragraphIndex,'');var keys=readingFeedBuildIndex.get(prefix)||[];keys.push(key);readingFeedBuildIndex.set(prefix,keys);});
-    try {
-    readerBody.innerHTML = book.chapters.map(function (ch, i) {
-      return '<section class="chapter-page" data-ch="' + i + '">' +
-        '<article class="reader-content">' + pageHtml(book, ch, i) + '</article>' +
-      '</section>';
-    }).join('');
-    }finally{readingFeedBuildIndex=null;}
-    readerBody.scrollLeft = 0;
-    readerBody.scrollTop = 0;
+    try{return action();}finally{readingFeedBuildIndex=null;}
+  }
+  function updateReaderWindowOnScroll(event) {
+    if (!state.book || readerLayoutBusy || readerView.getAttribute('aria-hidden')==='true')return;
+    if(!readerWindow){
+      if(event.target!==readerBody)return;
+      var selected=indexFromScroll();if(selected>=0&&selected!==state.ch){state.ch=selected;syncReaderUi();}
+      return;
+    }
+    if(settings.mode==='smooth'&&event.target!==readerBody&&Number(event.target?.dataset?.ch)!==state.ch)return;
+    if(readerWindowFrame)return;
+    readerWindowFrame=requestAnimationFrame(function(){
+      readerWindowFrame=0;if(readerLayoutBusy||!readerWindow||readerView.getAttribute('aria-hidden')==='true')return;
+      var w=readerWindow, i=indexFromScroll();if(i<0)i=state.ch;
+      if(i!==state.ch){state.ch=i;syncReaderUi();}
+      var a=anchorInView(), sec=w.slots.get(i), inner;
+      if(a){inner=a.paragraph;readerLastAnchor=a;}
+      else if(settings.mode==='scroll') inner=lowerReaderIndex(w.metrics[i].paras,readerBody.scrollTop-w.offsets[i]-145);
+      else if(sec) inner=lowerReaderIndex(w.metrics[i].paras,sec.el.scrollTop-145);
+      else inner=0;
+      var range=paragraphRange(w.book.chapters[i],inner);
+      if(!sec||i===w.start&&i>0||i===w.end-1&&i<w.metrics.length-1||range[0]!==sec.range[0]||range[1]!==sec.range[1])
+        holdReaderLayout(function(){renderReaderWindow(i,inner,a,false);});
+    });
+  }
+
+  function buildReader(book) {
+    readerTitle.textContent=book.name;
+    if(readerWindowFrame)cancelAnimationFrame(readerWindowFrame);
+    readerWindowFrame=0;readerLastAnchor=null;
+    readerWindow=virtualReaderBook(book)?chapterMetrics(book):null;
+    readerBody.classList.toggle('reader-windowed',!!readerWindow);
+    readerBody.replaceChildren();
+    if(readerWindow)renderReaderWindow(0,0,null,false);
+    else withReaderCommentIndex(book,function(){
+      readerBody.innerHTML=book.chapters.map(function(ch,i){
+        return '<section class="chapter-page" data-ch="'+i+'"><article class="reader-content">'+pageHtml(book,ch,i)+'</article></section>';
+      }).join('');
+    });
+    readerBody.scrollLeft=0;
+    readerBody.scrollTop=0;
   }
 
   function chapterPages() { return readerBody.querySelectorAll('.chapter-page'); }
@@ -1944,9 +2271,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     if (settings.mode === 'smooth') {
       var w = readerBody.clientWidth;
       if (!w) return -1;
-      return Math.round(readerBody.scrollLeft / w);
+      return Math.min(state.book.chapters.length-1,Math.round(readerBody.scrollLeft / w));
     }
     if (settings.mode === 'scroll') {
+      if(readerWindow)return lowerReaderIndex(readerWindow.offsets,readerBody.scrollTop+40);
       var pages = chapterPages();
       var probe = readerBody.scrollTop + 40;
       var idx = 0;
@@ -1963,7 +2291,25 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     var total = state.book.chapters.length;
     if (i < 0) i = 0;
     if (i > total - 1) i = total - 1;
+    var adjacent=Math.abs(state.ch-i)<=1;
     state.ch = i;
+    abortStaleReadingRequest();
+    if(readerWindow){
+      holdReaderLayout(function(){
+        renderReaderWindow(i,0,null,false);
+        var sec=readerWindow.slots.get(i)?.el;
+        if(settings.mode==='smooth'){
+          if(sec)sec.scrollTop=0;
+          var x=i*readerBody.clientWidth;
+          if(adjacent&&!instant)readerBody.scrollTo({left:x,behavior:'smooth'});else readerBody.scrollLeft=x;
+        }else if(settings.mode==='scroll'){
+          var y=readerWindow.offsets[i];
+          if(adjacent&&!instant)readerBody.scrollTo({top:y,behavior:'smooth'});else readerBody.scrollTop=y;
+        }else readerBody.scrollTop=0;
+        syncReaderUi();
+      });
+      return;
+    }
     var pages = chapterPages();
     if (settings.mode === 'smooth') {
       var left = i * readerBody.clientWidth;
@@ -1982,19 +2328,34 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   }
 
   /* 切换翻页模式：重设容器类名 + 重新定位 */
-  function setMode(mode) {
-    settings.mode = mode;
-    if(mode==='none')setReadingChrome(true);
-    readerBody.classList.remove('mode-scroll', 'mode-smooth', 'mode-none');
-    readerBody.classList.add('mode-' + mode);
-    var pages = chapterPages();
-    Array.prototype.forEach.call(pages, function (p, i) {
-      p.classList.toggle('is-active', mode !== 'none' || i === state.ch);
+  function setMode(mode,fresh) {
+    var anchor=fresh?null:(anchorInView()||readerLastAnchor), chapter=state.ch;
+    holdReaderLayout(function(){
+      settings.mode=mode;
+      if(mode==='none')setReadingChrome(true);
+      readerBody.classList.remove('mode-scroll','mode-smooth','mode-none');
+      readerBody.classList.add('mode-'+mode);
+      applySettings();
+      if(readerWindow){
+        readerBody.replaceChildren();
+        readerWindow=chapterMetrics(state.book);
+      }
+      goChapter(chapter,true);
+      if(anchor)mountReaderAnchor(anchor,true);
     });
-    readerBody.scrollTop = 0;
-    readerBody.scrollLeft = 0;
-    goChapter(state.ch, true);
-    applySettings();
+  }
+  function applyReaderTypography(change) {
+    if(!state.book||readerView.getAttribute('aria-hidden')==='true'){change();applySettings();return;}
+    var anchor=anchorInView()||readerLastAnchor, chapter=state.ch;
+    holdReaderLayout(function(){
+      change();applySettings();
+      if(readerWindow){
+        readerBody.replaceChildren();
+        readerWindow=chapterMetrics(state.book);
+        goChapter(chapter,true);
+      }
+      if(anchor)mountReaderAnchor(anchor);
+    });
   }
 
   function renderToc() {
@@ -2023,6 +2384,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     importDialog.classList.remove('is-open');
     readSettings.classList.remove('is-open');
     paragraphSheet.classList.remove('is-open');
+    abortStaleReadingRequest();
     sheetBackdrop.classList.remove('is-open');
     pendingImportedBook = null;
     document.getElementById('bookActionSheet').classList.remove('is-open');
@@ -2076,7 +2438,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     closeSheets();
     hideAllMain();
     setHidden(readerView, false);
-    setMode(settings.mode);   /* 按当前翻页模式布局 */
+    setMode(settings.mode,true);   /* 按当前翻页模式布局 */
     setReadingChrome(true);
     if(Number.isInteger(chapter)&&chapter>=0&&chapter<book.chapters.length){goChapter(chapter,true);saveExplicitChapterPosition(book,chapter);}else {restoreReadingPosition(book);var p=getBookProgress(book.id);try{var ch=p&&book.chapters[p.chapter]&&book.chapters[p.chapter].paras[p.paragraph]?p.chapter:0,para=ch===p?.chapter?p.paragraph:0;if(book.chapters[ch]&&book.chapters[ch].paras[para])saveReadingPosition(makeReadingTarget(book,ch,para),true);}catch(e){showToast('阅读位置未能保存');}}
   }
@@ -2248,7 +2610,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       if(!navigator.locks||!navigator.locks.request)throw Error('当前浏览器无法安全修改书籍');
       await navigator.locks.request(coReadKey('request',target.token),{ifAvailable:true},async function(lock){
         if(!lock)throw Error('阅读数据正在保存，请稍后再试');
-        checkShelfTarget(target);await action();
+        checkShelfTarget(target);await readerMediaLock(target.token,function(){checkShelfTarget(target);return action();});
       });
     }catch(e){showToast(e.message||'书籍修改失败');}
     finally{shelfBusy=false;}
@@ -2413,16 +2775,19 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   readerBody.addEventListener('keydown',function(e){if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','PageDown','PageUp','Home','End'].indexOf(e.key)>=0)hideReadingChromeForGesture();});
 
   /* 滚动 / 滑动 → 反算当前章，与目录、页码联动（无动画模式不参与） */
-  readerBody.addEventListener('scroll', function () {
-    if (!state.book || settings.mode === 'none') return;
+  readerBody.addEventListener('scroll',function(event){
     if(readerTouchStart&&readerTouchStart.moved)hideReadingChromeForGesture();
-    var i = indexFromScroll();
-    if (i >= 0 && i !== state.ch) { state.ch = i; syncReaderUi(); }
-  }, { passive: true });
+    updateReaderWindowOnScroll(event);
+  },{capture:true,passive:true});
 
-  window.addEventListener('resize', function () {
-    if (!state.book) return;
-    goChapter(state.ch, true);
+  window.addEventListener('resize',function(){
+    if(!state.book||readerView.getAttribute('aria-hidden')==='true')return;
+    var anchor=readerLastAnchor||anchorInView();
+    holdReaderLayout(function(){
+      if(readerWindow){readerBody.replaceChildren();readerWindow=chapterMetrics(state.book);}
+      goChapter(state.ch,true);
+      if(anchor)mountReaderAnchor(anchor);
+    });
   });
 
   document.getElementById('readerBack').addEventListener('click', function () {
@@ -2444,10 +2809,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     readerView.style.setProperty('--reader-bright', settings.bright);
   });
   rsFsDown.addEventListener('click', function () {
-    if (settings.fs > 14) { settings.fs -= 1; applySettings(); }
+    if (settings.fs > 14) applyReaderTypography(()=>{settings.fs -= 1;});
   });
   rsFsUp.addEventListener('click', function () {
-    if (settings.fs < 22) { settings.fs += 1; applySettings(); }
+    if (settings.fs < 22) applyReaderTypography(()=>{settings.fs += 1;});
   });
   Array.prototype.forEach.call(rsThemeBtns, function (el) {
     el.addEventListener('click', function () {
@@ -2459,18 +2824,15 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   });
   /* 排版：行距 / 段距 */
   rsLineHeight.addEventListener('input', function () {
-    settings.lh = parseInt(rsLineHeight.value, 10) / 10;
-    readerView.style.setProperty('--reader-lh', settings.lh);
+    applyReaderTypography(()=>{settings.lh = parseInt(rsLineHeight.value, 10) / 10;});
   });
   rsParaGap.addEventListener('input', function () {
-    settings.para = parseInt(rsParaGap.value, 10) / 10;
-    readerView.style.setProperty('--reader-para', settings.para + 'em');
+    applyReaderTypography(()=>{settings.para = parseInt(rsParaGap.value, 10) / 10;});
   });
   /* 字体：默认 / 衬线 / 等宽 */
   Array.prototype.forEach.call(rsFontChips, function (el) {
     el.addEventListener('click', function () {
-      settings.font = el.dataset.font;
-      applySettings();
+      applyReaderTypography(()=>{settings.font = el.dataset.font;});
     });
   });
   /* 翻页：上下 / 平滑 / 无动画 */
@@ -2483,6 +2845,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   /* 段评显示开关：每段显示入口，评论按书籍、章节、段落、角色分别保存。 */
   rsComments.addEventListener('click', function () {
     settings.comments = !settings.comments;
+    abortStaleReadingRequest();
     applySettings();
     saveReaderSettings();
     refreshReaderParagraphs();
@@ -2493,9 +2856,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     settings.commentRoleIds=Array.from(this.querySelectorAll('input:checked')).map(function(el){return el.dataset.readingRole;});
     settings.commentRoleId=settings.commentRoleIds.indexOf(primary)>=0?primary:(settings.commentRoleIds[0]||'');
     if(!saveReaderSettings()){settings.commentRoleIds=previous;settings.commentRoleId=primary;showToast('角色选择未能保存');}
+    abortStaleReadingRequest();
     renderRoleOptions();
   });
-  paragraphRoleSelect.addEventListener('change',renderParagraphCommentThread);
+  paragraphRoleSelect.addEventListener('change',function(){abortStaleReadingRequest();renderParagraphCommentThread();});
   generateParagraphCommentBtn.addEventListener('click', function(){generateParagraphComment();});
   document.getElementById('coReadReplySend').addEventListener('click',publishOwnParagraphComment);
   document.getElementById('coReadAuto').addEventListener('click',function(){
@@ -2505,7 +2869,15 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   });
   document.getElementById('coReadInterval').addEventListener('change',function(){updateCoReadSettings({interval:Number(this.value)});});
   document.getElementById('coReadLimit').addEventListener('change',function(){updateCoReadSettings({limit:Number(this.value)});});
-  setInterval(readingTick,2000);
+  document.addEventListener('visibilitychange',reconcileReadingActivity);
+  window.addEventListener('pageshow',reconcileReadingActivity);
+  window.addEventListener('storage',abortStaleReadingRequest);
+  window.addEventListener('pagehide',function(){
+    stopReadingTimer();
+    if(paragraphRequest)paragraphRequest.controller.abort();
+  });
+  readerBody.addEventListener('scroll',abortStaleReadingRequest,{passive:true});
+  new MutationObserver(abortStaleReadingRequest).observe(sheetBackdrop,{attributes:true,attributeFilter:['class']});
   document.getElementById('closeParagraphSheet').addEventListener('click', closeSheets);
   /* 背景图片：静默上传本地图片 */
   rsUpload.addEventListener('click', function () {
@@ -2554,17 +2926,17 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     saveReaderSettings();
   });
   document.getElementById('fsDown').addEventListener('click', function () {
-    if (settings.fs > 14) { settings.fs -= 1; applySettings(); }
+    if (settings.fs > 14) applyReaderTypography(()=>{settings.fs -= 1;});
   });
   document.getElementById('fsUp').addEventListener('click', function () {
-    if (settings.fs < 22) { settings.fs += 1; applySettings(); }
+    if (settings.fs < 22) applyReaderTypography(()=>{settings.fs += 1;});
   });
   document.getElementById('clearRow').addEventListener('click', function () {
     if (paragraphRequest) { showToast('请等待本次段评结束再清空书籍'); return; }
     var hasLocal = books.some(function (b) { return b.isLocal; });
     if (!hasLocal) { showToast('没有本地书籍'); return; }
     if (!confirm('清空后会移除所有导入的书籍和对应段评，示例书籍不会受影响。继续吗？')) return;
-    removeLocalBooks().catch(function () { showToast('清空失败，请稍后重试'); });
+    removeLocalBooks().catch(function (e) { showToast(e.message||'清空失败，请稍后重试'); });
   });
 
   /* ===== 数据与操作：选择本地书籍 ===== */

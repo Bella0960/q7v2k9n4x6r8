@@ -186,6 +186,7 @@ async function main() {
       });
     }
     if (requests.at(-1)?.lastUser.includes('撤销试验')) await staleResponse;
+    if(process.env.GROUP_CALL_ONLY==='1'&&requests.at(-1)?.lastUser==='群通话文字验收')await new Promise(resolve=>setTimeout(resolve,900));
     const tag = speaker.includes('甲') ? '甲' : speaker.includes('乙') ? '乙' : '群';
     const voice = speaker==='阿甲' || requests.at(-1).lastUser.includes('语音验收');
     const voiceLine = voice ? '\n'+JSON.stringify({type:'voice',duration:8,transcript:'我先说一句。'}) : '';
@@ -283,17 +284,32 @@ async function main() {
       assert.equal(avatar, await page.evaluate(()=>JSON.parse(localStorage.getItem('phone_groups'))[0].avatar));
       await page.locator('[data-call-input]').fill('群通话文字验收');
       await tap('[data-call-send]');
+      await page.locator('.maomao-call-group-tile.is-speaking .maomao-call-group-role').filter({hasText:'发言中'}).waitFor();
+      const speakingRole=await page.locator('.maomao-call-group-tile.is-speaking').getAttribute('data-participant-id');assert.ok(['cA','cB'].includes(speakingRole));
       await page.waitForFunction(()=>{
         const names=[...document.querySelectorAll('.maomao-call-message:not(.is-mine) .maomao-call-message-meta')].map(x=>x.textContent);
         return names.includes('阿甲')&&names.includes('阿乙');
       },null,{timeout:30000});
       assert.equal(await page.locator('.maomao-call-message.is-mine .maomao-call-message-meta').count(),0);
       assert.equal(await page.locator('.maomao-call-message.is-mine .maomao-call-message-bubble').textContent(),'群通话文字验收');
+      await page.locator('.maomao-call-group-tile.is-speaking').waitFor({state:'detached'});
+      assert.equal(await page.locator('.maomao-call-group-header-name').textContent(),'P0测试群');
+      assert.equal(await page.locator('.maomao-call-message:not(.is-mine) .maomao-call-message-avatar').count(),3);
+      await tap('.maomao-call-layer [data-call-action="switch-mode"]');
+      await tap('.maomao-call-layer [data-call-action="minimize"]');
+      const marker=await page.evaluate(()=>window.MaoGroupCallResume.read());
+      assert.equal(marker.mode,'video');assert.equal(marker.cid,GROUP_ID);
+      await page.goto(origin+'/chat/v21/home.html',{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(gid=>window.__MAO_V21_CONVERSATIONS__?.[0]?.[5]===gid&&window.__MAO_V21_CONVERSATIONS__[0][2]==='通话中 · 点开返回',GROUP_ID);
+      await page.goto(origin+'/chat/v21/r21.html?id='+GROUP_ID+'&type=group',{waitUntil:'domcontentloaded'});
+      await page.locator('.maomao-call-layer.is-group.is-video.is-connected').waitFor();
+      assert.equal(await page.locator('.maomao-call-message.is-mine .maomao-call-message-bubble').textContent(),'群通话文字验收');
       await tap('.maomao-call-layer [data-call-action="end"]');
       await page.locator('.maomao-call-layer').waitFor({state:'detached'});
       await page.waitForFunction(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.type==='call'&&m.call?.group).length===1,GROUP_ID);
       const record=await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').find(m=>m.type==='call'&&m.call?.group),GROUP_ID);
       assert.ok(record.callId===record.mid&&record.call.participantCount===3);
+      assert.equal(record.callId,marker.mid);
       await tap('#plusBtn');
       await tap('#matrixGrid button[onclick="matrixAction(6)"]');
       await page.locator('.maomao-call-layer.is-group').waitFor();
@@ -302,6 +318,17 @@ async function main() {
       assert.equal(await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.type==='call'&&m.call?.group).length,GROUP_ID),1);
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_cA')||'[]').filter(m=>m.type==='call').length),0);
 
+      for(const count of [4,5,6,7]){
+        await page.evaluate(({count,gid})=>{const roles=JSON.parse(localStorage.getItem('ai_custom_characters'));const group=JSON.parse(localStorage.getItem('phone_groups'))[0];while(roles.length<count-1){const id='cgrid_'+roles.length;roles.push({id,name:id,avatar:group.avatar,persona:'布局测试'});}group.members=roles.slice(0,count-1).map(r=>({id:r.id,name:r.name,type:'character'}));localStorage.setItem('ai_custom_characters',JSON.stringify(roles));localStorage.setItem('phone_groups',JSON.stringify([group]));},{count,gid:GROUP_ID});
+        await page.goto(origin+'/chat/v21/r21.html?id='+GROUP_ID+'&type=group',{waitUntil:'domcontentloaded'});
+        await page.waitForFunction(gid=>window.MaoV21Chat?.current()?.id===gid,GROUP_ID);
+        await tap('#plusBtn');await tap('#matrixGrid button[onclick="matrixAction(6)"]');
+        await page.locator('.maomao-call-layer.is-group.is-connected').waitFor();
+        await tap('.maomao-call-layer [data-call-action="switch-mode"]');
+        const geometry=await page.locator('[data-group-grid]').evaluate(grid=>{const b=grid.getBoundingClientRect();const rects=[...grid.children].map(tile=>{const r=tile.getBoundingClientRect(),a=tile.querySelector('.maomao-call-group-avatar').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cover:Math.abs(a.width-r.width)<3&&Math.abs(a.height-r.height)<3,status:tile.querySelector('.maomao-call-group-role').textContent};});const rows=Object.values(Object.groupBy?Object.groupBy(rects,r=>r.y):rects.reduce((o,r)=>((o[r.y]??=[]).push(r),o),{}));return {rects,rows:rows.map(row=>Math.abs(Math.max(...row.map(r=>r.x+r.w))-b.right)<2&&Math.abs(Math.min(...row.map(r=>r.x))-b.left)<2),scroll:grid.scrollHeight-grid.clientHeight};});
+        assert.equal(geometry.rects.length,count);assert.ok(geometry.rows.every(Boolean)&&geometry.scroll<=2,JSON.stringify(geometry));assert.ok(geometry.rects.every(r=>r.cover&&['在线','已加入'].includes(r.status)));
+        await tap('.maomao-call-layer [data-call-action="end"]');await page.locator('.maomao-call-layer').waitFor({state:'detached'});
+      }
       await page.goto(origin+'/chat/v21/r21.html?id=cA&type=role&name='+encodeURIComponent('阿甲'),{waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='cA');
       await page.evaluate(()=>window.v21StartCall('voice'));

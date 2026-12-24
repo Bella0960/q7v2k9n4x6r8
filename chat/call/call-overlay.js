@@ -155,7 +155,11 @@
     var roleAvatar = character.avatar || character.avatarUrl || '';
     var myName = String(profile.nickname || '我');
     var myAvatar = profile.avatar || '';
-    var historyStart = historyForCall().length;
+    var initialHistory=historyForCall(),resume=formalGroup&&groupAdapter.resume;
+    var historyStart=initialHistory.length;
+    var initialCount=historyStart;
+    var historyAnchor=historyStart?String(initialHistory[historyStart-1]?.mid||''):'';
+    if(resume){var anchorIndex=resume.anchor?initialHistory.findIndex(function(m){return String(m?.mid||'')===resume.anchor;}):-1;historyStart=resume.anchor?(anchorIndex>=0?anchorIndex+1:initialHistory.length):(resume.initialCount===0?0:initialHistory.length);historyAnchor=resume.anchor;initialCount=resume.initialCount;}
     var connected = false;
     var finished = false;
     var sending = false;
@@ -171,6 +175,7 @@
     var layer = document.createElement('section');
     layer.className = 'maomao-call-layer' + (fixedLayer ? ' is-fixed' : '') + (type === 'video' ? ' is-video' : '') + (isGroupCall ? ' is-group' : '');
     layer.setAttribute('data-video-bg', videoBackgroundMode());
+    if(formalGroup)layer.setAttribute('data-formal-group','');
     layer.setAttribute('role', 'dialog');
     layer.setAttribute('aria-modal', 'true');
     layer.setAttribute('aria-label', type === 'video' ? '视频通话' : '语音通话');
@@ -394,10 +399,12 @@
         avatarTop.setAttribute('aria-hidden','true');
         createAvatar(avatarTop,roleAvatar,displayName);
         titleEl.parentNode.insertBefore(avatarTop,titleEl);
+        var groupNameLabel=document.createElement('span');groupNameLabel.className='maomao-call-group-header-name';groupNameLabel.textContent=displayName;titleEl.parentNode.insertBefore(groupNameLabel,titleEl);
       }
       groupView.hidden = false;
       groupCount.textContent = groupParticipants.length + ' 位角色';
       var roster = groupParticipants.concat([{ id: '__self__', name: myName, avatar: safeImageSource(myAvatar), title: '你' }]);
+      groupGrid.dataset.rosterCount=String(roster.length);
       if (!roster.length) {
         groupGrid.textContent = '还没有群成员';
       } else {
@@ -429,6 +436,17 @@
       });
     }
 
+    function syncFormalSpeaker(){
+      if(!formalGroup)return;
+      var speaker=connected&&groupAdapter.speaker?groupAdapter.speaker():'';
+      var match=groupParticipants.find(function(p){return p.id===speaker;});
+      Array.prototype.forEach.call(groupGrid.querySelectorAll('[data-participant-id]'),function(tile){
+        var id=tile.getAttribute('data-participant-id'),speaking=!!match&&id===speaker;
+        tile.classList.toggle('is-speaking',speaking);
+        tile.querySelector('.maomao-call-group-role').textContent=speaking?'发言中':(!connected||id==='__self__'?'已加入':'在线');
+      });
+      groupState.textContent=connected?(match?match.name+' 发言中 · 文字交流':groupParticipants.length+' 位角色已加入 · 文字交流中'):'正在邀请群成员…';
+    }
     function renderTranscript() {
       if(formalGroup&&!groupAdapter.valid()){finish(true);return;}
       if(formalGroup){
@@ -446,6 +464,7 @@
           }
         });
       }
+      if(formalGroup){groupGrid.dataset.rosterCount=String(groupGrid.children.length);syncFormalSpeaker();}
       var messages = currentMessages().slice(-36);
       transcriptEl.replaceChildren();
       if (!messages.length) {
@@ -473,12 +492,13 @@
         var bubble = document.createElement('div');
         bubble.className = 'maomao-call-message-bubble';
         bubble.textContent = text || '暂时无法显示这条消息';
-        if(!formalGroup||!mine) row.appendChild(meta);
+        if(formalGroup&&!mine&&!message.isError&&matchedSpeaker){var speakerLine=document.createElement('div');speakerLine.className='maomao-call-message-speaker';var speakerAvatar=document.createElement('span');speakerAvatar.className='maomao-call-message-avatar';createAvatar(speakerAvatar,matchedSpeaker.avatar,matchedSpeaker.name);speakerLine.append(speakerAvatar,meta);row.appendChild(speakerLine);}
+        else if(!formalGroup||!mine) row.appendChild(meta);
         row.appendChild(bubble);
         transcriptEl.appendChild(row);
       });
       transcriptEl.scrollTop = transcriptEl.scrollHeight;
-      if (isGroupCall) {
+      if (isGroupCall&&!formalGroup) {
         var messagesForSpeaker = currentMessages();
         var latestSpeaker = null;
         for (var i = messagesForSpeaker.length - 1; i >= 0; i--) {
@@ -517,9 +537,10 @@
         : (callType === 'video' ? '视频通话' : '语音通话');
       switchLabel.textContent = callType === 'video' ? '切换语音' : '切换视频';
       layer.setAttribute('aria-label', titleEl.textContent);
+      if(formalGroup)syncFormalSpeaker();
       if (connected) {
         stateEl.textContent = '已连接 · 文字交流';
-        if (isGroupCall) groupState.textContent = groupParticipants.length + ' 位角色已加入 · 文字交流中';
+        if (isGroupCall&&!formalGroup) groupState.textContent = groupParticipants.length + ' 位角色已加入 · 文字交流中';
       }
     }
 
@@ -535,6 +556,7 @@
       if (finished) return;
       layer.hidden = false;
       mini.hidden = true;
+      if(formalGroup)groupAdapter.forget?.();
       if (connected) {
         try { input.focus({ preventScroll: true }); } catch (error) { input.focus(); }
       }
@@ -544,6 +566,7 @@
       if (finished) return;
       layer.hidden = true;
       mini.hidden = false;
+      if(formalGroup&&connected&&groupAdapter.valid())groupAdapter.remember?.({mode:callType,connectedAt:connectedAt,anchor:historyAnchor,initialCount:initialCount});
     }
 
     async function addCallRecord() {
@@ -597,13 +620,14 @@
       if (connectTimer) global.clearTimeout(connectTimer);
       if (tickTimer) global.clearInterval(tickTimer);
       duration = connected ? Math.max(0, Math.floor((Date.now() - connectedAt) / 1000)) : 0;
+      if(formalGroup&&!stale)groupAdapter.forget?.();
       if(!stale)addCallRecord().catch(function () {
         if (typeof showToast === 'function') showToast('通话记录保存失败');
       });
       layer.remove();
       mini.remove();
       global.document.removeEventListener('keydown', onKeydown);
-      if(formalGroup)global.removeEventListener('mao:conversation-open',verifyGroupCallOwner);
+      if(formalGroup){global.removeEventListener('mao:conversation-open',verifyGroupCallOwner);global.removeEventListener('mao:group-call-turn',syncFormalSpeaker);}
       activeSession = null;
     }
 
@@ -717,14 +741,15 @@
     });
 
     function verifyGroupCallOwner(){if(formalGroup&&!groupAdapter.valid())finish(true);}
-    if(formalGroup)global.addEventListener('mao:conversation-open',verifyGroupCallOwner);
+    if(formalGroup){global.addEventListener('mao:conversation-open',verifyGroupCallOwner);global.addEventListener('mao:group-call-turn',syncFormalSpeaker);}
     global.document.addEventListener('keydown', onKeydown);
     activeSession = { open: open, minimize: minimize, finish: finish, element: layer };
 
     connectTimer = global.setTimeout(function () {
       if (finished) return;
       connected = true;
-      connectedAt = Date.now();
+      connectedAt = resume?resume.connectedAt:Date.now();
+      if(formalGroup){groupAdapter.forget?.();renderTranscript();}
       layer.classList.add('is-connected');
       stateEl.textContent = '已连接 · 文字交流';
       input.disabled = false;
@@ -732,7 +757,7 @@
       sendButton.disabled = !input.value.trim();
       updateTimer();
       try { input.focus({ preventScroll: true }); } catch (error) {}
-    }, 1400);
+    }, resume?0:1400);
 
     tickTimer = global.setInterval(updateTimer, 1000);
     updateTimer();

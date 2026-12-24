@@ -78,7 +78,7 @@ try {
  assert.equal(await page.evaluate(()=>localStorage.getItem('chat_summary_processed_a')),null);
  invalidEvidence=false;
  await click('#batchBtn');await click('#confirm');
- await page.waitForFunction(()=>localStorage.chat_summary_processed_a==='2');
+ await page.waitForFunction(()=>localStorage.chat_summary_processed_a==='4');
  assert.ok(JSON.stringify(calls).includes('message-A'));assert.doesNotMatch(JSON.stringify(calls),/message-B|cross-role-do-not-read|cross-account-do-not-read/);
  const episode=(await list()).find(e=>e.episode);
  assert.equal(episode.status,'pending');

@@ -212,6 +212,17 @@
   transform:translateY(10px);transition:transform .4s var(--ease);
 }
 .glass.open .glass-panel{transform:translateY(0)}
+/* The original dialog/backdrop stays fixed. Only its content alignment follows
+   the visible viewport when a mobile keyboard overlays the layout viewport. */
+#profileRenameGlass.open{
+  padding-top:calc(26px + var(--profile-rename-vv-top,0px));
+  padding-bottom:calc(26px + var(--profile-rename-vv-bottom,0px));
+}
+#profileRenameGlass.open .glass-panel{
+  max-height:calc(100vh - 52px);
+  max-height:calc(var(--profile-rename-vv-height,100vh) - 52px);
+  overflow:auto;overscroll-behavior:contain;
+}
 .glass-head{
   display:flex;justify-content:space-between;align-items:baseline;gap:12px;
   padding:0 0 11px;border-bottom:1px dashed rgba(150,150,150,.45);
@@ -467,6 +478,44 @@
       }
       stabilizeScroll();
     }
+    var renameViewportListening = false;
+    var renameViewport = global.visualViewport;
+    function syncRenameViewport() {
+      if (!glass.classList.contains('open') || document.hidden || !renameViewport) return;
+      if (renameViewport.scale && Math.abs(renameViewport.scale - 1) > .02) return;
+      var box = glass.getBoundingClientRect();
+      var top = Math.max(box.top, renameViewport.offsetTop || 0);
+      var bottom = Math.min(box.bottom, (renameViewport.offsetTop || 0) + renameViewport.height);
+      if (!(bottom > top)) return;
+      [['--profile-rename-vv-top', Math.max(0, top - box.top)],
+       ['--profile-rename-vv-bottom', Math.max(0, box.bottom - bottom)],
+       ['--profile-rename-vv-height', bottom - top]].forEach(function (entry) {
+        var next = Math.round(entry[1]) + 'px';
+        if (glass.style.getPropertyValue(entry[0]) !== next) glass.style.setProperty(entry[0], next);
+      });
+    }
+    function stopRenameViewport() {
+      if (renameViewportListening) {
+        renameViewportListening = false;
+        renameViewport.removeEventListener('resize', syncRenameViewport);
+        renameViewport.removeEventListener('scroll', syncRenameViewport);
+        global.removeEventListener('resize', syncRenameViewport);
+        global.removeEventListener('pagehide', closeGlass);
+        document.removeEventListener('visibilitychange', syncRenameVisibility);
+      }
+      ['--profile-rename-vv-top','--profile-rename-vv-bottom','--profile-rename-vv-height'].forEach(function (key) { glass.style.removeProperty(key); });
+    }
+    function syncRenameVisibility() { if (!document.hidden) syncRenameViewport(); }
+    function startRenameViewport() {
+      if (!renameViewport || renameViewportListening) return;
+      renameViewportListening = true;
+      renameViewport.addEventListener('resize', syncRenameViewport, {passive:true});
+      renameViewport.addEventListener('scroll', syncRenameViewport, {passive:true});
+      global.addEventListener('resize', syncRenameViewport, {passive:true});
+      global.addEventListener('pagehide', closeGlass);
+      document.addEventListener('visibilitychange', syncRenameVisibility);
+      syncRenameViewport();
+    }
     function openGlass(targetId) {
       renameTargetId = String(targetId || activeProfileId());
       var name = profileNameById(renameTargetId);
@@ -474,12 +523,14 @@
       error.textContent = '';
       glass.classList.add('open');
       glass.setAttribute('aria-hidden', 'false');
+      startRenameViewport();
       try { input.focus({ preventScroll: true }); input.select(); } catch (_) {}
       stabilizeScroll();
     }
     function closeGlass() {
       if (!glass.classList.contains('open')) return;
       glass.classList.remove('open');
+      stopRenameViewport();
       glass.setAttribute('aria-hidden', 'true');
       error.textContent = '';
       try { if (trigger) trigger.focus({ preventScroll: true }); } catch (_) {}
@@ -2860,9 +2911,9 @@
     var store = global.MAOMAOWallpaperStore;
     return store && typeof store.saveByKey === 'function' && typeof store.getByKey === 'function' ? store : null;
   }
-  function compressImage(file, maxSide, quality) {
+  function compressImage(file, maxSide, quality, iconShape) {
     return new Promise(function (resolve, reject) {
-      if (!file || !/^image\//.test(file.type || '')) { reject(new Error('NOT_IMAGE')); return; }
+      if (!file || !/^image\//.test(file.type || '') || iconShape&&(file.size>12*1024*1024||!/^image\/(?:png|webp|jpeg)$/.test(file.type))) { reject(new Error('NOT_IMAGE')); return; }
       var url;
       try { url = URL.createObjectURL(file); } catch (e) { reject(new Error('READ_FAILED')); return; }
       var image = new Image();
@@ -2871,18 +2922,19 @@
         try {
           var width = image.naturalWidth || image.width;
           var height = image.naturalHeight || image.height;
-          if (!width || !height) throw new Error('INVALID_SIZE');
+          if (!width || !height || iconShape&&(width>8192||height>8192||width*height>24000000)) throw new Error('INVALID_SIZE');
           var scale = Math.min(1, maxSide / Math.max(width, height));
           var canvas = global.document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(width * scale));
           canvas.height = Math.max(1, Math.round(height * scale));
           var context = canvas.getContext('2d');
           if (!context) throw new Error('CANVAS_UNAVAILABLE');
-          context.fillStyle = '#FFFFFF';
-          context.fillRect(0, 0, canvas.width, canvas.height);
+          // Only opt-in icons keep alpha; wallpaper and legacy icon modes are untouched.
+          if(!iconShape){context.fillStyle='#FFFFFF';context.fillRect(0,0,canvas.width,canvas.height);}
           context.drawImage(image, 0, 0, canvas.width, canvas.height);
-          var dataUrl = canvas.toDataURL('image/jpeg', quality);
-          if (String(dataUrl).indexOf('data:image/jpeg') !== 0) throw new Error('ENCODE_FAILED');
+          var mime=iconShape?'image/png':'image/jpeg';
+          var dataUrl = canvas.toDataURL(mime, quality);
+          if (String(dataUrl).indexOf('data:'+mime+';base64,') !== 0) throw new Error('ENCODE_FAILED');
           resolve(dataUrl);
         } catch (error) { reject(error); }
       };
@@ -3191,19 +3243,21 @@
       toast(root, WALL_LABELS[slot] + '已清除');
     }).catch(function () { toast(root, '壁纸清除失败 · MEDIA STORE ERROR'); });
   }
-  function saveIconFile(root, label, file) {
+  var iconArchiveEditors=new WeakMap();
+  function saveIconFile(root, label, file, shape) {
     var appId = ICON_ROW_MAP[label];
     var store = mediaStore();
-    if (!appId) { toast(root, '该入口无桌面图标键 · 未替换'); return; }
-    if (!store) { toast(root, 'ICON NOT SAVED · MEDIA STORE UNAVAILABLE'); return; }
-    compressImage(file, 256, 0.82).then(function (dataUrl) {
-      return store.saveByKey(ICON_IMAGE_PREFIX + appId, dataUrl).then(function () {
+    if(!appId)return Promise.reject(Error('UNAVAILABLE_ICON'));
+    if(!store)return Promise.reject(Error('MEDIA_STORE_UNAVAILABLE'));
+    return compressImage(file, 256, 0.82, shape).then(function (dataUrl) {
+      return (shape?store.saveDesktopIconBatch([{key:ICON_IMAGE_PREFIX+appId,dataUrl:dataUrl,shape:shape}]):store.saveByKey(ICON_IMAGE_PREFIX + appId, dataUrl)).then(function () {
         removeItem(ICON_PRESET_ACTIVE_KEY);
         paintIconRow(root, label, true);
         toast(root, '「' + label + '」桌面图标已替换');
       });
     }).catch(function (error) {
       toast(root, '图标保存失败 · ' + String((error && error.message) || 'UNKNOWN'));
+      throw error;
     });
   }
   function bindDesktopIconArchive(root) {
@@ -3257,6 +3311,20 @@
       '#iconsPage .mao-icon-review-row img{width:30px;height:30px;object-fit:contain}' +
       '#iconsPage .mao-icon-review-row span{font:11px var(--sans);color:var(--body);overflow-wrap:anywhere}' +
       '#iconsPage .mao-icon-review-row select{min-width:0;width:100%;min-height:42px;color:var(--ink);background:transparent;border:0;font:11px var(--sans)}';
+    var scopedGlassCSS=R3_GLASS_CSS.replace(/^([^{}\n]+)\{/gm,function(all,selectors){
+      return selectors.split(',').map(function(s){s=s.trim();return /^\.glass(?:[.\s]|$)/.test(s)?'#desktopIconGlass'+s:'#desktopIconGlass '+s;}).join(',')+'{';
+    });
+    style.textContent+=scopedGlassCSS+
+      '#desktopIconGlass .icon-glass-work{max-height:calc(100dvh - 56px);overflow:auto}'+
+      '#desktopIconGlass .icon-glass-specimen{display:block;width:64px;height:64px;object-fit:contain;margin:1px auto 11px}'+
+      '#desktopIconGlass .icon-glass-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:3px}'+
+      '#desktopIconGlass .icon-glass-choices button{min-height:44px;font:12px var(--serif);color:var(--body);white-space:nowrap}'+
+      '#desktopIconGlass .icon-glass-choices button[aria-pressed="true"]{color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}'+
+      '#desktopIconGlass button:focus-visible{outline:1px dotted var(--muted);outline-offset:2px}'+
+      ':is(#desktopIconGlass,#iconsPage .mao-icon-review-row) img:is([data-shape="square"],[data-shape="circle"],[data-shape="heart"]){object-fit:cover}'+
+      ':is(#desktopIconGlass,#iconsPage .mao-icon-review-row) img[data-shape="circle"]{border-radius:50%}'+
+      ':is(#desktopIconGlass,#iconsPage .mao-icon-review-row) img[data-shape="heart"]{clip-path:polygon(50% 95%,16% 63%,6% 48%,3% 35%,6% 21%,15% 11%,28% 7%,39% 10%,50% 22%,61% 10%,72% 7%,85% 11%,94% 21%,97% 35%,94% 48%,84% 63%)}'+
+      '@media(prefers-reduced-motion:reduce){#desktopIconGlass,#desktopIconGlass .glass-panel{transition:none}}';
     root.appendChild(style);
 
     function node(tag, classes, textValue) {
@@ -3296,7 +3364,85 @@
     apply.setAttribute('data-mao-icon-apply', '');
     reviewActions.append(dismiss, apply);
     review.append(reviewHead, staged, reviewActions);
-    list.before(toolbar, fileInput, feedback, review);
+    // Same centered glass, header and actions as the signed Settings rename editor.
+    // No silhouette control exists in the archive until a real photo is staged.
+    var glass=node('div','glass');glass.id='desktopIconGlass';glass.inert=true;
+    glass.setAttribute('role','dialog');glass.setAttribute('aria-modal','true');glass.setAttribute('aria-hidden','true');glass.setAttribute('aria-labelledby','desktopIconGlassTitle');
+    glass.innerHTML='<button type="button" class="glass-backdrop" data-icon-glass-close tabindex="-1" aria-label="关闭图标编辑"></button>'+
+      '<div class="glass-panel icon-glass-work"><div class="glass-head"><span>ICON / REPLACE</span><button type="button" data-icon-glass-close>[ CLOSE ]</button></div>'+
+      '<h2 class="glass-title" id="desktopIconGlassTitle"></h2><img class="icon-glass-specimen" alt="">'+
+      '<div class="icon-glass-choices" role="group" aria-label="图标形状"></div><p class="form-error" role="alert"></p>'+
+      '<div class="form-actions"><button type="button" data-icon-glass-close>[ CANCEL ]</button><button type="button" data-icon-glass-save>[ SAVE ]</button></div></div>';
+    root.appendChild(glass);
+    var specimen=glass.querySelector('img'),glassTitle=glass.querySelector('h2'), shapeChoices=glass.querySelector('.icon-glass-choices'),glassSave=glass.querySelector('[data-icon-glass-save]');
+    var shapeError=glass.querySelector('.form-error'),shapeEpoch=0,editTarget=null,editBusy=false,shapeOpener=null,batchShape='',panelWasInert=false;
+    [['original','原图'],['square','方形'],['circle','圆形'],['heart','爱心']].forEach(function(pair){
+      var item=node('button','',pair[1]);item.type='button';item.dataset.shapeOption=pair[0];item.setAttribute('aria-pressed','false');shapeChoices.append(item);
+      item.addEventListener('click',function(){paintShape(editTarget.shape===pair[0]?'':pair[0]);});
+    });
+    function paintShape(shape){
+      editTarget.shape=shape;specimen.dataset.shape=shape;
+      shapeChoices.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.shapeOption===shape));});
+    }
+    function closeEdit(refocus){
+      if(editBusy&&refocus)return;
+      shapeEpoch++;glass.classList.remove('open');glass.inert=true;glass.setAttribute('aria-hidden','true');
+      if(editTarget&&panel.getAttribute('aria-hidden')!=='true')panel.inert=panelWasInert;
+      if(editTarget&&editTarget.blobUrl)URL.revokeObjectURL(editTarget.blobUrl);
+      editTarget=null;specimen.removeAttribute('src');
+      if(refocus&&shapeOpener&&shapeOpener.isConnected)shapeOpener.focus({preventScroll:true});
+      shapeOpener=null;
+    }
+    function openEdit(target){
+      if(busy||editBusy)return;
+      closeEdit(false);editTarget=target;shapeOpener=target.opener||root.activeElement;
+      glassTitle.textContent=target.label;shapeError.textContent='';specimen.src=target.image;
+      paintShape(target.shape||'');panelWasInert=panel.inert;panel.inert=true;glass.inert=false;glass.setAttribute('aria-hidden','false');glass.classList.add('open');
+      glass.querySelector('.glass-head button').focus({preventScroll:true});
+    }
+    glass.querySelectorAll('[data-icon-glass-close]').forEach(function(b){b.addEventListener('click',function(){closeEdit(true);});});
+    glass.addEventListener('keydown',function(e){
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeEdit(true);}
+      if(e.key==='Tab'){var buttons=Array.from(glass.querySelectorAll('button:not([tabindex="-1"]):not(:disabled)')),i=buttons.indexOf(root.activeElement);if(!buttons.length)return;
+        if(e.shiftKey&&i<=0||!e.shiftKey&&i===buttons.length-1){e.preventDefault();buttons[e.shiftKey?buttons.length-1:0].focus({preventScroll:true});}}
+    });
+    glassSave.addEventListener('click',function(){
+      if(!editTarget||editBusy)return;
+      var target=editTarget,stamp=shapeEpoch;
+      if(target.mode==='batch'){batchShape=target.shape;pending.forEach(function(e){e.image.dataset.shape=batchShape;});closeEdit(true);return;}
+      editBusy=true;glassSave.disabled=true;shapeError.textContent='';
+      var task=target.file?saveIconFile(root,target.label,target.file,target.shape):
+        mediaStore().saveDesktopIconBatch([{key:target.key,dataUrl:target.record.dataUrl,shape:target.shape,expected:target.record}]);
+      Promise.resolve(task).then(function(){
+        if(stamp!==shapeEpoch)return;syncPreset();editBusy=false;closeEdit(true);
+        if(!target.file)say('「'+target.label+'」轮廓已保存，原图未重传。');
+      }).catch(function(){if(stamp===shapeEpoch)shapeError.textContent='没有保存，原图保留。请重试。';}).then(function(){editBusy=false;glassSave.disabled=false;});
+    });
+    function openExisting(app,row){
+      var store=mediaStore();if(!store||!store.getDesktopIcon||busy||editBusy)return;
+      discard();closeEdit(false);var stamp=++shapeEpoch,key=ICON_IMAGE_PREFIX+app.id;
+      store.getDesktopIcon(key).then(function(record){
+        if(stamp!==shapeEpoch||!record.dataUrl)return;
+        openEdit({key:key,record:record,label:app.name,image:record.dataUrl,shape:record.shape,opener:row});
+      }).catch(function(){if(stamp===shapeEpoch)say('无法读取已保存图标。');});
+    }
+    var iconEditFromFile=function(label,file){
+      if(busy||editBusy)return;
+      if(!file||!/^image\//.test(file.type)||file.size>12*1024*1024){toast(root,'图片不可用，原图保留。');return;}
+      discard();var u=URL.createObjectURL(file),row=Array.from(list.querySelectorAll('[data-icon-item]')).find(function(e){return e.dataset.iconItem===label;});
+      openEdit({file:file,label:label,image:u,blobUrl:u,opener:row});
+    };
+    iconArchiveEditors.set(root,iconEditFromFile);
+    var batchShapeAction=action('[ 轮廓 ]');batchShapeAction.setAttribute('aria-label','调整本批图标轮廓');reviewActions.prepend(batchShapeAction);
+    batchShapeAction.addEventListener('click',function(){
+      var entry=pending.find(function(e){return e.select.value;})||pending[0];
+      if(entry)openEdit({mode:'batch',label:'批量图标',image:entry.image.src,shape:batchShape,opener:batchShapeAction});
+    });
+    list.before(toolbar,fileInput,feedback,review);
+    global.addEventListener('pagehide',function(){closeEdit(false);discard();});
+    new MutationObserver(function(){
+      if(panel.getAttribute('aria-hidden')==='true'&&editTarget)closeEdit(false);
+    }).observe(panel,{attributes:true,attributeFilter:['aria-hidden']});
 
     function say(message) { feedback.textContent = message; }
     function syncPreset() {
@@ -3307,7 +3453,7 @@
     function updateEntry(app, custom) {
       paintIconRow(root, app.name, custom);
       var control = controls[app.id];
-      if (control) control.hidden = !custom;
+      if(control){control.hidden=!custom;var row=control.parentElement.querySelector('.icon-row');if(row){if(custom)row.setAttribute('aria-keyshortcuts','Shift+Enter');else row.removeAttribute('aria-keyshortcuts');}}
     }
     function refreshEntries() {
       var store = mediaStore();
@@ -3348,6 +3494,13 @@
       control.hidden = true;
       control.setAttribute('aria-label', '恢复' + app.name + '默认图标');
       control.addEventListener('click', function () { restore(app, control); });
+      // The original label supplies existing-edit access without a second visible row/control.
+      // REPLACE still starts the original file chooser. Shift+Enter is the keyboard equivalent of the status.
+      row.addEventListener('click',function(event){
+        if(control.hidden||!event.target.closest('small')&&!(event.shiftKey&&!event.detail))return;
+        event.preventDefault();event.stopImmediatePropagation();openExisting(app,row);
+      },true);
+      row.addEventListener('keydown',function(event){if(!control.hidden&&event.key==='Enter'&&event.shiftKey){event.preventDefault();openExisting(app,row);}});
       line.appendChild(control);
       controls[app.id] = control;
     }
@@ -3424,7 +3577,7 @@
       ++selectionGeneration;
       previewUrls.forEach(function (url) { URL.revokeObjectURL(url); });
       previewUrls = [];
-      pending = [];
+      pending = [];batchShape='';
       staged.textContent = '';
       review.hidden = true;
       // WebKit picker files can lose their backing data when the input is reset.
@@ -3455,7 +3608,10 @@
         apps.forEach(function (app) {
           var control = controls[app.id];
           var row = control && control.parentElement.querySelector('small');
-          if (row) control.hidden = row.textContent !== '已自定义';
+          if(row){
+            control.hidden=row.textContent!=='已自定义';
+            var button=row.closest('.icon-row');if(control.hidden)button.removeAttribute('aria-keyshortcuts');else button.setAttribute('aria-keyshortcuts','Shift+Enter');
+          }
         });
       });
       observeRows.observe(list, { childList: true, subtree: true, characterData: true });
@@ -3464,7 +3620,7 @@
     if (open) open.addEventListener('click', fillCatalog);
     function pickBatch() {
       if (!busy) {
-        discard();
+        discard();closeEdit(false);
         say('');
         fillCatalog();
         fileInput.click();
@@ -3477,10 +3633,11 @@
     dismiss.addEventListener('click', cancelIconSelection);
     fileInput.addEventListener('cancel', cancelIconSelection);
     var back = panel.querySelector('[data-close]');
-    if (back) back.addEventListener('click', function () { if (!busy) discard(); });
+    if(back)back.addEventListener('click',function(){if(!busy)discard();if(!editBusy)closeEdit(false);});
     fileInput.addEventListener('change', function () {
       var picked = Array.from(fileInput.files || []);
-      if (busy) return;
+      if (busy||editBusy) return;
+      closeEdit(false);
       if (!picked.length) { cancelIconSelection(); return; }
       discard(true);
       var generation = selectionGeneration;
@@ -3509,7 +3666,8 @@
           select.addEventListener('change', refreshReview);
           line.append(image, name, select);
           staged.appendChild(line);
-          pending.push({ file: file, select: select });
+          image.dataset.shape=batchShape;
+          pending.push({ file: file, select: select, image:image });
         });
         review.hidden = false;
         refreshReview();
@@ -3522,18 +3680,18 @@
       if (busy || apply.disabled) return;
       if (!store || typeof store.saveDesktopIconBatch !== 'function') { say('图标存储暂不可用。'); return; }
       var selected = pending.filter(function (entry) { return entry.select.value; }).map(function (entry) {
-        return { key: ICON_IMAGE_PREFIX + entry.select.value, file: entry.file };
+        return { key: ICON_IMAGE_PREFIX + entry.select.value, file: entry.file, shape:batchShape };
       });
       busy = true;
-      choose.disabled = dismiss.disabled = apply.disabled = true;
+      batchShapeAction.disabled=choose.disabled = dismiss.disabled = apply.disabled = true;
       pending.forEach(function (entry) { entry.select.disabled = true; });
       say('正在保存 ' + selected.length + ' 项…');
       // Sequential decoding avoids allocating dozens of full-resolution images.
       var entries = [];
       selected.reduce(function (last, entry) {
         return last.then(function () {
-          return compressImage(entry.file, 256, 0.82).then(function (dataUrl) {
-            entries.push({ key: entry.key, dataUrl: dataUrl });
+          return compressImage(entry.file, 256, 0.82, entry.shape).then(function (dataUrl) {
+            entries.push({ key: entry.key, dataUrl: dataUrl, shape:entry.shape });
           });
         });
       }, Promise.resolve()).then(function () {
@@ -3551,7 +3709,7 @@
           '批量保存未完成，原有图标未替换。请检查本机存储空间。');
       }).then(function () {
         busy = false;
-        choose.disabled = dismiss.disabled = false;
+        batchShapeAction.disabled=choose.disabled = dismiss.disabled = false;
         pending.forEach(function (entry) { entry.select.disabled = false; });
         apply.disabled = false;
       });
@@ -4533,7 +4691,7 @@
           var file = event.target && event.target.files && event.target.files[0];
           if (iconInput) iconInput.value = '';
           if (!file || !selectedIcon) return;
-          saveIconFile(root, selectedIcon, file);
+          var editor=iconArchiveEditors.get(root);if(editor)editor(selectedIcon,file);else saveIconFile(root,selectedIcon,file,'').catch(function(){});
         }, false);
       }
       var fontInput = root.getElementById('fontFile');

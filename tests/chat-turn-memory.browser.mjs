@@ -46,7 +46,7 @@ try {
  await page.goto(server.origin+'/chat/v21/r21.html?chat=A&name='+encodeURIComponent('小测')+'&type=role');
  await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='A');
  const history=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_A')||'[]'));
- const drafts=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('chat_memories_A')||'[]').filter(x=>x.source==='turn-extraction'));
+ const drafts=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('chat_memories_A')||'[]').filter(x=>x.source==='daily-summary'));
  async function send(text){
    const count=(await history()).filter(x=>x.role==='assistant').length;
    await page.locator('#messageInput').fill(text);
@@ -59,7 +59,7 @@ try {
  await page.reload();await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='A');
  assert.equal(await page.evaluate(()=>localStorage.getItem('chat_turn_memory_optin_v1_B')),null);
  await send('下次一起看电影吗？');
- await page.waitForFunction(()=>JSON.parse(localStorage.getItem('chat_memories_A')||'[]').some(x=>x.source==='turn-extraction'));
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('chat_memories_A')||'[]').some(x=>x.source==='daily-summary'));
  assert.deepEqual(extraction[0],{user_message:'下次一起看电影吗？',assistant_reply:reply,existing_memories:['valid-memory']});
  assert.equal((await drafts())[0].status,'pending');
  assert.equal((await drafts())[0].episode,true);
@@ -68,7 +68,8 @@ try {
  // history and hidden rows. Merely opening the view must not rewrite them.
  const archivedRaw=await page.evaluate(()=>{
    const memories=JSON.parse(localStorage.chat_memories_A);
-   for(const m of memories)if(m.source==='turn-extraction'){delete m.episode;delete m.episodeAt}
+   var current=memories.find(m=>m.source==='daily-summary');
+   memories.push({id:'old-extracted-evidence',source:'turn-extraction',sourceTurnId:'legacy-u',sourceReplyIds:['legacy-r'],sourceRoleId:'A',accountId:current.accountId,episodeAt:current.episodeAt,content:'过去曾讨论周末一起散步，双方尚未约定具体地点和时间，这是一项未完成的安排。',status:'pending',importance:3});
    localStorage.chat_memories_A=JSON.stringify(memories);
    const rows=JSON.parse(localStorage.chat_history_A);
    rows.push({role:'assistant',type:'text',mid:'hidden-chat-row',hiddenInV21:true,text:'hidden-chat-not-in-index'});
@@ -82,6 +83,7 @@ try {
  await archive.locator('.strip-item[data-role=A]').waitFor();
  assert.match(await archive.innerText('#memList'),/用户提议下次一起看电影/);
  assert.equal(await archive.evaluate(()=>localStorage.chat_memories_A),archivedRaw);
+ assert.equal(await archive.locator('#memList .mem-block').count(),1);
  assert.doesNotMatch(await archive.innerText('#memList'),/earlier-turn-not-in-extraction|valid-memory|private-memory|cross-role|cross-account/);
  await archive.locator('.mao-index-trigger').click();
  await archive.locator('#browse > summary').click();
@@ -112,5 +114,5 @@ try {
    assert.equal(extraction.length,i+3);assert.equal((await drafts()).length,1);
    assert.ok(chatPrompts.at(-1).includes(memory.content),'only the confirmed episode is included in subsequent recall');
  }
- console.log('PASS persisted real R21 turn, archived legacy episode without rewrite, transcript separation, consent, no raw-echo/no pending recall, account isolation',apple?'WebKit':'Chromium');
+ console.log('PASS persisted real R21 day draft, grouped legacy evidence without rewrite, transcript separation, consent, no raw-echo/no pending recall, account isolation',apple?'WebKit':'Chromium');
 } finally{await browser.close();await server.close()}

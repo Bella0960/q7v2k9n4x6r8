@@ -22,6 +22,14 @@ try {
 ;(function(){const s=window.MAOMAOWallpaperStore;const get=s.getByKey,keys=s.getExistingKeys;window.__maoIconImageReads=[];window.__maoIconKeyReads=[];s.getByKey=function(k){if(k.startsWith('home_icon_img_'))window.__maoIconImageReads.push(k);return get(k)};s.getExistingKeys=function(k){window.__maoIconKeyReads.push(k.filter(x=>x.startsWith('home_icon_img_')));return keys(k)};})();`});
   });
   const page = await ctx.newPage();
+  async function realApplyTap(){
+    if(!apple)return apply.tap();
+    await apply.evaluate(e=>e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}));
+    const sample=()=>apply.evaluate(e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,root=e.getRootNode(),hit=root.elementFromPoint(x,y);return !e.disabled&&r.width>0&&r.height>0&&x>=0&&y>=0&&x<innerWidth&&y<innerHeight&&e.contains(hit)?{x,y,w:r.width,h:r.height}:null;});
+    for(let i=0;i<90;i++){const a=await sample();if(a){await page.waitForTimeout(80);const b=await sample();if(b&&Math.abs(a.x-b.x)<.5&&Math.abs(a.y-b.y)<.5&&Math.abs(a.w-b.w)<.5&&Math.abs(a.h-b.h)<.5){await page.touchscreen.tap(b.x,b.y);return;}}await page.waitForTimeout(60);}
+    assert.fail('actual visible stable apply target absent');
+  }
+
   page.setDefaultTimeout(12000);
   const settings = '/settings/settings.html?page=05&sub=icon-manager';
   const open = pathname => page.goto(server.origin + pathname, { waitUntil: 'load' });
@@ -80,7 +88,7 @@ try {
   assert.ok(await apply.isDisabled(), 'a duplicate selected target must block the batch');
   await page.getByLabel('untitled.png 对应的应用').selectOption('');
   if (process.env.REVIEW_SCREENSHOT) await page.screenshot({ path: process.env.REVIEW_SCREENSHOT });
-  await apply.tap();
+  await realApplyTap();
   await feedback.filter({ hasText: '已应用 2 项' }).waitFor().catch(async error => {
     console.log('Apply status:', await feedback.textContent());
     throw error;
@@ -92,10 +100,7 @@ try {
   assert.ok(geometry.scroll <= geometry.viewport + 1, 'settings overflows horizontally');
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await open('/index.html');
-  await page.locator('[data-drag="app_wallet"] .app-icon').first().evaluate(async el => {
-    await window.MAOMAORefreshCustomIcons();
-    if (!el.style.backgroundImage.includes('data:image/jpeg')) throw Error('desktop did not paint imported icon');
-  });
+  await page.waitForFunction(()=>document.querySelector('[data-drag="app_wallet"] .app-icon')?.style.backgroundImage.includes('data:image/jpeg'));
   await iconSettings();
   await target('聊天').waitFor();
   await target('聊天').tap();
@@ -110,6 +115,7 @@ try {
   const chooser = page.waitForEvent('filechooser');
   await row.tap();
   await (await chooser).setFiles(img('single.png'));
+  await page.locator('#desktopIconGlass.open [data-icon-glass-save]').tap();
   await page.getByText('「记账」桌面图标已替换', { exact: true }).waitFor();
   const financeBeforeMaterialPreview = await readIcon('app_finance');
   const material = await page.evaluate(() => {
@@ -131,7 +137,10 @@ try {
   await open('/index.html');
   await page.evaluate(() => window.MAOMAORefreshCustomIcons());
   assert.equal(await page.locator('[data-drag="app_chat"] .app-icon svg').first().evaluate(el => el.outerHTML.replace(' style=""', '')), original.replace(' style=""', ''));
-  assert.ok((await page.locator('[data-drag="app_finance"] .app-icon').first().evaluate(el => el.style.backgroundImage)).includes('data:image/jpeg'));
+  // Icons load when their own page is visible; do not require page 2 bytes while still on page 1.
+  await page.locator('.page-dots .dot[data-page="1"]').tap();
+  await page.waitForFunction(()=>document.querySelector('.page-dots .dot.active')?.dataset.page==='1');
+  await page.waitForFunction(()=>document.querySelector('[data-drag="app_finance"] .app-icon')?.style.backgroundImage.includes('data:image/jpeg'));
   await iconSettings();
   const ids = await page.locator('.mao-icon-line button[aria-label^="恢复"]').evaluateAll(rows =>
     rows.map(row => row.getAttribute('aria-label').slice(2, -4)));
@@ -140,7 +149,7 @@ try {
   const legacyIcon=await page.evaluate(async png=>{const v='data:image/png;base64,'+png;await MAOMAOWallpaperStore.saveByKey('home_icon_img_app_beauty',v);return v;},png);
   await picker.setInputFiles(ids.map(name => img(name + '.png')));
   await apply.filter({ hasText: '应用 31 项' }).waitFor();
-  await apply.tap();
+  await realApplyTap();
   await feedback.filter({ hasText: '已应用 31 项' }).waitFor({ timeout: 25000 });
   assert.equal(await page.locator('.mao-icon-line button[aria-label^="恢复"]:visible').count(), 31);
   assert.equal(await readIcon('app_beauty'),legacyIcon,'merged hidden historical icon is not overwritten');
@@ -148,7 +157,7 @@ try {
   const corrupt = { name: '聊天.png', mimeType: 'image/png', buffer: Buffer.from('invalid PNG fixture') };
   await picker.setInputFiles([corrupt, img('音乐.png')]);
   await apply.filter({ hasText: '应用 2 项' }).waitFor();
-  await apply.tap();
+  await realApplyTap();
   await feedback.filter({ hasText: '原有图标未替换' }).waitFor();
   assert.equal(await readIcon('app_chat'), prior, 'failed batch must not partially overwrite an existing icon');
   const desktopPath = server.origin + '/index.html';

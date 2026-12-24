@@ -757,3 +757,15 @@
 }
 .maomao-call-group-header-avatar img {display:block;width:100%;height:100%;object-fit:cover;}
 .maomao-call-heading:has(.maomao-call-group-header-avatar) .maomao-call-title {display:inline;vertical-align:middle;}
+
+/* Formal group video: full rows, no unused tile slots for four to seven participants. */
+.maomao-call-layer[data-formal-group] .maomao-call-group-header-name { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 650; }
+.maomao-call-layer[data-formal-group] .maomao-call-message-avatar { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; overflow: hidden; background: #E7E7EA; vertical-align: middle; margin-right: 5px; }
+.maomao-call-layer[data-formal-group] .maomao-call-message-avatar img { width:100%; height:100%; object-fit:cover; }
+.maomao-call-layer[data-formal-group].is-video .maomao-call-group-grid:is([data-roster-count="4"],[data-roster-count="5"],[data-roster-count="6"],[data-roster-count="7"]) { grid-template-columns:repeat(6,minmax(0,1fr)); grid-auto-rows:minmax(0,1fr); align-content:stretch; overflow:hidden; }
+.maomao-call-layer[data-formal-group].is-video .maomao-call-group-grid:is([data-roster-count="4"],[data-roster-count="5"],[data-roster-count="6"],[data-roster-count="7"]) .maomao-call-group-tile { grid-column:span 2; min-height:0; }
+.maomao-call-layer[data-formal-group].is-video .maomao-call-group-grid[data-roster-count="4"] .maomao-call-group-tile,
+.maomao-call-layer[data-formal-group].is-video .maomao-call-group-grid[data-roster-count="5"] .maomao-call-group-tile:nth-child(-n+2),
+.maomao-call-layer[data-formal-group].is-video .maomao-call-group-grid[data-roster-count="7"] .maomao-call-group-tile:nth-child(n+4) { grid-column:span 3; }
+
+.maomao-call-layer[data-formal-group] .maomao-call-message-speaker { display:flex; align-items:center; gap:2px; }
