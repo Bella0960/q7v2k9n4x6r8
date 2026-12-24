@@ -10,6 +10,7 @@
 <script defer src="../shared/js/message-card-exchange.js"></script>
 <script defer src="../shared/js/workbench-preview-window.js"></script>
 <script defer src="../shared/js/workbench-safe-slider.js"></script>
+<script defer src="../shared/js/workbench-code-input.js"></script>
 <script defer src="./message-cards.js"></script>
 <link rel="stylesheet" href="inner-motion.css">
 <script defer src="inner-motion.js"></script>
@@ -24,13 +25,12 @@
 <div class="card-caption" id="cardPreviewControls"><span>SPECIMEN / <span id="cardSpecimenName">红包</span></span><small id="cardPreviewHint">仅样式示例</small></div>
 <div class="card-preview" id="mao-card-preview" aria-label="组件实时样式预览"><div id="cardSample"></div></div>
 <div class="card-state"><span id="cardState">原稿 / 未应用</span><button type="button" id="cardLegacy" hidden>读取已保存配置</button></div>
-<details class="card-section card-exchange" id="cardExchange"><summary><span>00</span>样式代码 · 导入与导出</summary>
+<details class="card-section card-exchange" id="cardExchange"><summary><span>00</span>AI 样式代码</summary>
 <div class="card-exchange-body">
-<label for="cardCode">当前组件样式代码（JSON）</label>
-<textarea id="cardCode" rows="8" maxlength="16384" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="读取当前参数，或在此直接粘贴样式代码。"></textarea>
-<div class="card-exchange-actions"><button type="button" id="cardCodeRead">读取当前</button><button type="button" id="cardCodeCopy">复制当前</button><button type="button" id="cardCodeLoad">载入草稿</button><button type="button" id="cardCodeImport">导入文件</button><button type="button" id="cardCodeExport">导出文件</button></div>
-<p class="card-note">支持本类型的可调参数，可复制给 AI 编辑后粘贴回来。代码不包含图片或素材引用、角色及账号资料，也不改变消息内容。导入只进入当前范围的草稿，原有本机图片保留；确认预览后点「应用到聊天」。</p>
+<div class="code-primary"><button type="button" id="cardCodeCopy">复制给 AI</button><button type="button" id="cardCodeLoad">粘贴代码</button></div>
+<textarea id="cardCode" aria-label="粘贴 AI 返回的组件代码" rows="4" maxlength="16384" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="把 AI 返回的样式代码粘贴到这里…&#10;自动预览，确认后应用。"></textarea>
 <p class="card-note" role="status" aria-live="polite" id="cardCodeStatus"></p>
+<div class="card-exchange-actions"><button type="button" id="cardCodeRead">查看当前代码</button><button type="button" id="cardCodeImport">导入文件</button><button type="button" id="cardCodeExport">导出文件</button></div>
 <input type="file" id="cardCodeFile" accept=".json,.txt,application/json,text/plain" hidden>
 </div></details>
 <details class="card-section" id="cardBasicSection"><summary><span>01</span>基础样式</summary><div id="cardBasic" class="card-fields"></div></details>

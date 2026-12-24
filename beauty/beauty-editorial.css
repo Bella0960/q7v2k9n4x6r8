@@ -64,3 +64,96 @@ html[data-workbench-v2] #vbPreview .vbp-stage{background-image:var(--chat-bg-ima
 html[data-workbench-v2] #vbPreview .vbp-avatar{background:#dedede;color:transparent;font-weight:400}
 html[data-workbench-v2] #vbPreview .vbp-row.me .vbp-bubble{padding:var(--chat-bubble-my-padding,4px)!important}
 html[data-workbench-v2] #vbPreview .vbp-row.ta .vbp-bubble{padding:var(--chat-bubble-ta-padding,4px)!important}
+
+/* Advanced workbench only. Same quiet materials as the component editor:
+   a real specimen, one target, finite folds, and the original save actions.
+   No overrides on the standalone or deep CSS paths. */
+html[data-workbench-v2] body[data-beauty-panel="visual"]{--vb-page:#fbfbfb;--vb-soft:#f0f0f0;background:var(--vb-page)}
+html[data-workbench-v2] body[data-beauty-panel="visual"] .phone{position:relative;background:var(--vb-page)}
+html[data-workbench-v2] body[data-beauty-panel="visual"] .content{width:100%;max-width:640px;padding:0 18px 24px;margin:0 auto}
+html[data-workbench-v2] body[data-beauty-panel="visual"] .header{grid-template-columns:1fr auto 1fr;gap:0;min-height:48px;padding:calc(6px + env(safe-area-inset-top,0px)) 0 4px;border:0}
+html[data-workbench-v2] body[data-beauty-panel="visual"] .header .back-btn{grid-column:1;grid-row:1;min-height:40px}
+html[data-workbench-v2] body[data-beauty-panel="visual"] .header .title{grid-column:2;grid-row:1;font:400 16px/1.5 var(--be-serif);letter-spacing:.7px;white-space:nowrap}
+html[data-workbench-v2] body[data-beauty-panel="visual"] #beautyTabs{margin:5px 0 15px;padding:3px;gap:5px;border:0;background:#f0f0f0;border-radius:10px}
+html[data-workbench-v2] body[data-beauty-panel="visual"] #beautyTabs .btab{font:13px/1.55 var(--be-serif);min-height:40px;padding:8px 4px;border:0;color:#666;letter-spacing:0;border-radius:8px}
+html[data-workbench-v2] body[data-beauty-panel="visual"] #beautyTabs .btab.on{background:#fff;color:#222;box-shadow:0 1px 3px #00000008}
+html[data-workbench-v2] body[data-beauty-panel="visual"] #beautyTabs .btab.on:after{display:none}
+html[data-workbench-v2] #tabVisual .vb-workbench-scope{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;min-height:44px}
+html[data-workbench-v2] #tabVisual .vb-workbench-scope>label{margin:0;white-space:nowrap;font:13px var(--be-serif);color:#333;letter-spacing:0}
+html[data-workbench-v2] #tabVisual .vb-workbench-scope select{min-width:0;width:auto;max-width:70%;min-height:40px;background-color:#f0f0f0;border:0;border-radius:8px;padding:8px 24px 8px 10px;font:13px var(--be-serif);text-overflow:ellipsis;background-position:right 8px center}
+html[data-workbench-v2] #tabVisual .vb-preview-caption{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#666;font:11px var(--be-serif);margin:0 0 5px}
+html[data-workbench-v2] #tabVisual .vb-preview-bar{margin:0 0 9px}
+html[data-workbench-v2] #tabVisual .vb-preview-modes{gap:7px}
+html[data-workbench-v2] #tabVisual .vb-preview-mode-buttons{gap:6px}
+html[data-workbench-v2] #tabVisual .vb-preview-mode{font:12px var(--be-serif);min-height:42px;padding:8px 4px;background:#f0f0f0;border:0;border-radius:8px;color:#666}
+html[data-workbench-v2] #tabVisual .vb-preview-mode.on{background:#e3e3e3;color:#222}
+html[data-workbench-v2] #tabVisual #vbPreview.vb-preview{position:relative;top:auto;margin:0 0 10px;background:#fbfbfb;border-radius:12px;box-shadow:0 3px 12px #00000008;z-index:1;overflow:hidden}
+html[data-workbench-v2] #tabVisual #vbPreview .vbp-stage{height:clamp(185px,25dvh,218px);max-height:218px;padding:12px 14px;background-color:#fbfbfb}
+html[data-workbench-v2] #tabVisual .vb-workbench-component{margin:0!important}
+html[data-workbench-v2] #tabVisual .vb-workbench-component a{font:12px var(--be-serif)!important;border:0!important;padding:5px 0!important;color:#626262!important;min-height:32px;display:flex;align-items:center}
+html[data-workbench-v2] #vbSettingsScroll{padding:0 0 7px}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-side{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;align-items:center;margin:7px 0 14px}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-side .vb-advanced-field{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-side .vb-advanced-field>span{font:12px var(--be-serif);color:#333;white-space:nowrap}
+html[data-workbench-v2] #vbSettingsScroll .vb-side-note{grid-column:1/-1;font:11px/1.6 var(--be-serif);color:#777}
+html[data-workbench-v2] #vbSettingsScroll .vb-copy-side{font:12px var(--be-serif)!important;background:#eeeeee;border:0!important;border-radius:9px;color:#444;height:42px!important;box-shadow:none;padding:0 12px!important;width:auto}
+html[data-workbench-v2] #vbSettingsScroll .vb-advanced{margin:0;padding:0;border:0}
+html[data-workbench-v2] #vbSettingsScroll .vb-advanced-heading[hidden]{display:none!important}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group,html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group:last-of-type{margin:0;border:0;background:transparent;overflow:visible}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group>summary{display:flex;align-items:center;gap:12px;min-height:57px;padding:8px 0;letter-spacing:0;border:0;background:transparent}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group>summary:after{content:'+';font:18px/1 var(--be-mono);color:#777;margin-left:auto;padding:0 7px}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group[open]>summary:after{content:'−'}
+html[data-workbench-v2] #vbSettingsScroll .vb-group-copy{display:flex;min-width:0;flex-direction:column;gap:4px}
+html[data-workbench-v2] #vbSettingsScroll .vb-group-name{font:400 15px/1.4 var(--be-serif);color:#222;letter-spacing:.2px}
+html[data-workbench-v2] #vbSettingsScroll .vb-group-copy small{font:11px/1.5 var(--be-serif);color:#777;white-space:normal;overflow-wrap:anywhere}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group .vb-advanced-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px 0 25px;gap:19px 16px}
+html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group .vb-slider{min-width:0;margin:0}
+html[data-workbench-v2] #vbSettingsScroll .vb-slider-head,html[data-workbench-v2] #vbSettingsScroll .vb-advanced-control-head{align-items:baseline;gap:5px;margin-bottom:5px;flex-wrap:wrap}
+html[data-workbench-v2] #vbSettingsScroll .vb-name,html[data-workbench-v2] #vbSettingsScroll .vb-advanced-control-head label,html[data-workbench-v2] #vbSettingsScroll .vb-advanced-field>span{font:12px/1.55 var(--be-serif);letter-spacing:0;color:#383838;white-space:normal}
+html[data-workbench-v2] #vbSettingsScroll .vb-val,html[data-workbench-v2] #vbSettingsScroll .vb-advanced-control-head output,html[data-workbench-v2] #vbSettingsScroll .vb-color-hex{font:11px/1.4 var(--be-mono);color:#696969;white-space:nowrap}
+html[data-workbench-v2] #vbSettingsScroll input[type="color"]{max-width:72px;width:100%;height:35px;border:1px solid #e2e2e2;border-radius:19px;padding:3px;background:#fff}
+html[data-workbench-v2] #vbSettingsScroll input[type="color"]::-webkit-color-swatch{border-radius:16px;border:0}
+html[data-workbench-v2] #vbSettingsScroll input[type="color"]::-moz-color-swatch{border-radius:16px;border:0}
+html[data-workbench-v2] #vbSettingsScroll .vb-advanced-field input:not([type=checkbox]),html[data-workbench-v2] #vbSettingsScroll .vb-advanced-field select,html[data-workbench-v2] #vbSettingsScroll .vb-decor-add-row input{min-height:42px;border:0;border-radius:8px;background-color:#f0f0f0;font:13px var(--be-serif);color:#333;padding:9px 10px}
+html[data-workbench-v2] #vbSettingsScroll .vb-advanced-field select{padding-right:23px;background-position:right 8px center}
+html[data-workbench-v2] #vbSettingsScroll .vb-colors{grid-column:1/-1;border:0;padding:0;gap:16px;margin:0 0 6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-workbench-v2] #vbSettingsScroll .vb-color-row{border:0;gap:7px;flex-wrap:wrap}
+html[data-workbench-v2] #vbSettingsScroll .vb-side-color-channel{grid-column:1/-1;gap:9px}
+html[data-workbench-v2] #vbSettingsScroll .vb-side-color-head{font:12px var(--be-serif);color:#444}
+html[data-workbench-v2] #vbSettingsScroll .vb-side-color-head output{font:11px var(--be-mono);color:#666}
+html[data-workbench-v2] #vbSettingsScroll .vb-color-slider-line{grid-template-columns:58px minmax(0,1fr);font:11px var(--be-serif);color:#777;gap:7px}
+html[data-workbench-v2] #vbSettingsScroll .wb-safe-slider{min-width:0}
+html[data-workbench-v2] #vbSettingsScroll .wb-safe-slider .wb-safe-value{border:0!important;border-radius:8px!important;background:#eeeeee!important;padding:7px 5px!important}
+html[data-workbench-v2] #vbSettingsScroll .vb-check-field{color:#444;font:12px/1.6 var(--be-serif);min-height:42px}
+html[data-workbench-v2] #vbSettingsScroll .vb-check-field input{flex:0 0 auto;width:18px;height:18px}
+html[data-workbench-v2] #vbSettingsScroll .vb-bg{grid-column:1/-1;margin:4px 0 0;padding:0}
+html[data-workbench-v2] #vbSettingsScroll .vb-bg-actions{gap:9px;margin:8px 0}
+html[data-workbench-v2] #vbSettingsScroll .vb-bg-actions button,html[data-workbench-v2] #vbSettingsScroll .vb-decor-add-row button{min-height:42px;border:0;border-radius:8px;background:#eeeeee;color:#444;flex:1;font:12px var(--be-serif)}
+html[data-workbench-v2] #vbSettingsScroll .vb-decor-add-row{padding:12px 0;gap:8px}
+html[data-workbench-v2] #vbSettingsScroll .vb-decor-add-row button{flex:0 0 auto}
+html[data-workbench-v2] #vbSettingsScroll .vb-advanced-help{padding:0;color:#777;font:12px/1.7 var(--be-serif)}
+html[data-workbench-v2] #vbSettingsScroll .vb-decor-list{padding:0 0 22px}
+html[data-workbench-v2] #vbSettingsScroll .vb-empty-note{border:0;color:#777;font:12px var(--be-serif);padding:16px 0}
+html[data-workbench-v2] #vbSettingsScroll .vb-decor-item{border:0;border-radius:9px;background:#f7f7f7}
+html[data-workbench-v2] #vbSettingsScroll .vb-decor-item-controls label{font:11px/1.5 var(--be-serif);color:#666}
+html[data-workbench-v2] .vb-workbench-dock{display:flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;width:100%;max-width:640px;margin:0 auto;position:relative;z-index:30;padding:6px 18px max(calc(12px + env(safe-area-inset-bottom,0px)),calc(var(--maomao-home-indicator-comment-bottom,24px) + 8px));background:rgba(255,255,255,.96);box-shadow:0 -3px 14px #00000008}
+html[data-workbench-v2] .vb-workbench-dock .h-act,html[data-workbench-v2] .vb-workbench-dock #btnPreset{display:block;min-width:0;min-height:44px;flex:1;border:0!important;border-radius:10px;background:#eeeeee;color:#555;font:12px/1.5 var(--be-serif)!important;text-align:center;padding:8px 4px!important}
+html[data-workbench-v2] .vb-workbench-dock .h-act-main{flex:1.25;background:#333;color:#fff}
+html[data-workbench-v2] body[data-beauty-panel="visual"] .vb-preset-overlay{position:absolute;z-index:200}
+html[data-workbench-v2] body[data-beauty-panel="visual"] .vb-preset-panel{border:0;border-radius:12px;box-shadow:0 3px 18px #00000012;background:rgba(253,253,253,.98)}
+@media(max-width:375px){
+ html[data-workbench-v2] body[data-beauty-panel="visual"] .content{padding-left:16px;padding-right:16px}
+ html[data-workbench-v2] #vbSettingsScroll .vb-workbench-group .vb-advanced-grid{gap:19px 12px}
+ html[data-workbench-v2] #vbSettingsScroll .vb-workbench-side{grid-template-columns:minmax(0,1fr) auto}
+}
+@media(min-width:600px){
+ html[data-workbench-v2] body[data-beauty-panel="visual"] .content{padding:0 40px 25px}
+ html[data-workbench-v2] .vb-workbench-dock{padding-left:40px;padding-right:40px}
+}
+
+html[data-workbench-v2] #vbSettingsScroll .vb-copy-side:after,html[data-workbench-v2] #vbSettingsScroll .vb-bg-actions .btn:after,html[data-workbench-v2] #vbSettingsScroll .vb-decor-add-row .btn:after{display:none!important}
+
+/* Keep the mirrored output in the accessibility tree for existing updates,
+   but present a single editable number. */
+html[data-workbench-v2] #vbSettingsScroll .vb-range-mirror{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+html[data-workbench-v2] #vbSettingsScroll .vb-range-unit{font:10px/1.5 var(--be-mono);color:#7a7a7a;white-space:nowrap}

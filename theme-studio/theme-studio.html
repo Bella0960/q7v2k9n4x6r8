@@ -18,7 +18,8 @@
   <link rel="stylesheet" href="./studio-editor-v2.css">
   <script defer src="../shared/js/workbench-preview-window.js"></script>
   <script defer src="../shared/js/workbench-safe-slider.js"></script>
-  <script defer src="./studio.js?v=2"></script>
+  <script defer src="../shared/js/workbench-code-input.js"></script>
+<script defer src="./studio.js?v=2"></script>
 <link rel="stylesheet" href="inner-motion.css">
 <script defer src="inner-motion.js"></script>
 </head>
@@ -88,6 +89,14 @@
       <div class="section-heading"><div><small id="panelSubtitle">布局与配色</small><h2 id="panelTitle">聊天列表</h2></div><button type="button" id="restoreDraft">还原草稿</button></div>
       <div class="scope" id="bubbleScopeRow" hidden><label for="bubbleScope">应用范围</label><select id="bubbleScope"><option value="global">全部角色</option></select></div>
       <div class="studio-component-links" id="studioComponentLinks" hidden><a href="message-cards.html?workbench=1&amp;from=workspace&amp;kind=myAvatarFrame">头像框与动态气泡 · 消息组件</a><a href="../beauty/beauty.html?workbench=1&amp;panel=visual">高级气泡参数</a></div>
+
+      <details class="css-exchange" id="cssExchange" aria-labelledby="cssExchangeTitle">
+        <summary><span id="cssExchangeTitle">AI 样式代码</span><small>复制 · 粘贴</small></summary>
+        <div class="code-primary"><button type="button" id="copyCssText">复制给 AI</button><button type="button" id="importCssText">粘贴代码</button></div>
+        <textarea id="cssExchangeText" aria-label="粘贴 AI 返回的 CSS 变量" placeholder="把 AI 返回的 CSS 粘贴到这里…&#10;自动预览，确认后应用。" spellcheck="false" autocapitalize="off" autocomplete="off" rows="4"></textarea>
+        <output id="cssExchangeStatus" aria-live="polite"></output>
+        <div class="css-exchange-actions"><button type="button" id="refreshCssText">查看当前代码</button><button type="button" id="importCssFile">导入文件</button><button type="button" id="downloadCssText">导出 CSS</button></div>
+      </details>
       <nav id="editSectionRail" class="edit-section-rail" aria-label="快速定位编辑部位" hidden></nav>
       <div id="editorFields" class="fields"></div>
       <div class="subsection image-panel" id="imagePanel">
@@ -98,22 +107,11 @@
       <div class="subsection"><div class="subsection-head"><h3>保存的方案</h3><button type="button" id="savePreset">保存为方案</button></div><div id="presetList" class="preset-list"><p>还没有保存方案</p></div></div>
       <div class="utilities">
         <button type="button" id="importButton">导入 JSON / CSS</button>
-        <button type="button" id="exportCssButton">导出 CSS 变量</button>
+        <button type="button" id="exportCssButton">导出当前区域 CSS</button>
         <button type="button" id="openCssExchange">CSS 文本</button>
         <a href="../theme-store/theme-store.html">主题商城</a>
       </div>
-      <details class="css-exchange" id="cssExchange" aria-labelledby="cssExchangeTitle">
-        <summary><span id="cssExchangeTitle">CSS 变量</span><small>复制 / 粘贴</small></summary>
-        <p>复制给 AI 修改，直接把返回的 --ts-* 变量粘贴到下方。不包含聊天记录或图片；导入只更新草稿。</p>
-        <textarea id="cssExchangeText" aria-label="可复制和粘贴的 CSS 变量" spellcheck="false" autocapitalize="off" autocomplete="off" rows="6"></textarea>
-        <div class="css-exchange-actions">
-          <button type="button" id="copyCssText">复制代码</button>
-          <button type="button" id="refreshCssText">生成当前 CSS</button>
-          <button type="button" id="importCssText">导入到草稿</button>
-          <button type="button" id="downloadCssText">下载 CSS</button>
-        </div>
-        <output id="cssExchangeStatus" aria-live="polite"></output>
-      </details>
+
       <p class="explain">上方为当前聊天结构的草稿预览。调整只影响当前选中的区域，点击「应用」才保存；聊天记录、角色设定及其他应用不变。</p>
     </main>
     <footer class="actions">

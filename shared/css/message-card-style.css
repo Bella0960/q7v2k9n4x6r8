@@ -211,3 +211,29 @@ html[data-mao-card-custom~="partnerAvatarFrame"] :is(.msg.them > .chat-avatar-mi
 html[data-mao-card-custom~="partnerAvatarFrame"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"]){border-color:var(--mao-card-partnerAvatarFrame-frame-color,#fff);border-width:var(--mao-card-partnerAvatarFrame-frame-width,0px);border-style:solid;overflow:visible}
 html[data-mao-card-custom~="myBubbleMotion"] :is(.msg.me > .msg-body[data-mao-text-bubble],.mao-decor-preview[data-preview-kind="myBubbleMotion"]){--frame-scale:var(--mao-card-myBubbleMotion-image-scale,100%);--frame-opacity:var(--mao-card-myBubbleMotion-image-opacity,1);--frame-x:var(--mao-card-myBubbleMotion-image-x,0%);--frame-y:var(--mao-card-myBubbleMotion-image-y,0%)}
 html[data-mao-card-custom~="partnerBubbleMotion"] :is(.msg.them > .msg-body[data-mao-text-bubble],.mao-decor-preview[data-preview-kind="partnerBubbleMotion"]){--frame-scale:var(--mao-card-partnerBubbleMotion-image-scale,100%);--frame-opacity:var(--mao-card-partnerBubbleMotion-image-opacity,1);--frame-x:var(--mao-card-partnerBubbleMotion-image-x,0%);--frame-y:var(--mao-card-partnerBubbleMotion-image-y,0%)}
+/* The photo and the decorative frame are independent. Only the photo and
+   drawn border adopt the shape; the art itself remains unclipped (ears etc.).
+   Explicit transparent-center masks alter the rendered layer, not its bytes. */
+html[data-mao-card-custom~="myAvatarFrame"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"]){--avatar-body-scale:var(--mao-card-myAvatarFrame-avatar-scale,1);--hole-half:var(--mao-card-myAvatarFrame-hole-half,36%);--hole-edge:var(--mao-card-myAvatarFrame-hole-edge,14%)}
+html[data-mao-card-custom~="partnerAvatarFrame"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"]){--avatar-body-scale:var(--mao-card-partnerAvatarFrame-avatar-scale,1);--hole-half:var(--mao-card-partnerAvatarFrame-hole-half,36%);--hole-edge:var(--mao-card-partnerAvatarFrame-hole-edge,14%)}
+html[data-mao-card-custom~="myAvatarFrame"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"])>.photo,
+html[data-mao-card-custom~="partnerAvatarFrame"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"])>.photo{transform:scale(var(--avatar-body-scale,1));transform-origin:center}
+html[data-mao-my-avatar-shape="circle"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"]),
+html[data-mao-my-avatar-shape="circle"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"])>.photo,
+html[data-mao-partner-avatar-shape="circle"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"]),
+html[data-mao-partner-avatar-shape="circle"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"])>.photo{border-radius:50%}
+html[data-mao-my-avatar-shape="square"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"]),
+html[data-mao-my-avatar-shape="square"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"])>.photo,
+html[data-mao-partner-avatar-shape="square"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"]),
+html[data-mao-partner-avatar-shape="square"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"])>.photo{border-radius:0}
+html[data-mao-my-avatar-shape="rounded"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"]),
+html[data-mao-my-avatar-shape="rounded"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"])>.photo,
+html[data-mao-partner-avatar-shape="rounded"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"]),
+html[data-mao-partner-avatar-shape="rounded"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"])>.photo{border-radius:22%}
+html[data-mao-my-avatar-hole="circle"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"])>.mao-avatar-frame,
+html[data-mao-partner-avatar-hole="circle"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"])>.mao-avatar-frame{-webkit-mask-image:radial-gradient(ellipse var(--hole-half) var(--hole-half) at center,transparent 99%,#000 100%);mask-image:radial-gradient(ellipse var(--hole-half) var(--hole-half) at center,transparent 99%,#000 100%)}
+html[data-mao-my-avatar-hole="square"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"])>.mao-avatar-frame,
+html[data-mao-partner-avatar-hole="square"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"])>.mao-avatar-frame{
+  -webkit-mask:linear-gradient(#000,#000) top/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) bottom/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) left/var(--hole-edge) 100% no-repeat,linear-gradient(#000,#000) right/var(--hole-edge) 100% no-repeat;
+  mask:linear-gradient(#000,#000) top/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) bottom/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) left/var(--hole-edge) 100% no-repeat,linear-gradient(#000,#000) right/var(--hole-edge) 100% no-repeat
+}

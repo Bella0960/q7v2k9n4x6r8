@@ -50,25 +50,55 @@
     var info=global.MaoMessageCardStyle?.decorationInfo(await decorationBytes(b),b.type);
     return info&&account===global.__MAO_ACCOUNT_SCOPE__?{blob:b,info:info}:null;
   }
-  async function uploadDecoration(file,slot){
-    var account=global.__MAO_ACCOUNT_SCOPE__;
-    if(!account?.ready||!file||!/^image\/(png|webp|gif)$/.test(file.type)||file.size>2*1024*1024)throw Error('请选择 2 MiB 以内的 PNG、GIF 或 WebP 装饰图');
-    var info=global.MaoMessageCardStyle?.decorationInfo(await decorationBytes(file),file.type);
-    if(!info||account!==global.__MAO_ACCOUNT_SCOPE__)throw Error('图片动画、尺寸或文件结构不受支持（512像素、60帧及总帧像素限制）');
+  function avatarSlot(slot){return /^cards\.(myAvatarFrame|partnerAvatarFrame)Image$/.test(slot);}
+  async function uploadDecorationDetails(file,slot){
+    var account=global.__MAO_ACCOUNT_SCOPE__,frame=avatarSlot(slot);
+    if(!decorativeSlot(slot)||!account?.ready||!file||!(frame?/^image\/(png|webp|gif|jpeg)$/:/^image\/(png|webp|gif)$/).test(file.type)||file.size>(frame&&file.type!=='image/gif'?8:2)*1024*1024)
+      throw Error(frame?'请选择 8 MiB 以内的 PNG、JPG、WebP，或 2 MiB 以内的 GIF':'请选择 2 MiB 以内的 PNG、GIF 或 WebP 装饰图');
+    var info=global.MaoMessageCardStyle?.decorationInfo(await decorationBytes(file),file.type,{staticSource:frame});
+    if(!info||account!==global.__MAO_ACCOUNT_SCOPE__)throw Error('图片尺寸、动画或文件结构不受支持（静态最大4096像素，动画512像素、60帧及总帧像素限制）');
     if(document.hidden)throw Error('请回到编辑页再上传');
-    await new Promise(function(ok,no){var url=URL.createObjectURL(file),img=new Image(),done=false,timer;
-      function end(error){if(done)return;done=true;clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);img.onload=img.onerror=null;img.removeAttribute('src');URL.revokeObjectURL(url);error?no(error):ok();}
+    var prepared=await new Promise(function(ok,no){var url=URL.createObjectURL(file),img=new Image(),done=false,timer,canvas=null;
+      function end(error,value){if(done)return;done=true;clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);img.onload=img.onerror=null;img.removeAttribute('src');URL.revokeObjectURL(url);if(canvas){canvas.width=canvas.height=1;}error?no(error):ok(value);}
       function hidden(){if(document.hidden)end(Error('页面已隐藏，请重新选择图片'));}
+      function normalize(){
+        if(done)return;try{
+          var w=img.naturalWidth,h=img.naturalHeight,rotated=file.type==='image/jpeg'&&w===info.height&&h===info.width;
+          if(!(w===info.width&&h===info.height)&&!rotated)return end(Error('图片实际尺寸不符'));
+          // Animated bytes retain their exact frame sequence and prior bounds.
+          if(info.animated||!frame)return end(null,{blob:file,opaque:false,resized:false,width:w,height:h});
+          var scale=Math.min(1,512/Math.max(w,h)),ow=Math.max(1,Math.round(w*scale)),oh=Math.max(1,Math.round(h*scale));
+          canvas=document.createElement('canvas');canvas.width=ow;canvas.height=oh;
+          var ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return end(Error('此浏览器暂不支持图片处理'));
+          ctx.clearRect(0,0,ow,oh);ctx.drawImage(img,0,0,ow,oh);
+          // Actual pixel alpha, not just the container flag. An opaque RGBA PNG
+          // is still opaque. Never infer transparency from black/white color.
+          var rgba=ctx.getImageData(0,0,ow,oh).data,opaque=true;
+          for(var i=3;i<rgba.length;i+=4){if(rgba[i]<255){opaque=false;break;}}
+          // Small PNG/GIF/WebP can remain bit-for-bit original.
+          if(scale===1&&file.size<=2*1024*1024&&file.type!=='image/jpeg')return end(null,{blob:file,opaque:opaque,resized:false,width:ow,height:oh});
+          // Opaque JPEG stays JPEG, with orientation baked in. All other
+          // resized static images use PNG so the full alpha plane is retained.
+          var type=file.type==='image/jpeg'?'image/jpeg':'image/png';
+          canvas.toBlob(function(blob){if(done)return;if(!blob||!blob.size||blob.type!==type||blob.size>2*1024*1024)return end(Error('图片缩小后仍超出装饰图限制'));
+            end(null,{blob:blob,opaque:opaque,resized:scale<1,width:ow,height:oh});
+          },type,.94);
+        }catch(e){end(e);}
+      }
       document.addEventListener('visibilitychange',hidden);
-      img.onload=function(){if(img.naturalWidth!==info.width||img.naturalHeight!==info.height)return end(Error('图片实际尺寸不符'));Promise.resolve(img.decode?img.decode():null).then(function(){end();},function(){end(Error('图片无法真实解码'));});};
+      img.onload=function(){Promise.resolve(img.decode?img.decode():null).then(normalize,function(){end(Error('图片无法真实解码'));});};
       img.onerror=function(){end(Error('图片无法读取'));};timer=setTimeout(function(){end(Error('图片读取超时'));},8000);img.src=url;
     });
     if(account!==global.__MAO_ACCOUNT_SCOPE__||account.ready!==true)throw Error('账号已切换');
-    // Original bytes; no canvas/JPEG conversion, alpha and animation retained.
-    var result=await media().putBlob(file,{type:'image',mimeType:file.type,ownerType:'theme-studio',ownerId:slot,binaryStorage:'bytes-v1'});
+    // Re-validate normalized bytes against the strict runtime limit. A static
+    // source exception is never applied to stored/animated decoration assets.
+    var normalized=global.MaoMessageCardStyle?.decorationInfo(await decorationBytes(prepared.blob),prepared.blob.type);
+    if(!normalized||normalized.width!==prepared.width||normalized.height!==prepared.height||normalized.animated!==info.animated||account!==global.__MAO_ACCOUNT_SCOPE__)throw Error('图片处理校验失败，请重新选择图片');
+    var result=await media().putBlob(prepared.blob,{type:'image',mimeType:prepared.blob.type,ownerType:'theme-studio',ownerId:slot,binaryStorage:'bytes-v1'});
     if(!result?.ok||!valid(result.value?.assetId)||account!==global.__MAO_ACCOUNT_SCOPE__)throw Error('装饰图片保存失败');
-    return result.value.assetId;
+    return {assetId:result.value.assetId,opaque:prepared.opaque,resized:prepared.resized,width:prepared.width,height:prepared.height};
   }
+  function uploadDecoration(file,slot){return uploadDecorationDetails(file,slot).then(function(result){return result.assetId;});}
   function upload(file,slot){
     if(decorativeSlot(slot))return uploadDecoration(file,slot);
     if(!Object.prototype.hasOwnProperty.call(slots,slot)&&!cardSlots.has(slot)&&!(typeof slot==='string'&&/^widgets\.cw_[a-f0-9]{24}\.image$/.test(slot)))return Promise.reject(new Error('未知的图片位置'));
@@ -115,5 +145,5 @@
       });
     });
   }
-  global.MAOMAOThemeStudioAssets={SLOTS:slots,upload:upload,resolve:resolve,decorativeBlob:decorativeBlob,apply:apply,valid:valid};
+  global.MAOMAOThemeStudioAssets={SLOTS:slots,upload:upload,uploadDecorationDetails:uploadDecorationDetails,resolve:resolve,decorativeBlob:decorativeBlob,apply:apply,valid:valid};
 })(window);

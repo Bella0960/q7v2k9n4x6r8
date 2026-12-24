@@ -99,3 +99,25 @@ html[data-card-workbench] #mao-card-preview{cursor:pointer}
 html[data-card-workbench] #mao-card-preview:focus-visible{outline:1px solid #888;outline-offset:3px}
 html[data-card-workbench] #cardSample{pointer-events:auto}
 html[data-card-workbench] #cardPreviewHint{white-space:normal;text-align:right;line-height:1.4}
+.card-exchange .code-primary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+.card-exchange .code-primary button{min-height:44px;border:0;border-radius:9px;background:#e9e9e9;color:#333;font:13px var(--serif)}
+.card-exchange .code-primary button:last-child{background:#333;color:#fff}
+.card-exchange-body textarea{min-height:100px;height:112px;border:0;border-radius:10px;background:#eeeeee;padding:11px}
+.card-exchange-body textarea:focus{outline:1px solid #aaa}
+.card-exchange-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px 10px}
+.card-exchange-actions button{border:0;min-height:44px}
+html[data-card-workbench][data-code-mode="1"] .card-preview{height:clamp(130px,20dvh,190px)}
+
+/* Avatar frame editor uses a roomy preview so extended ears/art and the
+   separate frame offset aren't clipped by a small specimen wrapper. */
+html[data-card-avatar-frame] #mao-card-preview{height:clamp(218px,30dvh,260px)}
+html[data-card-avatar-frame] #cardSample{overflow:visible;min-height:100%}
+html[data-card-avatar-frame] #cardSample .mao-decor-preview.chat-avatar-mini{width:80px;height:80px;background:transparent}
+html[data-card-avatar-frame][data-code-mode="1"] #mao-card-preview{height:190px}
+html[data-card-avatar-frame][data-code-mode="1"] #cardSample .mao-decor-preview.chat-avatar-mini{width:64px;height:64px}
+.card-frame-presets{grid-column:1/-1;min-width:0;display:flex;flex-direction:column;gap:9px}
+.card-frame-label{font:13px/1.5 var(--serif);color:#333}
+.card-frame-preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.card-frame-preset-grid button{min-height:42px;background:#eeeeee;border:0;border-radius:9px;color:#444;font:12px/1.4 var(--serif);padding:6px 3px;white-space:normal}
+.card-frame-preset-grid button:first-child{background:#333;color:white}
+.card-frame-presets .card-note,.card-frame-note{margin:0;color:#666;font:11px/1.7 var(--serif);white-space:normal;overflow-wrap:anywhere}
