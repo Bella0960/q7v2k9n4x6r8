@@ -89,7 +89,8 @@ const TESTS = [
   ['node', ['tests/pwa-route-cache-recovery.browser.mjs']],
   ['node', ['tests/pwa-cross-release-upgrade.browser.mjs']],
   ['node', ['tests/desktop-icon-geometry.browser.mjs']],
-  ['npx', ['playwright', 'install', '--with-deps', 'webkit']],
+  // Keep the same required pinned WebKit installation, but bound a stalled installer.
+  ['node', ['scripts/qa-install-webkit.mjs']],
   // WebKit iPhone emulation on Linux; distinct from physical iOS device acceptance.
   ['node', ['tests/admin-cloud-ios-webkit.mjs']],
   ['node', ['--input-type=module', '-e', "process.env.ADMIN_BROWSER='webkit';await import('./tests/admin-center-editorial.browser.mjs')"]],
