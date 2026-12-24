@@ -1433,6 +1433,186 @@
       if (engineState) engineState.innerHTML = '<b>●</b> ' + (cfg.enabled ? 'ENGINE READY' : 'CREDENTIALS READY');
     }
   }
+  function bindLocalRoleSpeech03(root) {
+    var service=global.MaoRoleSpeech, details=root.getElementById('localRoleSpeech03');
+    if(!service||!details)return;
+    var field=function(name){return details.querySelector('[data-field="'+name+'"]');};
+    var role=field('role'), mode=field('mode'), voice=field('voice'), status=details.querySelector('[data-state]');
+    var preview=details.querySelector('[data-action="preview"]'), anchor=details;
+    var panel=root.host.closest('.screen'), unsubscribe=null, list=[], storedVoice=null;
+    function values(){['pitch','rate','volume'].forEach(k=>{details.querySelector('[data-number="'+k+'"]').textContent=Number(field(k).value).toFixed(2);});}
+    // Keep native range semantics and keyboard/AT operation. Handle the
+    // touchscreen via a direction lock so vertical scrolling never changes it.
+    ['pitch','rate','volume'].forEach(function(key){
+      var input=field(key),hit=input.parentElement,drag=null;
+      input.addEventListener('keydown',function(event){if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key))event.stopPropagation();});
+      function setAt(x){var rect=hit.getBoundingClientRect(),lo=Number(input.min),hi=Number(input.max),step=Number(input.step);if(!rect.width)return;
+        var ratio=Math.max(0,Math.min(1,(x-rect.left-5)/Math.max(1,rect.width-10)));
+        var next=Math.max(lo,Math.min(hi,Math.round((ratio*(hi-lo))/step)*step+lo));next=Math.round(next*100)/100;
+        if(Number(input.value)!==next){input.value=String(next);input.dispatchEvent(new Event('input',{bubbles:true}));}
+      }
+      hit.addEventListener('pointerdown',function(e){if(!e.isPrimary||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,axis:''};if(e.pointerType==='mouse')try{hit.setPointerCapture(e.pointerId);}catch(_){};});
+      hit.addEventListener('pointermove',function(e){if(!drag||drag.id!==e.pointerId)return;var dx=Math.abs(e.clientX-drag.x),dy=Math.abs(e.clientY-drag.y);
+        if(!drag.axis){if(dy>=8&&dy>=dx*.85)drag.axis='vertical';else if(dx>=8&&dx>dy*1.2){drag.axis='horizontal';try{hit.setPointerCapture(e.pointerId);}catch(_){};}}
+        if(drag.axis==='horizontal'){if(e.cancelable)e.preventDefault();setAt(e.clientX);}
+      });
+      hit.addEventListener('pointerup',function(e){if(!drag||drag.id!==e.pointerId)return;var d=drag;drag=null;var dx=Math.abs(e.clientX-d.x),dy=Math.abs(e.clientY-d.y);
+        if(d.axis==='horizontal'||(!d.axis&&dx<8&&dy<8)){setAt(e.clientX);input.focus({preventScroll:true});input.dispatchEvent(new Event('change',{bubbles:true}));}
+      });
+      hit.addEventListener('pointercancel',function(e){if(drag&&drag.id===e.pointerId)drag=null;});
+      hit.addEventListener('lostpointercapture',function(e){if(drag&&drag.id===e.pointerId)drag=null;});
+      hit.addEventListener('click',function(e){e.preventDefault();});
+    });
+    function refreshVoices(){
+      if(document.hidden||panel?.inert||!details.classList.contains('active'))return;
+      var previous=list[Number(voice.value)-1];
+      var identity=previous?service.identity(previous):storedVoice;
+      list=service.voices();
+      voice.replaceChildren(new Option(list.length?'请选择本机声线':'没有可用的本机声线','0'));
+      var groups=new Map(), languageNames;
+      try {languageNames=new Intl.DisplayNames(['zh-CN'],{type:'language'});} catch (_) {}
+      list.forEach((v,i)=>{
+        var language=String(v.lang||'').split(/[-_]/)[0].toLowerCase()||'und';
+        var group=groups.get(language);
+        if(!group){
+          group=document.createElement('optgroup');
+          try {group.label=language==='und'?'未标记语言':(languageNames?.of(language)||language);} catch (_) {group.label=language;}
+          groups.set(language,group);voice.append(group);
+        }
+        group.append(new Option(v.name+' · '+v.lang,String(i+1)));
+      });
+      var ix=list.findIndex(v=>service.matches(v,identity));
+      voice.value=String(ix+1);
+    }
+    function refreshRoles(){
+      var previous=role.value;
+      role.replaceChildren();
+      var records=rolesOf();records.forEach(r=>role.add(new Option(r.name||r.nickname||String(r.id),String(r.id))));
+      if(records.some(r=>String(r.id)===previous))role.value=previous;
+      else if(records.length)role.value=activeRoleId();
+    }
+    function setBackground(on){
+      field('background').setAttribute('aria-pressed',String(on));
+      field('background').classList.toggle('on',on);
+    }
+    field('background').addEventListener('click',()=>setBackground(field('background').getAttribute('aria-pressed')!=='true'));
+    function readRole(){
+      var cfg=service.read(role.value);
+      mode.value=cfg.mode;storedVoice=cfg.voice;voice.value='0';list=[];
+      ['pitch','rate','volume'].forEach(k=>{field(k).value=cfg[k];});
+      setBackground(cfg.background);
+      values();refreshVoices();
+    }
+    var catalog=root.getElementById('speechCatalog'), query=root.getElementById('speechSearch'), group=root.getElementById('speechGroup');
+    var catalogList=root.getElementById('speechCatalogList'), catalogNotice=root.getElementById('speechCatalogNotice');
+    var favoritesKey='mao_local_role_speech_favorites_v1', recentKey='mao_local_role_speech_recent_v1';
+    function savedVoices(key){var v=getJSON(key,[]);return Array.isArray(v)?v:[];}
+    function rememberVoice(key,v){return setItem(key,JSON.stringify([service.identity(v)].concat(savedVoices(key).filter(x=>!service.matches(v,x))).slice(0,40)));}
+    function languageLabel(lang){
+      try {return new Intl.DisplayNames(['zh-CN'],{type:'language'}).of(lang)||lang;} catch (_) {return lang||'未标记语言';}
+    }
+    function catalogButton(label,action){
+      var b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',action);return b;
+    }
+    function showCatalog(){
+      if(!catalog.classList.contains('active'))return;
+      var available=service.voices(), selected=group.value, tags=[...new Set(available.map(v=>v.lang).filter(Boolean))];
+      Array.from(group.options).filter(o=>o.value.startsWith('lang:')).forEach(o=>o.remove());
+      tags.sort().forEach(lang=>group.add(new Option(languageLabel(lang),'lang:'+lang)));
+      group.value=[...group.options].some(o=>o.value===selected)?selected:'';
+      var term=query.value.trim().toLocaleLowerCase(), pinned=savedVoices(favoritesKey), recent=savedVoices(recentKey);
+      var selectedVoice=list[Number(voice.value)-1];
+      var identity=selectedVoice?service.identity(selectedVoice):service.read(role.value).voice;
+      var visible=available.filter(v=>{
+        var matches=(!term||[v.name,v.lang,languageLabel(v.lang)].join(' ').toLocaleLowerCase().includes(term));
+        if(!matches)return false;
+        if(group.value==='favorites')return pinned.some(x=>service.matches(v,x));
+        if(group.value==='recent')return recent.some(x=>service.matches(v,x));
+        if(group.value==='bound')return service.matches(v,identity);
+        return !group.value||group.value==='lang:'+v.lang;
+      });
+      if(group.value==='recent')visible.sort((a,b)=>recent.findIndex(x=>service.matches(a,x))-recent.findIndex(x=>service.matches(b,x)));
+      catalogList.replaceChildren();
+      visible.forEach(v=>{
+        var row=document.createElement('div'),head=document.createElement('div'),name=document.createElement('strong'),lang=document.createElement('span'),actions=document.createElement('div');
+        row.className='bind-item';head.className='bind-item-head';actions.className='bind-actions';
+        name.textContent=v.name;lang.textContent=v.lang+' / '+languageLabel(v.lang);head.append(name,lang);
+        var marked=pinned.some(x=>service.matches(v,x));
+        var favorite=catalogButton(marked?'[ 已收藏 ]':'[ 收藏 ]',()=>{
+          var now=savedVoices(favoritesKey);
+          var ok=marked?setItem(favoritesKey,JSON.stringify(now.filter(x=>!service.matches(v,x)))):rememberVoice(favoritesKey,v);
+          if(ok)showCatalog();else catalogNotice.textContent='暂未保存收藏。';
+        });
+        favorite.setAttribute('aria-pressed',String(marked));
+        var audition=catalogButton('[ 试听 ]',e=>{
+          if(!e.isTrusted)return;
+          if(service.isActive(catalog)&&audition.getAttribute('aria-pressed')==='true'){service.stop();return;}
+          var cfg={voice:service.identity(v),pitch:field('pitch').value,rate:field('rate').value,volume:field('volume').value};
+          var base=String(v.lang||'').toLowerCase().split('-')[0], samples={zh:'你好，这是一条声线试听。',yue:'你好，呢個係聲線試聽。',en:'Hello. This is a voice preview.',ja:'こんにちは。音声サンプルです。',ko:'안녕하세요. 음성 미리 듣기입니다。',fr:'Bonjour. Voici un aperçu de cette voix.',de:'Hallo. So klingt diese Stimme.',es:'Hola. Esta es una muestra de voz.'};
+          if(!service.speak(role.value,samples[base]||v.name,{anchor:catalog,localPreview:cfg,isCurrent:()=>catalog.classList.contains('active')&&!panel?.inert,onState:(state,message)=>{
+            var active=state==='playing'||state==='pending';audition.setAttribute('aria-pressed',String(active));audition.textContent=active?'[ 停止 ]':'[ 试听 ]';
+            catalogNotice.textContent=message||(active?'正在试听 '+v.name:'');
+            if(state==='playing')rememberVoice(recentKey,v);
+          }}))catalogNotice.textContent='暂时无法试听，请先选择角色。';
+        });
+        actions.append(favorite,audition,catalogButton(service.matches(v,identity)?'[ 已选中 ]':'[ 选用 ]',()=>{
+          refreshVoices();
+          var i=list.findIndex(x=>service.matches(x,service.identity(v)));
+          if(i<0){catalogNotice.textContent='此声线已不可用。';return;}
+          voice.value=String(i+1);mode.value='local';catalog.querySelector('[data-back]').click();
+          status.textContent='已选用，保存后绑定当前角色。';
+        }));
+        row.append(head,actions);catalogList.append(row);
+      });
+      catalogNotice.textContent=visible.length?visible.length+' 个本机声线':(available.length?'没有匹配的声线。':'这台设备未提供本机声线。');
+    }
+    if(catalog){
+      query.addEventListener('input',showCatalog);group.addEventListener('change',showCatalog);
+      new MutationObserver(()=>{
+        if(catalog.classList.contains('active')){if(service.isActive(anchor))service.stop();catalog.scrollTop=0;showCatalog();}
+        else if(service.isActive(catalog))service.stop();
+      }).observe(catalog,{attributes:true,attributeFilter:['class']});
+    }
+    details.querySelector('[data-action="reset"]').addEventListener('click',()=>{
+      ['pitch','rate','volume'].forEach(k=>{field(k).value='1';});
+      values();status.textContent='已还原参数，保存后生效。';
+    });
+    function statusUpdate(state,message){
+      preview.textContent=state==='pending'||state==='playing'?'[ 停止 ]':'[ 试听 ]';
+      status.textContent=message||(state==='pending'?'等待设备开始…':state==='playing'?'正在播放':'');
+    }
+    function syncLifecycle(){
+      if(document.hidden||panel?.inert||!details.classList.contains('active')){
+        if(unsubscribe){unsubscribe();unsubscribe=null;}
+        if(!document.hidden&&(service.isActive(anchor)||service.isActive(catalog)))service.stop();
+        return;
+      }
+      if(!unsubscribe){refreshRoles();readRole();unsubscribe=service.listen(()=>{refreshVoices();if(catalog)showCatalog();});}
+    }
+    function disconnect(){if(unsubscribe){unsubscribe();unsubscribe=null;}}
+    new MutationObserver(syncLifecycle).observe(details,{attributes:true,attributeFilter:['class']});
+    document.addEventListener('visibilitychange',syncLifecycle);
+    global.addEventListener('pagehide',disconnect);
+    global.addEventListener('pageshow',syncLifecycle);
+    if(panel)new MutationObserver(syncLifecycle).observe(panel,{attributes:true,attributeFilter:['inert']});
+    role.addEventListener('change',()=>{if(service.isActive(anchor))service.stop();readRole();status.textContent='';});
+    ['pitch','rate','volume'].forEach(k=>field(k).addEventListener('input',values));
+    details.querySelector('[data-action="save"]').addEventListener('click',()=>{
+      if(!role.value){status.textContent='尚无可设置的角色。';return;}
+      var selected=list[Number(voice.value)-1];
+      if(mode.value==='local'&&!selected){status.textContent='请先选一个可用的本机声线。';return;}
+      var saved=service.save(role.value,{mode:mode.value,voice:selected?service.identity(selected):storedVoice,
+        pitch:field('pitch').value,rate:field('rate').value,volume:field('volume').value,background:field('background').getAttribute('aria-pressed')==='true'});
+      status.textContent=saved?'已保存':'未能保存，请稍后重试。';
+    });
+    preview.addEventListener('click',event=>{
+      if(!event.isTrusted)return;
+      if(service.isActive(anchor)){service.stop();return;}
+      if(service.read(role.value).mode==='off'){status.textContent='请先保存这个角色的播放方式。';return;}
+      if(!service.speak(role.value,'这是一条角色声音试听。',{anchor,onState:statusUpdate,isCurrent:()=>details.classList.contains('active')&&!panel?.inert})&&!status.textContent)
+        status.textContent='暂时无法播放。';
+    });
+  }
   function bindVoice(root, controls) {
     var cfg = ttsConfig(), state = controls.state;
     state.credentialsSaved = !!cfg.apiKey;
@@ -1490,10 +1670,11 @@
         var text = inputValue(root,'previewText').trim();
         if (!text || !global.MaomaoTTS) return toast(root,text ? '语音服务不可用' : '请输入试听文字');
         if (!global.MaomaoTTS.isConfigured(selected)) return toast(root,'请先保存 MiniMax API Key 并开启语音合成');
+        global.MaoRoleSpeech?.stop();
         btn.disabled = true;
         var shown = false;
         function previewFailed(error) {
-          if (shown) return;
+          if (shown || error?.code==='ABORTED' || error?.name==='AbortError') return;
           shown = true;
           toast(root,'试听失败：' + (error && error.message || '请检查服务配置与网络'));
         }
@@ -3968,7 +4149,7 @@
       }
       else if (key === '02') { hydrate02(root,switches); installProfileControls(root, switches); }
       else if (key === '08') { ensureMcpClient().then(function(){if(!hydrate08()) {toast(root,'现有服务地址可能含敏感参数或数据异常，保留原配置；请在连接管理页检查。');return;} if(switches&&typeof switches.refreshServices==='function')switches.refreshServices();}).catch(function(){toast(root,'MCP 组件未就绪，暂不保存服务地址。');}); }
-      else if (key === '03') { hydrate03(root); bindVoice(root,switches); }
+      else if (key === '03') { hydrate03(root); bindVoice(root,switches); bindLocalRoleSpeech03(root); }
       else if (key === '05') hydrate05(root);
       else if (key === '09') { fillRoleSelect(root); hydrateRolePanel(root); }
       else if (key === '04') {
