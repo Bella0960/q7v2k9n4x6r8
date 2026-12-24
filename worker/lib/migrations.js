@@ -1,3 +1,4 @@
+import { VERSION as FOREIGN_VOICE_LICENSE_VERSION, SQL as FOREIGN_VOICE_LICENSE_SQL } from '../migrations/0022_foreign_voice_license.js';
 import { VERSION as DAILY_POLICY_VERSION, SQL as DAILY_POLICY_SQL } from '../migrations/0021_cloud_role_daily_policy.js';
 import { VERSION as CLOUD_VERSION, SQL as CLOUD_SQL } from '../migrations/0020_cloud_role_context.js';
 import { VERSION as SOCIAL_PUSH_VERSION, SQL as SOCIAL_PUSH_SQL } from '../migrations/0019_mao_social_push_consent.js';
@@ -45,7 +46,8 @@ export const MIGRATIONS = [
   { version: SOCIAL_VERSION, sql: SOCIAL_SQL },
   { version: SOCIAL_PUSH_VERSION, sql: SOCIAL_PUSH_SQL },
   { version: CLOUD_VERSION, sql: CLOUD_SQL },
-  { version: DAILY_POLICY_VERSION, sql: DAILY_POLICY_SQL }
+  { version: DAILY_POLICY_VERSION, sql: DAILY_POLICY_SQL },
+  { version: FOREIGN_VOICE_LICENSE_VERSION, sql: FOREIGN_VOICE_LICENSE_SQL }
 ];
 
 /** 以单引号感知的方式拆分多条语句，避免把字符串里的分号切坏。 */

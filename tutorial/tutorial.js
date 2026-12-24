@@ -19,7 +19,7 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
-    {date:'2026-12-24',taskId:'QA-LOCAL-ROLE-VOICE',guideIds:['app-settings'],title:'免费内置声音',status:'qa-pending',highlights:['03语音合成中打开自定义声音，选择普通话免费内置2款女声、10款男声，先点独立「下载语音包」，显示进度、可暂停并续下已验证分块；下载后在设备内AI合成；按角色绑定、输入自定义试听文字并试听，推荐预设一键选用；高级细调支持音高语速音量、句间停顿和声音明暗。系统声线作为备用，原MiniMax保留但绝不自动收费。其他语言及混合英文仍待接入，不支持真人录音复刻。']},
+    {date:'2026-12-24',taskId:'QA-LOCAL-ROLE-VOICE',guideIds:['app-settings'],title:'免费内置声音',status:'qa-pending',highlights:['03语音合成中打开自定义声音，选择普通话免费内置2款女声、10款男声；日语、韩语、英语各5男5女，需在专门声线页底部确认外语模型许可，先点独立「下载语音包」，显示进度、可暂停并续下已验证分块；下载后在设备内AI合成；按角色绑定、输入自定义试听文字并试听，推荐预设一键选用；高级细调支持音高语速音量、句间停顿和声音明暗。系统声线作为备用，原MiniMax保留但绝不自动收费。其他语言及混合英文仍待接入，不支持真人录音复刻。']},
     {
       date: '2026-12-16',
       pr: 656,

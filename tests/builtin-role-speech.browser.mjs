@@ -73,7 +73,7 @@ try {
  assert.equal(packRequests.length,0,'voice pack must not download on entry');
  assert.equal(await field('voice').locator('option').count(),1,'system voice empty');
  await field('mode').selectOption('builtin');
- assert.equal(await field('voice').locator('option').count(),13,'twelve real built-in voices independent of device');
+ assert.equal(await field('voice').locator('option').count(),43,'twelve Chinese and thirty verified-language preset choices independent of device');
  assert.equal(packRequests.length,0,'choosing mode is not permission to download');
  assert.equal(await field('voice').inputValue(),'2','user-preferred female 02 recommended in draft');
  assert.equal(await panel.locator('[data-speech-advanced]').getAttribute('open'),null,'advanced controls default folded');

@@ -1,3 +1,4 @@
+import { FOREIGN_VOICE_LICENSE_VERSION, FOREIGN_VOICE_LICENSE_STATUS } from './foreign-voice-license.js';
 import { createAccountAuth } from './account-auth.js';
 import { createMaoSocial } from './mao-social.js';
 import { createMaoSocialPush } from './mao-social-push.js';
@@ -2253,7 +2254,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       '/api/admin/bootstrap/preflight',
       '/api/admin/bootstrap',
       '/api/health',
-      '/api/push/config'
+      '/api/push/config',
+      FOREIGN_VOICE_LICENSE_STATUS
     ]);
 
     // Public account-entry and bootstrap calls must work before a page has an
@@ -2294,6 +2296,18 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       if (accountResponse) return accountResponse;
       const socialResponse = await maoSocial.handle(request, path, method);
       if (socialResponse) return socialResponse;
+
+      if ((path===FOREIGN_VOICE_LICENSE_STATUS&&method==='GET') || (path==='/api/voice-license/accept'&&method==='POST')) {
+        const session=await accountAuth.getAuthenticatedAccount(request);
+        if(!session||session.status!=='active')throw new ApiError(401,'LOGIN_REQUIRED','请先登录 MAO 账号');
+        if(method==='POST'){
+          const body=await request.json().catch(()=>null);
+          if(!body||body.accepted!==true||body.version!==FOREIGN_VOICE_LICENSE_VERSION)throw new ApiError(400,'VOICE_LICENSE_REQUIRED','请确认当前版本的外语语音模型使用许可');
+          store.exec('INSERT INTO foreign_voice_license(account_id,license_version,accepted_at) VALUES(?,?,?) ON CONFLICT(account_id) DO UPDATE SET license_version=excluded.license_version,accepted_at=excluded.accepted_at',session.account_id,FOREIGN_VOICE_LICENSE_VERSION,now());
+        }
+        const accepted=store.exec('SELECT license_version FROM foreign_voice_license WHERE account_id=?',session.account_id).some(x=>x.license_version===FOREIGN_VOICE_LICENSE_VERSION);
+        return ok({accepted,version:FOREIGN_VOICE_LICENSE_VERSION});
+      }
 
       if (path === '/api/health' && method === 'GET') {
         const counts = await store.counts();

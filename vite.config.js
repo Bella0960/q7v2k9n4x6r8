@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 import { prepareBuiltinVoicePack } from './scripts/prepare-builtin-voice-pack.mjs';
+import { prepareForeignVoicePack } from './scripts/prepare-foreign-voice-pack.mjs';
 import { transpileChrome61 } from './scripts/transpile-chrome61.mjs';
 import { BEAUTY_SOURCE_REFERENCE_PATH, buildBeautySourceReference } from './scripts/beauty-source-reference.mjs';
 
@@ -250,6 +251,12 @@ export default defineConfig({
       // Emit only pinned files, never the local archive or install directory.
       for (const [name,file] of prepareBuiltinVoicePack(__dirname)) {
         this.emitFile({type:'asset',fileName:'shared/voice-pack/'+name,source:fs.readFileSync(file)});
+      }
+      for (const [name,file] of prepareForeignVoicePack(__dirname)) {
+        this.emitFile({type:'asset',fileName:'shared/foreign-voice-pack/pack/'+name,source:fs.readFileSync(file)});
+      }
+      for (const name of ['foreign-engine.mjs','supertonic-helper.mjs']) {
+        this.emitFile({type:'asset',fileName:'shared/foreign-voice-pack/'+name,source:fs.readFileSync(resolve(__dirname,'shared/foreign-voice-pack',name))});
       }
       for (const name of ['engine-worker.mjs','mandarin-phonemize.mjs','zh-data.mjs']) {
         this.emitFile({type:'asset',fileName:'shared/voice-pack/'+name,source:fs.readFileSync(resolve(__dirname,'shared/voice-pack',name))});
