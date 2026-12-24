@@ -168,6 +168,9 @@
   // addressee, not a partner. This build has no authenticated couple service;
   // a legacy partnerId, preview key or chat message is not a decision receipt.
   var recipientRole = roleById(roleId);
+  var invitationService=window.MaoCoupleAI;
+  var inviteRecord=function(){return invitationService&&roleId?invitationService.get(roleId):null;};
+  var accepted=function(){var r=inviteRecord();return !!(r&&r.status==='accepted');};
 
   /* ---------------- 头像：只认安全协议，剔除旧内置动物头像 ---------------- */
   function isRetiredBuiltinAvatar(src) {
@@ -274,6 +277,8 @@
   var ownPortraitAccount = '';
   var ownPortraitBusy = false;
   var ownPortraitPickerRevision = 0;
+  var partnerPortrait='',partnerPortraitScope='',partnerPortraitLoading=false,partnerPortraitLoaded=false;
+  var partnerPortraitUpload=null;
   function activePortraitAccount() {
     var scope = window.__MAO_ACCOUNT_SCOPE__;
     return scope && scope.ready && /^MAO-[A-Z0-9]{12,24}$/.test(scope.accountId || '')
@@ -287,7 +292,7 @@
       request.onerror = request.onblocked = reject;
     });
   }
-  function portraitDisk(account, next) {
+  function portraitDisk(account, next, partnerRole) {
     return portraitDbOpen().then(function (db) {
       return new Promise(function (resolve, reject) {
         try {
@@ -295,7 +300,9 @@
           var saving = typeof next === 'string';
           var tx = db.transaction('personal', saving ? 'readwrite' : 'readonly');
           var store = tx.objectStore('personal');
-          var request = saving ? store.put(next, account) : store.get(account);
+          if(partnerRole&&(!accepted()||String(partnerRole)!==roleId)){db.close();reject();return;}
+          var portraitKey=partnerRole?JSON.stringify([account,'partner',partnerRole]):account;
+          var request = saving ? store.put(next, portraitKey) : store.get(portraitKey);
           tx.onabort = tx.onerror = function () { db.close(); reject(); };
           tx.oncomplete = function () { db.close(); resolve(request.result); };
         } catch (error) { db.close(); reject(error); }
@@ -339,8 +346,18 @@
     });
   }
 
+  function loadPartnerPortrait(){
+    var account=activePortraitAccount(),slot=JSON.stringify([account,roleId]);
+    if(!account||!accepted()||document.hidden){partnerPortrait='';partnerPortraitScope='';partnerPortraitLoaded=false;return;}
+    if(partnerPortraitScope!==slot){partnerPortrait='';partnerPortraitScope=slot;partnerPortraitLoaded=false;}
+    if(partnerPortraitLoading||partnerPortraitLoaded)return;
+    partnerPortraitLoading=true;
+    portraitDisk(account,undefined,roleId).then(function(value){
+      if(activePortraitAccount()===account&&accepted()&&!document.hidden&&partnerPortraitScope===slot){partnerPortrait=isOwnPortrait(value)?value:'';partnerPortraitLoaded=true;renderPortraits();}
+    }).catch(function(){}).finally(function(){partnerPortraitLoading=false;});
+  }
   function renderPortraits() {
-    [[portraitAEl, avatarOf('me')], [portraitBEl, '']].forEach(function (pair) {
+    [[portraitAEl, avatarOf('me')], [portraitBEl, accepted()?avatarOf('partner'):'']].forEach(function (pair) {
       var el = pair[0];
       if (!el) return;
       if (pair[1]) {
@@ -354,27 +371,34 @@
     if (portraitAEl && activePortraitAccount() === ownPortraitAccount && isOwnPortrait(ownPortrait)) {
       portraitAEl.style.backgroundImage = 'url("' + ownPortrait + '")';
     }
+    if (portraitBEl&&accepted()&&partnerPortraitScope===JSON.stringify([activePortraitAccount(),roleId])&&isOwnPortrait(partnerPortrait))portraitBEl.style.backgroundImage='url("'+partnerPortrait+'")';
+    if(partnerPortraitUpload)partnerPortraitUpload.hidden=!accepted();
   }
 
   function renderDisplay() {
     var names = displayNames();
     if (nameAEl) nameAEl.textContent = names.a;
-    if (nameBEl) nameBEl.textContent = '未绑定';
+    var bound=accepted(),record=inviteRecord();
+    if (nameBEl) nameBEl.textContent = bound?names.b:'未绑定';
     if (metaAEl) metaAEl.textContent = String(profileRaw.nickA || names.a).toUpperCase() + ' / MY PROFILE';
-    if (metaBEl) metaBEl.textContent = 'NOT CONNECTED';
-    if (editionLabel) editionLabel.textContent = 'LOVE LOG / UNBOUND';
-    if (togetherStrong) togetherStrong.textContent = '—';
-    if (progressEl) progressEl.style.width = '0%';
+    if (metaBEl) metaBEl.textContent = bound?String(profileRaw.nickB||names.roleName).toUpperCase()+' / '+new Date(record.decidedAt).getFullYear():'NOT CONNECTED';
+    if (editionLabel) editionLabel.textContent = bound?'LOVE LOG / '+formatDate(new Date(record.decidedAt).toISOString()):'LOVE LOG / UNBOUND';
+    var elapsed=bound?Math.max(1,Math.floor((Date.now()-record.decidedAt)/86400000)+1):0;
+    if(togetherStrong){
+      togetherStrong.textContent=bound?String(elapsed)+' ':'—';
+      if(bound){var dayLabel=document.createElement('span');dayLabel.style.cssText='font-size:10px;font-weight:400;color:var(--muted);';dayLabel.textContent=elapsed===1?'DAY':'DAYS';togetherStrong.appendChild(dayLabel);}
+    }
+    if (progressEl) progressEl.style.width = bound?Math.min(100,elapsed/520*100)+'%':'0%';
     if (nextTargetEl) {
       var spans = nextTargetEl.querySelectorAll('span');
       if (spans.length > 1) {
-        spans[0].textContent = 'STATUS';
-        spans[1].textContent = '未绑定';
+        spans[0].textContent = bound?'NEXT TARGET':'STATUS';
+        spans[1].textContent = bound?'520 DAYS':(record?invitationService.label(record):'未绑定');
       }
     }
     var quote = $('typingQuote');
     if (quote) { quote.style.visibility = 'hidden'; quote.setAttribute('aria-hidden', 'true'); }
-    renderPortraits();
+    renderPortraits();loadPartnerPortrait();
   }
 
   /* ---------------- 返回真实桌面 ---------------- */
@@ -399,6 +423,25 @@
     picker.type = 'file'; picker.accept = 'image/jpeg,image/png,image/webp'; picker.hidden = true;
     close.parentNode.insertBefore(actions,close);
     actions.appendChild(upload); actions.appendChild(close); actions.appendChild(picker);
+    partnerPortraitUpload=document.createElement('button');partnerPortraitUpload.type='button';partnerPortraitUpload.className='edit-close';partnerPortraitUpload.id='couplePartnerPortraitUpload';
+    partnerPortraitUpload.textContent='[ 上传TA的照片 ]';partnerPortraitUpload.setAttribute('aria-label','上传TA的照片，仅此角色的情侣空间可见');partnerPortraitUpload.hidden=!accepted();
+    var partnerPicker=document.createElement('input');partnerPicker.id='couplePartnerPortraitPicker';partnerPicker.type='file';partnerPicker.accept='image/jpeg,image/png,image/webp';partnerPicker.hidden=true;
+    actions.insertBefore(partnerPortraitUpload,close);actions.appendChild(partnerPicker);
+    partnerPortraitUpload.addEventListener('click',function(){if(!ownPortraitBusy&&accepted()&&activePortraitAccount()===account)partnerPicker.click();});
+    partnerPicker.addEventListener('change',function(){
+      var file=partnerPicker.files&&partnerPicker.files[0];partnerPicker.value='';
+      if(!file||ownPortraitBusy||!accepted()||activePortraitAccount()!==account)return;
+      var revision=++ownPortraitPickerRevision;ownPortraitBusy=true;partnerPortraitUpload.disabled=true;
+      makeOwnPortrait(file).then(function(next){
+        if(revision!==ownPortraitPickerRevision||!editOverlay.classList.contains('active')||!accepted()||activePortraitAccount()!==account)return;
+        return portraitDisk(account,next,roleId).then(function(){
+          if(activePortraitAccount()!==account||!accepted())return;
+          partnerPortrait=next;partnerPortraitScope=JSON.stringify([account,roleId]);partnerPortraitLoaded=true;renderPortraits();toast('照片已保存 · 仅此角色情侣空间可见');
+        },function(){toast('照片未保存 · 请检查本机存储空间');});
+      },function(){toast('照片无法读取 · 请选择 12 MB 以内的 JPG、PNG 或 WebP');})
+      .finally(function(){ownPortraitBusy=false;partnerPortraitUpload.disabled=false;});
+    });
+
     function cancelPending() { ++ownPortraitPickerRevision; }
     close.addEventListener('click',cancelPending);
     editOverlay.addEventListener('click',function(event){if(event.target===editOverlay)cancelPending();});
@@ -643,7 +686,7 @@
     });
 
     var rows = [];
-    rows.push(makeLogRow('双人同频状态', '未绑定', false));
+    rows.push(makeLogRow('双人同频状态', inviteRecord()?invitationService.label(inviteRecord()):'未绑定', false));
 
     var momentList = moments.filter(function (x) { return x && typeof x === 'object' && String(x.text || '').trim(); })
       .slice().sort(function (a, b) { return String(b.created || '').localeCompare(String(a.created || '')); });
@@ -698,31 +741,61 @@
   }
 
   var previousOpenInvite = window.openInvite;
-  if (typeof previousOpenInvite === 'function') {
-    window.openInvite = function () {
-      var result = previousOpenInvite.apply(this, arguments);
-      renderInviteIdentity();
-      if ($('inviteStatus')) $('inviteStatus').textContent = '邀请草稿 · 未发送';
-      var btn = $('transmitBtn');
-      if (btn) {
-        btn.textContent = '[ SEAL & SEND ]';
-        btn.classList.remove('waiting');
-        btn.style.color = '';
-        btn.style.borderColor = '';
-      }
-      return result;
-    };
+  var inviteBusy=false,withdrawBtn=null,roleSelect=null;
+  function chatLink(){var names=displayNames();return '../chat/v21/r21.html?'+new URLSearchParams({chat:roleId,name:names.roleName,type:'role'});}
+  function paintInviteState(){
+    renderInviteIdentity();
+    var record=inviteRecord(),status=$('inviteStatus'),btn=$('transmitBtn'),has=!!recipientRole;
+    if(status)status.textContent=record?invitationService.label(record)+(record.status==='pending'?' · 在聊天中点继续或发送，等待角色自己答复':''):(has?'邀请草稿 · 未发送':'请先选择角色');
+    if(btn){btn.textContent=record&&['pending','accepted'].includes(record.status)?'[ OPEN CHAT ]':record?.status==='draft'?'[ RETRY ]':'[ SEAL & SEND ]';btn.disabled=inviteBusy;btn.classList.remove('waiting');btn.style.color='';btn.style.borderColor='';}
+    if(withdrawBtn){withdrawBtn.hidden=!record||!['draft','pending','accepted'].includes(record.status);withdrawBtn.disabled=inviteBusy;withdrawBtn.textContent=record?.status==='accepted'?'[ 解除绑定 ]':'[ 撤回邀请 ]';}
   }
-
-  // Do not call either the signed prototype's auto-binding timer or its
-  // preview/live bridge wrapper. Neither can verify a deliverable invitation.
-  window.transmitInvite = function (btn) {
-    if ($('inviteStatus')) $('inviteStatus').textContent = '邀请暂不可用，未发送';
-    if (btn) {
-      btn.textContent = '[ RETRY ]';
-      btn.classList.remove('waiting');
-    }
+  function syncInvitation(){
+    if(document.hidden||!invitationService||!roleId||!activePortraitAccount())return;
+    invitationService.reconcile(roleId).catch(function(){}).then(function(){if(!document.hidden){renderDisplay();renderArchive();paintInviteState();}});
+  }
+  function mountInviteControls(){
+    var btn=$('transmitBtn'),status=$('inviteStatus');if(!btn||!status)return;
+    roleSelect=document.createElement('select');roleSelect.id='coupleInviteRole';roleSelect.setAttribute('aria-label','选择邀请角色');roleSelect.style.cssText='display:block;width:100%;max-width:220px;margin:8px auto 0;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--body);font:11px var(--serif);padding:8px 3px;';
+    roleSelect.append(new Option('选择邀请角色',''));var choices=sharedRoles(),counts=Object.create(null);
+    choices.forEach(function(r){var name=r.nickname||r.name||'未命名角色';counts[name]=(counts[name]||0)+1;});
+    choices.forEach(function(r){var name=r.nickname||r.name||'未命名角色',id=String(r.id);roleSelect.append(new Option(counts[name]>1?name+' · '+id:name,id));});
+    roleSelect.value=roleId;status.before(roleSelect);
+    roleSelect.addEventListener('change',function(){if(!roleSelect.value||roleSelect.value===roleId)return;location.href='./couple.html?'+new URLSearchParams({id:roleSelect.value,invite:'1'});});
+    withdrawBtn=document.createElement('button');withdrawBtn.type='button';withdrawBtn.style.cssText='margin:8px auto 0;font:9px var(--mono);color:var(--accent);min-height:32px;';withdrawBtn.id='coupleWithdraw';withdrawBtn.hidden=true;btn.after(withdrawBtn);
+    withdrawBtn.addEventListener('click',async function(){
+      var r=inviteRecord();if(inviteBusy||!r)return;var unbind=r.status==='accepted';
+      if(!confirm(unbind?'解除与该角色的绑定？保留全部档案和照片。':'撤回这份邀请？角色之后的答复不会建立关系。'))return;
+      inviteBusy=true;paintInviteState();
+      try{await (unbind?invitationService.unbind(roleId,r.id):invitationService.cancel(roleId,r.id));renderDisplay();renderArchive();}
+      catch(e){toast('状态未改变，请刷新后重试');}
+      finally{inviteBusy=false;paintInviteState();}
+    });
+  }
+  mountInviteControls();
+  if (typeof previousOpenInvite === 'function') {
+    window.openInvite=function(){var result=previousOpenInvite.apply(this,arguments);paintInviteState();syncInvitation();return result;};
+  }
+  window.transmitInvite=async function(){
+    if(inviteBusy)return;
+    if(!roleId||!recipientRole||!invitationService||!activePortraitAccount()){if($('inviteStatus'))$('inviteStatus').textContent='邀请暂不可用，未发送';if($('transmitBtn'))$('transmitBtn').textContent='[ RETRY ]';return;}
+    var current=inviteRecord();
+    if(current&&['pending','accepted'].includes(current.status)){location.href=chatLink();return;}
+    inviteBusy=true;paintInviteState();
+    try{
+      var record=await invitationService.send(roleId);
+      if(record.status!=='pending'&&record.status!=='accepted')throw Error('not sent');
+      renderDisplay();renderArchive();paintInviteState();
+      if(record.status==='pending'){toast('已发到角色聊天，尚未绑定');location.href=chatLink();}
+    }catch(e){toast('邀请发送尚未确认，请重试');}
+    finally{inviteBusy=false;paintInviteState();}
   };
+  window.addEventListener('storage',function(e){if(e.key&&e.key.indexOf('maoer_couple_ai_invites_v1_')>=0)syncInvitation();});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)syncInvitation();else{partnerPortrait='';partnerPortraitScope='';partnerPortraitLoaded=false;}});
+  window.addEventListener('pageshow',function(){syncInvitation();});
+  // The source's prototype samples are not real role dialogue; prevent the
+  // hidden infinite sample quote loop. Original visible poster motion remains.
+  if(typeof window.typeQuote==='function')window.typeQuote=function(){};
 
   /* ---------------- 启动 ---------------- */
   renderDisplay();
@@ -730,6 +803,9 @@
   renderArchive();
   renderInviteIdentity();
   fillEditor();
+  window.__maoCoupleAdapterReady=true;
+  paintInviteState();syncInvitation();
+  if(urlParams.get('invite')==='1'&&recipientRole){if(!$('drawer').classList.contains('open'))window.toggleDrawer();window.openInvite();}
 })();
 
 /* ------------------------------------------------------------------
@@ -744,13 +820,16 @@
     var style = document.createElement('style');
     style.id = 'couple-mobile-fit';
     style.textContent = [
+      '/* 原稿 30px / 130px 的相对底距必须共用同一真实安全区。 */',
+      '.info-bar { bottom: calc(30px + max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px))) !important; }',
+      '.ecg-wrap { bottom: calc(130px + max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px))) !important; }',
+      'html.couple-motion-paused .blob-1, html.couple-motion-paused .blob-2, html.couple-motion-paused .ecg-svg, html.couple-motion-paused .pulse-dot, html.couple-motion-paused .cursor, html.couple-motion-paused .invite-btn.waiting { animation-play-state: paused !important; }',
       '@media (max-width: 767px) {',
       '  html, body { background: #ffffff !important; }',
       '  body { display: flex !important; justify-content: center !important; align-items: stretch !important; overflow: hidden !important; }',
       '  .phone { width: 100% !important; max-width: none !important;',
       '    height: 100vh !important; height: 100dvh !important; height: var(--mao-viewport-height, 100dvh) !important;',
       '    max-height: none !important; border-radius: 0 !important; box-shadow: none !important; }',
-      '  .info-bar { bottom: calc(30px + max(0px, var(--mao-safe-bottom, 0px))) !important; }',
       '}',
       '@media (min-width: 768px) and (max-width: 1100px) {',
       '  .phone { height: 100vh !important; height: 100dvh !important; height: var(--mao-viewport-height, 100dvh) !important;',
@@ -758,6 +837,18 @@
       '}'
     ].join('\n');
     document.head.appendChild(style);
+    // Visible motion is the signed original; preserve its exact phase on resume.
+    // No timers or hidden animation driver. Pagehide also covers BFCache.
+    var pageSuspended=false;
+    var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)');
+    function syncMotion(){
+      document.documentElement.classList.toggle('couple-motion-paused',!!(pageSuspended||document.hidden||(reduced&&reduced.matches)));
+    }
+    document.addEventListener('visibilitychange',syncMotion);
+    window.addEventListener('pagehide',function(){pageSuspended=true;syncMotion();});
+    window.addEventListener('pageshow',function(){pageSuspended=false;syncMotion();});
+    if(reduced){if(reduced.addEventListener)reduced.addEventListener('change',syncMotion);else if(reduced.addListener)reduced.addListener(syncMotion);}
+    syncMotion();
     if (!window.__maoSafeAreaReady) {
       var script = document.createElement('script');
       script.src = '../shared/js/safe-area.js?v=20261218a';

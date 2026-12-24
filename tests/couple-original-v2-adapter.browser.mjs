@@ -109,12 +109,11 @@ try {
     assert.equal(view.unsplash, false);
     pass('final-original-render-real-data');
 
-    // 打字机语录 + 光标
-    await page.waitForFunction(() => {
-      const el = document.getElementById('typingQuote');
-      return el && el.textContent.trim().length > 0 && !!el.querySelector('.cursor');
-    }, { timeout: 4000 });
-    pass('typing-quote-animation');
+    // 未绑定不能播放样机虚构语录：可见原稿主视觉动效仍独立验证。
+    await page.waitForTimeout(1200);
+    assert.equal(await page.locator('#typingQuote').textContent(),'');
+    assert.equal(await page.locator('#typingQuote').getAttribute('aria-hidden'),'true');
+    pass('unbound-no-fake-typing-quote');
 
     // 主视觉点击展开
     await page.locator('#posterStage').click();

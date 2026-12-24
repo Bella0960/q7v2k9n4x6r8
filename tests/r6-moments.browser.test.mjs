@@ -49,7 +49,7 @@ try {
         if (i === 119) throw Error('Vite timeout');
         await delay(250);
     }
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, executablePath:process.env.CHROMIUM_PATH || undefined });
     const mock = { mode: 'success', requests: [], release: null };
     const mainContext = await makeContext('MAO-FOUNDER000001', {
         roles: [ROLE_A, ROLE_B],
@@ -120,11 +120,11 @@ try {
     await page.waitForFunction((text) => {
         const item = Array.from(document.querySelectorAll('#postList .timeline-item')).find((node) => node.textContent.includes(text));
         const photos = item ? Array.from(item.querySelectorAll('.paperpic .photo')) : [];
-        return photos.length === 2 && photos.every((node) => /data:image\//.test(node.style.backgroundImage || ''));
+        return photos.length === 2 && photos.every((node) => /blob:/.test(node.style.backgroundImage || ''));
     }, imagePostText);
     await imageItem.locator('.paperpic').first().click();
     await page.locator('#overlay.active .fullphoto').waitFor();
-    assert.match(await page.locator('#overlay.active .fullphoto').evaluate((node) => node.style.backgroundImage), /data:image\//, '点击查看大图使用正式资源');
+    assert.match(await page.locator('#overlay.active .fullphoto').evaluate((node) => node.style.backgroundImage), /blob:/, '点击查看大图使用正式资源');
     await page.locator('#overlay.active button').last().click();
     // 切换栏目后返回，两张图片仍可读取。
     await page.locator('#p-moments .rootnav button[onclick="go(\'contacts\',true)"]').click();
@@ -134,7 +134,7 @@ try {
     await page.waitForFunction((text) => {
         const item = Array.from(document.querySelectorAll('#postList .timeline-item')).find((node) => node.textContent.includes(text));
         const photos = item ? Array.from(item.querySelectorAll('.paperpic .photo')) : [];
-        return photos.length === 2 && photos.every((node) => /data:image\//.test(node.style.backgroundImage || ''));
+        return photos.length === 2 && photos.every((node) => /blob:/.test(node.style.backgroundImage || ''));
     }, imagePostText);
     // 刷新后仍从 IndexedDB 读取两张图片；历史动态不丢失。
     await page.reload();
@@ -142,13 +142,13 @@ try {
     await page.waitForFunction((text) => {
         const item = Array.from(document.querySelectorAll('#postList .timeline-item')).find((node) => node.textContent.includes(text));
         const photos = item ? Array.from(item.querySelectorAll('.paperpic .photo')) : [];
-        return photos.length === 2 && photos.every((node) => /data:image\//.test(node.style.backgroundImage || ''));
+        return photos.length === 2 && photos.every((node) => /blob:/.test(node.style.backgroundImage || ''));
     }, imagePostText);
     await page.waitForTimeout(500);
     await page.waitForFunction((text) => {
         const item = Array.from(document.querySelectorAll('#postList .timeline-item')).find((node) => node.textContent.includes(text));
         const photos = item ? Array.from(item.querySelectorAll('.paperpic .photo')) : [];
-        return photos.length === 2 && photos.every((node) => /data:image\//.test(node.style.backgroundImage || ''));
+        return photos.length === 2 && photos.every((node) => /blob:/.test(node.style.backgroundImage || ''));
     }, imagePostText);
 
     // ---------- P0-09：评论点击回复、无常驻 REPLY/DELETE、长按删除评论且不删动态 ----------

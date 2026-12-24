@@ -209,23 +209,23 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
 
   <div class="top-deco">
     <div class="ruler"></div>
-    <span>LOVE LOG / EST. 2026</span>
-    <span>SAPPORO · -2°C</span>
+    <span>LOVE LOG / UNBOUND</span>
+    <span>PRIVATE · LOCAL</span>
   </div>
 
   <div class="cinematic-hero">
     <div class="poster-stage" id="posterStage" onclick="this.classList.toggle('active')">
       <div class="card-wrap p-aki">
         <div class="portrait" style="background-color:#dedede;background-image:none"></div>
-        <div class="card-meta">AKI / 2026</div>
+        <div class="card-meta">MY PROFILE</div>
       </div>
       <div class="card-wrap p-una">
         <div class="portrait" style="background-color:#dedede;background-image:none"></div>
-        <div class="card-meta right">UNA / 2026</div>
+        <div class="card-meta right">NOT CONNECTED</div>
       </div>
       <div class="name-box">
-        <div class="name-line name-aki">AKI</div>
-        <div class="name-line name-una">UNA</div>
+        <div class="name-line name-aki">我</div>
+        <div class="name-line name-una">未绑定</div>
       </div>
     </div>
   </div>
@@ -241,12 +241,12 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
     <div class="info-text">
       <div class="days-left">
         <span>TOGETHER</span>
-        <strong>128 <span style="font-size:10px; font-weight:400; color:var(--muted);">DAYS</span></strong>
-        <div class="progress-track"><div class="progress-fill"></div></div>
+        <strong>—</strong>
+        <div class="progress-track"><div class="progress-fill" style="width:0%"></div></div>
       </div>
       <div style="text-align: right; cursor: pointer;" onclick="toggleDrawer(event)">
-        <span>NEXT TARGET</span><br>
-        <span style="font-family: var(--serif); font-size: 11px; color: var(--body);">520 DAYS</span>
+        <span>STATUS</span><br>
+        <span style="font-family: var(--serif); font-size: 11px; color: var(--body);">未绑定</span>
       </div>
     </div>
   </div>
@@ -264,23 +264,12 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
         <span class="log-val accent">[ GENERATE LINK ]</span>
       </div>
       <div class="drawer-section-title">WISH LIST / 共同心愿</div>
-      <div class="todo-item" onclick="this.classList.toggle('done')">
-        <span class="todo-box">[  ]</span>
-        <span class="todo-text">去北海道看一场真正的雪<span class="todo-tag">[ 旅行 ]</span></span>
-      </div>
-      <div class="todo-item done" onclick="this.classList.toggle('done')">
-        <span class="todo-box">[ ✓ ]</span>
-        <span class="todo-text">在街角咖啡馆一起喝拿铁<span class="todo-tag">[ 日常 ]</span></span>
-      </div>
+      <!-- 正式心愿由已验证的角色档案填充 -->
       <div class="add-todo" onclick="alert('呼出新建心愿输入框')">[ + NEW WISH ]</div>
       <div class="drawer-section-title">ARCHIVE LOG / 档案记录</div>
       <div class="log-item">
-        <span class="log-name">初雪的日子</span>
-        <span class="log-val">2026.11.12</span>
-      </div>
-      <div class="log-item">
-        <span class="log-name">双人同频状态 <span class="pulse-dot"></span></span>
-        <span class="log-val">在听歌 / 同在</span>
+        <span class="log-name">双人同频状态</span>
+        <span class="log-val">未绑定</span>
       </div>
     </div>
   </div>
@@ -291,12 +280,12 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
     <section class="edit-panel" role="dialog" aria-modal="true" aria-label="编辑双人资料">
       <div class="edit-head"><h3>双人资料 / PROFILE</h3><button type="button" class="edit-close" id="editClose">[ CLOSE ]</button></div>
       <div class="edit-two">
-        <div class="edit-field"><label>PERSON A / ENGLISH NAME</label><input id="profileNameA" maxlength="20" placeholder="AKI"></div>
+        <div class="edit-field"><label>PERSON A / ENGLISH NAME</label><input id="profileNameA" maxlength="20" placeholder="输入名字"></div>
         <div class="edit-field"><label>PERSON A / 昵称</label><input id="profileNickA" maxlength="16" placeholder="输入昵称"></div>
       </div>
       <div class="edit-field"><label>PERSON A / 简介</label><textarea id="profileBioA" maxlength="100" placeholder="写一句关于自己的介绍"></textarea></div>
       <div class="edit-two">
-        <div class="edit-field"><label>PERSON B / ENGLISH NAME</label><input id="profileNameB" maxlength="20" placeholder="UNA"></div>
+        <div class="edit-field"><label>PERSON B / ENGLISH NAME</label><input id="profileNameB" maxlength="20" placeholder="输入角色名字"></div>
         <div class="edit-field"><label>PERSON B / 昵称</label><input id="profileNickB" maxlength="16" placeholder="输入昵称"></div>
       </div>
       <div class="edit-field"><label>PERSON B / 简介</label><textarea id="profileBioB" maxlength="100" placeholder="写一句关于TA的介绍"></textarea></div>
@@ -334,23 +323,23 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
         
         <div class="couple-invite-people" id="coupleInvitePeople">
           <div class="invite-person">
-            <div class="invite-avatar" id="inviteAvatarMe">我</div>
+            <div class="invite-avatar" id="inviteAvatarMe"></div>
             <span id="inviteNameMe">ME</span>
           </div>
           <span class="invite-link-mark">×</span>
           <div class="invite-person">
-            <div class="invite-avatar" id="inviteAvatarPartner">TA</div>
-            <span id="inviteNamePartner">PARTNER</span>
+            <div class="invite-avatar" id="inviteAvatarPartner"></div>
+            <span id="inviteNamePartner">未选定接收方</span>
           </div>
         </div>
-        <div class="invite-status" id="inviteStatus">INVITATION READY · WAITING TO SEND</div>
+        <div class="invite-status" id="inviteStatus">邀请尚未发送</div>
 
         <div class="invite-date-area">
-          <span class="invite-date">EST. 2026 · FOREVER</span>
-          <span class="invite-countdown">AWAITING YOUR VOW</span>
+          <span class="invite-date">INVITATION · UNSENT</span>
+          <span class="invite-countdown">AWAITING ROLE DECISION</span>
         </div>
 
-        <button class="invite-btn" id="transmitBtn" onclick="transmitInvite(this)">[ SEAL & SEND ]</button>
+        <button class="invite-btn" id="transmitBtn" onclick="transmitInvite(this)" disabled>[ SEAL & SEND ]</button>
 
         <div class="invite-close" onclick="closeInvite()">[ CLOSE ]</div>
       </div>
@@ -361,6 +350,7 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
 
 <script src="../shared/js/phone/phone_storage.js?v=20261218a"></script>
 <script src="../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
+<script src="../shared/js/phone/couple-ai-invitation.js"></script>
 <script>
   function toggleDrawer(e) {
     if(e) e.stopPropagation(); 
@@ -392,20 +382,7 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
   }
 
   function transmitInvite(btn) {
-    btn.innerText = '[ AWAITING VOW... ]';
-    btn.classList.add('waiting');
-    setTimeout(() => {
-      if(document.getElementById('inviteOverlay').classList.contains('active')) {
-        btn.innerText = '[ BOUND ]';
-        btn.classList.remove('waiting');
-        btn.style.color = 'var(--accent)';
-        btn.style.borderColor = 'var(--accent)';
-        setTimeout(() => {
-           closeInvite();
-           alert('对方已签下誓约，同频档案已建立。');
-        }, 1000);
-      }
-    }, 3000);
+    document.getElementById('inviteStatus').textContent = '邀请暂不可用，未发送';
   }
 
   const quotes = ["“ 今天风很大，出门记得戴围巾。 ”", "“ 想和你一起看今年的第一场雪。 ”", "“ 听到了吗？我的心跳在为你加速。 ”"];
@@ -431,7 +408,7 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
     }
     setTimeout(typeQuote, typeSpeed);
   }
-  setTimeout(typeQuote, 1000);
+  // 正式页面不启动样稿虚构语录。
 
 
   /* ===== Added profile + date + editable wish-list behavior ===== */
@@ -511,6 +488,7 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
       }
     }
     function openEditor(){
+      if(!window.__maoCoupleAdapterReady) return;
       $('profileNameA').value = profile.nameA || '';
       $('profileNickA').value = profile.nickA || '';
       $('profileBioA').value = profile.bioA || '';
@@ -529,53 +507,17 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
     if(editButton) editButton.addEventListener('click',openEditor);
     $('editClose').addEventListener('click',closeEditor);
     editOverlay.addEventListener('click',(e)=>{if(e.target===editOverlay)closeEditor();});
-    $('profileSave').addEventListener('click',()=>{
-      const next = {
-        nameA:$('profileNameA').value.trim() || 'AKI',
-        nickA:$('profileNickA').value.trim(),
-        bioA:$('profileBioA').value.trim(),
-        nameB:$('profileNameB').value.trim() || 'UNA',
-        nickB:$('profileNickB').value.trim(),
-        bioB:$('profileBioB').value.trim(),
-        startDate:$('profileStartDate').value,
-        anniversary:$('profileAnniversary').value
-      };
-      if(next.startDate && next.startDate > todayISO()){
-        alert('在一起的日期不能晚于今天。'); return;
-      }
-      try{
-        localStorage.setItem(STORE_KEY,JSON.stringify(next));
-        const check = JSON.parse(localStorage.getItem(STORE_KEY)||'null');
-        if(!check || check.nameA!==next.nameA || check.nameB!==next.nameB) throw new Error('save verify failed');
-        profile = next;
-        render();
-        closeEditor();
-      }catch(e){alert('资料没有保存成功，请检查浏览器存储空间后重试。');}
-    });
+    // 正式资料保存由角色隔离适配层独占；加载失败时不写样机档案。
+    $('profileSave').addEventListener('click',()=>{});
 
     // Replace the original demo alert with a working inline add-wish interaction.
     const wishAdd = document.querySelector('.add-todo');
     const wishContainer = document.querySelector('.drawer-content');
-    function persistWishState(){
-      try{
-        const items = [...document.querySelectorAll('.todo-item')].map(el=>({
-          text:el.querySelector('.todo-text')?.childNodes[0]?.textContent?.trim() || el.innerText.trim(),
-          done:el.classList.contains('done')
-        }));
-        localStorage.setItem('maoer_our_space_wishes_v1',JSON.stringify(items));
-      }catch(e){}
-    }
-    try{
-      const savedWishes = JSON.parse(localStorage.getItem('maoer_our_space_wishes_v1')||'null');
-      if(Array.isArray(savedWishes) && savedWishes.length){
-        const list = document.querySelectorAll('.todo-item');
-        savedWishes.slice(0,list.length).forEach((w,i)=>{if(w.done)list[i].classList.add('done');else list[i].classList.remove('done');});
-      }
-    }catch(e){}
-    document.querySelectorAll('.todo-item').forEach(el=>el.addEventListener('click',()=>setTimeout(persistWishState,0)));
+    // 正式心愿由角色隔离适配层独占读写，不再读写全局样机键。
     if(wishAdd && wishContainer){
       wishAdd.removeAttribute('onclick');
       wishAdd.addEventListener('click',()=>{
+        if(!window.__maoCoupleAdapterReady) return;
         let form = document.getElementById('newWishForm');
         if(form){form.remove();return;}
         form = document.createElement('div');
@@ -590,13 +532,13 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
           const box=document.createElement('span');box.className='todo-box';box.textContent='[  ]';
           const text=document.createElement('span');text.className='todo-text';text.textContent=value;
           item.append(box,text);
-          item.addEventListener('click',()=>{item.classList.toggle('done');box.textContent=item.classList.contains('done')?'[ ✓ ]':'[  ]';persistWishState();});
+          item.addEventListener('click',()=>{item.classList.toggle('done');box.textContent=item.classList.contains('done')?'[ ✓ ]':'[  ]';});
           wishAdd.before(item);
-          form.remove();persistWishState();
+          form.remove();
         });
       });
     }
-    render();
+    // 正式页面等待适配层读取实际账号、角色与绑定状态。
   })();
 
 
@@ -653,47 +595,18 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
     }
     const originalOpen=window.openInvite;
     window.openInvite=function(){
+      if(!window.__maoCoupleAdapterReady){if(typeof originalOpen==='function')originalOpen();$('inviteStatus').textContent='邀请暂不可用，未发送';return;}
       renderInvitePeople();
       const status=$('inviteStatus');
       if(status) status.textContent='INVITATION READY · WAITING TO SEND';
       if(typeof originalOpen==='function') originalOpen();
     };
     const originalTransmit=window.transmitInvite;
+    // 未加载正式适配器时，不能写预览凭证、发送旧样机事件或假报成功。
     window.transmitInvite=function(btn){
-      const identities=renderInvitePeople();
-      const payload={
-        type:'couple_invitation',
-        status:'pending',
-        createdAt:new Date().toISOString(),
-        sender:identities.me,
-        recipient:identities.partner,
-        title:'同频之约',
-        text:'邀请你与我建立双人档案。'
-      };
-      // Emit a typed event for the MAOMAO chat adapter. Standalone preview does not pretend
-      // that a real chat message was delivered when no app bridge is connected.
-      const bridgeAvailable=typeof window.maomaoSendChatMessage==='function';
-      if(bridgeAvailable){
-        Promise.resolve(window.maomaoSendChatMessage(payload)).then(result=>{
-          if(result===false) throw new Error('chat send rejected');
-          localStorage.setItem('maoer_our_space_invite_v1',JSON.stringify(payload));
-          $('inviteStatus').textContent='SENT TO CHAT · WAITING FOR ACCEPTANCE';
-          btn.textContent='[ SENT ]';
-          btn.classList.remove('waiting');
-        }).catch(()=>{
-          $('inviteStatus').textContent='NOT SENT · CHAT DELIVERY FAILED';
-          btn.textContent='[ RETRY ]';
-          btn.classList.remove('waiting');
-        });
-        return;
-      }
-      window.dispatchEvent(new CustomEvent('maomao:couple-invite',{detail:payload}));
-      localStorage.setItem('maoer_our_space_invite_preview_v1',JSON.stringify(payload));
-      $('inviteStatus').textContent='PREVIEW ONLY · CHAT BRIDGE NOT CONNECTED';
-      btn.textContent='[ PREVIEW READY ]';
-      btn.classList.remove('waiting');
+      $('inviteStatus').textContent='邀请暂不可用，未发送';
     };
-    renderInvitePeople();
+    // 正式页面由适配层绘制真实邀请对象。
   })();
 
 </script>

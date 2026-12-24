@@ -54,7 +54,8 @@ test('wallpaper, icons and session checks guard duplicate work and stale results
   assert.match(home, /lastApplied === dataUrl/);
   assert.match(home, /revision === wallpaperRevision/);
   assert.match(home, /revision !== iconRefreshRevision/);
-  assert.match(home, /appliedIcons.get\(iconEl\) === dataUrl/);
+  assert.match(home, /fingerprint=shape\+'\|'\+dataUrl/);
+  assert.match(home, /appliedIcons.get\(iconEl\) === fingerprint/);
   assert.match(home, /if \(!reads.has\(appId\)\)/);
   assert.match(account, /now - lastSessionProbeAt < 1000\) return sessionProbeInFlight/);
   assert.match(account, /controller.abort\(\)/);

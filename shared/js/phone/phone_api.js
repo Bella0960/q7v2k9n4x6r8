@@ -5,7 +5,7 @@
     if (global.PhoneUsageLedger) return;
     var DB = 'maomao-api-usage-v1', STORE = 'attempts', INDEX = 'scopeTime';
     var RETAIN_MS = 35 * 86400000, MAX_ROWS = 10000, MAX_PAGE = 200;
-    var features = new Set(['chat','group-chat','date','memory','moments','forum','voice','video','image','translation','rewrite','notification','npc-social','worldbook','music','settings','tts','unknown']);
+    var features = new Set(['chat','group-chat','date','memory','moments','forum','voice','video','image','translation','rewrite','notification','npc-social','worldbook','music','live','settings','tts','unknown']);
     var opened;
     var pendingWrites=new Set();
     function tracked(p){pendingWrites.add(p);p.then(function(){pendingWrites.delete(p);},function(){pendingWrites.delete(p);});return p;}
@@ -212,6 +212,7 @@
         if(/\/(?:memory-space(?:\/[^/]+)?|worldbook\/memory\/[^/]+)\.html$/.test(path))return 'memory';
         if(/\/forum\/(forum|forum-detail|post-create)\.html$/.test(path))return 'forum';
         if(/\/chat\/moments\/moments\.html$/.test(path))return 'moments';
+        if(/\/companion\/live\.html$/.test(path))return 'live';
         if(/\/settings\/(settings|image-generation)\.html$/.test(path))return 'settings';
         return 'unknown';
     }

@@ -776,21 +776,37 @@ test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成�
   assert.match(sandbox.window.location.href, /chat-detail\.html\?id=groupA/);
 });
 
-test('情侣绑定：正式版没有可信邀请通道时不写聊天，独立资料可保存', () => {
-  // Keep the signed prototype contract intact, but it is not an authorized
-  // invitation transport. The production adapter overrides that entry.
-  assert.match(couplePageSource, /maomaoSendChatMessage\(payload\)/);
-  assert.match(couplePageSource, /SENT TO CHAT · WAITING FOR ACCEPTANCE/);
-  assert.match(couplePageSource, /NOT SENT · CHAT DELIVERY FAILED/);
-  assert.match(couplePageSource, /btn\.textContent='\[ RETRY \]'/);
-  const start = coupleAdapterSource.indexOf('window.transmitInvite = function (btn) {');
-  assert.ok(start >= 0, 'production adapter supplies the effective send action');
+test('情侣绑定：缺少可信邀请通道时不写聊天，只有经确认的角色邀请才能进入聊天，独立资料可保存', async () => {
+  // The original signed prototype's fallback was explicitly made inert;
+  // the independent hash-normalization test guards every original byte.
+  const fallback = extractFunction(couplePageSource, 'transmitInvite');
+  assert.match(fallback, /邀请暂不可用，未发送/);
+  assert.doesNotMatch(fallback, /maomaoSendChatMessage|ChatHistoryAtomic|appendIf|localStorage|SENT TO CHAT|setTimeout/);
+  assert.match(couplePageSource, /couple-ai-invitation\.js/);
+  assert.match(couplePageSource, /couple-adapter\.js/);
+  const start = coupleAdapterSource.indexOf('window.transmitInvite=async function(){');
   const end = coupleAdapterSource.indexOf('\n  };', start);
-  assert.ok(end > start);
+  assert.ok(start >= 0 && end > start);
   const handler = coupleAdapterSource.slice(start, end + '\n  };'.length);
   assert.match(handler, /邀请暂不可用，未发送/);
-  assert.match(handler, /btn\.textContent = '\[ RETRY \]'/);
+  assert.match(handler, /textContent='\[ RETRY \]'/);
   assert.doesNotMatch(handler, /ChatHistoryAtomic|appendIf\(|localStorage|maomaoSendChatMessage|dispatchEvent|setTimeout|SENT TO CHAT|已绑定/);
+  const make = (service,existing=null)=>{
+    const states={inviteStatus:{textContent:''},transmitBtn:{textContent:''}}, toasts=[], location={href:''};
+    const box={window:{},roleId:'role-a',recipientRole:{id:'role-a'},invitationService:service,inviteBusy:false,activePortraitAccount:()=>true,inviteRecord:()=>existing,paintInviteState(){},renderDisplay(){},renderArchive(){},toast:t=>toasts.push(t),$:id=>states[id],chatLink:()=>'/chat/r21.html?id=role-a',location};
+    runInNewContext(handler,box);return {box,states,toasts,location,run:box.window.transmitInvite};
+  };
+  const unavailable=make(null);await unavailable.run();
+  assert.equal(unavailable.states.inviteStatus.textContent,'邀请暂不可用，未发送');
+  assert.equal(unavailable.states.transmitBtn.textContent,'[ RETRY ]');
+  assert.equal(unavailable.location.href,'');
+  let sends=0;const pending=make({send:async id=>{assert.equal(id,'role-a');sends++;return {status:'pending'};}});
+  await pending.run();assert.equal(sends,1);assert.equal(pending.location.href,'/chat/r21.html?id=role-a');
+  assert.deepEqual(pending.toasts,['已发到角色聊天，尚未绑定']);
+  const rejected=make({send:async()=>{throw Error('storage failed');}});
+  await rejected.run();assert.equal(rejected.location.href,'');assert.deepEqual(rejected.toasts,['邀请发送尚未确认，请重试']);
+  const already=make({send:async()=>{assert.fail('duplicate invitation');}},{status:'pending'});
+  await already.run();assert.equal(already.location.href,'/chat/r21.html?id=role-a');
   assert.match(coupleAdapterSource, /if \(!write\(K\.profile, next\)\) return;/);
   assert.match(coupleAdapterSource, /toast\('资料已保存'\)/);
   assert.ok(!coupleAdapterSource.includes('资料已保存，但邀请消息'), '邀请失败不得复用资料保存成功提示');

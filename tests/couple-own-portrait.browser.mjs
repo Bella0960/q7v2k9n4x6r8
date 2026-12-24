@@ -44,7 +44,7 @@ try {
   await p.goto(server.origin+'/couple/couple.html');
   await open();
   const upload=p.getByRole('button',{name:/上传我的照片/});
-  const input=p.locator('input[accept="image/jpeg,image/png,image/webp"]');
+  const input=p.locator('input[accept="image/jpeg,image/png,image/webp"]:not(#couplePartnerPortraitPicker)');
   const read=locator=>locator.evaluate(e=>e.style.backgroundImage);
   const other=await read(b);
   const image=syntheticPng(900,1200);

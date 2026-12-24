@@ -6,7 +6,7 @@ const html=readFileSync(new URL('../settings/icon-settings.html',import.meta.url
 function state(){
  const app={id:'app_chat'};
  const element=(top=5)=>({isConnected:true,rect:{top,bottom:top+20,left:0,right:20,width:20,height:20},
-   style:{backgroundImage:''},getBoundingClientRect(){return this.rect;},replaceChildren(){this.children=[];},appendChild(node){this.children=[node];},children:[]});
+   style:{backgroundImage:''},dataset:{},getBoundingClientRect(){return this.rect;},replaceChildren(){this.children=[];},appendChild(node){this.children=[node];},children:[]});
  const preview=element(), root=element(0);root.rect={top:0,bottom:100,left:0,right:100,width:100,height:100};
  const refs={app,row:element(),preview,state:{textContent:'待读取'},visible:false,revision:0};
  const pending=[], reads=[], frames=new Map();
@@ -55,7 +55,7 @@ test('preset name uses presence query and full snapshots stay explicit',()=>{
  assert.match(label,/暂不可用/);
  const snapshot=html.slice(html.indexOf('      function readCurrentIconSnapshot()'),html.indexOf('      function restoreIconSnapshot'));
  assert.match(snapshot,/Promise\.all\(APPS\.map/);
- assert.match(snapshot,/store\.getByKey/);
+ assert.match(snapshot,/iconAsset\(KEY_PREFIX \+ app.id\)/);
  const render=html.slice(html.indexOf('      function renderRow(app)'),html.indexOf('      function readPresetList'));
  assert.doesNotMatch(render,/refreshIconRow\(app\)/);
 });

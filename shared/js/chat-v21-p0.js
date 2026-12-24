@@ -2711,6 +2711,56 @@
       };
       input.click();
     };
+    var livePhotoEditor=null,livePhotoPlayback=null,pendingLiveRefresh=null;
+    window.releaseChatLivePhoto=function(){
+      var item=livePhotoPlayback;livePhotoPlayback=null;
+      if(item){item.video.pause();item.video.removeAttribute('src');item.video.load();if(item.url)URL.revokeObjectURL(item.url);}
+      if(livePhotoEditor){livePhotoEditor.cancelled=true;livePhotoEditor=null;}
+    };
+    document.addEventListener('visibilitychange',function(){if(document.hidden&&livePhotoPlayback)closeOverlay();else if(!document.hidden&&pendingLiveRefresh){var ctx=pendingLiveRefresh;pendingLiveRefresh=null;if(ctx.active())runtime.refresh?.();}});
+    window.addEventListener('pagehide',window.releaseChatLivePhoto);
+    window.addEventListener('mao:conversation-open',function(){if(livePhotoEditor||livePhotoPlayback)closeOverlay();});
+    window.pickChatLivePhoto=function(){
+      var ctx=runtime.captureLivePhotoContext?.();if(!ctx){toast('动态照片暂不可用');return;}
+      showOverlay('<div class="sysheader"><span>LIVE PHOTO</span><span>LOCAL</span></div>'+
+        '<div id="chatLivePhotoPicker" class="live-photo-picker"><p class="sub">安卓可选一张标准JPEG动态照片原文件，或手动选择照片与对应0.5–6秒 MP4/MOV（照片≤8MB，视频≤12MB）。苹果网页相册未必提供原生配对。</p>'+
+        '<label class="archive-field">安卓原始动态照片<input id="chatLiveMotionFile" type="file" accept="image/jpeg,.jpg,.jpeg"></label>'+
+        '<span class="sub">或手动配对</span>'+
+        '<label class="archive-field">照片<input id="chatLiveCover" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+        '<label class="archive-field">短视频<input id="chatLiveClip" type="file" accept="video/mp4,video/quicktime,.mov,.mp4"></label>'+
+        '<p id="chatLivePhotoError" class="sub" role="status"></p></div>'+
+        '<div class="actions"><button class="close" onclick="closeOverlay()">[ CANCEL ]</button><button id="chatLiveSend" onclick="sendChatLivePhoto()">[ SEND ]</button></div>');
+      livePhotoEditor={ctx:ctx,cancelled:false,busy:false};
+    };
+    window.sendChatLivePhoto=async function(){
+      var editor=livePhotoEditor,photo=document.getElementById('chatLiveCover'),clip=document.getElementById('chatLiveClip'),original=document.getElementById('chatLiveMotionFile'),error=document.getElementById('chatLivePhotoError'),btn=document.getElementById('chatLiveSend');
+      if(!editor||editor.busy||!photo||!clip||!original||!error)return;
+      var file=original.files[0];
+      if(file&&(photo.files[0]||clip.files[0])){error.textContent='请选择一种方式：原始动态照片或手动配对。请取消后重新选择。';return;}
+      if(!file&&(!photo.files[0]||!clip.files[0])){error.textContent='请选择安卓原始动态照片，或照片和对应短视频。';return;}
+      var owns=function(){return livePhotoEditor===editor&&!editor.cancelled&&editor.ctx.active()&&document.getElementById('chatLivePhotoPicker')&&document.getElementById('overlay').classList.contains('active');};
+      editor.busy=true;photo.disabled=clip.disabled=original.disabled=btn.disabled=true;error.textContent='保存中…';
+      try{
+        var outcome=await runtime.sendLivePhoto(editor.ctx,photo.files[0],clip.files[0],owns,file);
+        if(outcome?.ok){if(livePhotoEditor===editor){if(!owns())pendingLiveRefresh=editor.ctx;closeOverlay();}return;}
+        if(!owns()){if(livePhotoEditor===editor&&error.isConnected)error.textContent='未发送：操作已暂停，返回后可重试。';return;}
+        error.textContent=file&&/^MOTION_/.test(outcome?.code||'')?'未发送：原文件不是支持的标准JPEG动态照片，请尝试原图下载或手动配对。':'未发送：请检查配对、时长、文件格式或本机存储后重试。';
+      }catch(e){if(livePhotoEditor===editor&&error.isConnected)error.textContent='未发送：照片或短视频无法读取，可重试。';}
+      finally{if(livePhotoEditor===editor&&btn.isConnected){editor.busy=false;photo.disabled=clip.disabled=original.disabled=btn.disabled=false;}}
+    };
+    window.openChatLivePhoto=async function(index){
+      var message=currentViewMessage(index),ctx=runtime.captureLivePhotoContext?.();
+      if(!ctx||!message?.mid||!window.MaoLivePhoto?.descriptor(message.livePhoto))return;
+      showOverlay('<div class="sysheader"><span>LIVE PHOTO</span><span>LOCAL</span></div><video id="chatLiveVideo" class="live-photo-player" controls playsinline preload="none"></video><p class="sub" id="chatLivePlaybackStatus">读取中…</p><div class="actions"><button class="close" onclick="closeOverlay()">[ CLOSE ]</button></div>');
+      var video=document.getElementById('chatLiveVideo'),entry={video:video,url:'',ctx:ctx};livePhotoPlayback=entry;
+      var status=document.getElementById('chatLivePlaybackStatus');
+      try{
+        var blob=await runtime.chatLivePhotoBlob(ctx,message.mid);
+        if(livePhotoPlayback!==entry||!ctx.active()||!video.isConnected||!document.getElementById('overlay').classList.contains('active'))return;
+        if(!blob){status.textContent='短视频不可用，原照片仍可保留。';return;}
+        entry.url=URL.createObjectURL(blob);video.src=entry.url;status.textContent='点击播放 · '+(message.livePhoto.durationMs/1000)+' 秒';
+      }catch(e){if(livePhotoPlayback===entry)status.textContent='动态照片暂不可播放。';}
+    };
     window.chatFileMenu = function () {
       closeMatrix();
       showOverlay('<div class="sysheader"><span>FILE ARCHIVE</span><span>SELECT</span></div>' +
@@ -2840,6 +2890,10 @@
       }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
     };
     var prevExtraMatrix = window.extraMatrixAction;
+    var restoringGroupCall=false;
+    function resumeMinimizedGroupCall(){var resume=window.MaoGroupCallResume?.read(),owner=runtime.current?.();if(!restoringGroupCall&&resume&&owner?.type==='group'&&String(owner.id)===resume.cid&&runtime.callAccountId?.()===resume.account){restoringGroupCall=true;Promise.resolve(startFormalGroupCall(owner,resume)).finally(function(){restoringGroupCall=false;});}}
+    window.addEventListener('mao:conversation-open',resumeMinimizedGroupCall);
+    setTimeout(resumeMinimizedGroupCall,0);
     window.extraMatrixAction = function (i) {
       var labels = ['转账', '礼物', '表情包', '语音输入', '赴约', '重玩', '纪念日', '旁白动作', '直播间', '聊天模式', '继续聊天', '群投票', '群接龙', '群通话'];
       if (i === 2) { closeMatrix(); return window.chatStickerMenu(); }
@@ -3737,7 +3791,7 @@
       }).catch(function(e){assets.forEach(function(n){n.remove();});groupCallAssetPromise=null;throw e;});
       return groupCallAssetPromise;
     }
-    async function startFormalGroupCall(owner) {
+    async function startFormalGroupCall(owner,resume) {
       var cid=String(owner?.id||''),account=runtime.callAccountId?.(),scope=window.__MAO_ACCOUNT_SCOPE__;
       function ownsAccount(){return !!account&&window.__MAO_ACCOUNT_SCOPE__===scope&&runtime.callAccountId?.()===account;}
       function groupNow(){return ownsAccount()&&runtime.current?.()===owner&&owner.type==='group'?groupById(cid):null;}
@@ -3745,9 +3799,13 @@
       try {
         var experience=await loadGroupCallOverlay(), group=groupNow();
         if(!group)return;
-        var mid='group_call_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
+        var mid=resume?.mid||'group_call_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
         var adapter={
           valid:function(){return !!groupNow();},
+          resume:resume||null,
+          remember:function(state){if(groupNow())window.MaoGroupCallResume?.write(Object.assign({},state,{account:account,cid:cid,mid:mid}));},
+          forget:function(){window.MaoGroupCallResume?.clear(mid);},
+          speaker:function(){return groupNow()?runtime.groupCallSpeaker?.(account,cid)||'':'';},
           participants:function(){
             var g=groupNow();
             return g?groupDisplayMembers(g).filter(function(m){return !m.isSelf&&!m.missing;}).map(function(m){
@@ -3768,11 +3826,12 @@
           }
         };
         closeOverlay();
-        if(!experience.start('group',{id:cid,name:groupName(group),avatar:safeAvatar(group.avatar)},adapter))toast('群通话暂不可用');
+        if(!experience.start(resume?.mode==='video'?'group-video':'group',{id:cid,name:groupName(group),avatar:safeAvatar(group.avatar)},adapter))toast('群通话暂不可用');
       } catch(_){if(groupNow())toast('群通话没有打开，请重试');}
     }
     window.extraMatrixAction = function (i) {
       closeMatrix();
+      if (i === 18) return window.pickChatLivePhoto();
       if (i === 0) { window.v21R4Money('transfer'); return; }
       if (i === 1) { window.composeSpecial('gift'); return; }
       if (i === 2) { return window.chatStickerMenu(); }
@@ -3793,7 +3852,7 @@
         var liveActive = activeConversation();
         if (!liveActive || liveActive.type !== 'role') { auditUnavailable('直播间', '直播间仅支持角色单聊入口。'); return; }
         try { localStorage.setItem('phone_current_contact', String(liveActive.id)); } catch (_) {}
-        location.href = '../../companion/live.html';
+        location.href = '../../companion/live.html?roleId=' + encodeURIComponent(String(liveActive.id));
         return;
       }
       if (i === 9) { return window.showChatModeMenu(); }
