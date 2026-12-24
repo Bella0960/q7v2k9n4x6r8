@@ -373,6 +373,10 @@ export async function transpileChrome61(outputDir) {
 
   for (const file of files) {
     const relative = path.relative(outputDir, file).split(path.sep).join('/');
+    // Explicitly opt-in local WASM voice runtime uses modern features. Never
+    // downlevel its vendor modules; older browsers retain the normal app and
+    // receive an unsupported-device message instead of loading this pack.
+    if (relative.startsWith('shared/voice-pack/') && /\.mjs$/i.test(file)) continue;
     if (/\.(?:js|mjs)$/i.test(file)) {
       const code = fs.readFileSync(file, 'utf8');
       const next = await transformJs(code, stats, relative);

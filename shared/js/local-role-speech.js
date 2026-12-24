@@ -19,7 +19,7 @@
   }
   function clean(value) {
     const v = value || {};
-    return {mode: ['local','minimax'].includes(v.mode) ? v.mode : 'off',
+    return {mode: ['local','builtin','minimax'].includes(v.mode) ? v.mode : 'off',
       voice: v.voice && v.voice.uri ? {uri: String(v.voice.uri), name: String(v.voice.name), lang: String(v.voice.lang)} : null,
       pitch: number(v.pitch,0,2,1), rate: number(v.rate,.5,2,1), volume: number(v.volume,0,1,1),
       background: v.background === true};
@@ -40,7 +40,8 @@
       return true;
     } catch (_) { return false; }
   }
-  function voices() {
+  function voices(mode) {
+    if(mode==='builtin')return root.MaoBuiltinSpeech?.voices?.() || [];
     try { return (synth?.getVoices() || []).filter(v => v?.localService === true && v.voiceURI); }
     catch (_) { return []; }
   }
@@ -53,28 +54,33 @@
   function stop() {
     const item = active;
     epoch++;active=null;
-    if (!item) return;
+    if (!item) { root.MaoBuiltinSpeech?.stop?.();return; }
     item.observer?.disconnect();
     root.clearTimeout(item.startTimer);
     if (item.mode === 'local') { try { synth.cancel(); } catch (_) {} }
+    if (item.mode === 'builtin') root.MaoBuiltinSpeech?.stop?.();
     if (item.mode === 'minimax') root.MaomaoTTS?.stop?.();
     item.update('idle');
   }
   function speak(roleId, text, options) {
     const opt = options || {}, update = typeof opt.onState === 'function' ? opt.onState : () => {};
-    const owner = account(), id = String(roleId || ''), p = opt.localPreview ? clean({...opt.localPreview,mode:'local',background:false}) : read(id);
+    const owner = account(), id = String(roleId || ''), p = opt.localPreview ? clean({...opt.localPreview,mode:opt.localPreview.mode==='builtin'?'builtin':'local',background:false}) : read(id);
     if (!owner || !id || doc.hidden || (opt.isCurrent && !opt.isCurrent()) || root.navigator.userActivation?.isActive === false) return false;
     const value = String(text || '').trim().slice(0,2000);
     if (!value || p.mode === 'off') return false;
-    const voice = p.mode === 'local' && voices().find(v=>matches(v,p.voice));
+    const voice = (p.mode === 'local'||p.mode==='builtin') && voices(p.mode).find(v=>matches(v,p.voice));
     if (p.mode === 'local' && (!voice || typeof root.SpeechSynthesisUtterance !== 'function')) {
       update('error','本机声线不可用，请到设置 03 重新选择。');return false;
+    }
+    if (p.mode==='builtin'&&(!voice||!root.MaoBuiltinSpeech?.compatible?.())) {
+      update('error','当前设备暂不适用内置声音，请选择其他免费方式。');return false;
     }
     if (p.mode === 'minimax' && !root.MaomaoTTS?.isConfigured?.(id)) {
       update('error','MiniMax 未开启或尚未配置。');return false;
     }
-    stop();
-    if (p.mode==='local') root.MaomaoTTS?.stop?.();
+    if(active)stop();else epoch++;
+    if(p.mode!=='builtin')root.MaoBuiltinSpeech?.stop?.();
+    if (p.mode==='local'||p.mode==='builtin') root.MaomaoTTS?.stop?.();
     const idEpoch = epoch;
     var item = active = {owner,roleId:id,mode:p.mode,update,started:false,anchor:opt.anchor,observer:null,startTimer:0};
     if (opt.watchRoot && opt.anchor && typeof root.MutationObserver === 'function') {
@@ -88,7 +94,7 @@
     const current = () => {
       if (idEpoch!==epoch || !active) return false;
       if (account()!==owner || (opt.isCurrent && !opt.isCurrent()) ||
-          (doc.hidden && !(p.mode==='local' && p.background && active.started))) {stop();return false;}
+          (doc.hidden && !((p.mode==='local'||p.mode==='builtin') && p.background && active.started))) {stop();return false;}
       return true;
     };
     function finish(message) {
@@ -113,6 +119,11 @@
           try{synth.cancel();}catch(_){}
         },5000);
         synth.speak(u);
+      } else if(p.mode==='builtin') {
+        const ok=root.MaoBuiltinSpeech.speak(value,{voice:p.voice,pitch:p.pitch,rate:p.rate,volume:p.volume,background:p.background,isCurrent:current,onState:(s,msg)=>{
+          if(s==='playing')started();else if(s==='ended')finish();else if(s==='error')finish(msg||'内置语音未能播放。');else if(s==='pending'&&current())update('pending',msg);
+        }});
+        if(!ok){finish('内置语音不可用。');return false;}
       } else {
         // Only an explicit MiniMax selection AND playback click can reach the
         // pre-existing configured paid transport. Never a local fallback.
@@ -130,7 +141,7 @@
   root.addEventListener('storage',()=>{if(active && account()!==active.owner)stop();});
   doc.addEventListener('visibilitychange',()=>{
     if (!active) return;
-    if (account()!==active.owner || (doc.hidden && !(active.mode==='local' && active.started && read(active.roleId).background))) stop();
+    if (account()!==active.owner || (doc.hidden && !((active.mode==='local'||active.mode==='builtin') && active.started && read(active.roleId).background))) stop();
   });
   root.MaoRoleSpeech={read,save,voices,identity,matches,listen,speak,stop,isActive:anchor=>!!active&&active.anchor===anchor};
 })(window);

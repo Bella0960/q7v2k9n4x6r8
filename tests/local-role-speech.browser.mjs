@@ -115,6 +115,8 @@ try {
 
 
  const catalog=host.locator('#speechCatalog');
+ // Device voices remain an explicit fallback alongside built-in voices.
+ await field('mode').selectOption('local');
  await panel.locator('#openSpeechCatalog').tap();
  await catalog.locator('h2').waitFor({state:'visible'});
  assert.equal(await catalog.getAttribute('aria-hidden'),'false');

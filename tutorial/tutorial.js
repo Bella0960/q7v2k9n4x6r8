@@ -19,7 +19,7 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
-    {date:'2026-12-24',taskId:'QA-LOCAL-ROLE-VOICE',guideIds:['app-settings'],title:'免费本机声音',status:'qa-pending',highlights:['03语音合成中打开自定义声音，按角色选择设备本机声线和语言，音高、语速、音量与试听可调；没有本机声线不转收费，原MiniMax保留。']},
+    {date:'2026-12-24',taskId:'QA-LOCAL-ROLE-VOICE',guideIds:['app-settings'],title:'免费内置声音',status:'qa-pending',highlights:['03语音合成中打开自定义声音，选择普通话免费内置男女声线，首次按需下载后在设备内AI合成；按角色绑定、试听、调音高语速音量。系统声线作为备用，原MiniMax保留但绝不自动收费。其他语言及混合英文仍待接入，不支持真人录音复刻。']},
     {
       date: '2026-12-16',
       pr: 656,
