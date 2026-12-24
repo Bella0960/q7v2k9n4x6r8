@@ -11939,6 +11939,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         event.preventDefault();
         event.stopImmediatePropagation();
         var target=btn.getAttribute('data-feat')==='live-room'?'../../companion/live.html':'../../music/music.html';
+        if(btn.getAttribute('data-feat')==='live-room'){
+          var params=new URLSearchParams(location.search),roleId=params.get('id')||params.get('roleId')||'',roles=[];
+          try{roles=window.PhoneStorage.getCharacters();}catch(_){}
+          if(params.get('type')==='group'||!roleId||!Array.isArray(roles)||!roles.some(function(role){return String(role&&role.id)===roleId;})){if(typeof window.showToast==='function')window.showToast('直播间仅支持角色单聊入口');return;}
+          target+='?roleId='+encodeURIComponent(roleId);
+        }
         if(btn.getAttribute('data-feat')==='music-app'){
           var chatId=new URLSearchParams(location.search).get('id')||'';
           if(chatId) target+='?from=chat&roleId='+encodeURIComponent(chatId);

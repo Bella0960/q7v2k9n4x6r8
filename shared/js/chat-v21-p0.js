@@ -3793,7 +3793,7 @@
         var liveActive = activeConversation();
         if (!liveActive || liveActive.type !== 'role') { auditUnavailable('直播间', '直播间仅支持角色单聊入口。'); return; }
         try { localStorage.setItem('phone_current_contact', String(liveActive.id)); } catch (_) {}
-        location.href = '../../companion/live.html';
+        location.href = '../../companion/live.html?roleId=' + encodeURIComponent(String(liveActive.id));
         return;
       }
       if (i === 9) { return window.showChatModeMenu(); }

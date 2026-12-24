@@ -3,7 +3,7 @@
   'use strict';
   var $=function(id){return document.getElementById(id);};
   var panel=$('usagePanel'); if(!panel)return;
-  var featureLabels={'chat':'单聊','group-chat':'群聊','date':'赴约','memory':'记忆','moments':'朋友圈','forum':'论坛','voice':'语音','video':'视频','tts':'语音合成','image':'图片生成','translation':'翻译','rewrite':'改写','notification':'通知','npc-social':'角色动态','worldbook':'世界书','music':'音乐','settings':'设置','unknown':'未分类'};
+  var featureLabels={'chat':'单聊','group-chat':'群聊','date':'赴约','memory':'记忆','moments':'朋友圈','forum':'论坛','voice':'语音','video':'视频','tts':'语音合成','image':'图片生成','translation':'翻译','rewrite':'改写','notification':'通知','npc-social':'角色动态','worldbook':'世界书','music':'音乐','live':'直播间','settings':'设置','unknown':'未分类'};
   var statusLabels={success:'成功',error:'失败',cancelled:'取消',pending:'结束信息未记录'};
   var state={range:'week',group:'feature',groupPage:0,selection:null,offset:0,seq:0,summary:null,rows:null};
   var PAGE=20,GROUP_PAGE=12;
