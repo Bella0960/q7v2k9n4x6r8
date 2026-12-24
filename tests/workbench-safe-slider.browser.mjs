@@ -14,8 +14,18 @@ try{
  async function verify(id,exact,delta){
   const input=p.locator('#'+id),track=p.locator('.wb-safe-track:has(>#'+id+')'),number=p.locator('.wb-safe-slider:has(#'+id+') .wb-safe-value');await track.waitFor();await number.fill(String(exact));await number.press('Enter');assert.equal(Number(await input.inputValue()),exact,'precise numeric input updates real control');
   await drag(track,0,80);assert.equal(Number(await input.inputValue()),exact,'vertical scrolling/drag must not edit');
-  await drag(track,delta,0);const moved=Number(await input.inputValue());assert.notEqual(moved,exact,'deliberate horizontal drag changes value');
-  await drag(track,-delta,0,true);assert.equal(Number(await input.inputValue()),moved,'canceled gesture restores exact original');
+  // Use a geometry-derived target, not a fixed pixel distance: at 317px
+  // a 45px move from 45% ends at opacity 71 again, a false negative.
+  await track.scrollIntoViewIfNeeded();const bounds=await track.boundingBox();
+  const scale=await input.evaluate(e=>({min:Number(e.min),max:Number(e.max),step:Number(e.step)||1}));
+  const target=(exact-scale.min)/(scale.max-scale.min)>.66?.17:.83;
+  const horizontal=(target-.45)*bounds.width;
+  assert.ok(Math.abs(horizontal)>=delta,'deliberate swipe covers at least original minimum distance');
+  await drag(track,horizontal,0);const moved=Number(await input.inputValue());
+  const expected=scale.min+Math.round((target*(scale.max-scale.min))/scale.step)*scale.step;
+  assert.notEqual(moved,exact,'deliberate horizontal drag changes value');
+  assert.ok(Math.abs(moved-expected)<=scale.step,'real drag tracks the target coordinate');
+  await drag(track,-horizontal,0,true);assert.equal(Number(await input.inputValue()),moved,'canceled gesture restores exact original');
   await number.fill(String(exact));await number.press('Enter');assert.equal(Number(await input.inputValue()),exact);
  }
  await p.goto(server.origin+'/theme-studio/theme-studio.html?workbench=1&panel=bubble');await verify('edit-myBubbleOpacity',71,45);assert.match(await p.locator('#previewSurface').getAttribute('style'),/0\.71|71/);

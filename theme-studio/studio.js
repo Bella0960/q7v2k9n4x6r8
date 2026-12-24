@@ -23,7 +23,8 @@
     ['partnerBubbleOpacity','对方气泡透明度','number',100,30,100,'%','对方气泡'],
     ['bubbleMaxWidth','气泡最大宽度','number',86,45,95,'%','整体布局'],
     ['bubbleGap','气泡上下间距','number',13,0,28,'px','整体布局'],
-    ['avatarSize','头像大小','number',30,20,54,'px','整体布局']
+    ['avatarSize','头像大小','number',30,20,54,'px','整体布局'],
+    ['avatarRadius','头像圆角','number',50,0,50,'%','整体布局']
   ];
   var LIST = [
     ['headerBg','顶部背景','标题与封面'],
@@ -71,6 +72,20 @@
   ];
   var state = api.read();
   var drafts = { list: api.clean('list',state.list), detail: api.clean('detail',state.detail), bubble: {} };
+  // The approved native R21 has a flat text stream, no filled bubble by default.
+  // For new, never-saved workbench drafts only, derive the initial editor colors
+  // from that route. Existing saved configurations and imports remain intact.
+  var modern=document.documentElement.dataset.workbenchV2==='1';
+  function detailDraft(saved){
+    var result=api.clean('detail',saved.detail);
+    if(modern&&!saved.updatedAt&&!saved.enabled.detail&&!saved.liveEnabled.detail){
+      Object.assign(result,{headerBg:'#F7F7F7',headerText:'#111111',headerSize:16,chatBg:'#F7F7F7',
+        composerBg:'#F7F7F7',inputBg:'#F7F7F7',inputRadius:0,inputText:'#B7B7B7',
+        sendBg:'#777777',dateColor:'#A0A0A0',chatPadding:25,composerPadding:22,headerHeight:55});
+    }
+    return result;
+  }
+  drafts.detail=detailDraft(state);
   var tab = 'list', scope = 'global', noticeTimer, chosenImageSlot = null;
   var photoLeases = Object.create(null), previewAway=false;
   var imageFields = {list:[['coverImage','聊天主页封面','封面图片'],['listImage','聊天卡片底纸','列表图片']], detail:[['chatImage','聊天背景图','背景图片']]};
@@ -128,7 +143,7 @@
         section.addEventListener('toggle',function(){if(section.isConnected)opened[title]=section.open;});
         editor.append(section);
       }
-      var wrap=document.createElement('div');wrap.className='field';
+      var wrap=document.createElement('div');wrap.className='field';wrap.dataset.fieldType=field[2];
       var label=document.createElement('label');label.htmlFor='edit-'+field[0];label.textContent=field[1];
       var output=document.createElement('output');label.appendChild(output);
       var input=document.createElement(field[2]==='choice'?'select':'input');input.id='edit-'+field[0];
@@ -138,13 +153,55 @@
       else input.type=field[2]==='color'?'color':'range';
       if(field[2]==='number'){input.min=field[4];input.max=field[5];input.step='1';}
       input.value=String(drafts[groupTab][field[0]]); output.textContent=field[2]==='choice'?labels[input.value]:input.value+(field[6]||'');
+      var choiceStrip=null;
       input.addEventListener(field[2]==='choice'?'change':'input',function(){
         var value=field[2]==='color'||field[2]==='choice'?input.value:Number(input.value);
-        drafts[groupTab][field[0]]=value;output.textContent=field[2]==='choice'?labels[value]:input.value+(field[6]||'');if(tab===groupTab)drawPreview();
+        drafts[groupTab][field[0]]=value;output.textContent=field[2]==='choice'?labels[value]:input.value+(field[6]||'');
+        if(choiceStrip)choiceStrip.querySelectorAll('button').forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.choice===value));});
+        if(tab===groupTab)drawPreview();
       });
-      wrap.appendChild(label);wrap.appendChild(input);group.appendChild(wrap);
+      wrap.appendChild(label);wrap.appendChild(input);
+      // V2: visual alignment options drive the SAME existing select and draft.
+      // No duplicate preference, different runtime, or automatic apply.
+      if(document.documentElement.dataset.workbenchV2==='1'&&field[2]==='choice'&&field[0]==='nameAlign'){
+        wrap.classList.add('visual-choice-field');input.classList.add('visual-choice-original');input.tabIndex=-1;input.setAttribute('aria-hidden','true');
+        choiceStrip=document.createElement('div');choiceStrip.className='visual-choice-strip';choiceStrip.setAttribute('role','group');choiceStrip.setAttribute('aria-label',field[1]);
+        field[4].forEach(function(value){
+          var button=document.createElement('button');button.type='button';button.dataset.choice=value;button.setAttribute('aria-pressed',String(input.value===value));
+          var diagram=document.createElement('span');diagram.className='align-diagram align-'+value;diagram.setAttribute('aria-hidden','true');diagram.append(document.createElement('i'),document.createElement('i'));
+          var caption=document.createElement('span');caption.className='align-label';caption.textContent=labels[value]||value;
+          button.append(diagram,caption);button.addEventListener('click',function(){input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));});choiceStrip.append(button);
+        });
+        wrap.appendChild(choiceStrip);
+      }
+      group.appendChild(wrap);
       if(input.type==='range'&&window.MaoWorkbenchSlider)window.MaoWorkbenchSlider.install(input);
     });
+    if(modern){
+      var rail=$('editSectionRail');rail.hidden=false;rail.replaceChildren();
+      groups.forEach(function(grid,title){
+        var button=document.createElement('button');button.type='button';button.dataset.sectionTarget=title;
+        button.textContent=title;button.setAttribute('aria-pressed',String(grid.parentElement.open));
+        button.addEventListener('click',function(){selectEditorSection(title,true);});
+        grid.parentElement.addEventListener('toggle',function(){if(grid.isConnected)button.setAttribute('aria-pressed',String(grid.parentElement.open));});
+        rail.append(button);
+      });
+      if(tab!=='bubble'){
+        var photo=document.createElement('button');photo.type='button';photo.textContent='图片素材';photo.dataset.sectionTarget='@images';photo.addEventListener('click',function(){selectEditorSection('@images',true);});rail.append(photo);
+      }else{
+        var decoration=document.createElement('a');decoration.textContent='头像框 / 动态';decoration.href='message-cards.html?workbench=1&from=workspace&kind=myAvatarFrame';decoration.className='edit-section-link';rail.append(decoration);
+      }
+    }
+  }
+  function selectEditorSection(section,exclusive){
+    var editor=$('editor'),target=section==='@images'?$('imagePanel'):Array.from($('editorFields').querySelectorAll('.field-folder')).find(function(folder){return folder.dataset.section===section;});
+    if(!target||target.hidden)return null;
+    if(exclusive)$('editorFields').querySelectorAll('.field-folder').forEach(function(d){if(d!==target)d.open=false;});
+    if(target.tagName==='DETAILS')target.open=true;
+    var top=target.getBoundingClientRect().top-editor.getBoundingClientRect().top+editor.scrollTop;
+    var rail=$("editSectionRail"),clearance=modern&&!rail.hidden?rail.offsetHeight:0;
+    editor.scrollTop=Math.max(0,top-clearance-9);
+    return target;
   }
   function cssValue(group,key) {
     var item=api.SPECS[group][key],value=drafts[group][key];
@@ -204,8 +261,9 @@
     document.querySelector('.mock-bubble-row.mine .mock-bubble').style.removeProperty('opacity');
     document.querySelector('.mock-bubble-row.partner .mock-bubble').style.removeProperty('opacity');
     document.querySelectorAll('.mock-bubble-avatar').forEach(function(el){
-      el.style.width=Math.round(bubble.avatarSize*.72)+'px';
-      el.style.height=Math.round(bubble.avatarSize*.72)+'px';
+      el.style.width=(modern?bubble.avatarSize:Math.round(bubble.avatarSize*.72))+'px';
+      el.style.height=(modern?bubble.avatarSize:Math.round(bubble.avatarSize*.72))+'px';
+      el.style.borderRadius=bubble.avatarRadius+'%';
     });
   }
   function renderImageSlots(){
@@ -249,6 +307,35 @@
     $('previewSwitch').hidden=true;
     $('mockNativeHeader').hidden=false;
     $('mockWechatHeader').hidden=true;
+    if(modern){
+      var bubbleActive=!!window.MaoBubbleStyle?.resolve(scope==='global'?'global':'role',scope==='global'?'':scope);
+      $('previewSurface').dataset.nativeMessages=String(tab==='detail'&&!bubbleActive);
+      $('previewSurface').dataset.avatarPreview=String(tab==='bubble');
+      configurePreviewTargets();
+    }
+  }
+  function configurePreviewTargets(){
+    var stage=$('previewSurface');
+    if(stage.dataset.directEditTab===tab)return;
+    stage.dataset.directEditTab=tab;
+    stage.querySelectorAll('[data-direct-edit]').forEach(function(node){
+      node.removeAttribute('data-direct-edit');node.removeAttribute('data-edit-focus');node.removeAttribute('role');node.removeAttribute('tabindex');node.removeAttribute('aria-label');
+    });
+    var areas=tab==='list'?[['.mock-native-header','标题与封面'],['.mock-cover','@images'],['.mock-card-copy','聊天卡片'],['.mock-avatar','头像与文字'],['.mock-conversation-heading','主页结构']]:
+      tab==='detail'?[['.mock-detail-header','顶部栏'],['.mock-messages','消息区域'],['.mock-composer','底部输入']]:
+      [['.mock-bubble-row.mine .mock-bubble','我的气泡'],['.mock-bubble-row.partner .mock-bubble','对方气泡'],['.mock-message-date','整体布局'],['.mock-bubble-avatar','整体布局']];
+    if(tab==='list')$('mockList').querySelector('.mock-home-features').removeAttribute('aria-hidden');
+    areas.forEach(function(pair){stage.querySelectorAll(pair[0]).forEach(function(node){
+      node.dataset.directEdit=pair[1];node.removeAttribute('aria-hidden');node.setAttribute('role','button');node.tabIndex=0;node.setAttribute('aria-label',pair[1]==='@images'?'编辑图片素材':'编辑'+pair[1]);
+    });});
+  }
+  function openPreviewTarget(node){
+    if(!node||node.closest('.wb-float-window'))return;
+    var section=node.dataset.directEdit;
+    var target=selectEditorSection(section,true);
+    if(!target)return;
+    $('previewSurface').querySelectorAll('[data-edit-focus]').forEach(function(el){el.removeAttribute('data-edit-focus');});
+    node.dataset.editFocus='true';
   }
   function renderPresets() {
     var box=$('presetList');box.replaceChildren();
@@ -392,6 +479,10 @@
       });
     } catch(e){}
   }
+  if(document.documentElement.dataset.workbenchV2==='1'){
+    $('previewSurface').addEventListener('click',function(event){openPreviewTarget(event.target.closest('[data-direct-edit]'));});
+    $('previewSurface').addEventListener('keydown',function(event){if(event.key==='Enter'||event.key===' '){var node=event.target.closest('[data-direct-edit]');if(node){event.preventDefault();openPreviewTarget(node);}}});
+  }
   $('editorTabs').addEventListener('click',function(event){
     var button=event.target.closest('[data-tab]');if(button)setTab(button.dataset.tab);
   });
@@ -403,7 +494,7 @@
   $('savePreset').addEventListener('click',storePreset);
   $('restoreDraft').addEventListener('click',function(){
     var saved=api.read();
-    if(tab==='bubble')loadBubble();else drafts[tab]=api.clean(tab,saved[tab]);
+    if(tab==='bubble')loadBubble();else drafts[tab]=tab==='detail'?detailDraft(saved):api.clean(tab,saved[tab]);
     drawFields();drawPreview();renderImageSlots();toast('已还原到最后保存的配置');
   });
   $('exportButton').addEventListener('click',exportJSON);

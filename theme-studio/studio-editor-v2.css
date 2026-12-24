@@ -1,0 +1,116 @@
+/* Scoped to the modern workspace route. Existing drafts, shared preview,
+   real apply, custom assets and independent editors remain unchanged. */
+html:not([data-workbench-v2]) .direct-edit-hint{display:none}
+html[data-workbench-v2] .studio{display:flex}
+html[data-workbench-v2] .topbar{order:0;min-height:44px}
+html[data-workbench-v2] .editor-tabs{order:1;margin-top:4px;gap:14px;border-bottom:1px solid #e0e0e0}
+html[data-workbench-v2] .editor-tabs button{min-height:45px;font-size:13px}
+html[data-workbench-v2] .editor-tabs button.selected{border-bottom-color:#444}
+html[data-workbench-v2] .preview-area{order:2;display:block!important;grid-template-areas:none!important;padding-top:10px;padding-bottom:9px}
+html[data-workbench-v2] .edition-head{display:none!important}
+html[data-workbench-v2] .preview-caption{min-height:30px;display:flex;gap:6px;align-items:center}
+html[data-workbench-v2] .preview-caption>span:first-child{font:11px var(--serif);color:#333}
+html[data-workbench-v2] .preview-caption .direct-edit-hint{font:10px var(--serif);color:#777;white-space:nowrap}
+html[data-workbench-v2] .preview-caption #previewLabel{display:none}
+html[data-workbench-v2] .preview-area .preview-surface{height:clamp(185px,28dvh,290px);border:1px solid #e2e2e2;width:100%;margin:0;background:#f7f7f7}
+html[data-workbench-v2] .mock-cover{pointer-events:auto}
+html[data-workbench-v2] .editor{order:3;padding-top:10px}
+html[data-workbench-v2] .section-heading{margin-bottom:9px;align-items:center}
+html[data-workbench-v2] .section-heading h2{font-size:19px}
+html[data-workbench-v2] .section-heading small{font:10px var(--serif);letter-spacing:.25px}
+html[data-workbench-v2] .fields .field-folder>.field-section{min-height:48px;padding-block:12px}
+html[data-workbench-v2] .field-folder-grid{row-gap:20px}
+html[data-workbench-v2] .visual-choice-field{grid-column:1/-1;position:relative}
+html[data-workbench-v2] .visual-choice-original{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;clip-path:inset(50%);overflow:hidden}
+html[data-workbench-v2] .visual-choice-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+html[data-workbench-v2] .visual-choice-strip button{min-height:70px;border:0;border-bottom:1px solid #d9d9d9;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:7px 8px;color:#777;min-width:0}
+html[data-workbench-v2] .visual-choice-strip button[aria-pressed=true]{border-bottom-color:#444;color:#111}
+html[data-workbench-v2] .visual-choice-strip button:focus-visible{outline:1px solid #888;outline-offset:2px}
+html[data-workbench-v2] .align-diagram{display:flex;flex-direction:column;gap:5px;min-width:0;width:100%;max-width:70px;padding:7px 9px;background:#eaeaea}
+html[data-workbench-v2] .align-diagram i{height:3px;background:#bcbcbc;width:70%;display:block}
+html[data-workbench-v2] .align-diagram i:last-child{width:44%;background:#ccc}
+html[data-workbench-v2] .align-center{align-items:center}
+html[data-workbench-v2] .align-right{align-items:flex-end}
+html[data-workbench-v2] .align-label{font:12px var(--serif)}
+html[data-workbench-v2] [data-direct-edit]{cursor:pointer}
+html[data-workbench-v2] [data-direct-edit]:focus-visible{outline:1px dashed #777;outline-offset:-2px}
+html[data-workbench-v2] [data-edit-focus=true]{outline:1px dashed #999;outline-offset:-2px}
+html[data-workbench-v2] .actions{order:4}
+@media(max-height:705px){html[data-workbench-v2] .preview-area .preview-surface{height:clamp(150px,25dvh,200px)}html[data-workbench-v2] .preview-area{padding-top:3px;padding-bottom:5px}html[data-workbench-v2] .preview-caption{min-height:25px}}
+@media(max-width:360px){html[data-workbench-v2] .editor-tabs{gap:6px}html[data-workbench-v2] .preview-caption .direct-edit-hint{font-size:9px}}
+@media(min-width:600px){html[data-workbench-v2] .preview-area .preview-surface{height:285px}}
+
+/* Comfort pass: clear white paper, one visible focus, no ruled catalogue.
+   No backdrop filter, no global theme mutation or extra animation loop. */
+html[data-workbench-v2]{--paper:#fcfdff;--line:#edf0f3;--muted:#68717b}
+html[data-workbench-v2] body,html[data-workbench-v2] .studio{background:var(--paper)}
+html[data-workbench-v2] .topbar{padding-inline:18px}
+html[data-workbench-v2] .topbar h1{font:13px var(--serif);letter-spacing:.4px;color:#3e4650}
+html[data-workbench-v2] .editor-tabs{border:0;margin-inline:18px;padding:3px;gap:3px;background:#eef1f5;border-radius:13px}
+html[data-workbench-v2] .editor-tabs button{border:0;border-radius:10px;min-height:44px;color:#58616b}
+html[data-workbench-v2] .editor-tabs button.selected{background:#fff;box-shadow:0 1px 4px #253a5112;color:#111}
+html[data-workbench-v2] .preview-area{padding-inline:18px}
+html[data-workbench-v2] .preview-area .preview-surface{height:clamp(190px,32dvh,310px);border:0;border-radius:13px;background:#f7f7f7;box-shadow:0 1px 2px #263e5618,0 5px 18px #263e560c}
+html[data-workbench-v2] .preview-caption>span:first-child{font-size:12px;color:#303945}
+html[data-workbench-v2] .preview-caption .direct-edit-hint{color:#68717b;font-size:10px}
+html[data-workbench-v2] #previewSurface .mock-detail-header{padding-inline:14px;flex:none}
+html[data-workbench-v2] #previewSurface .mock-identity{gap:4px}
+html[data-workbench-v2] #previewSurface .mock-messages{padding-block:12px 15px}
+html[data-workbench-v2] #previewSurface[data-native-messages=true] .mock-messages{gap:20px!important}
+html[data-workbench-v2] #previewSurface[data-native-messages=true] .mock-bubble-row .mock-bubble{background:transparent;border:0;border-radius:0;padding:4px 0;font:14px/1.9 var(--serif);letter-spacing:.8px;color:#333}
+html[data-workbench-v2] #previewSurface[data-native-messages=true] .mock-bubble-row.mine .mock-bubble{color:#666;text-align:right}
+html[data-workbench-v2] #previewSurface[data-native-messages=true] .mock-bubble::before{display:none}
+html[data-workbench-v2] #previewSurface[data-avatar-preview=true] .mock-bubble-avatar{display:block;background:#dedede}
+html[data-workbench-v2] #previewSurface .mock-composer{flex:none;min-height:38px;gap:9px}
+html[data-workbench-v2] #previewSurface .mock-input{padding:5px 1px;box-shadow:none;border-bottom:1px solid #d0d0d0;font:10px/1.5 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-workbench-v2] .editor{padding:9px 18px 30px}
+html[data-workbench-v2] .section-heading{margin:3px 0 11px}
+html[data-workbench-v2] .section-heading h2{font-size:17px;letter-spacing:0}
+html[data-workbench-v2] .section-heading small{display:none}
+html[data-workbench-v2] #restoreDraft{color:#596470;font-size:12px}
+html[data-workbench-v2] .edit-section-rail{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;max-width:100%;overscroll-behavior-x:contain}
+html[data-workbench-v2] .edit-section-rail::-webkit-scrollbar{display:none}
+html[data-workbench-v2] .edit-section-rail[hidden]{display:none}
+html[data-workbench-v2] .edit-section-rail button{border:0;border-radius:9px;background:#edf1f5;color:#4b5662;flex:none;padding:9px 12px;min-height:36px;font:12px var(--serif);white-space:nowrap}
+html[data-workbench-v2] .edit-section-rail button[aria-pressed=true]{background:#dfe8f0;color:#253444}
+html[data-workbench-v2] .fields{gap:7px}
+html[data-workbench-v2] .fields .field-folder,html[data-workbench-v2] .fields .field-folder:last-child{border:0}
+html[data-workbench-v2] .fields .field-folder>.field-section{padding:9px 0;min-height:43px;font-size:14px;color:#333;align-items:center}
+html[data-workbench-v2] .field-section-index{display:none}
+html[data-workbench-v2] .field-section-name{flex:1}
+html[data-workbench-v2] .field-section::after{content:'+';font:16px var(--mono);color:#8d98a3}
+html[data-workbench-v2] .field-folder[open]>.field-section::after{content:'−'}
+html[data-workbench-v2] .field-folder-grid{padding:4px 0 18px;gap:16px 14px}
+html[data-workbench-v2] .field{gap:5px}
+html[data-workbench-v2] .field label{color:#414a54;font-size:12px;min-height:18px}
+html[data-workbench-v2] .field output{color:#68717b}
+html[data-workbench-v2] .field[data-field-type=color]{display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:center;min-height:52px;column-gap:7px}
+html[data-workbench-v2] .field[data-field-type=color] label{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+html[data-workbench-v2] .field input[type=color]{width:38px;height:38px;border:1px solid #e5eaf0;padding:3px;border-radius:50%;background:#fff}
+html[data-workbench-v2] .field input[type=color]::-webkit-color-swatch{border-radius:50%}
+html[data-workbench-v2] .field input[type=color]::-moz-color-swatch{border-radius:50%}
+html[data-workbench-v2] .field[data-field-type=number] label output{display:none}
+html[data-workbench-v2] .field[data-field-type=number]{grid-column:1/-1}
+html[data-workbench-v2] .wb-safe-slider{grid-template-columns:minmax(0,1fr) 49px}
+html[data-workbench-v2] .wb-safe-slider .wb-safe-value{border:0!important;border-radius:8px!important;background:#eef1f5!important;padding:7px 6px!important}
+html[data-workbench-v2] .wb-safe-line,html[data-workbench-v2] .wb-safe-fill{height:2px;border-radius:2px}
+html[data-workbench-v2] .wb-safe-line{background:#d6dde5}
+html[data-workbench-v2] .wb-safe-fill{background:#7d8f9f}
+html[data-workbench-v2] .wb-safe-thumb{height:13px;width:13px;background:#fff;box-shadow:0 1px 4px #344b6060;border:1px solid #d6dfe6}
+html[data-workbench-v2] .visual-choice-strip{gap:8px}
+html[data-workbench-v2] .visual-choice-strip button{background:#edf1f5;border:0;border-radius:10px;min-height:65px;color:#58616b}
+html[data-workbench-v2] .visual-choice-strip button[aria-pressed=true]{background:#dfe8f0;color:#253444}
+html[data-workbench-v2] .align-diagram{background:transparent;padding:5px 9px}
+html[data-workbench-v2] .align-diagram i{background:#7a8793;border-radius:2px}
+html[data-workbench-v2] .align-diagram i:last-child{background:#aeb8c2}
+html[data-workbench-v2] .scope select,html[data-workbench-v2] .subsection,html[data-workbench-v2] .image-slot,html[data-workbench-v2] .preset-entry,html[data-workbench-v2] .utilities button,html[data-workbench-v2] .utilities a,html[data-workbench-v2] .subsection button,html[data-workbench-v2] .image-slot .image-actions button{border:0}
+html[data-workbench-v2] .subsection{padding-top:9px;margin-top:22px}
+html[data-workbench-v2] .actions{padding-inline:18px;border:0;background:rgba(255,255,255,.96);box-shadow:0 -3px 14px #344b600a;gap:9px}
+html[data-workbench-v2] .actions button{border:0;border-radius:12px;min-height:44px;font-size:13px}
+html[data-workbench-v2] .actions .primary{color:#fff;background:#35414d}
+html[data-workbench-v2] .actions .secondary{color:#4f5a66;background:#edf1f5}
+@media(max-height:705px){html[data-workbench-v2] .preview-area .preview-surface{height:clamp(160px,29dvh,205px)}}
+@media(min-width:600px){html[data-workbench-v2] .preview-area .preview-surface{height:310px}html[data-workbench-v2] .field[data-field-type=number]{grid-column:auto}}
+/* Keep the quick section switch within reach while editing lower parameters. */
+html[data-workbench-v2] .edit-section-rail{position:sticky;top:0;z-index:3;background:var(--paper)}
+html[data-workbench-v2] .edit-section-rail .edit-section-link{border-radius:9px;background:#edf1f5;color:#344455;flex:none;padding:9px 12px;min-height:36px;font:12px var(--serif);white-space:nowrap;display:flex;align-items:center;text-decoration:none}

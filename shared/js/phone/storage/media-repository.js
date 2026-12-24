@@ -276,7 +276,7 @@
                 // Opt-in safe local image writers avoid unsupported native Blob writes on some WebKit ports.
                 // R21 PNG/JPEG/WebP uploads opt in; other chat-media and existing Blob records stay unchanged.
                 var compatible = (opts.ownerType === 'theme-studio' || (opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
-                    /^image\/(png|jpeg|webp)$/.test(mimeType);
+                    (/^image\/(png|jpeg|webp)$/.test(mimeType) || (opts.ownerType === 'theme-studio' && (/^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion)Image$/.test(opts.ownerId)||/^theme-package-(?:capture|import):tp_[0-9a-f]{32}$/.test(opts.ownerId)) && mimeType === 'image/gif'));
                 return (compatible ? blob.arrayBuffer() : Promise.resolve(blob)).then(function(payload) {
                 return _openDB().then(function (db) {
                     return new Promise(function (resolve) {
@@ -377,6 +377,14 @@
      * getAsset(assetId) → Promise<{ ok, value:{ asset, blob } } | NOT_FOUND | CORRUPT_DATA>
      * 找不到返回 NOT_FOUND；store 有 asset 但 blob 丢失返回 CORRUPT_DATA。
      */
+    // GIF byte records are admitted only through the bounded local decoration path.
+    // Revalidate the signature, canvas and stored MIME/length when reconstructing.
+    // The decoration adapter also parses frame counts/total pixels before rendering.
+    function compatibleDecorGif(payload) {
+        if (!(payload instanceof ArrayBuffer) || payload.byteLength < 14 || payload.byteLength > 2*1024*1024) return false;
+        var a=new Uint8Array(payload),w=a[6]+a[7]*256,h=a[8]+a[9]*256;
+        return a[0]===71&&a[1]===73&&a[2]===70&&a[3]===56&&(a[4]===55||a[4]===57)&&a[5]===97&&w>0&&h>0&&w<=512&&h<=512;
+    }
     MediaRepository.prototype.getAsset = function (assetId) {
         if (!assetId) {
             return Promise.resolve({ ok: false,
@@ -411,7 +419,7 @@
                         var payload = blobRec.blob;
                         if (blobRec.blobStorage === 'bytes-v1') {
                             if (!(payload instanceof ArrayBuffer) || payload.byteLength !== assetRec.size ||
-                                !/^image\/(png|jpeg|webp)$/.test(blobRec.mimeType || '') || blobRec.mimeType !== assetRec.mimeType) {
+                                (!/^image\/(png|jpeg|webp)$/.test(blobRec.mimeType || '') && !(blobRec.mimeType==='image/gif' && compatibleDecorGif(payload))) || blobRec.mimeType !== assetRec.mimeType) {
                                 resolve({ok:false,error:{code:_ERR.CORRUPT_DATA,message:'invalid compatible image payload',retryable:false}});return;
                             }
                             payload = new Blob([payload], {type:blobRec.mimeType});

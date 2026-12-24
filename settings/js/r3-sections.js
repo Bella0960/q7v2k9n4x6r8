@@ -55,8 +55,9 @@
           // Reuse the confirmed R3 source page verbatim; only its exit destination
           // depends on the explicit workbench route. Native save/close handlers run first.
           const query=new URLSearchParams(location.search);
-          if(query.get('workbench')==='1'&&query.get('sub')===id&&['font-manager','icon-manager'].includes(id)){
-            const editor=host.shadowRoot.querySelector(id==='font-manager'?'#fontsPage':'#iconsPage');
+          const workbenchEditors={'font-manager':'#fontsPage','icon-manager':'#iconsPage','theme-manager':'#scopePage','desktop-display':'#desktopPage'};
+          if(query.get('workbench')==='1'&&query.get('sub')===id&&Object.prototype.hasOwnProperty.call(workbenchEditors,id)){
+            const editor=host.shadowRoot.querySelector(workbenchEditors[id]);
             if(editor){
               const back=editor.querySelector('[data-close]');
               if(back)back.setAttribute('aria-label','返回美化工作台');

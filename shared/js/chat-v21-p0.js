@@ -1359,7 +1359,7 @@
           '<button class="setting-row" onclick="location.href=\'../../memory-space/memory-original-plus-v5.html\'"><span>记忆空间</span><span class="value">[ OPEN ]</span></button>' +
           '<button class="setting-row" onclick="location.href=\'../../worldbook/worldbook/worldbook.html\'"><span>世界书</span><span class="value">[ OPEN ]</span></button>', true) +
         formalFolder('外观与美化', 'APPEARANCE',
-          '<button class="setting-row" onclick="location.href=\'../../beauty/beauty.html\'"><span>聊天美化</span><span class="value">[ OPEN ]</span></button>' +
+          '<button class="setting-row" onclick="location.href=\'../../theme-studio/workbench.html?area=chat\'"><span>聊天美化</span><span class="value">[ OPEN ]</span></button>' +
           '<button class="setting-row" onclick="go(\'contacts\')"><span>通讯录</span><span class="value">[ OPEN ]</span></button>') +
         '<button class="danger" onclick="location.href=\'../../index.html\'">[ 返回桌面 ]</button></div>';
     };

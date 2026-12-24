@@ -315,7 +315,7 @@ function buildCtxFull(opts) {
         'restoreStore', 'restoreDatabase',
         // B04-05/B04-06 完整性清单与媒体配对校验
         'currentAccountId', 'base64PayloadValid',
-        'base64DecodedLength', 'uniqueStrings',
+        'base64DecodedLength', 'uniqueStrings', 'compatibleDecorGifBytes', 'compatibleDecorGifEncoded',
         'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
         'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
@@ -927,4 +927,23 @@ test('11 Theme Studio and R21 byte-backed images plus original Blob survive exac
  const old=restored.blobs.find(r=>r.assetId==='legacy');
  assert.ok(old.blob instanceof SandboxBlob);assert.deepEqual([...old.blob._data],[...legacy]);
  const wrong=JSON.parse(JSON.stringify(dumped.data));wrong.blobs.find(r=>r.assetId==='theme').mimeType='image/jpeg';assert.ok(ctx.analyzeAssetIntegrity(wrong).errors.length>0);
+});
+
+test('12 bounded animated GIF byte backup roundtrip and tamper rejection',async()=>{
+ clearAllDBs();const ctx=buildCtxFull(),def=ctx.IDB_TARGETS.find(t=>t.db==='maomao-assets'),db=registerDB('maomao-assets',def.version,def.stores);
+ const store=name=>def.stores.find(x=>x.store===name);
+ const bytes=new Uint8Array(Buffer.from(JSON.parse(readFileSync(new URL('./fixtures/animated-beauty-fixtures.json',import.meta.url),'utf8')).gif,'base64'));
+ await injectRecords(db,'assets',store('assets'),[{assetId:'gif-frame',size:bytes.length,mimeType:'image/gif',type:'image',ownerType:'theme-studio'}]);
+ await injectRecords(db,'blobs',store('blobs'),[{assetId:'gif-frame',blob:bytes.buffer,blobStorage:'bytes-v1',mimeType:'image/gif'}]);
+ await injectRecords(db,'refs',store('refs'),[{assetId:'gif-frame',ownerType:'theme-studio',ownerId:'cards.myAvatarFrameImage'}]);
+ const dumped=await ctx.dumpDatabase('maomao-assets',def.version,def.stores);assert.ok(!dumped.atomicExportFailed);
+ assert.equal(dumped.data.blobs[0].blob,Buffer.from(bytes).toString('base64'));assert.equal(ctx.analyzeAssetIntegrity(dumped.data).errors.length,0);
+ registerDB('maomao-assets-restored',def.version,def.stores);
+ assert.equal((await ctx.restoreDatabase('maomao-assets-restored',def.version,def.stores,dumped.data)).skipped,0);
+ const got=openDbs['maomao-assets-restored']._data.blobs[0];assert.ok(got.blob instanceof ArrayBuffer);assert.deepEqual(new Uint8Array(got.blob),bytes);
+ for(const mutate of [b=>{b[0]=0},b=>{b[6]=1;b[7]=2}]){
+   const wrong=JSON.parse(JSON.stringify(dumped.data)),bad=new Uint8Array(bytes);mutate(bad);wrong.blobs[0].blob=Buffer.from(bad).toString('base64');
+   assert.ok(ctx.analyzeAssetIntegrity(wrong).errors.length>0,'bad GIF header or oversized dimensions rejected');
+ }
+ const mime=JSON.parse(JSON.stringify(dumped.data));mime.blobs[0].__blobMime_blob='image/png';assert.ok(ctx.analyzeAssetIntegrity(mime).errors.length>0);
 });

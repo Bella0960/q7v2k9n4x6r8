@@ -336,11 +336,14 @@ html[data-workbench-appearance] .appearance-v4 .content{margin-bottom:var(--maom
 .appearance-v4 input,.appearance-v4 textarea{border-radius:0!important;box-shadow:none!important}
 .appearance-v4 input:focus,.appearance-v4 textarea:focus{border-bottom:1px solid #666!important;box-shadow:none!important;outline:none!important}
 
+/* V2 tools show the selected surface only; direct Settings entry is unchanged. */
+html[data-workbench-appearance-panel="global"] [data-wb-domain="desktop"],
+html[data-workbench-appearance-panel="desktop"] [data-wb-domain="global"]{display:none!important}
 </style>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <link rel="stylesheet" href="../shared/css/color-mode.css">
 <link rel="stylesheet" href="../shared/css/settings-tools-dark.css">
-<script>if(new URLSearchParams(location.search).get("workbench")==="1")document.documentElement.setAttribute("data-workbench-appearance","");</script>
+<script>(function(){var params=new URLSearchParams(location.search);if(params.get("workbench")!=="1")return;document.documentElement.setAttribute("data-workbench-appearance","");var panel=params.get("panel");if(panel==="global"||panel==="desktop")document.documentElement.dataset.workbenchAppearancePanel=panel;})();</script>
 <script src="../shared/js/appearance-runtime.js"></script>
 </head>
 <body>
@@ -356,8 +359,8 @@ html[data-workbench-appearance] .appearance-v4 .content{margin-bottom:var(--maom
   </div>  <main class="content">
 
     <!-- 图标样式 -->
-    <div class="group-title"><span>01 / THEME</span><small>ICON STYLE</small></div>
-    <section class="card">
+    <div class="group-title" data-wb-domain="desktop"><span>01 / THEME</span><small>ICON STYLE</small></div>
+    <section class="card" data-wb-domain="desktop">
       <div class="row" id="rowGlass" data-style="glass">
         <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2.5 4 6 6.5 6 9.5a6 6 0 0 1-12 0C6 9.5 9.5 7 12 3z"/></svg></div>
         <div class="row-main">
@@ -377,8 +380,8 @@ html[data-workbench-appearance] .appearance-v4 .content{margin-bottom:var(--maom
     </section>
 
     <!-- 独立主题切换：不影响图标、壁纸等原有外观配置 -->
-    <div class="group-title"><span>02 / APPEARANCE</span><small>INTERFACE THEME</small></div>
-    <section class="card theme-picker" aria-label="界面主题">
+    <div class="group-title" data-wb-domain="global"><span>02 / APPEARANCE</span><small>INTERFACE THEME</small></div>
+    <section class="card theme-picker" data-wb-domain="global" aria-label="界面主题">
       <div class="row theme-row" id="themeClassicOption" data-theme-value="classic" role="button" tabindex="0" aria-label="切换经典极简主题">
         <div class="theme-thumb theme-thumb-classic" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="row-main">
@@ -396,13 +399,13 @@ html[data-workbench-appearance] .appearance-v4 .content{margin-bottom:var(--maom
         <span class="row-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
       </div>
     </section>
-    <div class="wallpaper-actions" style="margin-top: 10px;">
+    <div class="wallpaper-actions" data-wb-domain="desktop" style="margin-top: 10px;">
       <button type="button" class="btn btn-secondary" id="customizeLiquidGlassBtn">自定义主屏幕图标 · 透明度 / 色调</button>
     </div>
 
     <!-- 壁纸 -->
-    <div class="group-title"><span>03 / WALLPAPER &amp; ICONS</span><small>IMAGE ARCHIVE</small></div>
-    <section class="card">
+    <div class="group-title" data-wb-domain="desktop"><span>03 / WALLPAPER &amp; ICONS</span><small>IMAGE ARCHIVE</small></div>
+    <section class="card" data-wb-domain="desktop">
       <div class="wallpaper-preview" id="wallpaperPreviewBox">
         <div class="wallpaper-empty" id="wallpaperEmptyText">当前：纯白默认</div>
       </div>
@@ -443,6 +446,11 @@ html[data-workbench-appearance] .appearance-v4 .content{margin-bottom:var(--maom
 
 <script>
 (function () {
+  var workspacePanel=document.documentElement.dataset.workbenchAppearancePanel;
+  if(workspacePanel==='global'||workspacePanel==='desktop'){
+    document.querySelector('.v4-hero h1').textContent=workspacePanel==='global'?'全局外观':'桌面外观';
+    document.querySelector('.v4-index').textContent='WORKBENCH / APPEARANCE';
+  }
   var WALLPAPER_KEY = 'home_custom_wallpaper';
   var ICON_BG_KEY = 'home_custom_icon_bg';
   var ICON_STYLE_KEY = 'home_icon_style';
@@ -561,7 +569,7 @@ html[data-workbench-appearance] .appearance-v4 .content{margin-bottom:var(--maom
       return '';
     });
   }
-  renderWallpaper();
+  if(document.documentElement.dataset.workbenchAppearancePanel!=='global')renderWallpaper();
 
   // 高清壁纸：小图直接保存原始文件；大图以高清尺寸编码，绝不逐轮缩成模糊小图。
   function compressImage(file) {

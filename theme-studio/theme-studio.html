@@ -14,6 +14,8 @@
   <link rel="stylesheet" href="../shared/css/mobile-fit.css">
   <link rel="stylesheet" href="./studio.css?v=2">
   <link rel="stylesheet" href="./studio-editorial.css">
+  <script>if(new URLSearchParams(location.search).get("workbench")==="1")document.documentElement.dataset.workbenchV2="1";</script>
+  <link rel="stylesheet" href="./studio-editor-v2.css">
   <script defer src="../shared/js/workbench-preview-window.js"></script>
   <script defer src="../shared/js/workbench-safe-slider.js"></script>
   <script defer src="./studio.js?v=2"></script>
@@ -31,7 +33,7 @@
     </header>
     <section class="preview-area" aria-label="实时预览">
       <div class="edition-head"><div class="edition-number" aria-hidden="true"><span id="editionIndex">01</span><small>CHAPTER /<br>DESIGN</small></div><div class="edition-name"><p class="edition-en" id="editionEnglish">Index.</p><p class="edition-cn" id="editionChinese">聊天主页</p></div><span class="edition-mark">Mao.</span></div>
-      <div class="preview-caption"><span>草稿预览</span>
+      <div class="preview-caption"><span>草稿预览</span><small class="direct-edit-hint">轻触预览中的部位</small>
         <span id="previewLabel">聊天主页</span>
       </div>
       <div class="preview-switch" id="previewSwitch" hidden>
@@ -70,8 +72,8 @@
           </div>
           <div class="mock-messages chat-stage" id="mockMessages">
             <p class="mock-message-date">今天 09:41</p>
-            <div class="mock-bubble-row partner msg-row received"><span class="mock-bubble-avatar msg-avatar">A</span><div class="mock-bubble msg-bubble">你看窗外，今天很安静。</div></div>
-            <div class="mock-bubble-row mine msg-row sent"><div class="mock-bubble msg-bubble">嗯，阳光刚刚好。</div><span class="mock-bubble-avatar msg-avatar">我</span></div>
+            <div class="mock-bubble-row partner msg-row received"><span class="mock-bubble-avatar msg-avatar" aria-label="角色头像"></span><div class="mock-bubble msg-bubble">你看窗外，今天很安静。</div></div>
+            <div class="mock-bubble-row mine msg-row sent"><div class="mock-bubble msg-bubble">嗯，阳光刚刚好。</div><span class="mock-bubble-avatar msg-avatar" aria-label="我的头像"></span></div>
           </div>
           <div class="mock-composer input-dock"><span class="mock-add">[ + ]</span><div class="mock-input input-capsule">Write something…</div><span class="mock-send-pair">[ GEN | <span class="mock-send send-icon-btn">SEND</span> ]</span></div>
         </section>
@@ -85,7 +87,8 @@
     <main class="editor" id="editor">
       <div class="section-heading"><div><small id="panelSubtitle">布局与配色</small><h2 id="panelTitle">聊天列表</h2></div><button type="button" id="restoreDraft">还原草稿</button></div>
       <div class="scope" id="bubbleScopeRow" hidden><label for="bubbleScope">应用范围</label><select id="bubbleScope"><option value="global">全部角色</option></select></div>
-      <div class="studio-component-links" id="studioComponentLinks" hidden><a href="message-cards.html">消息组件 / 独立编辑</a><a href="../beauty/beauty.html?workbench=1&amp;panel=visual">高级气泡参数</a></div>
+      <div class="studio-component-links" id="studioComponentLinks" hidden><a href="message-cards.html?workbench=1&amp;from=workspace&amp;kind=myAvatarFrame">头像框与动态气泡 · 消息组件</a><a href="../beauty/beauty.html?workbench=1&amp;panel=visual">高级气泡参数</a></div>
+      <nav id="editSectionRail" class="edit-section-rail" aria-label="快速定位编辑部位" hidden></nav>
       <div id="editorFields" class="fields"></div>
       <div class="subsection image-panel" id="imagePanel">
         <div class="subsection-head"><h3>图片素材</h3><small>支持上传 · 可随时移除</small></div>
