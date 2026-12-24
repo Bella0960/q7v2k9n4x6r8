@@ -274,9 +274,9 @@
                 var size = blob.size;
 
                 // Opt-in safe local image writers avoid unsupported native Blob writes on some WebKit ports.
-                // R21 PNG/JPEG/WebP uploads opt in; other chat-media and existing Blob records stay unchanged.
-                var compatible = (opts.ownerType === 'theme-studio' || (opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
-                    /^image\/(png|jpeg|webp)$/.test(mimeType);
+                // R21 PNG/JPEG/WebP and live-background GIF uploads opt in; existing Blob records stay unchanged.
+                var compatible = (opts.ownerType === 'theme-studio' || (opts.ownerType === 'live-background-staging' && type === 'image') || (opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
+                    (/^image\/(png|jpeg|webp)$/.test(mimeType) || (opts.ownerType === 'live-background-staging' && type === 'image' && mimeType === 'image/gif'));
                 return (compatible ? blob.arrayBuffer() : Promise.resolve(blob)).then(function(payload) {
                 return _openDB().then(function (db) {
                     return new Promise(function (resolve) {
@@ -411,7 +411,7 @@
                         var payload = blobRec.blob;
                         if (blobRec.blobStorage === 'bytes-v1') {
                             if (!(payload instanceof ArrayBuffer) || payload.byteLength !== assetRec.size ||
-                                !/^image\/(png|jpeg|webp)$/.test(blobRec.mimeType || '') || blobRec.mimeType !== assetRec.mimeType) {
+                                !/^image\/(png|jpeg|webp|gif)$/.test(blobRec.mimeType || '') || blobRec.mimeType !== assetRec.mimeType) {
                                 resolve({ok:false,error:{code:_ERR.CORRUPT_DATA,message:'invalid compatible image payload',retryable:false}});return;
                             }
                             payload = new Blob([payload], {type:blobRec.mimeType});

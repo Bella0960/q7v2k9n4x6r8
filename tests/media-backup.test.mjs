@@ -318,8 +318,8 @@ function buildCtxFull(opts) {
         'base64DecodedLength', 'uniqueStrings',
         'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
-        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
-        'musicBackupPendingClear','musicBackupBlockedMessage','musicBackupContainsInternal','musicBackupExclusive','doExport','doExportLocked'
+        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'liveBackgroundAssetRefs', 'liveBackgroundAssetsComplete', 'liveImageHeaderValid', 'verifyLiveBackgroundContent', 'analyzeBackupMedia',
+        'musicBackupBlobEncoded','musicBackupPendingClear','musicBackupBlockedMessage','musicBackupContainsInternal','musicBackupExclusive','doExport','doExportLocked'
     ];
     const fnSrcs = fnNames.map(n => extractFunction(backupSrc, n));
     const ctxSrc = varSrcs.concat(fnSrcs).join('\n');
@@ -927,4 +927,15 @@ test('11 Theme Studio and R21 byte-backed images plus original Blob survive exac
  const old=restored.blobs.find(r=>r.assetId==='legacy');
  assert.ok(old.blob instanceof SandboxBlob);assert.deepEqual([...old.blob._data],[...legacy]);
  const wrong=JSON.parse(JSON.stringify(dumped.data));wrong.blobs.find(r=>r.assetId==='theme').mimeType='image/jpeg';assert.ok(ctx.analyzeAssetIntegrity(wrong).errors.length>0);
+});
+
+test('12 live GIF byte-backed asset exports and restores exact binary data and ref', async()=>{
+ clearAllDBs(); const ctx=buildCtxFull(),def=ctx.IDB_TARGETS.find(t=>t.db==='maomao-assets'),db=registerDB('maomao-assets',def.version,def.stores),store=name=>def.stores.find(x=>x.store===name);
+ const gif=Uint8Array.from(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64')), assetId='as_'+'B'.repeat(32), ownerId='MAO-AAAAAAAAAAAA::role-a';
+ await injectRecords(db,'assets',store('assets'),[{assetId,size:gif.length,mimeType:'image/gif',type:'image'}]);
+ await injectRecords(db,'blobs',store('blobs'),[{assetId,blob:gif.buffer,blobStorage:'bytes-v1',mimeType:'image/gif'}]);
+ await injectRecords(db,'refs',store('refs'),[{assetId,ownerType:'live-background',ownerId,refs:[{ownerType:'live-background',ownerId}]}]);
+ const dump=await ctx.dumpDatabase('maomao-assets',def.version,def.stores);assert.ok(!dump.atomicExportFailed);assert.equal(dump.data.blobs[0].__blobMime_blob,'image/gif');assert.deepEqual([...Buffer.from(dump.data.blobs[0].blob,'base64')],[...gif]);assert.equal(ctx.analyzeAssetIntegrity(dump.data).errors.length,0);
+ registerDB('maomao-assets-gif-restored',def.version,def.stores);const result=await ctx.restoreDatabase('maomao-assets-gif-restored',def.version,def.stores,dump.data);assert.equal(result.skipped,0);
+ const restored=openDbs['maomao-assets-gif-restored']._data;assert.deepEqual([...new Uint8Array(restored.blobs[0].blob)],[...gif]);assert.equal(restored.blobs[0].mimeType,'image/gif');assert.equal(restored.refs[0].ownerId,ownerId);
 });

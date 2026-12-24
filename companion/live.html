@@ -201,7 +201,7 @@ button{cursor:pointer;border:0;background:none}
 .bubble.gift-msg .utext{color:#ffd98a}
 
 /* ============ 飘心层 ============ */
-.heart-layer{position:absolute;inset:0;pointer-events:none;z-index:30;overflow:hidden}
+.heart-layer{position:absolute;inset:0;pointer-events:none;z-index:15;overflow:hidden}
 .heart-fly{
   position:absolute;bottom:80px;right:24px;
   width:22px;height:22px;
@@ -215,7 +215,7 @@ button{cursor:pointer;border:0;background:none}
 }
 
 /* ============ 礼物特效：从下往上飘，渐隐 ============ */
-.gift-layer{position:absolute;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.gift-layer{position:absolute;inset:0;pointer-events:none;z-index:16;overflow:hidden}
 .gift-pop{
   position:absolute;left:50%;bottom:120px;
   transform:translateX(-50%);
@@ -343,6 +343,8 @@ button{cursor:pointer;border:0;background:none}
 .bg-item{position:relative}
 </style>
   <script src="../shared/js/phone/phone_storage.js"></script>
+  <script src="../shared/js/phone/storage/repository.js"></script>
+  <script src="../shared/js/phone/storage/media-repository.js"></script>
   <script src="../shared/js/phone/phone_api.js?v=r55"></script>
 <script src="../shared/js/phone/role-worldbook-bindings.js"></script>
 <script src="../shared/js/phone/worldbook-trigger-policy.js"></script>
@@ -351,9 +353,36 @@ button{cursor:pointer;border:0;background:none}
 <script src="../shared/js/safe-area.js"></script>
 <style>
 @media (max-width:768px) {
-  .live-room { height:var(--mao-viewport-height,100dvh); }
+  .live-room { width:100%;max-width:none;height:var(--mao-viewport-height,100dvh);height:min(100dvh,var(--mao-viewport-height,100dvh)); }
 }
 
+/* The global Home Indicator hit footprint occupies 16–20px + safe inset.
+   The original 10px footer clearance let the footprint overlap the bottom
+   10px of controls; reserve the existing global 24px band when enabled.
+   When hidden or the indicator is not mounted, the original safe inset wins. */
+.live-controls{
+  flex:none;
+  padding-bottom:max(calc(10px + env(safe-area-inset-bottom,0px)),var(--maomao-home-indicator-comment-bottom,0px));
+}
+.gift-panel,.bg-panel{
+  padding-bottom:max(calc(18px + env(safe-area-inset-bottom,0px)),var(--maomao-home-indicator-comment-bottom,0px));
+}
+/* A long host name may not claim space reserved for the fixed action group. */
+.host-chip{flex:1 1 0;min-width:0}
+.gift-sheet,.bg-sheet{top:0;bottom:auto;height:var(--live-overlay-height,100dvh);max-height:100%;}
+.gift-panel,.bg-panel{max-height:100%;overflow-y:auto;overscroll-behavior:contain;}
+/* Composited gift/heart visuals must stay below interactive header/footer and
+   never receive input even on transformed/filter descendants. Closed sheets
+   are excluded from hit testing; retain native tap/click semantics. */
+.heart-layer *, .gift-layer *{pointer-events:none!important;}
+.gift-sheet:not(.open),.bg-sheet:not(.open){visibility:hidden;pointer-events:none;}
+.gift-sheet.open,.bg-sheet.open{visibility:visible;pointer-events:auto;}
+.top-bar button,.live-controls button,.gift-sheet button,.bg-sheet button,
+.gift-sheet-mask,.bg-sheet-mask{touch-action:manipulation;}
+/* Keep all hit targets in place while either sheet reveals. */
+.bg-panel,.gift-panel{animation:liveBgReveal .22s ease-out both;}
+@keyframes liveBgReveal{from{opacity:.45;}to{opacity:1;}}
+@media(prefers-reduced-motion:reduce){.bg-panel,.gift-panel{animation:none;}}
 html.live-suspended .stage-dust i,html.live-suspended .live-dot,html.live-suspended .host-halo{animation-play-state:paused;}
 </style>
 </head>
@@ -393,7 +422,7 @@ html.live-suspended .stage-dust i,html.live-suspended .live-dot,html.live-suspen
     <div class="host-halo"></div>
     <div class="portrait-wrap"><div class="host-portrait" id="hostPortrait">?</div><div class="live-badge">LIVE</div></div>
     <div class="host-title" id="roomTitle">今晚慢慢聊</div>
-    <div class="room-tag">PRIVATE ROOM</div>
+    <div class="room-tag">PRIVATE ROOM</div><select id="chooseHost" hidden aria-label="选择主播角色" style="margin-top:10px;max-width:80%;background:#25212d;color:#fff;padding:8px"></select>
   </section>
 
   <!-- 弹幕流 -->
@@ -423,7 +452,7 @@ html.live-suspended .stage-dust i,html.live-suspended .live-dot,html.live-suspen
   </footer>
 
   <!-- 礼物面板 -->
-  <div class="gift-sheet" id="giftSheet">
+  <div class="gift-sheet" id="giftSheet" inert>
     <div class="gift-sheet-mask" id="giftMask"></div>
     <div class="gift-panel">
       <div class="gift-panel-title"><span>送个小礼物</span><span>本地互动 · 不消耗 API</span></div>
@@ -432,7 +461,7 @@ html.live-suspended .stage-dust i,html.live-suspended .live-dot,html.live-suspen
   </div>
 
   <!-- 背景面板 -->
-  <div class="bg-sheet" id="bgSheet">
+  <div class="bg-sheet" id="bgSheet" inert>
     <div class="bg-sheet-mask" id="bgMask"></div>
     <div class="bg-panel">
       <div class="bg-panel-title">直播间背景</div>
@@ -449,9 +478,10 @@ html.live-suspended .stage-dust i,html.live-suspended .live-dot,html.live-suspen
 const $=id=>document.getElementById(id);
 
 /* ========== 数据读取：当前角色 ========== */
+const explicitRole=(()=>{try{const p=new URLSearchParams(location.search);return p.has('roleId')?p.get('roleId'):p.has('id')?p.get('id'):null;}catch(e){return null;}})();
 function readCurrentCharacter(){
   try{
-    const cid=localStorage.getItem('phone_current_contact')||'';
+    const cid=explicitRole!==null?explicitRole:localStorage.getItem('phone_current_contact')||'';
     const list=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');
     if(Array.isArray(list)&&list.length){
       const me=list.find(x=>String(x.id||'')===String(cid));
@@ -467,13 +497,11 @@ const me=readCurrentCharacter();
 const ROOM_TITLES=['今晚慢慢聊','把日常调成静音','只留一点点光','在晚风里坐一会儿','陪你度过今晚'];
 let viewerBase=128;
 const ROOM_STATE_KEY='maomao_live_room_state_v1';
-function liveAccountId(){
-  try{
-    const scoped=window.__MAO_ACCOUNT_SCOPE__;
-    const meta=document.querySelector('meta[name="mao-account-id"]')?.content;
-    return String((scoped&&scoped.ready===true&&scoped.accountId)||meta||'local');
-  }catch(e){return 'local'}
-}
+const entryScope=window.__MAO_ACCOUNT_SCOPE__||null;
+const entryMeta=document.querySelector('meta[name="mao-account-id"]')?.content||'';
+const entryAccount=String(entryScope?.accountId||entryMeta||'local');
+function liveIdentityCurrent(){const scope=window.__MAO_ACCOUNT_SCOPE__||null,meta=document.querySelector('meta[name="mao-account-id"]')?.content||'';if(!entryScope&&!entryMeta)return !scope&&!meta;return !!entryScope&&scope===entryScope&&scope.ready===true&&String(scope.accountId||'')===entryAccount&&meta===entryAccount;}
+function liveAccountId(){return entryAccount;}
 function liveRoomId(){return liveAccountId()+'::'+(me.id||'guest')}
 function readRoomState(){
   const fallback={followed:false,likes:0};
@@ -530,8 +558,8 @@ function renderHost(){
   }
   $('roomTitle').textContent=pick(ROOM_TITLES);
 }
-renderHost();
-
+if(liveIdentityCurrent())renderHost();
+if(!me.id||!liveIdentityCurrent()){const chooser=$('chooseHost');chooser.hidden=!liveIdentityCurrent();chooser.append(new Option('选择主播角色',''));let roles=[];try{if(liveIdentityCurrent())roles=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');}catch(e){}for(const role of Array.isArray(roles)?roles:[])if(role?.id)chooser.append(new Option(role.name||'未命名角色',String(role.id)));chooser.addEventListener('change',()=>{if(chooser.value){const u=new URL(location.href);u.searchParams.set('roleId',chooser.value);u.searchParams.delete('id');location.replace(u.href);}});for(const id of ['followBtn','likeBtn','giftBtn','messageInput','bgBtn','shareBtn'])$(id).disabled=true;$('roomTitle').textContent=liveIdentityCurrent()?'先选择一个角色进入直播间':'登录状态已变化，请返回重新进入';$('hostNameTop').textContent='选择主播';}
 /* ========== 弹幕渲染 ========== */
 const stream=$('chatStream');
 const NAME_COLORS=['#ffb199','#9bd1ff','#c9b1ff','#a8e6a1','#ffd98a','#ff9ec6'];
@@ -580,7 +608,11 @@ function passerbyEnter(){
 }
 
 /* ========== 飘心 ========== */
+const visualTimers=new Set();
+function visualLater(fn,delay){if(!roomVisible())return;const id=setTimeout(()=>{visualTimers.delete(id);if(roomVisible())fn();},delay);visualTimers.add(id);}
+function clearEphemeralVisuals(){for(const id of visualTimers)clearTimeout(id);visualTimers.clear();$('heartLayer').replaceChildren();$('giftLayer').replaceChildren();$('likeBtn').classList.remove('liked');clearTimeout($('toast')._timer);$('toast').classList.remove('show');}
 function spawnHeart(big){
+  if(!roomVisible())return;
   const layer=$('heartLayer');
   const h=document.createElement('div');
   h.className='heart-fly';
@@ -588,8 +620,8 @@ function spawnHeart(big){
   h.style.setProperty('--r',(rand(-35,35))+'deg');
   if(big){h.style.width='34px';h.style.height='34px'}
   h.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12c-2 4.3-9.5 9-9.5 9z"/></svg>';
-  layer.append(h);
-  setTimeout(()=>h.remove(),2700);
+  if(layer.children.length>=24)return;layer.append(h);
+  visualLater(()=>h.remove(),2700);
 }
 
 /* ========== 礼物 ========== */
@@ -608,7 +640,7 @@ function renderGiftGrid(){
 }
 renderGiftGrid();
 $('giftGrid').addEventListener('click',e=>{
-  const btn=e.target.closest('[data-gift]');if(!btn)return;
+  const btn=e.target.closest('[data-gift]');if(!btn||!roomVisible()||!$('giftSheet').classList.contains('open'))return;
   const g=GIFTS.find(x=>x.key===btn.dataset.gift);
   closeGiftSheet();
   // 公屏礼物消息
@@ -618,13 +650,16 @@ $('giftGrid').addEventListener('click',e=>{
   const pop=document.createElement('div');
   pop.className='gift-pop';
   pop.innerHTML='<div class="gift-icon">'+g.icon+'</div><div class="gift-info"><div class="gift-from">你 送给 '+esc(me.name)+'</div><div class="gift-name">'+g.key+' × 1</div></div>';
-  layer.append(pop);
-  setTimeout(()=>pop.remove(),2500);
+  if(layer.children.length<6){layer.append(pop);visualLater(()=>pop.remove(),2500);}
   // 飘一批心
-  for(let i=0;i<6;i++)setTimeout(()=>spawnHeart(true),i*180);
+  for(let i=0;i<6;i++)if(visualTimers.size<40)visualLater(()=>spawnHeart(true),i*180);
 });
-function openGiftSheet(){$('giftSheet').classList.add('open')}
-function closeGiftSheet(){$('giftSheet').classList.remove('open')}
+function syncLiveOverlay(){if(!roomVisible())return;const h=Math.round(window.visualViewport?.height||window.innerHeight||document.documentElement.clientHeight);if(h>0)document.documentElement.style.setProperty('--live-overlay-height',h+'px');}
+function setLiveSheet(name,open){const sheet=$(name);sheet.inert=!open;sheet.classList.toggle('open',open);}
+function openGiftSheet(){if(!roomVisible())return;$('messageInput').blur();closeBgSheet();syncLiveOverlay();setLiveSheet('giftSheet',true);}
+window.addEventListener('resize',syncLiveOverlay);window.visualViewport?.addEventListener('resize',syncLiveOverlay);
+
+function closeGiftSheet(){setLiveSheet('giftSheet',false)}
 $('giftBtn').addEventListener('click',openGiftSheet);
 $('giftMask').addEventListener('click',closeGiftSheet);
 
@@ -634,6 +669,7 @@ function renderLikeCount(){
 }
 renderLikeCount();
 $('likeBtn').addEventListener('click',()=>{
+  if(!roomVisible())return;
   likeTotal++;
   renderLikeCount();
   writeRoomState({likes:likeTotal});
@@ -648,6 +684,7 @@ function renderFollowState(){
 }
 renderFollowState();
 $('followBtn').addEventListener('click',()=>{
+  if(!roomVisible())return;
   followed=!followed;
   renderFollowState();
   writeRoomState({followed:followed});
@@ -671,7 +708,7 @@ function leaveRoom(){
 }
 $('backBtn').addEventListener('click',leaveRoom);
 $('closeBtn').addEventListener('click',leaveRoom);
-$('shareBtn').addEventListener('click',()=>toast('链接已复制，快去分享吧'));
+$('shareBtn').addEventListener('click',async()=>{if(!roomVisible())return;try{if(!navigator.clipboard?.writeText)throw Error('UNAVAILABLE');const url=new URL(location.pathname,location.origin);url.searchParams.set('roleId',me.id);await navigator.clipboard.writeText(url.href);if(roomVisible())toast('房间地址已复制，仅对应本机角色可进入');}catch(e){if(roomVisible())toast('无法复制房间地址，请稍后重试');}});
 
 /* ========== 在线人数波动 ========== */
 function tickViewer(){
@@ -681,8 +718,11 @@ function tickViewer(){
 /* ========== 路人自动发言调度 ========== */
 // Only synthetic room visuals pause; real user interactions and replies retain
 // their existing lifecycle. One viewer interval and one passerby timeout maximum.
-let viewerTimer=null,passerbyTimer=null,roomPageHidden=false;
-function roomVisible(){return !roomPageHidden&&document.visibilityState!=='hidden';}
+let viewerTimer=null,passerbyTimer=null,roomPageHidden=false,bgReady=false;
+let pendingTurn=null,pausedReply=false;
+function cancelHostReply(){if(!pendingTurn)return;const turn=pendingTurn;pendingTurn=null;clearTimeout(turn.timer);turn.controller?.abort();pausedReply=true;}
+
+function roomVisible(){return !!me.id&&liveIdentityCurrent()&&!roomPageHidden&&document.visibilityState!=='hidden';}
 function schedulePasserby(){
   if(!roomVisible()||passerbyTimer!==null)return;
   passerbyTimer=setTimeout(()=>{
@@ -718,15 +758,18 @@ function syncRoomVisuals(){
   const active=roomVisible();
   document.documentElement.classList.toggle('live-suspended',!active);
   if(active){
+    syncLiveOverlay();
+    if(pausedReply){pausedReply=false;toast('离开直播间时已停止待回复，请继续发送弹幕');}
     if(viewerTimer===null)viewerTimer=setInterval(()=>{if(roomVisible())tickViewer();},3500);
     schedulePasserby();
   }else{
     if(viewerTimer!==null)clearInterval(viewerTimer);
     viewerTimer=null;
     if(passerbyTimer!==null)clearTimeout(passerbyTimer);
-    passerbyTimer=null;
+    passerbyTimer=null;clearEphemeralVisuals();cancelHostReply();
   }
   roomIntro.forEach(syncIntro);
+  if(bgReady){if(active)applyBg(readBg());else stopBackgroundVisuals();}
 }
 document.addEventListener('visibilitychange',syncRoomVisuals);
 window.addEventListener('pagehide',()=>{roomPageHidden=true;syncRoomVisuals();});
@@ -747,66 +790,40 @@ syncRoomVisuals();
 })();
 
 /* ========== 用户发弹幕 → AI 主播回应 ========== */
-let aiPending=false;
 $('commentForm').addEventListener('submit',e=>{
   e.preventDefault();
   const v=$('messageInput').value.trim();
-  if(!v)return;
+  if(!v||!roomVisible())return;
+  if(pendingTurn){toast('主播正在回复，草稿已保留');return;}
   pushBubble({name:'你',text:v,type:'me'});
   $('messageInput').value='';
   scheduleHostReply(v);
 });
 
 function scheduleHostReply(userText){
-  if(aiPending)return;
-  aiPending=true;
-  const account=liveAccountId();
-  setTimeout(()=>callHostAI(userText,account),rand(900,1800));
+  if(pendingTurn||!roomVisible())return;
+  const turn={account:liveAccountId(),role:me.id,controller:new AbortController(),timer:null};
+  pendingTurn=turn;turn.timer=setTimeout(()=>{turn.timer=null;callHostAI(userText,turn);},rand(900,1800));
 }
-
-async function callHostAI(userText,account){
-  const stillHere=()=>liveAccountId()===account && readCurrentCharacter().id===me.id;
+async function callHostAI(userText,turn){
+  const stillHere=()=>pendingTurn===turn&&!turn.controller.signal.aborted&&roomVisible()&&liveAccountId()===turn.account&&readCurrentCharacter().id===turn.role;
   try{
     if(!stillHere())return;
     const cfg=window.PhoneAPI?.resolveChatConfig(localStorage);
-    if(!me.id || !cfg?.apiKey){
-      pushBubble({text:'主播暂未连接回复服务',type:'system'});
-      return;
-    }
-    const prompt=window.PhoneContext?.prepareAppPrompt(me.id,'companion-live',
-      '\n你正在直播间里担任主播。以角色口吻回应观众，中文一到两句。');
-    if(!prompt?.ok){
-      pushBubble({text:'暂时无法读取主播人设',type:'system'});
-      return;
-    }
-    const verifyDispatch=()=>{
-      if(!stillHere())throw new Error('CONTEXT_TARGET_CHANGED');
-      prompt.verify();
-    };
-    const recent=[...stream.querySelectorAll('.bubble')].slice(-6).map(b=>b.textContent).join('\n');
+    if(!me.id||!cfg?.apiKey||!cfg?.baseUrl){pushBubble({text:'主播暂未连接回复服务',type:'system'});return;}
+    const prompt=window.PhoneContext?.prepareAppPrompt(me.id,'companion-live','\n你正在虚构直播间担任主播。根据角色人设与已经发生的互动，以角色自己的口吻自然回应观众，一到两句；不要声称听见真实音频或看见真实视频，不编造真实观众。');
+    if(!prompt?.ok){pushBubble({text:'暂时无法读取主播人设',type:'system'});return;}
+    const verifyDispatch=()=>{if(!stillHere())throw new Error('CONTEXT_TARGET_CHANGED');prompt.verify();};
+    const recent=[...stream.querySelectorAll('.bubble.me,.bubble.host')].slice(-6).map(b=>b.textContent).join('\n');
     verifyDispatch();
-    const text=(await window.PhoneAPI.complete({
-      verifyDispatch,
-      apiConfig:cfg,
-      messages:[
-        {role:'system',content:prompt.text},
-        {role:'user',content:'观众刚发了一条弹幕：「'+userText+'」\n最近弹幕：\n'+recent+'\n请以主播身份回应。'}
-      ],
-      temperature:.85,
-      maxTokens:160,
-      onDiagnostic:()=>{}
-    })).trim();
-    verifyDispatch();
-    if(text)pushBubble({name:me.name,text,type:'host'});
-  }catch(e){
-    if(stillHere() && e?.message!=='CONTEXT_TARGET_CHANGED')pushBubble({text:'主播回复暂不可用，请稍后再试',type:'system'});
-  }finally{
-    aiPending=false;
-  }
+    const text=(await window.PhoneAPI.complete({verifyDispatch,signal:turn.controller.signal,usageContext:{feature:'live',roleId:turn.role},apiConfig:cfg,messages:[{role:'system',content:prompt.text},{role:'user',content:'观众刚发了一条弹幕：「'+userText+'」\n最近双方弹幕：\n'+recent+'\n请以主播身份回应。'}],temperature:.85,maxTokens:160,onDiagnostic:()=>{}})).trim();
+    verifyDispatch();if(text)pushBubble({name:me.name,text,type:'host'});
+  }catch(e){if(stillHere()&&e?.message!=='CONTEXT_TARGET_CHANGED')pushBubble({text:'主播回复暂不可用，请稍后再试',type:'system'});}
+  finally{if(pendingTurn===turn)pendingTurn=null;}
 }
 
 /* ========== 背景自定义 ========== */
-const BG_KEY='maomao_live_bg_v1';
+const BG_KEY='maomao_live_bg_v1',BG_SCOPED_KEY='maomao_live_bg_v2';
 const BG_PRESETS=[
   {key:'neon',name:'霓虹紫',css:''},
   {key:'sunset',name:'粉橙',css:'radial-gradient(120% 60% at 50% -10%,#5a2040 0%,transparent 55%),radial-gradient(90% 50% at 85% 110%,#6b3020 0%,transparent 60%),linear-gradient(180deg,#2a1525 0%,#1a1020 100%)'},
@@ -814,15 +831,59 @@ const BG_PRESETS=[
   {key:'mint',name:'青绿',css:'radial-gradient(120% 60% at 50% -10%,#1a4a4a 0%,transparent 55%),radial-gradient(90% 50% at 85% 110%,#2a3a5a 0%,transparent 60%),linear-gradient(180deg,#10202a 0%,#0a1520 100%)'},
   {key:'rose',name:'玫瑰金',css:'radial-gradient(120% 60% at 50% -10%,#4a2030 0%,transparent 55%),radial-gradient(90% 50% at 85% 110%,#3a2a4a 0%,transparent 60%),linear-gradient(180deg,#251520 0%,#150f18 100%)'},
 ];
-function applyBg(bg){
-  const root=document.querySelector('.live-room');
-  if(!bg)return;
-  if(bg.type==='image'&&bg.data){
-    root.style.setProperty('--stage-bg','url('+bg.data+') center/cover no-repeat, #14101f');
-  }else{
-    const p=BG_PRESETS.find(x=>x.key===bg.key);
-    root.style.setProperty('--stage-bg',p?p.css:'');
+const backgroundRepo=window.PhoneStorage?.repository?.media?.();
+let bgEpoch=0,bgPaintEpoch=0,bgUrl=null,bgCancelDecode=null,bgWriteBusy=false;
+function backgroundCurrent(token){return roomVisible()&&liveAccountId()===token.account&&readCurrentCharacter().id===token.role&&token.epoch===(token.paint?bgPaintEpoch:bgEpoch);}
+function stopBackgroundVisuals(){bgEpoch++;bgPaintEpoch++;if(bgCancelDecode){bgCancelDecode();bgCancelDecode=null;}if(bgUrl){bgUrl.revoke();bgUrl=null;}document.querySelector('.live-room').style.removeProperty('--stage-bg');}
+async function applyBg(bg){
+  const root=document.querySelector('.live-room'),token={account:liveAccountId(),role:me.id,epoch:++bgPaintEpoch,paint:true};if(!roomVisible())return;
+  if(bgUrl){bgUrl.revoke();bgUrl=null;}
+  if(bg?.type==='asset'&&bg.assetId&&backgroundRepo){root.style.removeProperty('--stage-bg');try{const r=await backgroundRepo.toObjectUrl(bg.assetId);if(!r.ok)throw Error('background unavailable');if(!backgroundCurrent(token)||readBg().assetId!==bg.assetId){r.value.revoke();return;}bgUrl=r.value;root.style.setProperty('--stage-bg','url("'+bgUrl.url+'") center/cover no-repeat, #14101f');}catch(e){if(backgroundCurrent(token))toast('背景资源暂不可读取，原记录保留');}return;}
+  if(bg?.type==='image'&&typeof bg.data==='string'&&/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(bg.data)){root.style.setProperty('--stage-bg','url("'+bg.data+'") center/cover no-repeat, #14101f');}
+  else{const p=BG_PRESETS.find(x=>x.key===bg?.key);root.style.setProperty('--stage-bg',p?p.css:'');}
+}
+function validateBackground(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);img.onload=img.onerror=null;img.removeAttribute('src');URL.revokeObjectURL(url);bgCancelDecode=null;if(ok)resolve();else reject(Error('图片无法解码或尺寸过大'));};const timer=setTimeout(()=>finish(false),8000);bgCancelDecode=()=>finish(false);img.onload=()=>finish(img.naturalWidth>0&&img.naturalHeight>0&&img.naturalWidth<=8192&&img.naturalHeight<=8192&&img.naturalWidth*img.naturalHeight<=24000000);img.onerror=()=>finish(false);img.src=url;});}
+function readLegacyGif(file){return new Promise((resolve,reject)=>{const reader=new FileReader();let done=false;const finish=value=>{if(done)return;done=true;bgCancelDecode=null;reader.onload=reader.onerror=reader.onabort=null;if(value)resolve(value);else reject(Error('GIF读取未完成'));};bgCancelDecode=()=>{try{reader.abort();}catch(e){}finish(null);};reader.onload=()=>finish(reader.result);reader.onerror=reader.onabort=()=>finish(null);reader.readAsDataURL(file);});}
+// Share the existing account media/backup lock so a full or scoped restore
+// cannot delete a staged asset before the local background pointer commits.
+function withBackgroundLock(room,fn){const account=liveAccountId();if(localStorage.getItem('music_clear_journal_v1')!=null)throw Error('另一个媒体操作待恢复');if(navigator.locks?.request)return navigator.locks.request('maomao:music-clear-v1:'+account,{mode:'exclusive',ifAvailable:true},lock=>{if(!lock||!liveIdentityCurrent()||liveAccountId()!==account||localStorage.getItem('music_clear_journal_v1')!=null)throw Error('正在备份或清理媒体');return fn(true);});return fn(false);}
+async function releaseBackground(asset,ownerType,ownerId){if(!asset||!backgroundRepo)return;try{await backgroundRepo.removeRef(asset,ownerType,ownerId);await backgroundRepo.removeAsset(asset);}catch(e){}}
+async function uploadBackground(file){
+ if(bgWriteBusy||!roomVisible())return;
+ if(!file||!file.size||!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>8*1024*1024){toast('请选择8MB以内的JPG、PNG、WebP或GIF图片');return;}
+ if(!backgroundRepo){toast('本机图片存储不可用，旧背景保留');return;}
+ bgWriteBusy=true;$('bgBtn').disabled=true;const token={account:liveAccountId(),role:me.id,epoch:++bgEpoch},room=liveRoomId(),expected=JSON.stringify(readBg()),stage=room+':'+Date.now()+':'+Math.random().toString(36).slice(2);
+ const sameOwner=()=>liveIdentityCurrent()&&liveAccountId()===token.account&&readCurrentCharacter().id===token.role;
+ const current=()=>backgroundCurrent(token)&&JSON.stringify(readBg())===expected;
+ try{await validateBackground(file);if(!current())return;
+ await withBackgroundLock(room,async locked=>{
+  if(!current())return;
+  let asset=null,formal=false,committed=false;
+  const commit=async next=>{if(!current())return;if(!saveBg(next))throw Error('背景未能保存');committed=true;const old=JSON.parse(expected);await applyBg(readBg());if(roomVisible()){closeBgSheet();toast('背景已更换');}
+   if(locked&&old?.type==='asset'&&old.assetId!==next.assetId&&sameOwner()&&readBg().assetId!==old.assetId)await releaseBackground(old.assetId,'live-background',room);};
+  try{
+   // Without a shared lock there is no safe cross-storage commit. Keep the
+   // original bounded local-only mode rather than race the backup database.
+   if(!locked){if(file.size>2*1024*1024)throw Error('当前浏览器只支持2MB以内的本机背景');const data=await readLegacyGif(file);await commit({type:'image',data});return;}
+   const stored=await backgroundRepo.putBlob(file,{type:'image',mimeType:file.type,ownerType:'live-background-staging',ownerId:stage,binaryStorage:'bytes-v1'});
+   // GIF also uses bytes-v1. Never publish a fallback pointer after a failed
+   // shared IDB transaction: WebKit may still be aborting it, so old refs stay intact.
+   if(!stored.ok)throw Error(stored.error?.message||'图片保存失败');
+   asset=stored.value.assetId;if(!current())return;
+   const link=await backgroundRepo.addRef(asset,'live-background',room);if(!link.ok)throw Error('图片引用保存失败');formal=link.value.added;
+   if(!current())return;
+   // Re-read the actual blob before committing its cross-storage pointer.
+   const read=await backgroundRepo.getBlob(asset);if(!read.ok||read.value.size!==file.size)throw Error('图片保存校验失败');
+   await commit({type:'asset',assetId:asset});
+  }finally{
+   if(asset&&sameOwner()){
+    if(formal&&!committed&&readBg().assetId!==asset)await releaseBackground(asset,'live-background',room);
+    await releaseBackground(asset,'live-background-staging',stage);
+   }
   }
+ });
+ }catch(e){if(roomVisible()&&sameOwner()){console.warn('[live-background] save failed',e?.message||'unavailable');toast('背景未能保存，旧背景保留');}}
+ finally{bgWriteBusy=false;$('bgBtn').disabled=!liveIdentityCurrent()||!me.id;}
 }
 function renderBgGrid(){
   const grid=$('bgGrid');
@@ -833,28 +894,23 @@ function renderBgGrid(){
   grid.innerHTML=html;
   const saved=readBg();
   grid.querySelectorAll('[data-bg]').forEach(b=>b.classList.toggle('active',saved.key===b.dataset.bg&&saved.type==='preset'));
-  grid.querySelectorAll('[data-bg]').forEach(b=>b.addEventListener('click',()=>{
-    saveBg({type:'preset',key:b.dataset.bg});applyBg({type:'preset',key:b.dataset.bg});closeBgSheet();toast('背景已切换');
+  grid.querySelectorAll('[data-bg]').forEach(b=>b.addEventListener('click',async()=>{
+    if(bgWriteBusy||!roomVisible()||!$('bgSheet').classList.contains('open'))return;bgWriteBusy=true;$('bgBtn').disabled=true;const room=liveRoomId(),account=liveAccountId(),role=me.id;try{await withBackgroundLock(room,async locked=>{if(!roomVisible()||liveAccountId()!==account||readCurrentCharacter().id!==role)return;const old=readBg(),next={type:'preset',key:b.dataset.bg};if(saveBg(next)){await applyBg(next);closeBgSheet();toast('背景已切换');if(locked&&old.type==='asset'&&old.assetId&&readBg().assetId!==old.assetId&&liveAccountId()===account&&readCurrentCharacter().id===role)await releaseBackground(old.assetId,'live-background',room);}else toast('背景未能保存，旧背景保留');});}catch(e){if(roomVisible())toast('背景未能保存，旧背景保留');}finally{bgWriteBusy=false;$('bgBtn').disabled=!liveIdentityCurrent()||!me.id;}
   }));
   $('bgUploadBtn').addEventListener('click',()=>$('bgUpload').click());
 }
-function readBg(){try{return JSON.parse(localStorage.getItem(BG_KEY)||'{}')}catch(e){return{}}}
-function saveBg(b){try{localStorage.setItem(BG_KEY,JSON.stringify(b))}catch(e){}}
-function openBgSheet(){$('bgSheet').classList.add('open');renderBgGrid()}
-function closeBgSheet(){$('bgSheet').classList.remove('open')}
+function readBg(){try{const all=JSON.parse(localStorage.getItem(BG_SCOPED_KEY)||'{}');return all[liveRoomId()]||JSON.parse(localStorage.getItem(BG_KEY)||'{}');}catch(e){return{};}}
+function saveBg(b){try{const all=JSON.parse(localStorage.getItem(BG_SCOPED_KEY)||'{}');all[liveRoomId()]=b;const raw=JSON.stringify(all);localStorage.setItem(BG_SCOPED_KEY,raw);return localStorage.getItem(BG_SCOPED_KEY)===raw;}catch(e){return false;}}
+function openBgSheet(){if(!roomVisible())return;$('messageInput').blur();closeGiftSheet();syncLiveOverlay();renderBgGrid();setLiveSheet('bgSheet',true)}
+function closeBgSheet(){setLiveSheet('bgSheet',false)}
 $('bgBtn').addEventListener('click',openBgSheet);
 $('bgMask').addEventListener('click',closeBgSheet);
-$('bgUpload').addEventListener('change',e=>{
-  const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>{saveBg({type:'image',data:r.result});applyBg({type:'image',data:r.result});closeBgSheet();toast('背景已更换');};
-  r.readAsDataURL(f);
-});
-// 恢复上次背景
-applyBg(readBg());
+$('bgUpload').addEventListener('change',e=>{const file=e.target.files[0];e.target.value='';if(file)uploadBackground(file);});
+// 恢复上次背景（只在可见时获取资源）
+bgReady=true;applyBg(readBg());
 
 /* ========== 开场 ========== */
-pushBubble({text:'欢迎来到 '+esc(me.name)+' 的直播间',type:'system'});
+if(me.id)pushBubble({text:'欢迎来到 '+esc(me.name)+' 的直播间',type:'system'});
 introLater(()=>passerbyEnter(),400);
 introLater(()=>passerbyChat(),900);
 introLater(()=>passerbyChat(),1500);

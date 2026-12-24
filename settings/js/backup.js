@@ -533,7 +533,8 @@
             // 对最终写入备份的数据再做一次跨库媒体配对检查
             //（音频目录、封面引用、图片 assets/refs/blobs、字体预设）。
             var mediaReport = analyzeBackupMedia(snap, dbData);
-            var allMediaErrors = uniqueStrings(mediaDbErrors.concat(mediaReport.errors));
+            var liveHashErrors = await verifyLiveBackgroundContent(snap, dbData, exportAccountId);
+            var allMediaErrors = uniqueStrings(mediaDbErrors.concat(mediaReport.errors, liveHashErrors));
             var backupComplete = dbWarnings.length === 0 && allSkipped.length === 0
                 && !hasAudioMeta && missingAudioIds.length === 0 && missingMusicMedia.length === 0
                 && allMediaErrors.length === 0;
@@ -972,7 +973,7 @@
                 // WebKit Blob preparation fails. Export through the existing Blob caps and format.
                 if (storeDef.store === 'blobs' && rawValue && rawValue.blobStorage === 'bytes-v1') {
                     if (!(rawValue.blob instanceof ArrayBuffer) || !rawValue.blob.byteLength ||
-                        !/^image\/(png|jpeg|webp)$/.test(rawValue.mimeType || '')) {
+                        !/^image\/(png|jpeg|webp|gif)$/.test(rawValue.mimeType || '')) {
                         skipped.push({id:idForReport,reason:'兼容图片二进制损坏',bytes:0});idx++;continue;
                     }
                     rawValue=Object.assign({},rawValue,{blob:new Blob([rawValue.blob],{type:rawValue.mimeType})});
@@ -1236,7 +1237,7 @@
                                     var mimeKey = '__blobMime_' + f;
                                     var mime = value[mimeKey] || value.format || 'application/octet-stream';
                                     if (storeName === 'blobs' && f === 'blob' && value.blobStorage === 'bytes-v1') {
-                                        if (!/^image\/(png|jpeg|webp)$/.test(mime) || (value.mimeType && value.mimeType!==mime)) throw new Error('invalid compatible image MIME');
+                                        if (!/^image\/(png|jpeg|webp|gif)$/.test(mime) || (value.mimeType && value.mimeType!==mime)) throw new Error('invalid compatible image MIME');
                                         value.mimeType=mime;value[f]=base64ToBytes(v).buffer;
                                     } else if (storeName === 'fonts' && f === 'bytes') {
                                         if (value.binaryStorage !== 'bytes-v1' || !packageFontMetaValid(value) ||
@@ -1425,6 +1426,86 @@
         return typeof value === 'string' && value.length >= 4
             && value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value);
     }
+    function liveBackgroundAssetRefs(raw) {
+        if (!raw) return [];
+        var map = JSON.parse(raw);
+        if (!map || typeof map !== 'object' || Array.isArray(map)) throw new Error('invalid live background map');
+        var refs = [];
+        Object.keys(map).forEach(function(key) {
+            var entry = map[key];
+            if (!entry || typeof entry !== 'object') throw new Error('invalid live background entry');
+            if (entry.type === 'asset') {
+                if (typeof entry.assetId !== 'string' || !/^as_[A-Z2-7]{32}$/.test(entry.assetId))
+                    throw new Error('invalid live background asset ID');
+                refs.push({id:entry.assetId,ownerId:key});
+            }
+        });
+        return refs;
+    }
+    function liveBackgroundAssetsComplete(raw, stores) {
+        var refs;
+        try { refs = liveBackgroundAssetRefs(raw); } catch(e) { return false; }
+        if (!refs.length) return true;
+        stores=stores||{};
+        var assets=Array.isArray(stores.assets)?stores.assets:[],blobs=Array.isArray(stores.blobs)?stores.blobs:[],links=Array.isArray(stores.refs)?stores.refs:[];
+        return refs.every(function(ref){
+            var meta=assets.find(function(x){return x&&x.assetId===ref.id;});
+            var blob=blobs.find(function(x){return x&&x.assetId===ref.id;});
+            var row=links.find(function(x){return x&&x.assetId===ref.id;});
+            if(!meta||meta.type!=='image'||!/^image\/(png|jpeg|webp|gif)$/.test(meta.mimeType||'')||!blob||!musicBackupBlobEncoded(blob.blob)||!row)return false;
+            var bytes=blob.blob.length/4*3-(blob.blob.endsWith('==')?2:blob.blob.endsWith('=')?1:0);
+            if(!Number.isSafeInteger(meta.size)||meta.size<=0||bytes!==meta.size)return false;
+            if(blob.mimeType&&blob.mimeType!==meta.mimeType)return false;
+            var entries=Array.isArray(row.refs)?row.refs:[row];
+            return entries.some(function(x){return x&&x.ownerType==='live-background'&&x.ownerId===ref.ownerId;});
+        });
+    }
+    // Asset IDs are SHA-256's first 20 bytes in the shared media repository.
+    // Length and MIME alone cannot detect a same-length corrupt backup.
+    function liveImageHeaderValid(bytes, mime) {
+        if (!bytes || bytes.length < 4) return false;
+        var ascii = function(start, count) { return String.fromCharCode.apply(null, Array.from(bytes.slice(start, start+count))); };
+        if (mime === 'image/png') return bytes.length >= 24 && bytes[0] === 137 && ascii(1,3)==='PNG' && bytes[4]===13 && bytes[5]===10 && bytes[6]===26 && bytes[7]===10;
+        if (mime === 'image/jpeg') return bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+        if (mime === 'image/gif') return bytes.length>=13 && /^(GIF87a|GIF89a)$/.test(ascii(0,6));
+        if (mime === 'image/webp') return bytes.length>=12 && ascii(0,4)==='RIFF' && ascii(8,4)==='WEBP';
+        return false;
+    }
+    async function verifyLiveBackgroundContent(snap, idb, account) {
+        var raw=snap&&snap.maomao_live_bg_v2;
+        if(raw==null)return [];
+        try {
+            var refs=liveBackgroundAssetRefs(raw),map=JSON.parse(raw),stores=idb&&idb['maomao-assets'];
+            var roomPrefix=(account||'local')+'::';
+            if(Object.keys(map).some(function(k){return k.indexOf(roomPrefix)!==0||k.length<=roomPrefix.length;}))
+                return ['直播背景属于其他账号，请切回原账号恢复；其他不含直播背景的分类可单独恢复'];
+            if(!liveBackgroundAssetsComplete(raw,stores))return ['直播背景原图、元数据或对应房间引用不完整'];
+            for(var key of Object.keys(map)){
+                var entry=map[key];
+                if(entry.type==='preset'){
+                    if(!['neon','sunset','midnight','mint','rose'].includes(entry.key))throw Error('预设无效');
+                    continue;
+                }
+                if(entry.type==='image'){
+                    var m=typeof entry.data==='string'&&entry.data.match(/^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]*={0,2})$/);
+                    if(!m||!base64PayloadValid(m[2])||base64DecodedLength(m[2])>2*1024*1024||!liveImageHeaderValid(base64ToBytes(m[2]),m[1]))throw Error('本机背景图片无效');
+                }else if(entry.type!=='asset')throw Error('背景类型无效');
+            }
+            var verified=new Set();
+            for(var ref of refs){
+                if(verified.has(ref.id))continue;
+                var meta=stores.assets.find(function(a){return a.assetId===ref.id;}),blob=stores.blobs.find(function(a){return a.assetId===ref.id;});
+                if(meta.size>8*1024*1024)throw Error('原图超过8MB');
+                var bytes=base64ToBytes(blob.blob);
+                if(!liveImageHeaderValid(bytes,meta.mimeType))throw Error('原图格式不一致');
+                var hex=await packageFontSha(bytes),alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',id='as_',acc=0,bits=0;
+                for(var i=0;i<40;i+=2){acc=(acc<<8)|parseInt(hex.slice(i,i+2),16);bits+=8;while(bits>=5){bits-=5;id+=alphabet[(acc>>>bits)&31];}}
+                if(id!==ref.id|| (meta.hash&&meta.hash!==id.slice(3)))throw Error('原图SHA-256不一致');
+                verified.add(ref.id);
+            }
+            return [];
+        }catch(e){return ['直播背景验证失败：'+e.message];}
+    }
     function backupMissingMusicImages(obj) {
         var data = obj && obj.data || {};
         var imageIds = [];
@@ -1437,6 +1518,7 @@
             });
         }
         if (data.music_background_asset_v1) imageIds.push(String(data.music_background_asset_v1));
+        if (!liveBackgroundAssetsComplete(data.maomao_live_bg_v2,obj.indexedDB&&obj.indexedDB['maomao-assets'])) return true;
         if (!imageIds.length) return false;
         var records = obj.indexedDB && obj.indexedDB['maomao-assets']
             && obj.indexedDB['maomao-assets'].blobs;
@@ -1527,7 +1609,7 @@
             var id = String(rec.assetId);
             if (rec.blobStorage === 'bytes-v1') {
                 var asset = assetMap[id];
-                if (!asset || !/^image\/(png|jpeg|webp)$/.test(rec.mimeType || '') ||
+                if (!asset || !/^image\/(png|jpeg|webp|gif)$/.test(rec.mimeType || '') ||
                     asset.mimeType !== rec.mimeType || (rec.__blobMime_blob && rec.__blobMime_blob !== rec.mimeType)) {
                     result.errors.push('兼容图片类型不一致：'+id);return;
                 }
@@ -1828,6 +1910,7 @@
             }
         }
         if (snap.music_background_asset_v1) coverRefs.push(String(snap.music_background_asset_v1));
+        if(!liveBackgroundAssetsComplete(snap.maomao_live_bg_v2,assetStores))result.errors.push('直播背景原图、元数据或对应房间引用不完整');
         coverRefs.forEach(function (id) {
             if (!assetBlobIds[id]) result.missingImages.push(id);
         });
@@ -2234,7 +2317,7 @@
                 toast('旧备份没有本地歌曲原始音频，已禁止恢复，避免覆盖现有歌曲'); return;
             }
             if (backupMissingMusicImages(obj)) {
-                toast('备份缺少音乐自定义封面或背景原图，已阻止恢复以保护原素材'); return;
+                toast('备份缺少音乐封面或自定义背景原图（音乐／直播），已阻止恢复以保护原素材'); return;
             }
 
             // B04-05：恢复前校验全部数据。此步骤在任何 confirm、恢复点写入
@@ -2245,7 +2328,7 @@
                 toast(backupValidationMessage(payloadReport)); return;
             }
             var hashAccountId = currentAccountId();
-            var packageHashErrors = await verifyPackageFontHashes(obj.indexedDB);
+            var packageHashErrors = (await verifyPackageFontHashes(obj.indexedDB)).concat(await verifyLiveBackgroundContent(obj.data, obj.indexedDB, hashAccountId));
             if (currentAccountId() !== hashAccountId) {
                 toast('校验期间账号已切换，已取消恢复'); return;
             }

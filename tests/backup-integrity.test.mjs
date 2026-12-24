@@ -328,7 +328,7 @@ const EXTRACT_FUNCTIONS = [
     'base64PayloadValid', 'base64DecodedLength', 'uniqueStrings',
     'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
-        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
+        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'liveBackgroundAssetRefs', 'liveBackgroundAssetsComplete', 'liveImageHeaderValid', 'verifyLiveBackgroundContent', 'analyzeBackupMedia',
     'validateBackupPayload', 'backupValidationMessage',
     'base64ToBytes', 'base64ToBlob', 'blobToBase64', 'idbOpen',
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
