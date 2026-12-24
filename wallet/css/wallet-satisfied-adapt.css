@@ -88,6 +88,15 @@ body {
   }
 }
 
+@media (max-width: 599px) {
+  /* 系统已绘制状态栏，不额外叠加 44px 假状态栏。
+     保留原导航按钮区 44px 和真实安全区；同时适用钱包、银行卡与账单。 */
+  .ios-nav {
+    min-height: calc(44px + max(8px, env(safe-area-inset-top, 0px)));
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+  }
+}
+
 @media (max-width: 360px) {
   .wallet-main-card {
     margin: 12px;

@@ -76,6 +76,8 @@
 
   /* 真机全屏：系统状态栏由操作系统绘制，不再预留额外的 50px 假状态栏空白。 */
   @media (max-width: 480px) {
+    /* Keep the phone canvas white if Safari exposes it after the file picker. */
+    body { background-color: #FFFFFF; }
     .phone-mockup > .status-bar { display: none !important; }
     .wb-topbar { padding-top: max(12px, env(safe-area-inset-top, 0px)) !important; }
   }

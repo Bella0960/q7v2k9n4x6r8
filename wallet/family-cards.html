@@ -85,6 +85,13 @@ button,a{font:inherit}
 .toast{position:absolute;left:50%;bottom:28px;transform:translate(-50%,10px);opacity:0;pointer-events:none;transition:.2s;background:#111;color:#fff;border-radius:99px;padding:10px 15px;font-size:10px;white-space:nowrap;z-index:40;max-width:calc(100% - 30px);overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-height:620px){.phone-mockup{height:calc(100dvh - 12px);border-radius:32px}.topbar{padding-top:calc(8px + env(safe-area-inset-top,0px))}.hero{padding:15px}.hero h1{font-size:26px}}
+/* Real phone/tablet viewport only. Desktop keeps the previous presentation. */
+@media(max-width:768px){
+  body{background:var(--paper)}
+  .phone-mockup{width:100%;height:100vh;height:100dvh;border:0;border-radius:0;box-shadow:none}
+  .stage{padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))}
+}
+
 </style>
 </head>
 <body>
@@ -324,12 +331,45 @@ button,a{font:inherit}
   });
   document.getElementById('backBtn').addEventListener('click', function () {
     if (history.length > 1) history.back();
-    else if (window.MaoRoleLinks) MaoRoleLinks.go('wallet.html');
-    else location.href = 'wallet.html';
+    else if (window.MaoRoleLinks) MaoRoleLinks.go('wallet-satisfied-v1.html');
+    else location.href = 'wallet-satisfied-v1.html';
   });
-  document.getElementById('refreshBtn').addEventListener('click', function () {
+  // Explicit refresh is a recovery boundary, not a recurring history scan.
+  // A role-scoped wallet is the inspected role's wallet, never the user's
+  // incoming gifts. Only real persisted unclaimed R21 actions may be replayed.
+  document.getElementById('refreshBtn').addEventListener('click', async function () {
+    var scope = window.__MAO_ACCOUNT_SCOPE__;
+    if (!scope?.ready || window.MaoWalletScope?.scoped || !api) { render(); toast('卡包已刷新'); return; }
+    var btn = this;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var recovered = 0;
+    function ownerCurrent() { return window.__MAO_ACCOUNT_SCOPE__ === scope && scope.ready === true; }
+    try {
+      var roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+      if (!Array.isArray(roles)) roles = [];
+      for (var role of roles) {
+        if (!ownerCurrent()) return;
+        if (!role || !role.id) continue;
+        var rows;
+        try { rows = JSON.parse(localStorage.getItem('chat_history_' + String(role.id)) || '[]'); }
+        catch (_) { continue; }
+        if (!Array.isArray(rows)) continue;
+        for (var message of rows) {
+          if (!ownerCurrent()) return;
+          // A missing already-accepted ledger cannot safely reconstruct prior
+          // spending history. It must not be silently recreated as new funds.
+          if (message?.type !== 'family' || !message.familyWallet || message.accepted === true ||
+              api.linkedCard(role.id, message)) continue;
+          if (api.recordLinkedMessage(role.id, message)) recovered++;
+        }
+        await new Promise(function(resolve){setTimeout(resolve,0);});
+      }
+    } catch (_) {}
+    finally { btn.disabled = false; }
+    if (!ownerCurrent()) return;
     render();
-    toast('卡包已刷新');
+    toast(recovered ? '已恢复 ' + recovered + ' 张待领取卡片' : '卡包已刷新');
   });
   window.addEventListener('pageshow', render);
   render();

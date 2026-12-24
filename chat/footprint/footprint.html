@@ -269,6 +269,11 @@
   .avatar.placeholder img { display: none; }
   .cal-roles .avatar.placeholder { font-size: 14px; }
 
+  /* 本页导航下方给返回热区留出独立空间；原三图标与交互保持不变。 */
+  :root { --mao-home-bar-bottom: calc(-11px + env(safe-area-inset-bottom, 0px)); --mao-home-bar-hit-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); }
+  .bottom-nav { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); height: calc(70px + env(safe-area-inset-bottom, 0px)); }
+  .page { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+
   /* ================= 真机（窄屏）全屏适配 =================
      shared/css/mobile-fit.css 只接管 .phone-mockup / .phone / .app-frame，
      本页外壳类名是 .app，这里自己补一段等价规则，
@@ -289,13 +294,13 @@
     .cal-header, .detail-top { padding-top: max(env(safe-area-inset-top, 0px), 10px); }
     /* 底部导航避让 Home Indicator */
     .bottom-nav {
-      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4px);
-      height: calc(60px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+      height: calc(66px + env(safe-area-inset-bottom, 0px));
     }
     /* 页面底部留白要给加高后的导航让位 */
-    .page { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+    .page { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
     /* toast 位置避开加高的导航 */
-    .toast { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+    .toast { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); }
   }
   /* Character-specific JSON footprints: readable on 375/390/430px phones. */
   .fp-generation-status { padding: 0 22px 10px; color: #666; font-size: 11px; line-height: 1.65; }
