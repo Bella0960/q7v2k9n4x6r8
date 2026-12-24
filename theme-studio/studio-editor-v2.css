@@ -134,3 +134,5 @@ html[data-workbench-v2][data-code-mode="1"] #previewSurface[data-native-messages
 
 html[data-workbench-v2][data-code-mode="1"] .edit-section-rail{position:static}
 html[data-workbench-v2] .css-exchange textarea{scroll-margin-top:0}
+
+.studio-interface-entry{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;margin:5px 0 9px;background:#ececec;border-radius:9px;color:#333;text-decoration:none;min-height:44px;font:13px serif}.studio-interface-entry small{font:10px serif;color:#777}.studio-interface-entry[hidden]{display:none!important}

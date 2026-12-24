@@ -968,6 +968,7 @@
         window.MAOMAOV21Beauty.apply(runtime);
       }
       if(window.MaoBeautyCSS&&runtime)window.MaoBeautyCSS.install(runtime);
+      if(window.MaoChatInterfaceSkin&&runtime)window.MaoChatInterfaceSkin.install(runtime);
       applySettingsBackground();
     }
     if (document.readyState === 'complete') applySettingsClients();
