@@ -84,3 +84,18 @@ html[data-card-decoration-workspace] .card-decoration-rail button{border-radius:
 html[data-card-decoration-workspace] .card-decoration-rail button[aria-pressed=true]{background:#e1e1e1;color:#333333}
 html[data-card-decoration-workspace] #cardSample .mao-decor-preview.chat-avatar-mini{width:82px;height:82px}
 html[data-card-decoration-workspace] .card-preview{background:#f7f7f7}
+
+/* Local style-code exchange, folded by default; same quiet editor layout. */
+.card-exchange-body{padding:4px 0 15px;min-width:0}
+.card-exchange-body label{display:block;color:#777;font:11px var(--serif);margin-bottom:8px}
+.card-exchange-body textarea{display:block;width:100%;max-width:100%;min-height:145px;resize:vertical;box-sizing:border-box;padding:10px 8px;border:1px solid #d7d7d7;border-radius:0;background:transparent;color:#333;font:12px/1.7 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}
+.card-exchange-body textarea:focus,.card-exchange-body textarea:focus-visible{outline:none;box-shadow:none;border-color:#777}
+.card-exchange-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin-top:8px}
+.card-exchange-actions button{min-height:44px;border-bottom:1px solid #d0d0d0;font:12px var(--serif);color:#444;text-align:left;padding:4px 0;white-space:normal}
+#cardCodeStatus{color:#444;margin-top:7px;min-height:12px}
+@media(max-width:360px){.card-exchange-body textarea{padding-inline:7px}.card-exchange-actions{gap:4px 9px}}
+
+html[data-card-workbench] #mao-card-preview{cursor:pointer}
+html[data-card-workbench] #mao-card-preview:focus-visible{outline:1px solid #888;outline-offset:3px}
+html[data-card-workbench] #cardSample{pointer-events:auto}
+html[data-card-workbench] #cardPreviewHint{white-space:normal;text-align:right;line-height:1.4}

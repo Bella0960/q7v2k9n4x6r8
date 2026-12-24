@@ -21,10 +21,10 @@
 <div class="cw-preview-layout"><div class="cw-vertical-label">DESKTOP / ACTUAL STYLE</div><div class="cw-preview" id="cwPreview" aria-label="组件实时样式预览"></div></div>
 </section>
 <div class="cw-status-row"><span id="cwEditState">未保存</span><a href="../desktop/widgets.html?from=widget-studio" id="cwPlacementLink">桌面挂件管理</a></div>
-<details class="cw-section" open><summary><span>01</span>形式与内容</summary><div class="cw-fields">
+<details class="cw-section"><summary><span>01</span>形式与内容</summary><div class="cw-fields">
 <label for="cwName">作品名</label><input id="cwName" maxlength="30" autocomplete="off">
-<label for="cwTemplate">构图</label><select id="cwTemplate"><option value="split">图文组合</option><option value="text">纯文字</option><option value="photo">照片</option></select>
-<label for="cwCols">尺寸</label><select id="cwCols"><option value="2">2 × 2</option><option value="4">4 × 2</option></select>
+<label for="cwTemplate">构图</label><select id="cwTemplate"><optgroup label="图文编排"><option value="split">图文组合</option><option value="text">纯文字</option><option value="photo">照片</option><option value="photo-overlay">照片题签</option></optgroup><optgroup label="文字与记事"><option value="quote">摘句</option><option value="memo">手记</option></optgroup><optgroup label="实时时间"><option value="clock">时钟</option><option value="date">日期</option><option value="calendar">日历</option></optgroup></select>
+<label for="cwCols">尺寸</label><select id="cwCols"><option value="2">小 · 2 × 2</option><option value="4">中 · 4 × 2</option><option value="4x4">大 · 4 × 4</option></select>
 <label for="cwTitle">标题</label><input id="cwTitle" maxlength="40" placeholder="写下标题" autocomplete="off">
 <label for="cwCaption">标注</label><input id="cwCaption" maxlength="60" placeholder="日期或说明" autocomplete="off">
 <label for="cwBody">文字</label><textarea id="cwBody" maxlength="160" rows="3" placeholder="写下想保留的文字"></textarea>
@@ -36,14 +36,25 @@
 </div></details>
 <details class="cw-section"><summary><span>03</span>纸面与文字</summary><div class="cw-fields">
 <label for="cwBackground">纸面颜色</label><input type="color" id="cwBackground">
+<label for="cwBackgroundOpacity">背景不透明度 %</label><input id="cwBackgroundOpacity" type="number" min="0" max="100" step="1" inputmode="numeric">
 <label for="cwColor">文字颜色</label><input type="color" id="cwColor">
 <label for="cwLine">边缘细线</label><input type="color" id="cwLine">
+<label for="cwBorderWidth">外边框 px</label><input id="cwBorderWidth" type="number" min="0" max="4" step="1" inputmode="numeric">
+<span>透明样式</span><div class="cw-image-actions"><button id="cwTransparent" type="button">[ 透明无边框 ]</button></div>
+<p class="cw-help">背景 0% 完全透明，外边框 0px 无边框。上传的透明 PNG 保留原透明区域。</p>
 <label for="cwAlign">文字对齐</label><select id="cwAlign"><option value="left">靠左</option><option value="center">居中</option><option value="right">靠右</option></select>
 <label for="cwTextSize">字号 px</label><input type="number" id="cwTextSize" min="10" max="18" step="1" inputmode="numeric">
 <label for="cwRadius">边角 px</label><input type="number" id="cwRadius" min="0" max="14" step="1" inputmode="numeric">
 <label for="cwPadding">留白 px</label><input type="number" id="cwPadding" min="4" max="16" step="1" inputmode="numeric">
 </div></details>
-<p class="cw-note">保存作品不会更改桌面。通过挂件管理主动添加到桌面；已在桌面的组件需移除后方可修改尺寸。仅静态图文，不运行后台动画。</p><p class="cw-note" id="cwNotice" role="status" aria-live="polite"></p>
+<details class="cw-section"><summary><span>04</span>样式代码</summary><div class="cw-code">
+<p class="cw-note">JSON 只包含样式、尺寸与模板，可交给 AI 修改后粘贴。名称、标题、文字、照片、账号和桌面位置不会导出或覆盖。</p>
+<textarea id="cwStyleCode" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="组件样式 JSON"></textarea>
+<div class="cw-code-actions"><button id="cwStyleGenerate" type="button">生成当前</button><button id="cwStyleCopy" type="button">复制代码</button><button id="cwStylePaste" type="button">载入草稿</button><button id="cwStyleImport" type="button">导入文件</button><button id="cwStyleExport" type="button">导出文件</button></div>
+<input id="cwStyleFile" type="file" accept=".json,.txt,application/json,text/plain" hidden>
+<output id="cwStyleState" role="status" aria-live="polite"></output>
+</div></details>
+<p class="cw-note">保存作品不会更改桌面。通过挂件管理主动添加到桌面；已在桌面的组件需移除后方可修改尺寸。日期、日历与时钟采用本机时间，仅可见时刷新；离开或隐藏即停止。</p><p class="cw-note" id="cwNotice" role="status" aria-live="polite"></p>
 </main>
 <footer class="cw-actions"><button id="cwRevert" type="button">还原草稿</button><button id="cwSave" type="button">[ 保存作品 ]</button><button id="cwPlace" type="button" disabled>前往添加</button></footer>
 </div></body></html>

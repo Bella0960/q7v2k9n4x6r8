@@ -7,7 +7,7 @@ try{
  await c.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});
  if(!u.pathname.endsWith('.html'))return r.continue();const resp=await r.fetch({maxRetries:2});const tags='<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/account/account-scope.js?v=2" data-mao-account-scope></script><script src="/shared/js/mao-account-scope.js?v=4&mao_rev='+server.release+'" data-mao-account-scope></script>';return r.fulfill({response:resp,body:(await resp.text()).replace(/<head\b[^>]*>/i,h=>h+tags)});});
  const p=await c.newPage();p.setDefaultTimeout(20000);
- await p.goto(server.origin+'/theme-studio/workbench.html');await p.locator('[data-select-area="chat"].object').tap();
+ await p.goto(server.origin+'/theme-studio/workbench.html?area=overview');await p.locator('[data-select-area="chat"].object').tap();
  await p.locator('[data-workbench-panel="chat-list"]').tap();await p.waitForURL('**/theme-studio/theme-studio.html?**');
  await p.locator('#edit-nameAlign').waitFor({state:'attached'});
  const before=await p.evaluate(()=>window.MAOMAOThemeStudio.read().list.nameAlign);

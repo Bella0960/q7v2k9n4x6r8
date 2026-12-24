@@ -99,8 +99,21 @@
       <div class="utilities">
         <button type="button" id="importButton">导入 JSON / CSS</button>
         <button type="button" id="exportCssButton">导出 CSS 变量</button>
+        <button type="button" id="openCssExchange">CSS 文本</button>
         <a href="../theme-store/theme-store.html">主题商城</a>
       </div>
+      <details class="css-exchange" id="cssExchange" aria-labelledby="cssExchangeTitle">
+        <summary><span id="cssExchangeTitle">CSS 变量</span><small>复制 / 粘贴</small></summary>
+        <p>复制给 AI 修改，直接把返回的 --ts-* 变量粘贴到下方。不包含聊天记录或图片；导入只更新草稿。</p>
+        <textarea id="cssExchangeText" aria-label="可复制和粘贴的 CSS 变量" spellcheck="false" autocapitalize="off" autocomplete="off" rows="6"></textarea>
+        <div class="css-exchange-actions">
+          <button type="button" id="copyCssText">复制代码</button>
+          <button type="button" id="refreshCssText">生成当前 CSS</button>
+          <button type="button" id="importCssText">导入到草稿</button>
+          <button type="button" id="downloadCssText">下载 CSS</button>
+        </div>
+        <output id="cssExchangeStatus" aria-live="polite"></output>
+      </details>
       <p class="explain">上方为当前聊天结构的草稿预览。调整只影响当前选中的区域，点击「应用」才保存；聊天记录、角色设定及其他应用不变。</p>
     </main>
     <footer class="actions">

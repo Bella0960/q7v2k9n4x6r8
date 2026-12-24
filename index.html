@@ -870,7 +870,7 @@
         var placedIds = new Set((currentLayout.pages||[]).flat().concat(currentLayout.dock||[]));
         var shelf = getShelf(), nodes = [];
         ids.forEach(function(id){ var node = placedIds.has(id) && defs.has(id) ? api.desktopNode(defs.get(id)) : api.placeholder(id); if(node){shelf.appendChild(node);nodes.push(node);} });
-        if(nodes.some(function(node){var picture=node.querySelector('[data-cw-asset]');return picture && picture.dataset.cwAsset;})) {
+        if(nodes.some(function(node){var picture=node.querySelector('[data-cw-asset]');return (picture && picture.dataset.cwAsset)||node.querySelector('[data-cw-live]');})) {
           var visibleAssets = api.watch();
           visibleAssets.attachShelf(shelf);
           nodes.forEach(function(node){visibleAssets.add(node);});

@@ -155,7 +155,7 @@
         var name=document.createElement('span');name.className='field-section-name';name.textContent=title;
         summary.append(number,name);section.append(summary);
         group=document.createElement('div');group.className='field-folder-grid';section.append(group);groups.set(title,group);
-        section.open=Object.hasOwn(opened,title)?opened[title]:groups.size===1;opened[title]=section.open;
+        section.open=Object.hasOwn(opened,title)?opened[title]:(!modern&&groups.size===1);opened[title]=section.open;
         section.addEventListener('toggle',function(){if(section.isConnected)opened[title]=section.open;});
         editor.append(section);
       }
@@ -445,7 +445,7 @@
   function exportJSON() {
     makeDownload('theme-studio.json',JSON.stringify(exportObject(),null,2),'application/json');
   }
-  function exportCSS() {
+  function serializeCSS() {
     var rows=['/* 主题工作台可重新导入的变量配置；不会执行陌生 CSS。 */',':root {'];
     ['list','detail'].forEach(function(group){
       Object.keys(api.SPECS[group]).forEach(function(key){
@@ -458,24 +458,48 @@
       rows.push('  --ts-bubble-'+api.cssKey(field[0])+': '+value+(field[2]==='number'?(field[6]||''):'')+';');
     });
     rows.push('}');
-    makeDownload('theme-studio.css',rows.join('\n'),'text/css');
+    return rows.join('\n');
   }
+  function exportCSS() {makeDownload('theme-studio.css',serializeCSS(),'text/css');}
+  function exchangeStatus(message){$('cssExchangeStatus').textContent=message;}
+  function refreshCssText(focus){
+    $('cssExchangeText').value=serializeCSS();
+    exchangeStatus('已生成当前草稿的变量，可以复制给 AI。');
+    if(focus){$('cssExchangeText').scrollIntoView({block:'center',behavior:'auto'});}
+  }
+  function copyCssText(){
+    var field=$('cssExchangeText'),value=field.value;
+    if(!value.trim()){exchangeStatus('还没有代码，请生成或粘贴 CSS。');return;}
+    function fallback(){field.focus();field.select();try{if(document.execCommand('copy')){exchangeStatus('已复制 CSS');return;}}catch(e){}exchangeStatus('代码已选中，长按即可复制。');}
+    if(navigator.clipboard?.writeText){navigator.clipboard.writeText(value).then(function(){exchangeStatus('已复制 CSS');},fallback);}else fallback();
+  }
+  function importCssText(){
+    try{var count=unpackImport($('cssExchangeText').value,'pasted.css');
+      drawFields();drawPreview();renderImageSlots();
+      exchangeStatus('已导入 '+count+' 项兼容变量到草稿，未应用。请切换各区域检查，再点「应用到聊天」。');
+      toast('已导入草稿，未应用');
+    }catch(error){exchangeStatus(error&&error.message||'导入失败，原草稿不变');}
+  }
+
   function unpackImport(text,filename) {
     if(text.length>65536)throw new Error('文件过大（最多 64KB）');
     if(/\.css$/i.test(filename)){
-      var found=0,match,regex=/--ts-(list|detail|bubble)-([a-z0-9-]+)\s*:\s*([^;{}]+);/gi;
+      text=text.replace(/\/\*[\s\S]*?\*\//g,' ');
+      if(text.includes('/*')||text.includes('*/'))throw new Error('CSS 注释没有闭合，草稿未变更');
+      var found=0,changes=[],match,regex=/--ts-(list|detail|bubble)-([a-z0-9-]+)\s*:\s*([^;{}]+);/gi;
       while((match=regex.exec(text))){
         var group=match[1].toLowerCase(),key=match[2].replace(/-([a-z])/g,function(_,c){return c.toUpperCase();});
         var defs=group==='bubble'?BUBBLE.map(function(p){return [p[0],p[2],p[4],p[5],p[3]];}):Object.keys(api.SPECS[group]).map(function(k){var s=api.SPECS[group][k];return [k,s[0],s[2],s[3],s[1]];});
         var d=defs.filter(function(def){return def[0]===key;})[0];if(!d)continue;
         var value=match[3].trim();
-        if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value)){drafts[group][key]=value;if(group==='bubble')bubbleDraftChanged=true;found++;}
-        else if(d[1]==='choice'&&d[2].includes(value)){drafts[group][key]=value;if(group==='bubble')bubbleDraftChanged=true;found++;}
+        if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value)){changes.push([group,key,value]);found++;}
+        else if(d[1]==='choice'&&d[2].includes(value)){changes.push([group,key,value]);found++;}
         else if(d[1]==='number'&&/^-?\d+(?:\.\d+)?(?:px|%)?$/.test(value)){
-          var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3]){drafts[group][key]=number;if(group==='bubble')bubbleDraftChanged=true;found++;}
+          var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3]){changes.push([group,key,number]);found++;}
         }
       }
       if(!found)throw new Error('未找到兼容的 --ts-* 变量，请使用 JSON 或工作台导出的 CSS');
+      changes.forEach(function(row){drafts[row[0]][row[1]]=row[2];if(row[0]==='bubble')bubbleDraftChanged=true;});return found;
     }else{
       var value=JSON.parse(text);
       if(value.format!=='maomao-theme-studio'||value.version!==1)throw new Error('主题格式不兼容');
@@ -517,6 +541,11 @@
   });
   $('exportButton').addEventListener('click',exportJSON);
   $('exportCssButton').addEventListener('click',exportCSS);
+  $('openCssExchange').addEventListener('click',function(){var panel=$('cssExchange');panel.open=true;panel.scrollIntoView({block:'start',behavior:'auto'});});
+  $('refreshCssText').addEventListener('click',function(){refreshCssText(false);});
+  $('copyCssText').addEventListener('click',copyCssText);
+  $('importCssText').addEventListener('click',importCssText);
+  $('downloadCssText').addEventListener('click',exportCSS);
   $('importButton').addEventListener('click',function(){$('importFile').click();});
   $('importFile').addEventListener('change',function(){
     var file=this.files&&this.files[0];if(!file)return;
@@ -553,6 +582,6 @@
   var entryParams=new URLSearchParams(location.search);
   if(entryParams.get('workbench')==='1'){var back=document.querySelector('a.back');if(back){back.href='workbench.html';back.setAttribute('aria-label','返回美化工作台');}}
   var requestedPanel=entryParams.get('panel');
-  populateScopes();loadBubble();setTab(['list','detail','bubble'].includes(requestedPanel)?requestedPanel:'list');
+  populateScopes();loadBubble();setTab(['list','detail','bubble'].includes(requestedPanel)?requestedPanel:'list');refreshCssText(false);
   if(window.MaoWorkbenchPreview)window.MaoWorkbenchPreview.install({preview:'#previewSurface',controls:'.preview-caption'});
 })();
