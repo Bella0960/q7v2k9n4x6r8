@@ -31,13 +31,14 @@ try{
   const picker=page.waitForEvent('filechooser');
   await page.locator('[data-icon-item="聊天"]').tap();
   await (await picker).setFiles({name:'qa-color-edges.png',mimeType:'image/png',buffer:Buffer.from(art,'base64')});
+  await page.locator("#desktopIconGlass.open [data-icon-glass-save]").tap();
   await page.getByText('「聊天」桌面图标已替换',{exact:true}).waitFor();
   const saved=()=>page.evaluate(()=>MAOMAOWallpaperStore.getByKey('home_icon_img_app_chat'));
   const original=await saved();
   assert.ok(original?.startsWith('data:image/'));
   await go('/index.html');
   const icon=page.locator('[data-drag="app_chat"] .app-icon');
-  await page.waitForFunction(()=>document.querySelector('[data-drag="app_chat"] .app-icon')?.style.backgroundImage.includes('data:image/'));
+  await page.waitForFunction(()=>document.querySelector('[data-drag="app_chat"] .app-icon')?.style.backgroundImage.includes('data:image/'), null, {polling:50});
   const theme=()=>page.locator('html').getAttribute('data-theme');
   const style=()=>page.locator('html').getAttribute('data-icon-style');
   const setButton=key=>page.locator('#liquidGlassControls .lg-style-grid [data-lg-style="'+key+'"]');
@@ -95,7 +96,7 @@ try{
   },picture);
   assert.ok(pixel[0][0]>175&&pixel[0][2]<85&&pixel[1][2]>175&&pixel[1][0]<85,JSON.stringify(pixel));
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>document.querySelector('[data-drag="app_chat"] .app-icon')?.style.backgroundImage.includes('data:image/'));
+  await page.waitForFunction(()=>document.querySelector('[data-drag="app_chat"] .app-icon')?.style.backgroundImage.includes('data:image/'), null, {polling:50});
   await ordinary();
   assert.equal(await saved(),original,'switching styles must not rewrite or re-upload the original');
   await openEditor();

@@ -20,7 +20,7 @@ function slice(from, to) {
 }
 
 const settingsBlock = slice('  var settingsSaveWarned = false;', '  function readStoredBookFallback(');
-const commentBlock = slice('  function saveReaderComment(comment) {', '  function getReaderRoles()');
+const commentBlock = slice('  function readStoredBookFallback(', '  function getReaderRoles()');
 
 function makeStore(seed = {}) {
   const raw = { ...seed };
@@ -47,6 +47,8 @@ function makeSandbox({ store, settings = {}, idbWorks = true, idbStore = {} }) {
     READER_BG_KEY: 'maomao_reader_bg_v1',
     READER_BG_MAX_CHARS: 1000,
     commentCache: Object.create(null),
+    readerAccountToken:()=> 'fixture-account',
+    seedBooks:[{id:'b1'}],books:[{id:'b1'}],idbGet:async()=>null,
     showToast: (m) => toasts.push(m),
     alert: (m) => alerts.push(m),
     idbPut: (name, value) => {
@@ -113,7 +115,7 @@ test('背景图超限：不写盘、给出尺寸原因', () => {
 test('段评：IndexedDB 可用时直接写 IDB 并进缓存', async () => {
   const store = makeStore();
   const { sb, idbStore } = makeSandbox({ store });
-  await sb.saveReaderComment({ id: 'b1|0|3|roleA', text: '写得好' });
+  await sb.saveReaderComment({ bookId:'b1', id: 'b1|0|3|roleA', text: '写得好' });
   assert.ok(idbStore['comments:b1|0|3|roleA'], 'comment must be persisted to IDB');
   assert.equal(sb.commentCache['b1|0|3|roleA'].text, '写得好');
 });
@@ -121,7 +123,7 @@ test('段评：IndexedDB 可用时直接写 IDB 并进缓存', async () => {
 test('段评：IDB 不可用时回落 localStorage 并进缓存', async () => {
   const store = makeStore();
   const { sb } = makeSandbox({ store, idbWorks: false });
-  await sb.saveReaderComment({ id: 'b1|0|4|roleA', text: '这一段很安静' });
+  await sb.saveReaderComment({ bookId:'b1', id: 'b1|0|4|roleA', text: '这一段很安静' });
   const saved = JSON.parse(store.raw.maomao_reader_comments_v1);
   assert.equal(saved.length, 1);
   assert.equal(saved[0].text, '这一段很安静');
@@ -134,7 +136,7 @@ test('段评：两条路径都失败时抛出可读原因，且不污染缓存',
   store.failWrites(true);
 
   await assert.rejects(
-    () => sb.saveReaderComment({ id: 'b1|0|5|roleA', text: '会失败' }),
+    () => sb.saveReaderComment({ bookId:'b1', id: 'b1|0|5|roleA', text: '会失败' }),
     (err) => {
       assert.ok(!/QuotaExceeded/.test(err.message), 'must not surface the raw DOM exception name');
       assert.ok(err.message.includes('没能保存'), 'must give an actionable reason');
@@ -147,8 +149,8 @@ test('段评：两条路径都失败时抛出可读原因，且不污染缓存',
 test('段评：同段同角色重写覆盖而不是重复堆积', async () => {
   const store = makeStore();
   const { sb } = makeSandbox({ store, idbWorks: false });
-  await sb.saveReaderComment({ id: 'b1|0|6|roleA', text: '第一版' });
-  await sb.saveReaderComment({ id: 'b1|0|6|roleA', text: '第二版' });
+  await sb.saveReaderComment({ bookId:'b1', id: 'b1|0|6|roleA', text: '第一版' });
+  await sb.saveReaderComment({ bookId:'b1', id: 'b1|0|6|roleA', text: '第二版' });
   const saved = JSON.parse(store.raw.maomao_reader_comments_v1);
   assert.equal(saved.length, 1);
   assert.equal(saved[0].text, '第二版');

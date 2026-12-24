@@ -38,6 +38,24 @@
         IMAGES: 'image_records' // keyPath: id; role/time indexed metadata only
     };
 
+  function validLiveVideoBytes(bytes){
+    if(!(bytes instanceof Uint8Array)||bytes.length<32||bytes.length>12*1024*1024)return false;
+    const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    let p=0,ftyp=false,moov=false,mdat=false,boxes=0;
+    while(p<bytes.length&&++boxes<=4096){
+      if(bytes.length-p<8)return false;
+      let n=d.getUint32(p),head=8;
+      const t=String.fromCharCode(...bytes.subarray(p+4,p+8));
+      if(n===1){if(bytes.length-p<16||d.getUint32(p+8)!==0)return false;n=d.getUint32(p+12);head=16;}
+      if(n===0){if(t!=='mdat')return false;n=bytes.length-p;}
+      if(n<head||n>bytes.length-p)return false;
+      if(t==='ftyp'){if(p!==0||n<head+8||(n-head)%4!==0)return false;ftyp=true;}
+      if(t==='moov')moov=n>head;
+      if(t==='mdat')mdat=n>head;
+      p+=n;
+    }
+    return p===bytes.length&&ftyp&&moov&&mdat;
+  }
     var _dbPromise = null;
 
     function _openDB() {
@@ -274,10 +292,15 @@
                 var size = blob.size;
 
                 // Opt-in safe local image writers avoid unsupported native Blob writes on some WebKit ports.
-                // R21 PNG/JPEG/WebP uploads opt in; other chat-media and existing Blob records stay unchanged.
-                var compatible = (opts.ownerType === 'theme-studio' || (opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
-                    (/^image\/(png|jpeg|webp)$/.test(mimeType) || (opts.ownerType === 'theme-studio' && (/^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion)Image$/.test(opts.ownerId)||/^theme-package-(?:capture|import):tp_[0-9a-f]{32}$/.test(opts.ownerId)) && mimeType === 'image/gif'));
-                return (compatible ? blob.arrayBuffer() : Promise.resolve(blob)).then(function(payload) {
+                // Preserve live background GIF byte storage; additionally admit only
+                // the exact existing decoration/package theme slots for GIFs.
+                var decorationGif=opts.ownerType==='theme-studio' && (/^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion)Image$/.test(opts.ownerId)||/^theme-package-(?:capture|import):tp_[0-9a-f]{32}$/.test(opts.ownerId));
+                var liveVideo = opts.livePhotoVideo === true && ((opts.ownerType === 'chat-message' && type === 'chat-media') || (opts.ownerType === 'moment-image' && type === 'video')) && /^video\/(mp4|quicktime)$/.test(mimeType) && mimeType === blob.type;
+                if (opts.livePhotoVideo === true && (!liveVideo || !blob.size || blob.size > 12*1024*1024 )) return {ok:false,error:{code:_ERR.VALIDATION_FAILED,message:'invalid live video'}};
+                var compatible = (opts.ownerType === 'theme-studio' || (opts.ownerType === 'moment-image' && type === 'image') || (opts.ownerType === 'live-background-staging' && type === 'image') || (opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&
+                    (/^image\/(png|jpeg|webp)$/.test(mimeType) || (mimeType === 'image/gif' && ((opts.ownerType === 'moment-image' && type === 'image') || (opts.ownerType === 'live-background-staging' && type === 'image') || decorationGif)));
+                return (compatible || liveVideo ? blob.arrayBuffer() : Promise.resolve(blob)).then(function(payload) {
+                if(liveVideo&&!validLiveVideoBytes(new Uint8Array(payload)))return {ok:false,error:{code:_ERR.VALIDATION_FAILED,message:'invalid live video container'}};
                 return _openDB().then(function (db) {
                     return new Promise(function (resolve) {
                         var tx = db.transaction([STORES.ASSETS, STORES.BLOBS, STORES.REFS], 'readwrite');
@@ -317,7 +340,7 @@
                                     size: size, ownerType: opts.ownerType, ownerId: opts.ownerId,
                                     createdAt: Date.now(), hash: hash
                                 });
-                                blobs.put(compatible ? {assetId:assetId,blob:payload,blobStorage:'bytes-v1',mimeType:mimeType} : { assetId: assetId, blob: blob });
+                                blobs.put(liveVideo ? {assetId:assetId,blob:payload,blobStorage:'live-video-bytes-v1',mimeType:mimeType} : compatible ? {assetId:assetId,blob:payload,blobStorage:'bytes-v1',mimeType:mimeType} : { assetId: assetId, blob: blob });
                             }
                             var refReq = refs.get(finalAssetId);
                             refReq.onsuccess = function () {
@@ -417,9 +440,13 @@
                             message: 'asset metadata exists but blob missing: ' + assetId, retryable: false } });
                     } else {
                         var payload = blobRec.blob;
-                        if (blobRec.blobStorage === 'bytes-v1') {
+                        if(blobRec.blobStorage==='live-video-bytes-v1'){
+                            if(!(payload instanceof ArrayBuffer)||payload.byteLength!==assetRec.size||!/^video\/(mp4|quicktime)$/.test(blobRec.mimeType||'')||blobRec.mimeType!==assetRec.mimeType||!validLiveVideoBytes(new Uint8Array(payload))){resolve({ok:false,error:{code:_ERR.CORRUPT_DATA,message:'invalid live video payload',retryable:false}});return;}
+                            payload=new Blob([payload],{type:blobRec.mimeType});
+                        } else if (blobRec.blobStorage === 'bytes-v1') {
                             if (!(payload instanceof ArrayBuffer) || payload.byteLength !== assetRec.size ||
-                                (!/^image\/(png|jpeg|webp)$/.test(blobRec.mimeType || '') && !(blobRec.mimeType==='image/gif' && compatibleDecorGif(payload))) || blobRec.mimeType !== assetRec.mimeType) {
+                                !/^image\/(png|jpeg|webp|gif)$/.test(blobRec.mimeType || '') || blobRec.mimeType !== assetRec.mimeType ||
+                                (blobRec.mimeType==='image/gif'&&assetRec.ownerType==='theme-studio'&&!compatibleDecorGif(payload))) {
                                 resolve({ok:false,error:{code:_ERR.CORRUPT_DATA,message:'invalid compatible image payload',retryable:false}});return;
                             }
                             payload = new Blob([payload], {type:blobRec.mimeType});

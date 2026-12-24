@@ -181,6 +181,15 @@
     return new Set(Array.isArray(list) ? list.map(String) : []);
   }
 
+  // A minimized simulated group call is a tab-local resume marker, never a media session.
+  var groupResumeKey='mao_group_call_resume_v1';
+  window.MaoGroupCallResume={
+    read:function(){try{var scope=window.__MAO_ACCOUNT_SCOPE__,r=JSON.parse(sessionStorage.getItem(groupResumeKey)||'null');
+      return scope?.ready&&r?.account===scope.accountId&&typeof r.cid==='string'&&/^group_call_[a-z0-9_]+$/.test(r.mid)&&['voice','video'].includes(r.mode)&&Number.isFinite(r.connectedAt)&&r.connectedAt<=Date.now()&&r.expiresAt>Date.now()&&r.expiresAt<=Date.now()+1800000&&typeof r.anchor==='string'?r:null;}catch(_){return null;}},
+    write:function(r){try{var scope=window.__MAO_ACCOUNT_SCOPE__;if(scope?.ready&&scope.accountId===r.account)sessionStorage.setItem(groupResumeKey,JSON.stringify(Object.assign({},r,{expiresAt:Date.now()+1800000})));}catch(_){}},
+    clear:function(mid){try{if(this.read()?.mid===mid)sessionStorage.removeItem(groupResumeKey);}catch(_){}}
+  };
+
   function buildConversations() {
     var characters = readJSON('ai_custom_characters', []);
     var groups = readJSON('phone_groups', []);
@@ -189,6 +198,7 @@
     var rows = [];
     var flags = {};
     var meta = {};
+    var activeGroupCall=window.MaoGroupCallResume.read();
     var avatars = new Map();
 
     function add(item, type) {
@@ -208,11 +218,12 @@
       if (avatar) avatars.set(avatarKey, avatar);
 
       flags[id] = { pinned: pinned, unread: unread, deleted: false };
-      meta[id] = { type: type, name: String(name), avatar: avatar };
+      var ongoing=type==='group'&&activeGroupCall?.cid===id;
+      meta[id] = { type: type, name: String(name), avatar: avatar, ongoingGroupCall:ongoing };
       rows.push([
         String(name),
         (history && history.time) || '',
-        (history && history.text) || '暂无消息',
+        ongoing?'通话中 · 点开返回':(history && history.text) || '暂无消息',
         avatarKey,
         unread,
         id,
@@ -224,7 +235,7 @@
     (Array.isArray(groups) ? groups : []).forEach(function (item) { add(item, 'group'); });
 
     rows.sort(function (a, b) {
-      return Number(!!flags[b[5]].pinned) - Number(!!flags[a[5]].pinned);
+      return Number(!!meta[b[5]].ongoingGroupCall)-Number(!!meta[a[5]].ongoingGroupCall)||Number(!!flags[b[5]].pinned) - Number(!!flags[a[5]].pinned);
     });
 
     return { rows: rows, flags: flags, meta: meta, avatars: avatars };
@@ -2258,12 +2269,11 @@
       }
 
       function momentLegacyImages(post) {
+        // Preserve each original slot/order, including a missing historical blob.
+        // The formal timeline renders missing bytes explicitly, never a fake sample.
         var raw = Array.isArray(post.images) && post.images.length ? post.images :
-          (post.image ? [post.image] : []);
-        // 旧数据中的 data/http 图片继续兼容；失效 blob: 不伪造恢复。
-        return raw.filter(function (image) {
-          return typeof image === 'string' && (/^(data:image\/|https?:)/.test(image) || !/^blob:/.test(image));
-        });
+          (post.image || post.imageData ? [post.image || post.imageData] : []);
+        return raw.map(function (image) { return typeof image === 'string' && !/^blob:/.test(image) ? image : ''; });
       }
 
       function mapMoment(post) {
@@ -2272,10 +2282,8 @@
         var name = post.author || post.authorName || (role && role.name) || '动态';
         var avatar = safeImage(post.avatar || (role && role.avatar) || '');
         var avatarKey = avatar ? 'v21-avatar:' + String(post.authorId || '') : name;
-        var assetIds = Array.isArray(post.imageAssetIds) ? post.imageAssetIds.filter(Boolean) : [];
-        var images = assetIds.length ? assetIds.map(function (assetId) {
-          return runtime.momentImageCached(assetId) || '';
-        }).filter(Boolean) : momentLegacyImages(post);
+        var assetIds = Array.isArray(post.imageAssetIds) ? post.imageAssetIds.slice() : [];
+        var images = assetIds.length ? [] : momentLegacyImages(post);
         return {
           formalId: String(post.id || ''),
           name: name,
@@ -2286,6 +2294,7 @@
           sub: post.sub || post.subtitle || '',
           images: images,
           imageAssetIds: assetIds,
+          mediaItemsV1: Array.isArray(post.mediaItemsV1)?post.mediaItemsV1.slice():undefined,
           location: post.location || '',
           visibility: post.visibility || null,
           syncArchive: post.syncArchive,
@@ -2298,43 +2307,22 @@
         };
       }
 
-      var momentSyncSeq = 0;
       function syncMoments() {
         var state = window.__MAO_V21_R21_STATE__;
         if (!state || !Array.isArray(state.posts)) return;
-        var seq = ++momentSyncSeq;
+        var previous = new Map(state.posts.filter(function (p) { return p && p.formalId; }).map(function (p) { return [p.formalId,p]; }));
         var posts = runtime.listMoments()
           .filter(function (post) { return post && post.deletedInV21 !== true; })
           .map(mapMoment);
         state.posts.splice(0, state.posts.length);
-        posts.forEach(function (post) { state.posts.push(post); });
-        var pending = [];
         posts.forEach(function (post) {
-          var ids = post.imageAssetIds || [];
-          if (!ids.length) return;
-          var job = runtime.resolveMomentImages(ids).then(function (urls) {
-            return { post: post, urls: Array.isArray(urls) ? urls : [] };
-          }).catch(function () { return { post: post, urls: [] }; });
-          pending.push(job);
-        });
-        if (!pending.length) return;
-        Promise.all(pending).then(function (results) {
-          if (seq !== momentSyncSeq) return;
-          var changed = false;
-          results.forEach(function (result) {
-            if (!result || !result.post || !state.posts.includes(result.post)) return;
-            if (result.urls.length && result.urls.some(Boolean)) {
-              result.post.images = result.urls.filter(Boolean);
-              changed = true;
-            }
+          var old = previous.get(post.formalId);
+          if (old) ['open','commentText','commentImage','replyTo','replyToId','replyToName'].forEach(function (key) {
+            if (old[key] !== undefined) post[key] = old[key];
           });
-          if (!changed) return;
-          // 仅在仍停留朋友圈页面时重绘，避免迟到结果覆盖其他页面或新账号状态。
-          if (document.querySelector('#p-moments.active') && typeof window.renderPosts === 'function') {
-            try { window.renderPosts(); } catch (_) {}
-          }
-          try { paintMomentAvatars(); } catch (_) {}
+          state.posts.push(post);
         });
+        // Rendering binds the viewport observer; no all-feed photo reads here.
       }
 
       function paintMomentAvatars() {
@@ -2350,11 +2338,8 @@
             var key = window.__MAO_V21_AVATARS__ && window.__MAO_V21_AVATARS__.get(String(post && post.pic || ''));
             if (key) avatarNode.style.backgroundImage = 'url("' + String(key).replace(/"/g, '\\"') + '")';
           }
-          (post && post.images || []).forEach(function (image, imageIndex) {
-            var url = safeImage(image);
-            var imageNode = node.querySelectorAll('.paperpic .photo')[imageIndex];
-            if (url && imageNode) imageNode.style.backgroundImage = 'url("' + url.replace(/"/g, '\\"') + '")';
-          });
+          // Post media are exclusively owned by the timeline viewport observer.
+          // Painting avatars must never materialize offscreen legacy photo URLs.
         });
       }
 
@@ -2631,7 +2616,7 @@
         var supported = mode === 0 || mode === 1;
         var state = window.__MAO_V21_R21_STATE__;
         function removePreview() {
-          if (state && state.posts[0] === post) state.posts.shift();
+          if (state) { var at = state.posts.indexOf(post); if (at >= 0) state.posts.splice(at, 1); }
         }
         if (!supported) {
           removePreview();
@@ -2651,19 +2636,22 @@
           location: meta.location || '',
           syncArchive: meta.syncArchive,
           audience: meta.audience || [],
-          authorRole: meta.authorRole
+          authorRole: meta.authorRole,
+          canCommit: typeof post.canCommit === 'function' ? post.canCommit : undefined
         };
         if (payload.images.length && typeof runtime.createMomentWithMedia === 'function') {
           return runtime.createMomentWithMedia(payload).then(function (saved) {
             if (!saved || !saved.ok) {
               removePreview();
-              window.toast(saved && saved.code === 'MOMENT_MEDIA_SAVE_FAILED' ? '图片保存失败，动态未发布，草稿已保留。' : '动态未保存，草稿已保留。');
+              window.toast(saved && saved.code === 'MOMENT_INVALID_LIVE_PHOTO' ? '有动态照片配对或视频不可读取，未发布，草稿已保留。' : saved && saved.code === 'MOMENT_INVALID_IMAGE' ? '有图片无法读取或过大，未发布，草稿已保留。' : saved && saved.code === 'MOMENT_BUSY' ? '备份或媒体操作正在进行，未发布，草稿已保留。' : saved && saved.code === 'MOMENT_MEDIA_SAVE_FAILED' ? '图片保存失败，动态未发布，草稿已保留。' : '动态未保存，草稿已保留。');
               throw publishFailure;
             }
             post.formalId = saved.post.id;
             post.date = momentDate(saved.post.time);
             post.imageAssetIds = saved.imageAssetIds || [];
-            if (authorId === 'me') requestOwnerMomentReplies(saved.post.id);
+            post.mediaItemsV1 = saved.post.mediaItemsV1;
+            post.images = []; delete post.mediaSources; delete post.canCommit;
+            if (authorId === 'me') { try { requestOwnerMomentReplies(saved.post.id); } catch (_) {} }
             return saved.post.id;
           }, function () {
             removePreview();
@@ -2676,7 +2664,7 @@
           if (savedSync && savedSync.ok) {
             post.formalId = savedSync.post.id;
             post.date = momentDate(savedSync.post.time);
-            if (authorId === 'me') requestOwnerMomentReplies(savedSync.post.id);
+            if (authorId === 'me') { try { requestOwnerMomentReplies(savedSync.post.id); } catch (_) {} }
             return savedSync.post.id;
           }
         } catch (_) {}

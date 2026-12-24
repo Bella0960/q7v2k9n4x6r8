@@ -318,8 +318,8 @@ function buildCtxFull(opts) {
         'base64DecodedLength', 'uniqueStrings', 'compatibleDecorGifBytes', 'compatibleDecorGifEncoded',
         'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
-        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'analyzeBackupMedia',
-        'musicBackupPendingClear','musicBackupBlockedMessage','musicBackupContainsInternal','musicBackupExclusive','doExport','doExportLocked'
+        'verifyPackageFontHashes', 'analyzeFontIntegrity', 'liveBackgroundAssetRefs', 'liveBackgroundAssetsComplete', 'liveImageHeaderValid', 'verifyLiveBackgroundContent', 'momentAssetRefs', 'momentAssetsComplete', 'momentImageHeaderValid', 'verifyMomentImages', 'chatLiveVideoHeader', 'verifyChatLivePhotos', 'readingTokenOwner', 'readingBackupKeyOwner', 'readReadingLedger', 'readReadingConsent', 'verifyReaderBackupOwnership', 'mergeReaderRestoreSafety', 'readerBackupExclusive', 'analyzeBackupMedia',
+        'musicBackupBlobEncoded','musicBackupPendingClear','musicBackupBlockedMessage','musicBackupContainsInternal','musicBackupExclusive','doExport','doExportLocked'
     ];
     const fnSrcs = fnNames.map(n => extractFunction(backupSrc, n));
     const ctxSrc = varSrcs.concat(fnSrcs).join('\n');
@@ -929,7 +929,18 @@ test('11 Theme Studio and R21 byte-backed images plus original Blob survive exac
  const wrong=JSON.parse(JSON.stringify(dumped.data));wrong.blobs.find(r=>r.assetId==='theme').mimeType='image/jpeg';assert.ok(ctx.analyzeAssetIntegrity(wrong).errors.length>0);
 });
 
-test('12 bounded animated GIF byte backup roundtrip and tamper rejection',async()=>{
+test('12 live GIF byte-backed asset exports and restores exact binary data and ref', async()=>{
+ clearAllDBs(); const ctx=buildCtxFull(),def=ctx.IDB_TARGETS.find(t=>t.db==='maomao-assets'),db=registerDB('maomao-assets',def.version,def.stores),store=name=>def.stores.find(x=>x.store===name);
+ const gif=Uint8Array.from(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64')), assetId='as_'+'B'.repeat(32), ownerId='MAO-AAAAAAAAAAAA::role-a';
+ await injectRecords(db,'assets',store('assets'),[{assetId,size:gif.length,mimeType:'image/gif',type:'image'}]);
+ await injectRecords(db,'blobs',store('blobs'),[{assetId,blob:gif.buffer,blobStorage:'bytes-v1',mimeType:'image/gif'}]);
+ await injectRecords(db,'refs',store('refs'),[{assetId,ownerType:'live-background',ownerId,refs:[{ownerType:'live-background',ownerId}]}]);
+ const dump=await ctx.dumpDatabase('maomao-assets',def.version,def.stores);assert.ok(!dump.atomicExportFailed);assert.equal(dump.data.blobs[0].__blobMime_blob,'image/gif');assert.deepEqual([...Buffer.from(dump.data.blobs[0].blob,'base64')],[...gif]);assert.equal(ctx.analyzeAssetIntegrity(dump.data).errors.length,0);
+ registerDB('maomao-assets-gif-restored',def.version,def.stores);const result=await ctx.restoreDatabase('maomao-assets-gif-restored',def.version,def.stores,dump.data);assert.equal(result.skipped,0);
+ const restored=openDbs['maomao-assets-gif-restored']._data;assert.deepEqual([...new Uint8Array(restored.blobs[0].blob)],[...gif]);assert.equal(restored.blobs[0].mimeType,'image/gif');assert.equal(restored.refs[0].ownerId,ownerId);
+});
+
+test('13 bounded animated GIF byte backup roundtrip and tamper rejection',async()=>{
  clearAllDBs();const ctx=buildCtxFull(),def=ctx.IDB_TARGETS.find(t=>t.db==='maomao-assets'),db=registerDB('maomao-assets',def.version,def.stores);
  const store=name=>def.stores.find(x=>x.store===name);
  const bytes=new Uint8Array(Buffer.from(JSON.parse(readFileSync(new URL('./fixtures/animated-beauty-fixtures.json',import.meta.url),'utf8')).gif,'base64'));
@@ -946,4 +957,9 @@ test('12 bounded animated GIF byte backup roundtrip and tamper rejection',async(
    assert.ok(ctx.analyzeAssetIntegrity(wrong).errors.length>0,'bad GIF header or oversized dimensions rejected');
  }
  const mime=JSON.parse(JSON.stringify(dumped.data));mime.blobs[0].__blobMime_blob='image/png';assert.ok(ctx.analyzeAssetIntegrity(mime).errors.length>0);
+ const live=JSON.parse(JSON.stringify(dumped.data)),wide=new Uint8Array(bytes);wide[6]=1;wide[7]=2;
+ live.assets[0].ownerType='live-background-staging';live.refs[0].ownerType='live-background';live.refs[0].ownerId='role-a';live.blobs[0].blob=Buffer.from(wide).toString('base64');
+ assert.equal(ctx.analyzeAssetIntegrity(live).errors.length,0,'live background independent larger canvas remains accepted');
+ live.refs[0].refs=[{ownerType:'live-background',ownerId:'role-a'},{ownerType:'theme-studio',ownerId:'cards.partnerAvatarFrameImage'}];assert.ok(ctx.analyzeAssetIntegrity(live).errors.length>0,'decoration must not bypass its canvas budget with a shared live reference');
+
 });

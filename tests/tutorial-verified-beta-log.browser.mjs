@@ -8,6 +8,22 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['小说工坊 · 作品设定与章节策划','beta-novel-archive-plan',/点击作品标题.*作品设定.*故事资料库.*章节策划台.*人物、时间线、伏笔.*SAVE.*当前作品及本章已保存策划/],
+  ['API 预设 · 重命名浮层','beta-api-rename-viewport',/长按预设名称.*RENAME.*键盘弹出.*居中浮层.*页面背景与表单保持不变.*SAVE/],
+  ['小说工坊 · 空书架与作者资料','beta-novel-no-mock',/书架只显示你自己的作品.*未选择作品时显示空状态.*不再填入虚构名字.*真实正文与已存作者资料不受影响/],
+  ['完整聊天换肤','beta-chat-interface-skin-1225',/快捷皮肤.*逐项改变返回、菜单、状态、加号、生成、发送.*原位置与功能.*文件交换仅含样式参数.*停用后恢复原配置/],
+  ['手机适配 · 世界书、咖啡馆、角色足迹','QA-MOBILE-SMALL-REPAIRS',/世界书导入文字或文档后回到列表顶部.*原白底.*五个导航与角色足迹三个导航.*底部返回桌面热区分离/],
+  ['手机适配 · 钱包顶部','QA-WALLET-TOP-SPACE',/钱包、交易账单和亲密付.*真实安全区.*不再保留额外的模拟状态栏空间.*原按钮和账本功能不变/],
+  ['AI 论坛 · 切换浏览','QA-AI-FORUM-SWITCH',/讨论与发现切换.*减少重复读取.*完整帖子.*排序、媒体和主题隔离不变/],
+  ['桌面 · 返回原页面','beta-desktop-return-page-1223',/第二页或第三页打开应用.*底部黑条或使用浏览器后退.*当前标签页内刷新.*不同账号的页码独立.*最后一页.*桌面时点底部黑条仍可回到第一页/],
+  ['桌面图标 · 原图轮廓与自定义形状','beta-desktop-icon-shapes-1223',/REPLACE.*选原图、方形、圆形或爱心.*预览后保存.*透明 PNG\/WebP.*不替 JPG 抠图.*主题备份/],
+  ['主题商城 · 底栏与返回横条','beta-theme-store-bottom-clearance',/首页、主题、分类、我的四栏.*可见高度.*应用返回横条下移.*不遮挡图标和文字.*保存数据不变.*系统自带手势条.*设备控制/],
+  ['安卓标准JPEG · 原始动态照片','beta-android-motion-photo',/原始JPG\/JPEG.*真正的原图和MP4.*普通相册入口仍是普通图片.*苹果相册原生配对/],
+  ['朋友圈 · 动态照片','beta-moments-live-photo',/LIVE PHOTO.*九宫格一个位置.*最多9格.*PLAY LIVE.*停止并释放.*草稿保留.*动态视频/],
+  ['聊天 · 动态照片','beta-chat-live-photo',/LIVE PHOTO.*MP4\/MOV.*点击播放.*停止播放.*手动配对/],
+  ['朋友圈 · 九宫格图片','beta-moments-nine-1223',/最多9张.*选择顺序.*九张呈3×3.*点击查看原图.*草稿保留.*离屏释放.*备份校验原图/],
+  ['阅读 · 保存与共读安全','beta-reading-safe-1223',/旧记录有冲突时保留原资料.*清空本地书籍须完整成功.*切后台取消未完成请求.*旧备份不会重置今日调用次数/],
+  ['阅读 · 长书与阅读定位','beta-reading-window-1223',/按当前章节和段落窗口.*完整书籍原文和目录未删除.*字号或段评显示保留当前阅读位置.*刷新恢复原进度/],
   ['桌面 · 翻页、拖动与换图','beta-desktop-paging-qa19',/分页点会留在底部.*跨页移动.*保留最后选的图片.*刷新后再编辑/],
   ['赴约 · 剧情、候选与记忆衔接','beta-date-scene-continuity-1223',/REGEN 换组不丢手写草稿.*已确认记忆/],
   ['赴约 · 原稿旁白与历史','beta-date-original-history-1223',/完整文稿导出.*中英切换.*长按删除需确认/],
@@ -16,6 +32,7 @@ const topics = [
   ['音乐 · 安全清理与自定义标签','beta-music-safe-clear-tags-search-1223',/编辑歌曲标签.*真实歌单或本地曲库.*其他应用的数据不会随音乐清除/],
   ['音乐 · 我的唱片与播放队列','beta-music-real-disc-queue-1223',/列表循环、单曲循环与关闭循环.*纯灰圆盘.*退后台即停/],
   ['音乐 · 清理与备份安全','beta-music-clear-backup-guard-1223',/其他页面等待事务完成.*旧播放页不再重写断点.*正常及旧版备份仍可使用/],
+  ['直播间 · 主播接话与背景','beta-live-core-1223',/只有主动提交弹幕才请求当前角色接话.*第二条草稿.*不自动重试.*GIF.*损坏内容不会覆盖旧图.*API 调用记录/],
   ['设置 · 本机通知自检与返回','beta-local-notify-route-1224',/本机自检无需配对.*不调用云端推送或 AI.*系统登记不等于手机已显示.*新版设置 04.*角色通知仍进入对应聊天/],
   ['通知 · 角色云端消息与正式聊天','beta-cloud-role-inbox-1223',/不耗 AI 的本机或普通推送自检.*固定角色消息诊断仅供专用测试账号及设备.*不是真实 AI 角色消息.*独立服务端模型.*正式聊天记录.*停止本机轮询/],
   ['通知 · 按角色授权与每日问候','beta-cloud-role-daily-1223',/每日问候默认关闭.*每日最多一条.*同账号每日最多三项.*失败不重试.*不上传完整聊天记录/],
@@ -24,7 +41,7 @@ const topics = [
   ['设置 · 全局配色范围','beta-settings-color-scope-1223',/关闭该范围则跟随系统颜色.*保留原有独立主题.*美化工作台.*安全区始终自动适配/],
   ['设置 · 真实设备列表','beta-settings-real-device-archive-1223',/当前账号的授权设备.*关闭后不继续轮询/],
   ['设置 · 保存与数据保护','beta-settings-save-integrity-1223',/失效方案不会借用旧镜像密钥.*模型管理.*其他方案.*模块备份仍为16类/],
-  ['设置 · 免费本机声音','beta-local-role-speech-1223',/自定义声音.*音高、语速、音量.*绝不自动转收费.*切会话或离开页面仍停止.*原 MiniMax 保留/],
+  ['设置 · 免费内置声音','beta-local-role-speech-1223',/自定义声音.*音高、语速、音量.*绝不自动转收费.*切会话或离开页面仍停止.*原 MiniMax 保留/],
   ['设置 · 正则与外部工具安全','beta-settings-regex-autonomy-safety-1223',/可能导致长时间卡死.*旧规则保留.*普通备份不包含.*旧的开启请求不会重新盖回开启状态/],
   ['设置 · API 用量统计','beta-api-usage-index-1223',/按功能、模型、预设和角色排行.*未知不计入占比.*不代表供应商余额或账单/],
   ['个人功能 · 04 互动排版修正','beta-chat-poke-layout-1223',/04 拍一拍／戳一戳恢复与 01、02、03 一致的编号、文字和编辑三列水平对齐.*原互动功能及设置保留/],
@@ -79,7 +96,7 @@ const topics = [
   ['聊天积雪两秒后渐融','beta-chat-settled-snow-melt',/先停约两秒.*慢慢淡去.*停止隐藏画布/],
   ['旧外语', 'beta-auto-translation', /旧外语|已收到的外语/],
   ['手打换行', 'beta-reply-spacing', /手打换行.*自定义间距/],
-  ['批量上传', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
+  ['批量上传桌面图标与恢复默认', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
   ['URL 一键导入', 'beta-sticker-url-batch', /表情包描述：URL/],
   ['底栏恢复', 'beta-forum-return', /消息、热门或设置/],
   ['桌面图标的「普通」样式', 'beta-desktop-icon-ordinary', /自定义.*普通/],
@@ -93,18 +110,18 @@ const topics = [
   ['单聊红包与转账', 'beta-role-payment-receipt', /未领取.*领取回执.*24 小时未领.*已过期/],
   ['进入聊天减少重复加载', 'beta-chat-entry-loading', /聊天记录、头像设置和原有操作都保留/],
   ['设置翻页与原版动效', 'beta-ios-settings-motion', /左右跟手翻页.*原版编号.*持续白屏还在核对/],
-  ['记忆空间显示成段回忆', 'beta-memory-episodes', /原聊天记录仍在 INDEX.*确认后才会使用.*整理结果先待确认/],
+  ['记忆空间显示成段回忆','beta-memory-episodes',/按真实日期.*同一天一段.*原聊天记录仍在 INDEX.*确认后才会使用.*每段回忆右下角点「记忆管理」.*固定或取消固定.*删除记忆不会删除原聊天/],
   ['赴约的叙事与对白', 'beta-offline-v10-story', /中文引号独立显示.*灰色斜体旁白.*向右滑打开左侧设置/],
   ['赴约正文不再压住顶栏', 'beta-offline-clearance', /正文和空白提示从顶栏下方显示.*不改手机系统手势条/],
   ['聊天标签刷新减少整页重扫', 'beta-chat-label-scope', /不再反复检查整个页面.*点按切换语言/],
   ['赴约跟随当前角色', 'beta-offline-role-snow', /切换篇幅不清聊天.*只运行一层.*旧积雪会回收/],
   ['聊天默认样式减少重复处理', 'beta-chat-default-style', /旧消息重新处理.*自定义样式及恢复默认/],
   ['正文入场动效', 'beta-ios-settings-foreground', /正文显示后播放.*减少动态效果.*液态转场已修复/],
-  ['单聊可选逐轮提取记忆', 'beta-turn-memory-optin', /默认关闭.*可能额外消耗额度.*成段结果显示在该角色的记忆主页.*确认前不会作为记忆带入后续对话.*原聊天记录仍在 INDEX/],
+  ['单聊可选按日自动整理', 'beta-turn-memory-optin', /默认关闭.*每次最多30条.*每个角色每天最多额外12次.*旧授权仍仅限本轮.*关闭后重新开启.*待确认记忆不会带入后续对话.*原聊天保留在 INDEX.*退到后台不会续跑/],
   ['赴约新版逐项接入', 'beta-offline-v10-control-parity', /双方文风.*GEN 再点一次.*REGEN 换一组.*当前角色的正式剧情/],
   ['阅读底栏不再被黑条挡住', 'beta-reading-bottom-indicator', /返回横条下移.*书架和设置.*不改手机系统手势条.*实际可见高度.*书籍详情仍保持原来的全屏阅读/],
   ['减少后台重复读取聊天记录', 'beta-chat-background-cost', /未读统计.*消息提醒照常.*不提前格式化日志/],
-  ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/],
+  ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*真实AI角色.*确认发送.*待答复.*接受或拒绝.*上传我的照片.*不改全站头像/],
   ['仍在核对：苹果设置完整动效','beta-open-ios-motion-speed',/仍在复测.*没有把此次赴约改动当成两秒达标/],
   ['赴约长篇四轮与 GEN','beta-date-native-four-round-gen',/四轮旁白与对白.*不另发翻译请求.*点候选立即发送.*手写内容仍按 SEND/],
   ['赴约对齐与提示修正','beta-date-source-alignment',/RECORD 与旁白左侧细线同轴.*我方对白靠右.*底部发送区透出场景.*点原段切换.*生成失败会区分/],
@@ -182,6 +199,7 @@ try {
   const notes = (await logRows.allTextContents()).slice(0, 4).join(' ');
   assert.doesNotMatch(notes, /iPhone.*白屏已修复|通话优化|正式版已发布/);
   for (const [query, topic, expected] of topics) {
+    console.log('GUIDE_LOG_TOPIC',topic);
     await page.locator('#searchBtn').tap();
     await page.locator('#query').fill(query === '旧外语' ? '已收到的外语' : query);
     const result = page.locator('#searchResults .search-result').filter({ hasText: 'LOG' }).first();
