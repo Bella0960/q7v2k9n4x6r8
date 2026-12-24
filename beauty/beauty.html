@@ -498,6 +498,7 @@
 <link rel="stylesheet" href="beauty-editorial.css">
 </head>
 <body>
+<script>if(new URLSearchParams(location.search).get("workbench")==="1")document.documentElement.dataset.workbenchV2="1";</script>
 <div class="phone">
   <div class="content">
   <div class="status-bar" hidden aria-hidden="true"><span>4:41</span></div>
@@ -2629,6 +2630,10 @@ window.addEventListener('pageshow',renderList);
   // 初始化：使用真实角色 ID；若通过聊天上下文带入 roleId，则直接打开该角色专属配置。
   try { currentScope=populateVisualScopeOptions(); } catch (e) { console.warn('loadVisualScope skipped:', e.message); }
   try { switchTab(new URLSearchParams(location.search).get('panel')==='css'?'css':'visual'); } catch (e) { console.warn('switchTab skipped:', e.message); }
+  if(document.documentElement.dataset.workbenchV2==='1'){
+    document.querySelector('#beautyTabs [data-tab="visual"]').textContent='高级气泡';
+    document.querySelector('#beautyTabs [data-tab="css"]').textContent='深度 CSS';
+  }
 
   if(window.MaoWorkbenchPreview)beautyPreviewWindow=window.MaoWorkbenchPreview.install({preview:'#vbPreview',controls:'#vbPreviewModes'});
 

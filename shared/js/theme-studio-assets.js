@@ -42,7 +42,35 @@
       img.src=src;
     });
   }
+  function decorativeSlot(slot){return /^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion)Image$/.test(slot);}
+  async function decorationBytes(blob){if(typeof blob.arrayBuffer==='function')return new Uint8Array(await blob.arrayBuffer());return await new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(new Uint8Array(r.result));};r.onerror=no;r.readAsArrayBuffer(blob);});}
+  async function decorativeBlob(id){
+    if(!valid(id))return null;var account=global.__MAO_ACCOUNT_SCOPE__,r=await media().getAsset(id),b=r?.value?.blob,a=r?.value?.asset;
+    if(!r?.ok||!b||!a||a.mimeType!==b.type||a.size!==b.size||b.size>2*1024*1024||account!==global.__MAO_ACCOUNT_SCOPE__||account?.ready!==true)return null;
+    var info=global.MaoMessageCardStyle?.decorationInfo(await decorationBytes(b),b.type);
+    return info&&account===global.__MAO_ACCOUNT_SCOPE__?{blob:b,info:info}:null;
+  }
+  async function uploadDecoration(file,slot){
+    var account=global.__MAO_ACCOUNT_SCOPE__;
+    if(!account?.ready||!file||!/^image\/(png|webp|gif)$/.test(file.type)||file.size>2*1024*1024)throw Error('请选择 2 MiB 以内的 PNG、GIF 或 WebP 装饰图');
+    var info=global.MaoMessageCardStyle?.decorationInfo(await decorationBytes(file),file.type);
+    if(!info||account!==global.__MAO_ACCOUNT_SCOPE__)throw Error('图片动画、尺寸或文件结构不受支持（512像素、60帧及总帧像素限制）');
+    if(document.hidden)throw Error('请回到编辑页再上传');
+    await new Promise(function(ok,no){var url=URL.createObjectURL(file),img=new Image(),done=false,timer;
+      function end(error){if(done)return;done=true;clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);img.onload=img.onerror=null;img.removeAttribute('src');URL.revokeObjectURL(url);error?no(error):ok();}
+      function hidden(){if(document.hidden)end(Error('页面已隐藏，请重新选择图片'));}
+      document.addEventListener('visibilitychange',hidden);
+      img.onload=function(){if(img.naturalWidth!==info.width||img.naturalHeight!==info.height)return end(Error('图片实际尺寸不符'));Promise.resolve(img.decode?img.decode():null).then(function(){end();},function(){end(Error('图片无法真实解码'));});};
+      img.onerror=function(){end(Error('图片无法读取'));};timer=setTimeout(function(){end(Error('图片读取超时'));},8000);img.src=url;
+    });
+    if(account!==global.__MAO_ACCOUNT_SCOPE__||account.ready!==true)throw Error('账号已切换');
+    // Original bytes; no canvas/JPEG conversion, alpha and animation retained.
+    var result=await media().putBlob(file,{type:'image',mimeType:file.type,ownerType:'theme-studio',ownerId:slot,binaryStorage:'bytes-v1'});
+    if(!result?.ok||!valid(result.value?.assetId)||account!==global.__MAO_ACCOUNT_SCOPE__)throw Error('装饰图片保存失败');
+    return result.value.assetId;
+  }
   function upload(file,slot){
+    if(decorativeSlot(slot))return uploadDecoration(file,slot);
     if(!Object.prototype.hasOwnProperty.call(slots,slot)&&!cardSlots.has(slot)&&!(typeof slot==='string'&&/^widgets\.cw_[a-f0-9]{24}\.image$/.test(slot)))return Promise.reject(new Error('未知的图片位置'));
     if(!file||!/^image\/(?:png|jpeg|webp)$/.test(file.type||''))return Promise.reject(new Error('请导入 PNG、JPG 或 WebP 图片'));
     if(file.size>8*1024*1024)return Promise.reject(new Error('原图片最多 8MB'));
@@ -87,5 +115,5 @@
       });
     });
   }
-  global.MAOMAOThemeStudioAssets={SLOTS:slots,upload:upload,resolve:resolve,apply:apply,valid:valid};
+  global.MAOMAOThemeStudioAssets={SLOTS:slots,upload:upload,resolve:resolve,decorativeBlob:decorativeBlob,apply:apply,valid:valid};
 })(window);

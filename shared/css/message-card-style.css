@@ -196,3 +196,18 @@ html[data-mao-card-images~="redpacket"] #p-chat .packet:not(.transfer) .amount,
 html[data-mao-card-images~="redpacket"] #mao-card-preview .packet:not(.transfer) .amount{color:var(--mao-card-redpacket-amount-color)}
 html[data-mao-card-images~="transfer"] #p-chat .packet.transfer .amount,
 html[data-mao-card-images~="transfer"] #mao-card-preview .packet.transfer .amount{color:var(--mao-card-transfer-amount-color)}
+
+/* Opt-in decorative layers; no geometry or hit-test changes to the base message. */
+[data-mao-decoration-active]{isolation:isolate}
+[data-mao-decoration-active].msg-body,.mao-decor-preview.msg-body{position:relative;isolation:isolate}
+.mao-chat-decoration{position:absolute;display:block;max-width:none;max-height:none;pointer-events:none!important;user-select:none;left:50%;top:50%;width:var(--frame-scale,100%);height:var(--frame-scale,100%);transform:translate(calc(-50% + var(--frame-x,0%)),calc(-50% + var(--frame-y,0%)));opacity:var(--frame-opacity,1);object-fit:contain}
+.mao-chat-decoration.mao-avatar-frame{z-index:2}
+.mao-chat-decoration.mao-bubble-motion{z-index:-1;object-fit:fill;border-radius:inherit}
+.mao-decor-preview.chat-avatar-mini{position:relative;width:44px;height:44px;margin:14px auto;padding:2px;background:#dedede}
+
+html[data-mao-card-custom~="myAvatarFrame"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"]){--frame-scale:var(--mao-card-myAvatarFrame-image-scale,100%);--frame-opacity:var(--mao-card-myAvatarFrame-image-opacity,1);--frame-x:var(--mao-card-myAvatarFrame-image-x,0%);--frame-y:var(--mao-card-myAvatarFrame-image-y,0%)}
+html[data-mao-card-custom~="myAvatarFrame"] :is(.msg.me > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="myAvatarFrame"]){border-color:var(--mao-card-myAvatarFrame-frame-color,#fff);border-width:var(--mao-card-myAvatarFrame-frame-width,0px);border-style:solid;overflow:visible}
+html[data-mao-card-custom~="partnerAvatarFrame"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"]){--frame-scale:var(--mao-card-partnerAvatarFrame-image-scale,100%);--frame-opacity:var(--mao-card-partnerAvatarFrame-image-opacity,1);--frame-x:var(--mao-card-partnerAvatarFrame-image-x,0%);--frame-y:var(--mao-card-partnerAvatarFrame-image-y,0%)}
+html[data-mao-card-custom~="partnerAvatarFrame"] :is(.msg.them > .chat-avatar-mini,.mao-decor-preview[data-preview-kind="partnerAvatarFrame"]){border-color:var(--mao-card-partnerAvatarFrame-frame-color,#fff);border-width:var(--mao-card-partnerAvatarFrame-frame-width,0px);border-style:solid;overflow:visible}
+html[data-mao-card-custom~="myBubbleMotion"] :is(.msg.me > .msg-body[data-mao-text-bubble],.mao-decor-preview[data-preview-kind="myBubbleMotion"]){--frame-scale:var(--mao-card-myBubbleMotion-image-scale,100%);--frame-opacity:var(--mao-card-myBubbleMotion-image-opacity,1);--frame-x:var(--mao-card-myBubbleMotion-image-x,0%);--frame-y:var(--mao-card-myBubbleMotion-image-y,0%)}
+html[data-mao-card-custom~="partnerBubbleMotion"] :is(.msg.them > .msg-body[data-mao-text-bubble],.mao-decor-preview[data-preview-kind="partnerBubbleMotion"]){--frame-scale:var(--mao-card-partnerBubbleMotion-image-scale,100%);--frame-opacity:var(--mao-card-partnerBubbleMotion-image-opacity,1);--frame-x:var(--mao-card-partnerBubbleMotion-image-x,0%);--frame-y:var(--mao-card-partnerBubbleMotion-image-y,0%)}

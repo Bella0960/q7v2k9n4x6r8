@@ -11,7 +11,7 @@
     ['myBubbleTailSize','我的气泡尾巴','number',0,0,16,'px','我的气泡'],
     ['myBubbleBorderColor','我的气泡描边','color','#111111',null,null,'','我的气泡'],
     ['myBubbleBorderWidth','我的描边粗细','number',0,0,5,'px','我的气泡'],
-    ['myBubbleOpacity','我的气泡透明度','number',100,30,100,'%','我的气泡'],
+    ['myBubbleOpacity','我的气泡透明度','number',100,0,100,'%','我的气泡'],
     ['partnerBubbleBg','对方气泡颜色','color','#FFFFFF',null,null,'','对方气泡'],
     ['partnerBubbleColor','对方文字颜色','color','#111111',null,null,'','对方气泡'],
     ['partnerBubbleFontSize','对方文字字号','number',12,9,22,'px','对方气泡'],
@@ -20,10 +20,11 @@
     ['partnerBubbleTailSize','对方气泡尾巴','number',0,0,16,'px','对方气泡'],
     ['partnerBubbleBorderColor','对方气泡描边','color','#DADAE0',null,null,'','对方气泡'],
     ['partnerBubbleBorderWidth','对方描边粗细','number',1,0,5,'px','对方气泡'],
-    ['partnerBubbleOpacity','对方气泡透明度','number',100,30,100,'%','对方气泡'],
+    ['partnerBubbleOpacity','对方气泡透明度','number',100,0,100,'%','对方气泡'],
     ['bubbleMaxWidth','气泡最大宽度','number',86,45,95,'%','整体布局'],
-    ['bubbleGap','气泡上下间距','number',13,0,28,'px','整体布局'],
-    ['avatarSize','头像大小','number',30,20,54,'px','整体布局']
+    ['bubbleGap','气泡上下间距','number',13,0,40,'px','整体布局'],
+    ['avatarSize','头像大小','number',30,20,54,'px','整体布局'],
+    ['avatarRadius','头像圆角','number',50,0,50,'%','整体布局']
   ];
   var LIST = [
     ['headerBg','顶部背景','标题与封面'],
@@ -71,8 +72,23 @@
   ];
   var state = api.read();
   var drafts = { list: api.clean('list',state.list), detail: api.clean('detail',state.detail), bubble: {} };
+  // The approved native R21 has a flat text stream, no filled bubble by default.
+  // For new, never-saved workbench drafts only, derive the initial editor colors
+  // from that route. Existing saved configurations and imports remain intact.
+  var modern=document.documentElement.dataset.workbenchV2==='1';
+  function detailDraft(saved){
+    var result=api.clean('detail',saved.detail);
+    if(modern&&!saved.updatedAt&&!saved.enabled.detail&&!saved.liveEnabled.detail){
+      Object.assign(result,{headerBg:'#F7F7F7',headerText:'#111111',headerSize:16,chatBg:'#F7F7F7',
+        composerBg:'#F7F7F7',inputBg:'#F7F7F7',inputRadius:0,inputText:'#B7B7B7',
+        sendBg:'#777777',dateColor:'#A0A0A0',chatPadding:25,composerPadding:22,headerHeight:55});
+    }
+    return result;
+  }
+  drafts.detail=detailDraft(state);
   var tab = 'list', scope = 'global', noticeTimer, chosenImageSlot = null;
   var photoLeases = Object.create(null), previewAway=false;
+  var bubbleDraftChanged=false;
   var imageFields = {list:[['coverImage','聊天主页封面','封面图片'],['listImage','聊天卡片底纸','列表图片']], detail:[['chatImage','聊天背景图','背景图片']]};
   var $ = function (id) { return document.getElementById(id); };
   function toast(message) {
@@ -89,10 +105,25 @@
   function cleanBubble(raw) {
     var obj={}; BUBBLE.forEach(function(field){obj[field[0]]=bubbleValue(field,raw);}); return obj;
   }
+  function hasAppliedBubbleStyle(){
+    var style=window.MaoBubbleStyle,type=scope==='global'?'global':'role',id=scope==='global'?'':scope;
+    return !!(style?.resolve(type,id)||style?.canRestore(type,id)||(type==='role'&&style?.canRestore('global','')));
+  }
   function loadBubble() {
     var beauty=window.ChatBeauty;
     var config=window.MaoBubbleStyle?.draft(scope==='global'?'global':'role',scope==='global'?'':scope)||(beauty && beauty.resolve ? beauty.resolve(scope==='global'?null:scope) : {});
     drafts.bubble=cleanBubble(config);
+    bubbleDraftChanged=false;
+    // The unsigned legacy defaults are black and white, but native Archive R21
+    // displays text, not a filled bubble. Initialize only an unstyled editor
+    // draft from that signed route; existing explicit styles and storage stay.
+    if(modern&&!hasAppliedBubbleStyle())Object.assign(drafts.bubble,{
+      myBubbleBg:'#F7F7F7',partnerBubbleBg:'#F7F7F7',
+      myBubbleColor:'#666666',partnerBubbleColor:'#333333',
+      myBubbleOpacity:0,partnerBubbleOpacity:0,myBubbleRadiusSize:0,partnerBubbleRadiusSize:0,
+      myBubbleBorderWidth:0,partnerBubbleBorderWidth:0,myBubbleFontSize:14,partnerBubbleFontSize:14,
+      myBubblePadding:4,partnerBubblePadding:4,myBubbleTailSize:0,partnerBubbleTailSize:0,bubbleGap:30
+    });
   }
   function fieldsFor(group) {
     if(group==='bubble')return BUBBLE;
@@ -128,7 +159,7 @@
         section.addEventListener('toggle',function(){if(section.isConnected)opened[title]=section.open;});
         editor.append(section);
       }
-      var wrap=document.createElement('div');wrap.className='field';
+      var wrap=document.createElement('div');wrap.className='field';wrap.dataset.fieldType=field[2];
       var label=document.createElement('label');label.htmlFor='edit-'+field[0];label.textContent=field[1];
       var output=document.createElement('output');label.appendChild(output);
       var input=document.createElement(field[2]==='choice'?'select':'input');input.id='edit-'+field[0];
@@ -138,13 +169,55 @@
       else input.type=field[2]==='color'?'color':'range';
       if(field[2]==='number'){input.min=field[4];input.max=field[5];input.step='1';}
       input.value=String(drafts[groupTab][field[0]]); output.textContent=field[2]==='choice'?labels[input.value]:input.value+(field[6]||'');
+      var choiceStrip=null;
       input.addEventListener(field[2]==='choice'?'change':'input',function(){
         var value=field[2]==='color'||field[2]==='choice'?input.value:Number(input.value);
-        drafts[groupTab][field[0]]=value;output.textContent=field[2]==='choice'?labels[value]:input.value+(field[6]||'');if(tab===groupTab)drawPreview();
+        drafts[groupTab][field[0]]=value;if(groupTab==='bubble')bubbleDraftChanged=true;output.textContent=field[2]==='choice'?labels[value]:input.value+(field[6]||'');
+        if(choiceStrip)choiceStrip.querySelectorAll('button').forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.choice===value));});
+        if(tab===groupTab)drawPreview();
       });
-      wrap.appendChild(label);wrap.appendChild(input);group.appendChild(wrap);
+      wrap.appendChild(label);wrap.appendChild(input);
+      // V2: visual alignment options drive the SAME existing select and draft.
+      // No duplicate preference, different runtime, or automatic apply.
+      if(document.documentElement.dataset.workbenchV2==='1'&&field[2]==='choice'&&field[0]==='nameAlign'){
+        wrap.classList.add('visual-choice-field');input.classList.add('visual-choice-original');input.tabIndex=-1;input.setAttribute('aria-hidden','true');
+        choiceStrip=document.createElement('div');choiceStrip.className='visual-choice-strip';choiceStrip.setAttribute('role','group');choiceStrip.setAttribute('aria-label',field[1]);
+        field[4].forEach(function(value){
+          var button=document.createElement('button');button.type='button';button.dataset.choice=value;button.setAttribute('aria-pressed',String(input.value===value));
+          var diagram=document.createElement('span');diagram.className='align-diagram align-'+value;diagram.setAttribute('aria-hidden','true');diagram.append(document.createElement('i'),document.createElement('i'));
+          var caption=document.createElement('span');caption.className='align-label';caption.textContent=labels[value]||value;
+          button.append(diagram,caption);button.addEventListener('click',function(){input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));});choiceStrip.append(button);
+        });
+        wrap.appendChild(choiceStrip);
+      }
+      group.appendChild(wrap);
       if(input.type==='range'&&window.MaoWorkbenchSlider)window.MaoWorkbenchSlider.install(input);
     });
+    if(modern){
+      var rail=$('editSectionRail');rail.hidden=false;rail.replaceChildren();
+      groups.forEach(function(grid,title){
+        var button=document.createElement('button');button.type='button';button.dataset.sectionTarget=title;
+        button.textContent=title;button.setAttribute('aria-pressed',String(grid.parentElement.open));
+        button.addEventListener('click',function(){selectEditorSection(title,true);});
+        grid.parentElement.addEventListener('toggle',function(){if(grid.isConnected)button.setAttribute('aria-pressed',String(grid.parentElement.open));});
+        rail.append(button);
+      });
+      if(tab!=='bubble'){
+        var photo=document.createElement('button');photo.type='button';photo.textContent='图片素材';photo.dataset.sectionTarget='@images';photo.addEventListener('click',function(){selectEditorSection('@images',true);});rail.append(photo);
+      }else{
+        var decoration=document.createElement('a');decoration.textContent='头像框 / 动态';decoration.href='message-cards.html?workbench=1&from=workspace&kind=myAvatarFrame';decoration.className='edit-section-link';rail.append(decoration);
+      }
+    }
+  }
+  function selectEditorSection(section,exclusive){
+    var editor=$('editor'),target=section==='@images'?$('imagePanel'):Array.from($('editorFields').querySelectorAll('.field-folder')).find(function(folder){return folder.dataset.section===section;});
+    if(!target||target.hidden)return null;
+    if(exclusive)$('editorFields').querySelectorAll('.field-folder').forEach(function(d){if(d!==target)d.open=false;});
+    if(target.tagName==='DETAILS')target.open=true;
+    var top=target.getBoundingClientRect().top-editor.getBoundingClientRect().top+editor.scrollTop;
+    var rail=$("editSectionRail"),clearance=modern&&!rail.hidden?rail.offsetHeight:0;
+    editor.scrollTop=Math.max(0,top-clearance-9);
+    return target;
   }
   function cssValue(group,key) {
     var item=api.SPECS[group][key],value=drafts[group][key];
@@ -204,8 +277,9 @@
     document.querySelector('.mock-bubble-row.mine .mock-bubble').style.removeProperty('opacity');
     document.querySelector('.mock-bubble-row.partner .mock-bubble').style.removeProperty('opacity');
     document.querySelectorAll('.mock-bubble-avatar').forEach(function(el){
-      el.style.width=Math.round(bubble.avatarSize*.72)+'px';
-      el.style.height=Math.round(bubble.avatarSize*.72)+'px';
+      el.style.width=(modern?bubble.avatarSize:Math.round(bubble.avatarSize*.72))+'px';
+      el.style.height=(modern?bubble.avatarSize:Math.round(bubble.avatarSize*.72))+'px';
+      el.style.borderRadius=bubble.avatarRadius+'%';
     });
   }
   function renderImageSlots(){
@@ -249,6 +323,35 @@
     $('previewSwitch').hidden=true;
     $('mockNativeHeader').hidden=false;
     $('mockWechatHeader').hidden=true;
+    if(modern){
+      var bubbleActive=hasAppliedBubbleStyle();
+      $('previewSurface').dataset.nativeMessages=String(!bubbleActive&&(tab==='detail'||(tab==='bubble'&&!bubbleDraftChanged)));
+      $('previewSurface').dataset.avatarPreview=String(tab==='bubble');
+      configurePreviewTargets();
+    }
+  }
+  function configurePreviewTargets(){
+    var stage=$('previewSurface');
+    if(stage.dataset.directEditTab===tab)return;
+    stage.dataset.directEditTab=tab;
+    stage.querySelectorAll('[data-direct-edit]').forEach(function(node){
+      node.removeAttribute('data-direct-edit');node.removeAttribute('data-edit-focus');node.removeAttribute('role');node.removeAttribute('tabindex');node.removeAttribute('aria-label');
+    });
+    var areas=tab==='list'?[['.mock-native-header','标题与封面'],['.mock-cover','@images'],['.mock-card-copy','聊天卡片'],['.mock-avatar','头像与文字'],['.mock-conversation-heading','主页结构']]:
+      tab==='detail'?[['.mock-detail-header','顶部栏'],['.mock-messages','消息区域'],['.mock-composer','底部输入']]:
+      [['.mock-bubble-row.mine .mock-bubble','我的气泡'],['.mock-bubble-row.partner .mock-bubble','对方气泡'],['.mock-message-date','整体布局'],['.mock-bubble-avatar','整体布局']];
+    if(tab==='list')$('mockList').querySelector('.mock-home-features').removeAttribute('aria-hidden');
+    areas.forEach(function(pair){stage.querySelectorAll(pair[0]).forEach(function(node){
+      node.dataset.directEdit=pair[1];node.removeAttribute('aria-hidden');node.setAttribute('role','button');node.tabIndex=0;node.setAttribute('aria-label',pair[1]==='@images'?'编辑图片素材':'编辑'+pair[1]);
+    });});
+  }
+  function openPreviewTarget(node){
+    if(!node||node.closest('.wb-float-window'))return;
+    var section=node.dataset.directEdit;
+    var target=selectEditorSection(section,true);
+    if(!target)return;
+    $('previewSurface').querySelectorAll('[data-edit-focus]').forEach(function(el){el.removeAttribute('data-edit-focus');});
+    node.dataset.editFocus='true';
   }
   function renderPresets() {
     var box=$('presetList');box.replaceChildren();
@@ -258,7 +361,7 @@
       var wrap=document.createElement('div');wrap.className='preset-entry';
       var use=document.createElement('button');use.type='button';use.textContent=p.name;
       use.addEventListener('click',function(){
-        drafts[tab]=tab==='bubble'?cleanBubble(p.values):api.clean(tab,p.values);
+        drafts[tab]=tab==='bubble'?cleanBubble(p.values):api.clean(tab,p.values);if(tab==='bubble')bubbleDraftChanged=true;
         drawFields();drawPreview();renderImageSlots();toast('已载入草稿，点应用后生效');
       });
       var remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.className='remove';remove.setAttribute('aria-label','删除 '+p.name);
@@ -290,7 +393,9 @@
   function saveCurrent() {
     if(tab==='bubble'){
       if(!window.MaoBubbleStyle){toast('聊天美化模块未加载');return;}
+      if(modern&&!hasAppliedBubbleStyle()&&!bubbleDraftChanged){toast('当前已使用新版原始样式，无需覆盖');return;}
       if(!window.MaoBubbleStyle.applyDraft(scope==='global'?'global':'role',scope==='global'?'':scope,cleanBubble(drafts.bubble),true)){toast('气泡保存失败：请核对参数或存储空间');return;}
+      bubbleDraftChanged=false;drawPreview();
     }else{
       var next=api.read();next[tab]=api.clean(tab,drafts[tab]);
       next.enabled[tab]=true;next.liveEnabled[tab]=true;next.updatedAt=Date.now();
@@ -364,10 +469,10 @@
         var defs=group==='bubble'?BUBBLE.map(function(p){return [p[0],p[2],p[4],p[5],p[3]];}):Object.keys(api.SPECS[group]).map(function(k){var s=api.SPECS[group][k];return [k,s[0],s[2],s[3],s[1]];});
         var d=defs.filter(function(def){return def[0]===key;})[0];if(!d)continue;
         var value=match[3].trim();
-        if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value)){drafts[group][key]=value;found++;}
-        else if(d[1]==='choice'&&d[2].includes(value)){drafts[group][key]=value;found++;}
+        if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value)){drafts[group][key]=value;if(group==='bubble')bubbleDraftChanged=true;found++;}
+        else if(d[1]==='choice'&&d[2].includes(value)){drafts[group][key]=value;if(group==='bubble')bubbleDraftChanged=true;found++;}
         else if(d[1]==='number'&&/^-?\d+(?:\.\d+)?(?:px|%)?$/.test(value)){
-          var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3]){drafts[group][key]=number;found++;}
+          var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3]){drafts[group][key]=number;if(group==='bubble')bubbleDraftChanged=true;found++;}
         }
       }
       if(!found)throw new Error('未找到兼容的 --ts-* 变量，请使用 JSON 或工作台导出的 CSS');
@@ -376,7 +481,7 @@
       if(value.format!=='maomao-theme-studio'||value.version!==1)throw new Error('主题格式不兼容');
       if(value.list)drafts.list=api.clean('list',value.list);
       if(value.detail)drafts.detail=api.clean('detail',value.detail);
-      if(value.bubble)drafts.bubble=cleanBubble(value.bubble);
+      if(value.bubble){drafts.bubble=cleanBubble(value.bubble);bubbleDraftChanged=true;}
     }
   }
   function populateScopes() {
@@ -392,6 +497,10 @@
       });
     } catch(e){}
   }
+  if(document.documentElement.dataset.workbenchV2==='1'){
+    $('previewSurface').addEventListener('click',function(event){openPreviewTarget(event.target.closest('[data-direct-edit]'));});
+    $('previewSurface').addEventListener('keydown',function(event){if(event.key==='Enter'||event.key===' '){var node=event.target.closest('[data-direct-edit]');if(node){event.preventDefault();openPreviewTarget(node);}}});
+  }
   $('editorTabs').addEventListener('click',function(event){
     var button=event.target.closest('[data-tab]');if(button)setTab(button.dataset.tab);
   });
@@ -403,7 +512,7 @@
   $('savePreset').addEventListener('click',storePreset);
   $('restoreDraft').addEventListener('click',function(){
     var saved=api.read();
-    if(tab==='bubble')loadBubble();else drafts[tab]=api.clean(tab,saved[tab]);
+    if(tab==='bubble')loadBubble();else drafts[tab]=tab==='detail'?detailDraft(saved):api.clean(tab,saved[tab]);
     drawFields();drawPreview();renderImageSlots();toast('已还原到最后保存的配置');
   });
   $('exportButton').addEventListener('click',exportJSON);

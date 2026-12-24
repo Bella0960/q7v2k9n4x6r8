@@ -50,3 +50,9 @@ html.motion-hidden .tab-view,html.motion-hidden .tab-view *,html.motion-hidden .
 
 /* Native chooser behavior with consistent underline styling across iOS/Android. */
 .css-scope-list select,.field select,.vb-advanced select,.vb-control select{-webkit-appearance:none;appearance:none;border-radius:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23777' stroke-width='1.1'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:10px 7px;background-position:right 2px center;padding-right:18px}
+
+/* V2: only real active advanced tools, no retired page-theme tab.
+   Standalone compatibility paths retain their original navigation. */
+html[data-workbench-v2] #beautyTabs .btab[data-tab="theme"]{display:none!important}
+html[data-workbench-v2] #beautyTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-workbench-v2] .header-store-link{display:none}

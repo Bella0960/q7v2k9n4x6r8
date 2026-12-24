@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#F7F7F7">
+<script>if(new URLSearchParams(location.search).get("workbench")==="1")document.documentElement.dataset.cardWorkbench="1";</script>
 <title>消息组件 · 美化工作台</title>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <link rel="stylesheet" href="../shared/css/message-card-style.css">
@@ -13,20 +14,22 @@
 <script defer src="inner-motion.js"></script>
 </head><body>
 <div class="card-studio">
-<header class="card-nav"><a href="theme-studio.html?workbench=1&amp;panel=bubble">[ BACK ]</a><span>WORKBENCH / FORM</span><a href="workbench.html">INDEX</a></header>
+<header class="card-nav"><a id="cardWorkbenchBack" href="theme-studio.html?workbench=1&amp;panel=bubble">[ BACK ]</a><span>WORKBENCH / FORM</span><a href="workbench.html">INDEX</a></header>
 <main class="card-scroll">
 <section class="card-heading"><div class="card-title"><small>COMPONENT ARCHIVE.</small><h1>消息组件</h1></div><div class="card-number"><small>Mao.</small><span>04</span></div></section>
-<div class="card-switch"><label for="cardKind">组件类型</label><select id="cardKind"></select></div>
+<div class="card-switch" id="cardKindRow"><label for="cardKind">组件类型</label><select id="cardKind"></select></div>
+<nav id="cardDecorationRail" class="card-decoration-rail" aria-label="编辑头像框或动态气泡" hidden></nav>
 <div class="card-switch"><label for="cardScope">应用范围</label><select id="cardScope"><option value="global">全部对话</option></select></div>
 <div class="card-caption" id="cardPreviewControls"><span>SPECIMEN / <span id="cardSpecimenName">红包</span></span><small>仅样式示例</small></div>
 <div class="card-preview" id="mao-card-preview" aria-label="组件实时样式预览"><div id="cardSample"></div></div>
 <div class="card-state"><span id="cardState">原稿 / 未应用</span><button type="button" id="cardLegacy" hidden>读取已保存配置</button></div>
 <details class="card-section" open><summary><span>01</span>基础样式</summary><div id="cardBasic" class="card-fields"></div></details>
 <details class="card-section"><summary><span>02</span>细节调节</summary><div id="cardAdvanced" class="card-fields"></div></details>
-<p class="card-note">保存只改变当前类型的外观。真实金额、领取状态、语音时长及心声解密不变。金额和交易状态的颜色在过低对比度时会自动校正。</p>
+<p class="card-note" id="cardBusinessHelp">保存只改变当前类型的外观。真实金额、领取状态、语音时长及心声解密不变。金额和交易状态的颜色在过低对比度时会自动校正。</p>
+<p class="card-note" id="cardDecorationHelp" hidden>PNG / GIF / WebP · 2 MiB，最长边 512px；动画最多60帧。头像框只叠加原头像；动态气泡不改变正文排版。仅屏幕可见时播放，系统减少动态效果时保留原样式。头像框显示需先开启对应聊天头像。</p>
 <p class="card-note" id="cardStatus" role="status" aria-live="polite"></p>
 <input type="file" id="cardImageFile" accept="image/png,image/jpeg,image/webp" hidden>
 </main>
 <footer class="card-actions"><button type="button" id="cardInherit" hidden>跟随全局</button><button type="button" id="cardStop">停用当前样式</button><button type="button" id="cardApply">应用到聊天</button></footer>
 </div>
-</body></html>
+<script>if(new URLSearchParams(location.search).get("from")==="workspace"){var back=document.getElementById("cardWorkbenchBack");back.href="workbench.html?area=chat";back.setAttribute("aria-label","返回美化工作台");}</script></body></html>

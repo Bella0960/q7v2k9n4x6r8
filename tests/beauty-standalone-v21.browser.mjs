@@ -31,7 +31,7 @@ try {
   });
   await page.reload();
 
-  async function openBeauty(){const tile=page.locator('[data-href="theme-studio/workbench.html"]');assert.equal(await tile.count(),1);assert.equal(await page.locator('[data-href="beauty/beauty.html"]').count(),0);await tile.click();await page.waitForURL('**/theme-studio/workbench.html');await page.locator('details:not([open]):has([data-workbench-panel="bubble"]) > summary').tap();await page.locator('[data-workbench-panel="bubble"]').tap();await page.waitForURL('**/theme-studio/theme-studio.html?**');await page.getByText('高级气泡参数',{exact:true}).tap();await page.waitForURL('**/beauty/beauty.html?**');}
+  async function openBeauty(){const tile=page.locator('[data-href="theme-studio/workbench.html"]');assert.equal(await tile.count(),1);assert.equal(await page.locator('[data-href="beauty/beauty.html"]').count(),0);await tile.click();await page.waitForURL('**/theme-studio/workbench.html');await page.locator('[data-area="chat"]').tap();await page.locator('[data-workbench-panel="bubble"]').tap();await page.waitForURL('**/theme-studio/theme-studio.html?**');await page.getByText('高级气泡参数',{exact:true}).tap();await page.waitForURL('**/beauty/beauty.html?**');}
   await openBeauty();
   await page.waitForFunction(() => document.querySelectorAll('#vbScope option').length > 0);
   assert.equal(await page.locator('#btnRight').textContent(), '保存配置');

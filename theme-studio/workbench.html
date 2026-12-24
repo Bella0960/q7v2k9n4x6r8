@@ -1,99 +1,59 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>美化工作台 · Mao.</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F7F7F7"><title>美化工作台 · Mao.</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
-<style>
-:root{--paper:#f7f7f7;--ink:#111;--body:#333;--muted:#777;--faint:#a0a0a0;--line:#e4e4e4;--accent:#886060;--serif:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;--mono:'Courier New',monospace}
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{min-height:100%;background:var(--paper);color:var(--ink);font-family:var(--serif)}
-body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
-a{color:inherit;text-decoration:none}
-a:focus-visible{outline:1px solid #777;outline-offset:4px}
-.shell{width:100%;max-width:768px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 25px calc(24px + env(safe-area-inset-bottom));flex:1;min-height:0;display:flex;flex-direction:column}
-.nav{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;font:10px var(--mono);letter-spacing:1px;gap:8px;min-height:38px}.nav a{display:flex;align-items:center;min-height:38px}.nav a:last-child{justify-self:end;color:var(--muted)}.nav small{font:9px var(--mono);color:var(--faint);letter-spacing:1.5px}
-.heading{padding:37px 0 30px}.eyebrow{font:9px var(--mono);letter-spacing:2px;color:var(--accent)}h1{font:28px/1.6 var(--serif);font-weight:400;letter-spacing:2.5px;margin-top:8px}.intro{font:12px/1.9 var(--serif);letter-spacing:.5px;color:var(--muted);margin-top:9px;max-width:35ch}
-.group{border-top:1px solid var(--line)}.group:last-of-type{border-bottom:1px solid var(--line)}.group-title{list-style:none;display:grid;grid-template-columns:23px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:88px;padding:18px 0;color:var(--ink);cursor:pointer;transition:color .18s ease}.group-title::-webkit-details-marker{display:none}.group-title::marker{content:""}.group-title:focus-visible{outline:1px solid #888;outline-offset:4px}.group-title:active{color:var(--accent)}.group-index{font:10px var(--mono);color:var(--faint)}.group-name{font:17px/1.6 var(--serif);letter-spacing:1.8px}.group-name small{display:block;margin-top:5px;font:9px var(--mono);letter-spacing:1.2px;color:var(--muted)}.group-count{font:9px var(--mono);color:var(--faint);white-space:nowrap}.group-entries{margin:0 0 14px 33px}.group-entries .entry{min-height:62px}.group-entries .entry .title{font-size:14px}.group[open] .entry{animation:workbenchReveal .24s cubic-bezier(.2,.7,.3,1) both}@keyframes workbenchReveal{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
-.entry{display:grid;grid-template-columns:23px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:67px;border-top:1px solid var(--line);padding:12px 0;transition:color .18s ease,transform .22s cubic-bezier(.2,.7,.3,1);transform-origin:left center}.entry:last-child{border-bottom:0}.entry:active{color:var(--accent);transform:translateX(2px)}.idx{font:10px var(--mono);color:var(--faint)}.title{font:15px/1.6 var(--serif);letter-spacing:1px}.desc{font:11px/1.7 var(--serif);color:var(--muted);display:block;letter-spacing:.25px;margin-top:3px}.label{font:8px var(--mono);letter-spacing:.7px;color:var(--faint);white-space:nowrap}
-.footer{margin-top:auto;padding-top:12px;display:flex;justify-content:space-between;align-items:center;font:9px var(--mono);letter-spacing:1.1px;color:var(--faint)}
-@media(max-width:360px){.shell{padding-left:18px;padding-right:18px}.entry,.group-title{gap:7px}.group-entries{margin-left:30px}.label{font-size:7px;letter-spacing:.3px}.title{font-size:14px}}
-@media(prefers-reduced-motion:reduce){.entry,.group-title,.group[open] .entry{animation:none;transition:none}.entry:active{transform:none}}
-/* Approved portrait editorial spread; no background work or external assets. */
-.heading{position:relative;padding:35px 0 32px}
-.eyebrow{font-size:8px;letter-spacing:2.6px}
-h1{font-size:33px;letter-spacing:1.4px;line-height:1.46;margin-top:10px}
-.intro{font-size:11px;line-height:1.8;margin-top:12px;max-width:none}
-.contents-spread{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:31px;row-gap:3px;align-content:start;padding:0 0 21px;border-top:1px solid var(--line)}
-.group,.group:last-of-type{border:0;margin:0;min-width:0}
-.group:nth-child(1){grid-column:1;grid-row:1;padding-top:16px}
-.group:nth-child(2){grid-column:2;grid-row:1;padding-top:74px}
-.group:nth-child(3){grid-column:1;grid-row:2;padding-top:0;margin-top:-27px}
-.group-title{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"num count" "name name" "brief brief";align-items:end;gap:0 6px;padding:0 0 20px;min-height:0;letter-spacing:0}
-.group-index{grid-area:num;font:400 65px/.96 Georgia,'Times New Roman',serif;letter-spacing:-4px;color:#111}
-.group-count{grid-area:count;align-self:end;margin-bottom:6px;font-size:8px;letter-spacing:.2px;color:var(--faint)}
-.group-name{grid-area:name;display:block;font:17px/1.5 var(--serif);letter-spacing:1.3px;margin:11px 0 0;padding-top:11px;border-top:1px solid var(--line)}
-.group-name small{font:8px/1.5 var(--mono);color:var(--muted);letter-spacing:.55px;margin-top:4px}
-.group-brief{grid-area:brief;font:11px/1.9 var(--serif);color:var(--muted);letter-spacing:.25px;margin-top:9px;white-space:pre-line}
-.index-colophon{grid-row:2;grid-column:2;align-self:end;justify-self:start;padding:10px 0 20px 0;font:9px/1.7 var(--mono);letter-spacing:1.3px;color:var(--faint)}
-.index-colophon strong{font:11px/1.6 var(--mono);font-weight:400;color:var(--muted);display:block;margin-bottom:4px}
-.contents-spread.is-open{display:block}
-.contents-spread.is-open>.group:not([open]),.contents-spread.is-open>.index-colophon{display:none}
-.contents-spread .group[open]{padding-top:16px;margin-top:0}
-.group[open]>.group-title{grid-template-columns:73px minmax(0,1fr) auto;grid-template-areas:"num name count";align-items:end;padding-bottom:17px;gap:10px}
-.group[open]>.group-title>.group-index{color:var(--accent);font-size:52px}
-.group[open]>.group-title>.group-name{padding:0;margin:0;border:0}
-.group[open]>.group-title>.group-count{font-size:0}
-.group[open]>.group-title>.group-count:after{content:"[ 收起 ]";font-size:10px;color:var(--muted)}
-.group[open]>.group-title>.group-brief{display:none}
-.group-entries{margin:0 0 10px}
-.footer{padding-top:10px}
-@media(max-width:360px){.contents-spread{column-gap:21px}.group-index{font-size:57px}.group-title .group-name{font-size:15px;letter-spacing:.8px}.group-brief{font-size:10px}}
-@media(prefers-reduced-motion:reduce){.group-title{transition:none}}
-
-/* Final selected typographic cover B. */
-.heading{position:relative;padding:29px 0 29px}
-.heading .intro{max-width:none;margin-top:17px;font-size:11px;letter-spacing:.3px;line-height:1.65}
-.cover-kicker{font:8px var(--mono);letter-spacing:1.8px;color:var(--accent);margin-bottom:14px}
-.cover-head{display:grid;align-items:end}
-.cover-head h1{margin:0;line-height:1.15;font-weight:400}
-.cover-head .cover-en{font:9px/1.65 var(--mono);letter-spacing:1.5px;color:var(--muted)}
-.cover-head .cover-en span{display:block}
-.cover-b .cover-head{grid-template-columns:minmax(0,1fr) minmax(0,.54fr);gap:14px;align-items:start}
-.cover-b h1{font:48px/1.08 var(--serif);letter-spacing:-1px}
-.cover-b h1 span{display:block}
-.cover-b h1 span:last-child{font-size:39px;letter-spacing:0;line-height:1.22;margin-left:17px;margin-top:5px}
-.cover-b .cover-en{align-self:center;justify-self:end;color:var(--ink);text-align:right;font:italic 22px/.92 Georgia,'Times New Roman',serif;letter-spacing:.3px}
-.cover-b .cover-en small{display:block;font:8px/1.4 var(--mono);color:var(--muted);letter-spacing:1.3px;margin-top:10px}
-.cover-b .cover-kicker{display:flex;justify-content:space-between;align-items:baseline}
-.cover-b .cover-kicker span{color:var(--faint);font-size:8px}
-.contents-spread{column-gap:29px}
-.group-index{font-size:61px}
-.group:nth-child(2){padding-top:64px}
-.group:nth-child(3){margin-top:-22px}
-@media(max-width:360px){.cover-b h1{font-size:43px}.cover-b h1 span:last-child{font-size:35px}.cover-b .cover-en{font-size:20px}}
-
-</style><link rel="stylesheet" href="./workbench-atlas.css"></head><body><main class="shell">
-<nav class="nav" aria-label="工作台导航"><a href="../index.html">[ BACK ]</a><small>WORKBENCH</small><a href="../theme-store/theme-store.html">[ 商城 ]</a></nav>
-<header class="heading cover-b"><div class="cover-kicker">Mao. / EDITORIAL <span>DESIGN STUDIO</span></div><div class="cover-head"><h1 aria-label="美化工作台"><span>美化</span><span>工作台</span></h1><div class="atlas-wordmark" aria-label="Workbench"><span>WORK</span><span>BENCH.</span></div></div><p class="intro">独立编辑，保存作品可在主题商城查看。</p></header><div class="contents-spread"><div class="atlas-art" aria-hidden="true"><img class="atlas-base" alt="" src="../chat/chat/assets/r21-ridge.jpg"><svg viewBox="0 0 340 401" preserveAspectRatio="none"><path class="trunk" d="M276 394 C273 350 247 318 218 289 C173 245 198 207 166 163 C143 130 155 101 106 58 C92 43 73 27 66 8 M218 289 C247 257 291 238 316 191 M166 163 C119 178 68 172 27 149 M145 118 C191 96 223 74 242 41 M218 289 C156 302 95 330 39 347"/><path class="twig" d="M106 58 Q83 57 58 44 M134 88 Q145 58 140 44 M224 75 Q248 77 270 64 M114 169 Q97 143 72 128 M259 262 Q265 231 255 212 M166 303 Q144 286 123 290 M253 341 Q289 331 315 305"/></svg></div>
-<details class="group"><summary class="group-title"><span class="group-index">01</span><span class="group-name">聊天设计<small>CHAT / SURFACE</small></span><span class="group-count">04 项</span><span class="group-brief">首页、详情
-气泡、深度 CSS</span></summary><div class="group-entries">
-<a class="entry" href="theme-studio.html?workbench=1&amp;panel=list" data-workbench-panel="chat-list"><span class="idx">01</span><span class="title">聊天首页<span class="desc">封面、列表与信息布局</span></span><span class="label">LIST</span></a>
-<a class="entry" href="theme-studio.html?workbench=1&amp;panel=detail" data-workbench-panel="chat-detail"><span class="idx">02</span><span class="title">聊天详情<span class="desc">标题、内容区与输入栏</span></span><span class="label">DETAIL</span></a>
-<a class="entry" href="./theme-studio.html?workbench=1&amp;panel=bubble" data-workbench-panel="bubble"><span class="idx">03</span><span class="title">气泡与消息<span class="desc">文字、头像、边角与消息组件</span></span><span class="label">MESSAGE</span></a>
-<a class="entry" href="../beauty/beauty.html?workbench=1&amp;panel=css" data-workbench-panel="css"><span class="idx">04</span><span class="title">深度 CSS<span class="desc">复制原稿参考、导入和保存自定义样式</span></span><span class="label">CSS</span></a></div></details>
-<details class="group"><summary class="group-title"><span class="group-index">02</span><span class="group-name">桌面设计<small>DESKTOP / ASSETS</small></span><span class="group-count">04 项</span><span class="group-brief">壁纸、小组件
-字体、图标</span></summary><div class="group-entries">
-<a class="entry" href="../settings/appearance.html?workbench=1" data-workbench-panel="desktop"><span class="idx">05</span><span class="title">桌面外观<span class="desc">壁纸和页面外观设置</span></span><span class="label">PAPER</span></a>
-<a class="entry" href="widget-studio.html?workbench=1" data-workbench-panel="widgets"><span class="idx">06</span><span class="title">小组件<span class="desc">管理并添加桌面小组件</span></span><span class="label">WIDGET</span></a>
-<a class="entry" href="../settings/settings.html?page=05&amp;sub=font-manager&amp;workbench=1" data-workbench-panel="font"><span class="idx">07</span><span class="title">字体<span class="desc">字体预设、自定义文件与链接</span></span><span class="label">TYPE</span></a>
-<a class="entry" href="../settings/settings.html?page=05&amp;sub=icon-manager&amp;workbench=1" data-workbench-panel="icons"><span class="idx">08</span><span class="title">图标<span class="desc">应用图标、上传与恢复</span></span><span class="label">ICON</span></a></div></details>
-<details class="group"><summary class="group-title"><span class="group-index">03</span><span class="group-name">作品与收藏<small>COLLECTION</small></span><span class="group-count">02 项</span><span class="group-brief">方案导出
-主题商城</span></summary><div class="group-entries">
-<a class="entry" href="works.html?workbench=1" data-workbench-panel="presets"><span class="idx">09</span><span class="title">方案与导出<span class="desc">管理已有方案与主题文件</span></span><span class="label">PRESET</span></a>
-<a class="entry" href="../theme-store/theme-store.html" data-workbench-panel="market"><span class="idx">10</span><span class="title">主题商城<span class="desc">浏览、应用与管理保存的作品</span></span><span class="label">STORE</span></a></div></details>
-<div class="index-colophon"><strong>10 / ENTRIES</strong><span>创作 · 保存 · 收藏</span></div></div><footer class="footer"><span>Mao.</span><span>LOCAL / WORKBENCH</span></footer></main><script>
-(function(){'use strict';
- var spread=document.querySelector('.contents-spread'),groups=[].slice.call(spread.querySelectorAll('.group'));
- function sync(){spread.classList.toggle('is-open',groups.some(function(group){return group.open;}));}
- groups.forEach(function(group){var count=group.querySelectorAll('[data-workbench-panel]').length;group.querySelector('.group-count').textContent=String(count).padStart(2,'0')+' 项';group.addEventListener('toggle',function(){if(group.open)groups.forEach(function(other){if(other!==group&&other.open)other.open=false;});sync();});});
- spread.querySelector('.index-colophon strong').textContent=String(spread.querySelectorAll('[data-workbench-panel]').length).padStart(2,'0')+' / ENTRIES';sync();
-})();
-</script><script>(function(){function sync(){document.documentElement.classList.toggle("motion-hidden",document.hidden)}document.addEventListener("visibilitychange",sync);window.addEventListener("pagehide",()=>document.documentElement.classList.add("motion-hidden"));window.addEventListener("pageshow",sync);sync()})();</script></body></html>
+<link rel="stylesheet" href="./workbench-editor.css"></head>
+<body><main class="shell">
+<nav class="nav" aria-label="工作台导航"><a href="../index.html">[ BACK ]</a><span>WORKBENCH</span><a href="../theme-store/theme-store.html">[ 商城 ]</a></nav>
+<header class="workbench-head"><h1>美化工作台</h1></header>
+<p class="intro">从整体到细节，选择你想编辑的部分。</p>
+<nav class="area-rail" aria-label="选择编辑范围">
+<button type="button" data-area="overview" aria-controls="area-overview" aria-pressed="true">全局</button>
+<button type="button" data-area="chat" aria-controls="area-chat" aria-pressed="false">聊天</button>
+<button type="button" data-area="desktop" aria-controls="area-desktop" aria-pressed="false">桌面</button>
+<button type="button" data-area="assets" aria-controls="area-assets" aria-pressed="false">素材</button>
+<button type="button" data-area="works" aria-controls="area-works" aria-pressed="false">作品</button>
+</nav>
+<section id="area-overview" class="area" data-area-panel="overview" aria-label="全局编辑概览">
+<div class="stage-title"><span>编辑对象</span></div>
+<div class="object-spread" aria-label="选择聊天或桌面编辑">
+  <button type="button" class="object object-chat" data-select-area="chat">
+    <span class="object-paper chat-map" aria-hidden="true"><span class="map-top"><i></i><i></i><i></i></span><span class="map-cover"></span><span class="map-chat-row"><i></i><i></i></span><span class="map-chat-row"><i></i><i></i></span><span class="map-input"></span></span>
+    <span class="object-caption"><strong>聊天</strong><small>列表、对话与消息</small></span>
+  </button>
+  <button type="button" class="object object-desktop" data-select-area="desktop">
+    <span class="object-paper desk-map" aria-hidden="true"><span class="map-clock">09:41</span><span class="map-widget"></span><span class="map-apps"><i></i><i></i><i></i><i></i></span><span class="map-apps"><i></i><i></i><i></i><i></i></span><span class="map-dock"><i></i><i></i><i></i></span></span>
+    <span class="object-caption"><strong>桌面</strong><small>壁纸与小组件</small></span>
+  </button>
+</div>
+<p class="stage-note">结构示意 · 进入编辑器后实时预览草稿。</p>
+<div class="overview-links"><a class="global-appearance" data-workbench-panel="global-theme" href="../settings/appearance.html?workbench=1&amp;panel=global"><span>全局外观</span><small>经典极简与液态玻璃</small></a><a class="global-appearance" data-workbench-panel="theme-scope" href="../settings/settings.html?page=05&amp;sub=theme-manager&amp;workbench=1"><span>配色范围</span><small>全局、聊天与桌面</small></a><button type="button" data-select-area="assets"><span>字体与图标</span><small>全局素材</small></button><button type="button" data-select-area="works"><span>保存的作品</span><small>方案与交换</small></button></div>
+</section>
+<section id="area-chat" class="area" data-area-panel="chat" aria-label="聊天编辑" hidden>
+<div class="stage-title"><span>聊天</span><small>选择一个区域，进入实时预览</small></div>
+<div class="entries" aria-label="聊天常用编辑">
+<a class="entry" href="theme-studio.html?workbench=1&amp;panel=list" data-workbench-panel="chat-list"><span class="idx">01</span><span class="title">聊天首页<small>封面、列表与头像布局</small></span><span class="mini-icon icon-list" aria-hidden="true"></span></a>
+<a class="entry" href="theme-studio.html?workbench=1&amp;panel=detail" data-workbench-panel="chat-detail"><span class="idx">02</span><span class="title">聊天详情<small>标题、正文区域与输入栏</small></span><span class="mini-icon icon-detail" aria-hidden="true"></span></a>
+<a class="entry" href="theme-studio.html?workbench=1&amp;panel=bubble" data-workbench-panel="bubble"><span class="idx">03</span><span class="title">气泡与消息<small>文字、头像大小与形状、边角</small></span><span class="mini-icon icon-bubble" aria-hidden="true"></span></a>
+<a class="entry decoration-entry" href="message-cards.html?workbench=1&amp;from=workspace&amp;kind=myAvatarFrame" data-workbench-panel="animated-decoration"><span class="idx"></span><span class="title">头像框与动态气泡<small>自己 / 对方 · 导入 GIF、WebP 或 PNG</small></span><span class="mini-icon icon-bubble" aria-hidden="true"></span></a></div>
+<details class="advanced"><summary>深度编辑 <span>CSS / 高级</span></summary><div>
+<a class="entry compact" href="../beauty/beauty.html?workbench=1&amp;panel=css" data-workbench-panel="css"><span class="idx">04</span><span class="title">深度 CSS<small>导入、编写和保存自定义样式</small></span></a>
+<a class="entry compact direct-advanced" href="message-cards.html?workbench=1&amp;from=workspace" data-workbench-panel="message-cards">红包、转账等消息组件及动态头像框、动态气泡</a>
+<a class="entry compact direct-advanced" href="../beauty/beauty.html?workbench=1&amp;panel=visual" data-workbench-panel="advanced-bubble">高级气泡控制</a>
+</div></details></section>
+<section id="area-desktop" class="area" data-area-panel="desktop" aria-label="桌面编辑" hidden>
+<div class="stage-title"><span>桌面</span><small>按模块调整，不影响其他设置</small></div>
+<div class="entries"><a class="entry" href="../settings/appearance.html?workbench=1&amp;panel=desktop" data-workbench-panel="desktop"><span class="idx">05</span><span class="title">桌面外观<small>壁纸与桌面外观设置</small></span><span class="mini-icon icon-wall" aria-hidden="true"></span></a>
+<a class="entry" href="widget-studio.html?workbench=1" data-workbench-panel="widgets"><span class="idx">06</span><span class="title">小组件<small>创建、管理及放置组件</small></span><span class="mini-icon icon-widget" aria-hidden="true"></span></a><a class="entry" href="../settings/settings.html?page=05&amp;sub=desktop-display&amp;workbench=1" data-workbench-panel="desktop-display"><span class="idx" aria-hidden="true"></span><span class="title">桌面布局<small>图标密度与桌面透明度</small></span><span class="mini-icon icon-app" aria-hidden="true"></span></a></div>
+<button type="button" class="linked-area" data-select-area="assets">字体和应用图标 · 在素材中管理</button>
+</section>
+<section id="area-assets" class="area" data-area-panel="assets" aria-label="素材编辑" hidden>
+<div class="stage-title"><span>素材</span><small>管理字体、图标与本地文件</small></div>
+<div class="entries"><a class="entry" href="../settings/settings.html?page=05&amp;sub=font-manager&amp;workbench=1" data-workbench-panel="font"><span class="idx">07</span><span class="title">字体<small>字体预设、自定义文件与链接</small></span><span class="mini-icon icon-type" aria-hidden="true"></span></a>
+<a class="entry" href="../settings/settings.html?page=05&amp;sub=icon-manager&amp;workbench=1" data-workbench-panel="icons"><span class="idx">08</span><span class="title">图标<small>单个或批量上传与恢复</small></span><span class="mini-icon icon-app" aria-hidden="true"></span></a></div></section>
+<section id="area-works" class="area" data-area-panel="works" aria-label="作品管理" hidden>
+<div class="stage-title"><span>作品</span><small>保存、导入、导出与收藏</small></div>
+<div class="entries"><a class="entry" href="works.html?workbench=1" data-workbench-panel="presets"><span class="idx">09</span><span class="title">方案与导出<small>已有方案与主题文件</small></span><span class="mini-icon icon-works" aria-hidden="true"></span></a>
+<a class="entry" href="../theme-store/theme-store.html" data-workbench-panel="market"><span class="idx">10</span><span class="title">主题商城<small>浏览、应用与管理收藏</small></span><span class="mini-icon icon-store" aria-hidden="true"></span></a></div></section>
+<footer class="footer"><span>各编辑器独立保存与应用</span></footer>
+</main>
+<script defer src="./workbench-editor.js"></script></body></html>

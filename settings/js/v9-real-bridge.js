@@ -3995,8 +3995,9 @@
       if (key === '05') {
         var workbenchQuery = new URLSearchParams(global.location.search);
         var standaloneSub = workbenchQuery.get('sub');
-        if (workbenchQuery.get('workbench') === '1' && (standaloneSub === 'icon-manager' || standaloneSub === 'font-manager')) {
-          var editorId = standaloneSub === 'icon-manager' ? '#iconsPage' : '#fontsPage';
+        var workbenchEditors = {'icon-manager':'#iconsPage','font-manager':'#fontsPage','theme-manager':'#scopePage','desktop-display':'#desktopPage'};
+        if (workbenchQuery.get('workbench') === '1' && Object.prototype.hasOwnProperty.call(workbenchEditors,standaloneSub)) {
+          var editorId = workbenchEditors[standaloneSub];
           css += editorId+'{padding-top:calc(20px + env(safe-area-inset-top,0px))!important;padding-bottom:calc(26px + env(safe-area-inset-bottom,0px))!important;scroll-padding-bottom:calc(26px + env(safe-area-inset-bottom,0px));}';
         }
       }

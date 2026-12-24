@@ -972,7 +972,7 @@
                 // WebKit Blob preparation fails. Export through the existing Blob caps and format.
                 if (storeDef.store === 'blobs' && rawValue && rawValue.blobStorage === 'bytes-v1') {
                     if (!(rawValue.blob instanceof ArrayBuffer) || !rawValue.blob.byteLength ||
-                        !/^image\/(png|jpeg|webp)$/.test(rawValue.mimeType || '')) {
+                        (!/^image\/(png|jpeg|webp)$/.test(rawValue.mimeType || '') && !(rawValue.mimeType==='image/gif' && compatibleDecorGifBytes(rawValue.blob)))) {
                         skipped.push({id:idForReport,reason:'兼容图片二进制损坏',bytes:0});idx++;continue;
                     }
                     rawValue=Object.assign({},rawValue,{blob:new Blob([rawValue.blob],{type:rawValue.mimeType})});
@@ -1236,7 +1236,7 @@
                                     var mimeKey = '__blobMime_' + f;
                                     var mime = value[mimeKey] || value.format || 'application/octet-stream';
                                     if (storeName === 'blobs' && f === 'blob' && value.blobStorage === 'bytes-v1') {
-                                        if (!/^image\/(png|jpeg|webp)$/.test(mime) || (value.mimeType && value.mimeType!==mime)) throw new Error('invalid compatible image MIME');
+                                        if ((!/^image\/(png|jpeg|webp)$/.test(mime) && !(mime==='image/gif'&&compatibleDecorGifEncoded(v))) || (value.mimeType && value.mimeType!==mime)) throw new Error('invalid compatible image MIME');
                                         value.mimeType=mime;value[f]=base64ToBytes(v).buffer;
                                     } else if (storeName === 'fonts' && f === 'bytes') {
                                         if (value.binaryStorage !== 'bytes-v1' || !packageFontMetaValid(value) ||
@@ -1508,6 +1508,18 @@
     // maomao-assets 内部一致性：
     //   assets ↔ blobs 必须一一对应；refs / image_records 指向的 assetId
     //   必须同时有元数据和二进制；assets.size 与解码后的字节数必须一致。
+    // Byte-backed GIF decoration backups use original binary bytes, not canvas.
+    // Accept only the bounded GIF header/canvas here; the live decoder enforces
+    // the complete frame and pixel contract again before rendering.
+    function compatibleDecorGifBytes(raw) {
+        if (!(raw instanceof ArrayBuffer) || raw.byteLength < 14 || raw.byteLength > 2*1024*1024) return false;
+        var a=new Uint8Array(raw),w=a[6]+a[7]*256,h=a[8]+a[9]*256;
+        return a[0]===71&&a[1]===73&&a[2]===70&&a[3]===56&&(a[4]===55||a[4]===57)&&a[5]===97&&w>0&&h>0&&w<=512&&h<=512;
+    }
+    function compatibleDecorGifEncoded(value) {
+        if(typeof value!=='string'||value.length>Math.ceil(2*1024*1024/3)*4||!base64PayloadValid(value))return false;
+        try{return compatibleDecorGifBytes(base64ToBytes(value).buffer);}catch(_){return false;}
+    }
     function analyzeAssetIntegrity(stores) {
         var result = { errors: [], warnings: [],
             missingBlobs: [], missingAssets: [], brokenRefs: [], sizeMismatch: [] };
@@ -1527,7 +1539,7 @@
             var id = String(rec.assetId);
             if (rec.blobStorage === 'bytes-v1') {
                 var asset = assetMap[id];
-                if (!asset || !/^image\/(png|jpeg|webp)$/.test(rec.mimeType || '') ||
+                if (!asset || (!/^image\/(png|jpeg|webp)$/.test(rec.mimeType || '') && !(rec.mimeType==='image/gif'&&compatibleDecorGifEncoded(rec.blob))) ||
                     asset.mimeType !== rec.mimeType || (rec.__blobMime_blob && rec.__blobMime_blob !== rec.mimeType)) {
                     result.errors.push('兼容图片类型不一致：'+id);return;
                 }
