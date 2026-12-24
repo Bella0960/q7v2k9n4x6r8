@@ -1130,15 +1130,19 @@
       view.selfText = selfEntry >= 0 ? entryTexts[selfEntry] : '';
       view.closed = chainData.closed === true || message.closed === true;
     }
-    if (message.type === 'gift' || message.type === 'family') {
+    if (message.type === 'gift' || message.type === 'family' || message.type === 'role_family_card') {
       var giftData = message.gift && typeof message.gift === 'object' ? message.gift : {};
-      view.type = message.type;
+      var isWalletCard = message.type !== 'gift';
+      var walletCard = isWalletCard && current?.type === 'role' && global.RoleFamilyCards?.linkedCard?.(current.id, message);
+      view.type = isWalletCard ? 'family' : 'gift';
       view.text = String(giftData.name || giftData.title || message.text || '');
-      var walletCard = message.type === 'family' && message.familyWallet && global.RoleFamilyCards
-        ? global.RoleFamilyCards.find(message.familyWallet.id) : null;
-      view.accepted = message.type === 'family'
-        ? !!(walletCard && walletCard.roleId === String(current?.id || '') && walletCard.acceptedAt)
-        : message.accepted === true;
+      if (walletCard) view.text = Number(walletCard.monthlyLimit).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
+      if (message.type === 'role_family_card' && !walletCard) view.text = '旧卡记录不可用';
+      view.accepted = isWalletCard ? !!(walletCard && walletCard.acceptedAt) : message.accepted === true;
+      if (isWalletCard) {
+        view.walletStatus = walletCard?.status || '';
+        view.walletKind = walletCard?.kind || 'family';
+      }
       view.gift = giftData;
     }
     if (message.type === 'anniversary') {
@@ -3015,10 +3019,7 @@
         !message || message.type !== 'family' || message.role !== 'assistant' ||
         typeof message.actionId !== 'string' || !message.actionId || !message.familyWallet ||
         message.familyWallet.id !== familyWalletId(roleId, message.actionId)) return null;
-    return global.RoleFamilyCards.recordChatInvite({
-      id: message.familyWallet.id, roleId: roleId, roleName: message.senderName,
-      amount: message.familyWallet.amount, createdAt: message.time
-    });
+    return global.RoleFamilyCards.recordLinkedMessage(roleId, message);
   }
 
   function parseActionAmount(value) {
@@ -5457,15 +5458,18 @@
   NS.acceptGift = function (mid) {
     var owner = current;
     var target = owner && loadRaw(owner.id).find(function (message) { return message && String(message.mid) === String(mid); });
-    if (target && target.type === 'family') {
-      if (owner.type !== 'role' || !target.familyWallet) return Promise.resolve({ ok: false, code: 'FAMILY_LEGACY_UNLINKED' });
-      var card = syncFamilyWallet(target, String(owner.id), accountIdNow());
+    if (target && (target.type === 'family' || target.type === 'role_family_card')) {
+      if (owner.type !== 'role' || !accountIdNow() || !global.RoleFamilyCards) return Promise.resolve({ ok: false, code: 'FAMILY_LEGACY_UNLINKED' });
+      var card = global.RoleFamilyCards.linkedCard(owner.id, target);
+      if (!card && target.type === 'family' && target.familyWallet && target.accepted !== true) card = syncFamilyWallet(target, String(owner.id), accountIdNow());
+      if (!card && (target.type === 'role_family_card' || !target.familyWallet || target.accepted === true)) return Promise.resolve({ ok: false, code: 'FAMILY_LEGACY_UNLINKED' });
       if (!card) return Promise.resolve({ ok: false, code: 'FAMILY_WALLET_UNAVAILABLE' });
       var result = card.status === 'active' ? { ok: true } : global.RoleFamilyCards.update(card.id, 'accept');
       if (!result.ok) return Promise.resolve(result);
       var ownerAccount = accountIdNow();
       return commitMutation(mid, function (message) {
-        if (!message.familyWallet || message.familyWallet.id !== card.id) return false;
+        var linked = global.RoleFamilyCards.linkedCard(owner.id, message);
+        if (!linked || linked.id !== card.id) return false;
         message.accepted = true;
         message.acceptedAt = (result.card || card).acceptedAt;
       }, { routeGuard: function () {

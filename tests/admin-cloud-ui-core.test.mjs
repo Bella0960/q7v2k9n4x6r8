@@ -170,7 +170,8 @@ test('upgrading the full 0020 ledger adds daily policy exactly once and preserve
   t.after(() => db.close());
   const exec = (sql, ...args) => db.prepare(sql).all(...args);
   const ledger = () => exec('SELECT version, applied_at FROM schema_migrations ORDER BY rowid');
-  assert.equal(MIGRATIONS.length, 21);
+  assert.equal(MIGRATIONS.length, 22);
+  assert.equal(MIGRATIONS[21].version, '0022_foreign_voice_license');
   assert.equal(MIGRATIONS[19].version, '0020_cloud_role_context');
   assert.equal(VERSION, '0021_cloud_role_daily_policy');
   assert.equal(MIGRATIONS[20].version, VERSION);
@@ -180,9 +181,10 @@ test('upgrading the full 0020 ledger adds daily policy exactly once and preserve
   const before = ledger();
   assert.equal(before.length, 20);
   assert.deepEqual(exec("PRAGMA table_info('cloud_role_daily_policy')"), []);
-  assert.deepEqual(applyMigrations(exec, 200), [VERSION]);
+  assert.deepEqual(applyMigrations(exec, 200), [VERSION, '0022_foreign_voice_license']);
   assert.deepEqual(ledger().slice(0, 20), before);
   assert.deepEqual({...ledger()[20]}, {version: VERSION, applied_at: 200});
+  assert.deepEqual({...ledger()[21]}, {version: '0022_foreign_voice_license', applied_at: 200});
   assert.deepEqual(exec("PRAGMA index_info('idx_cloud_role_daily_due')").map(row => row.name), ['next_due_at']);
   assert.equal(exec('SELECT * FROM cloud_role_daily_policy').length, 0);
   exec("INSERT INTO cloud_role_daily_policy VALUES ('synthetic','role',1,800,NULL)");

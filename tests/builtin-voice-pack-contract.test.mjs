@@ -5,8 +5,10 @@ import {createHash} from 'node:crypto';
 const src=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('Voice pack installation is opt-in, source pinned, no cloud inference',()=>{
  const worker=src('shared/voice-pack/engine-worker.mjs'),client=src('shared/js/builtin-role-speech.js'),service=src('shared/js/local-role-speech.js'),prepare=src('scripts/prepare-builtin-voice-pack.mjs');
- assert.match(client,/new root\.Worker\('\/shared\/voice-pack\/engine-worker\.mjs'/);
- assert.match(client,/function send\(item\)/);assert.doesNotMatch(client,/fetch\(|speechSynthesis|MiniMax/);
+ assert.match(client,/new root\.Worker\(pack==='foreign'\?'\/shared\/foreign-voice-pack\/foreign-engine\.mjs':'\/shared\/voice-pack\/engine-worker\.mjs'/);
+ assert.match(client,/function send\(item\)/);assert.deepEqual([...client.matchAll(/\bfetch\s*\(\s*'([^']+)'/g)].map(m=>m[1]),['/api/voice-license/status','/api/voice-license/accept']);
+ assert.equal((client.match(/\bfetch\s*\(/g)||[]).length,2);
+ assert.doesNotMatch(client,/speechSynthesis|MiniMax/);
  assert.match(service,/else if\(p\.mode==='builtin'\)/);assert.match(service,/Only an explicit MiniMax selection/);
  assert.match(prepare,/ARCHIVE_SHA='259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c'/);
  assert.match(prepare,/CHUNK=20\*1024\*1024/);assert.match(worker,/CHUNK_SHA/);assert.match(worker,/cache-unavailable/);

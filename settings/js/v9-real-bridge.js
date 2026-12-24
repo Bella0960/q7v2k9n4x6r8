@@ -1504,7 +1504,7 @@
         group.append(new Option(v.name+' · '+v.lang+(v.recommended?' · 推荐':''),String(i+1)));
       });
       var ix=list.findIndex(v=>service.matches(v,identity));
-      voice.value=String(ix+1);
+      voice.value=String(ix+1);if(mode.value==='builtin'&&list[ix]&&packRows?.length)choosePack(pack.packFor(list[ix].voiceURI));
     }
     function refreshRoles(){
       var previous=role.value;
@@ -1527,35 +1527,45 @@
     }
     var catalog=root.getElementById('speechCatalog'), query=root.getElementById('speechSearch'), group=root.getElementById('speechGroup');
     var catalogList=root.getElementById('speechCatalogList'), catalogNotice=root.getElementById('speechCatalogNotice');
-    var pack=global.MaoBuiltinSpeech, packRows=[], packState='unknown', packMessage='先下载语音包，再试听。', packPercent=0, checking=false;
+    var pack=global.MaoBuiltinSpeech, packRows=[],licenseRows=[],selectedPack='chinese',downloadPack=null,packStates={chinese:{state:'unknown',message:'先下载语音包，下载完成再试听。',percent:0},foreign:{state:'unknown',message:'外语模型需要先确认使用许可。',percent:0}}, checking=new Set();
     function packVisible(){return mode.value==='builtin'&&!document.hidden&&!panel?.inert&&(details.classList.contains('active')||catalog?.classList.contains('active'));}
-    function showPack(state,message,percent){
-      packState=state;packMessage=message;if(Number.isFinite(percent))packPercent=percent;
-      packRows.forEach(r=>{r.row.hidden=mode.value!=='builtin';r.text.textContent=packMessage;r.progress.hidden=state!=='pending';r.progress.value=packPercent;r.button.textContent=state==='pending'?'暂停下载':state==='installed'?'检查已下载语音包':'下载语音包';r.button.disabled=state==='unsupported';});
-    }
-    function packEvent(state,msg,info){
-      if(state==='pending'){showPack('pending',msg,info?.percent);return;}
-      if(state==='installed')showPack('installed',msg,100);
-      else if(state==='cancelled')showPack('cancelled',msg,packPercent);
-      else if(state==='error')showPack('error',msg,packPercent);
+    function showPack(state,message,percent,which){which=which||selectedPack;var x=packStates[which];x.state=state;x.message=message;if(Number.isFinite(percent))x.percent=percent;drawPackRows();}
+    function drawPackRows(){var x=packStates[selectedPack];packRows.forEach(r=>{r.row.hidden=mode.value!=='builtin';r.select.value=selectedPack;r.hint.textContent=selectedPack==='foreign'?'约138 MiB · 需同意许可':'约130 MiB · Wi-Fi 建议';r.text.textContent=x.message;r.progress.hidden=x.state!=='pending';r.progress.value=x.percent;r.button.textContent=x.state==='pending'?'暂停下载':x.state==='installed'?'检查已下载语音包':selectedPack==='foreign'&&!pack?.licenseAccepted()?'查看并同意许可':'下载语音包';r.button.disabled=x.state==='unsupported';});licenseRows.forEach(r=>{r.row.hidden=mode.value!=='builtin'||selectedPack!=='foreign';r.state.textContent=pack?.licenseAccepted()?'已确认 · 查看':'待确认 · 查看';r.button.hidden=!!pack?.licenseAccepted();r.button.disabled=!!pack?.licenseAccepted();if(r.row.hidden)r.row.open=false;});}
+    function footerForActive(){return licenseRows.find(r=>r.container.classList.contains('active'))?.row;}
+    function revealLicense(){var footer=footerForActive();if(footer){footer.open=true;footer.scrollIntoView({block:'start'});}}
+    function choosePack(which){if(!packRows?.length)return;which=which==='foreign'?'foreign':'chinese';if(selectedPack!==which){if(pack?.isPreparing())pack.stop();selectedPack=which;drawPackRows();}refreshPack();}
+    function packEvent(which,state,msg,info){
+      if(state==='pending')showPack('pending',msg,info?.percent,which);
+      else if(state==='installed'){downloadPack=null;showPack('installed',msg,100,which);}
+      else if(state==='cancelled'){downloadPack=null;showPack('cancelled',msg,packStates[which].percent,which);}
+      else if(state==='error'){downloadPack=null;showPack('error',msg,packStates[which].percent,which);}
     }
     function packClick(event){
       if(!event.isTrusted||!pack||!packVisible())return;
+      var which=selectedPack;
+      if(which==='foreign'&&!pack.licenseAccepted()){revealLicense();showPack('partial','请先阅读并同意页面底部的外语模型许可。',0,which);return;}
       if(pack.isPreparing()){pack.stop();return;}
-      if(packState==='pending'&&(service.isActive(anchor)||service.isActive(catalog))){service.stop();showPack('cancelled','下载已暂停，下次可继续。',packPercent);return;}
-      service.stop();showPack('pending','正在检查和下载语音包…',0);
-      pack.prepare({onState:packEvent,isCurrent:packVisible});
+      if(packStates[which].state==='pending'&&(service.isActive(anchor)||service.isActive(catalog))){service.stop();showPack('cancelled','下载已暂停，下次可继续。',packStates[which].percent,which);return;}
+      service.stop();downloadPack=which;showPack('pending','正在检查和下载语音包…',0,which);
+      pack.prepare({pack:which,onState:(s,m,i)=>packEvent(which,s,m,i),isCurrent:()=>packVisible()&&selectedPack===which});
     }
     function addPackRow(container){
       if(!container||!pack)return;
       var row=document.createElement('section');row.className='bind-item voice-pack-download';row.hidden=true;
-      var head=document.createElement('div');head.className='bind-item-head';var title=document.createElement('strong'),hint=document.createElement('span');title.textContent='内置免费语音包';hint.textContent='约130 MiB · Wi-Fi 建议';head.append(title,hint);
+      var head=document.createElement('div');head.className='bind-item-head';var title=document.createElement('strong'),hint=document.createElement('span');title.textContent='内置免费语音包';head.append(title,hint);
+      var select=document.createElement('select');select.setAttribute('aria-label','语音包');select.setAttribute('data-pack-select','');select.add(new Option('普通话 · 12 款声线','chinese'));select.add(new Option('日语 / 韩语 / 英语 · 10 种声线','foreign'));select.addEventListener('change',()=>choosePack(select.value));
       var progress=document.createElement('progress');progress.max=100;progress.value=0;progress.hidden=true;progress.setAttribute('aria-label','语音包下载进度');progress.style.cssText='width:100%;height:8px;accent-color:#747474;margin:8px 0;';
-      var text=document.createElement('p');text.className='subnote';text.setAttribute('role','status');text.setAttribute('aria-live','polite');text.textContent=packMessage;text.style.cssText='padding:8px 0 3px;line-height:1.5;';
-      var actions=document.createElement('div');actions.className='bind-actions';var button=document.createElement('button');button.type='button';button.textContent='下载语音包';button.setAttribute('data-pack-download','');button.style.cssText='min-height:44px;min-width:120px;background:#333;color:#fff;border-radius:8px;padding:8px 12px;';button.addEventListener('click',packClick);actions.append(button);
-      row.append(head,progress,text,actions);container.querySelector('.subnote')?.after(row);packRows.push({row,text,progress,button});
+      var text=document.createElement('p');text.className='subnote';text.setAttribute('role','status');text.setAttribute('aria-live','polite');text.style.cssText='padding:8px 0 3px;line-height:1.5;';
+      var actions=document.createElement('div');actions.className='bind-actions';var button=document.createElement('button');button.type='button';button.setAttribute('data-pack-download','');button.style.cssText='min-height:44px;min-width:120px;background:#333;color:#fff;border-radius:8px;padding:8px 12px;';button.addEventListener('click',packClick);actions.append(button);
+      row.append(head,select,progress,text,actions);container.querySelector('.subnote')?.after(row);packRows.push({row,text,progress,button,select,hint});
+      var footer=document.createElement('details');footer.className='bind-item';footer.setAttribute('data-foreign-license','');footer.hidden=true;footer.style.cssText='padding-top:12px;padding-bottom:12px;';var summary=document.createElement('summary');summary.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;cursor:pointer;list-style:none;font:13px var(--serif);color:var(--muted);';var heading=document.createElement('span');heading.textContent='模型来源与许可';var licenseState=document.createElement('span');licenseState.style.cssText='font:10px var(--mono);color:var(--muted);white-space:nowrap;';licenseState.setAttribute('data-foreign-license-state','');summary.append(heading,licenseState);var intro=document.createElement('p');intro.className='subnote';intro.textContent='Supertone / Supertonic 3（OpenRAIL-M）。免费本机 AI 合成，非真人录音，不使用克隆或付费接口。模型与衍生内容仅限合法用途。根据许可，禁止伤害或利用未成年人、故意传播有害虚假信息、侵害个人信息、诽谤骚扰、未经同意冒充真人、歧视及利用脆弱性造成伤害、影响法律权利的自动化决策、医疗建议或结果解读、为司法管理、执法、移民或庇护程序生成或传播信息；必须明确标注 AI 生成内容，并遵守完整许可中的全部条款。';
+      var link=document.createElement('a');link.href='/shared/foreign-voice-pack/LICENSE-MODEL.txt';link.target='_blank';link.rel='noopener';link.textContent='查看完整模型许可（OpenRAIL-M）';link.style.cssText='display:block;padding:9px 0;font:12px var(--serif);color:var(--accent);text-decoration:underline;';
+      var source=document.createElement('a');source.href='https://huggingface.co/Supertone/supertonic-3';source.target='_blank';source.rel='noopener';source.textContent='官方模型来源';source.style.cssText='display:block;padding:8px 0;font:12px var(--serif);color:var(--accent);text-decoration:underline;';
+      var consent=document.createElement('button');consent.type='button';consent.setAttribute('data-foreign-accept','');consent.textContent='[ 阅读并确认许可 ]';consent.style.cssText='min-height:44px;background:transparent;border:0;padding:8px 0;color:var(--accent);font:13px var(--serif);';
+      consent.addEventListener('click',async e=>{if(!e.isTrusted||!pack)return;consent.disabled=true;consent.textContent='正在保存许可确认…';var ok=await pack.acceptLicense();consent.disabled=false;if(ok){licenseRows.forEach(r=>r.row.open=false);showPack('unknown','已同意许可，请选择下载外语语音包。',0,'foreign');drawPackRows();refreshPack();}else{consent.textContent='保存失败，点击重试';}});
+      footer.append(summary,intro,link,source,consent);container.append(footer);licenseRows.push({row:footer,button:consent,state:licenseState,container});
     }
-    addPackRow(details);addPackRow(catalog);
+    addPackRow(details);addPackRow(catalog);drawPackRows();
     // One unsaved text draft shared by both audition screens. The user can
     // hear exactly what they type; it is never sent away or persisted.
     var auditionText='', auditionFields=[];
@@ -1569,21 +1579,21 @@
     addAuditionText(catalog,catalog?.querySelector('#speechCatalogList'));
 
     function refreshPack(){
-      if(!packRows?.length)return;
-      packRows.forEach(r=>r.row.hidden=mode.value!=='builtin');
-      if(!packVisible()){if(pack?.isPreparing())pack.stop();return;}
-      if(checking||packState==='pending'||packState==='installed'||packState==='partial'||packState==='error'||packState==='cancelled'||packState==='unsupported')return;
-      checking=true;showPack('checking','正在检查本机语音包…',0);
-      pack?.checkPack(v=>{checking=false;if(packState!=='checking')return;if(!packVisible()){packState='unknown';return;}if(v.installed)showPack('installed','已下载 · 12 款声线可试听。',100);else if(v.unsupported)showPack('unsupported','此设备暂不支持内置语音。',0);else showPack('partial',v.chunks?'已缓存 '+v.chunks+' / 6 个模型分块，点下载继续。':'先点下载语音包，下载完成再试听。',0);});
+      if(!packRows?.length)return;drawPackRows();if(!packVisible()){if(pack?.isPreparing())pack.stop();return;}
+      var which=selectedPack,x=packStates[which];if(checking.has(which)||x.state==='pending'||x.state==='installed'||x.state==='partial'||x.state==='error'||x.state==='cancelled'||x.state==='unsupported')return;
+      checking.add(which);showPack('checking','正在检查本机语音包…',0,which);
+      (async()=>{try{
+        if(which==='foreign'&&!(await pack.licenseStatus())){showPack('partial','请先同意页面底部的外语模型许可。',0,which);return;}
+        pack.checkPack(which,v=>{checking.delete(which);if(packStates[which].state!=='checking')return;if(v.installed)showPack('installed',which==='foreign'?'已下载 · 日语、韩语、英语可试听。':'已下载 · 12 款普通话可试听。',100,which);else if(v.unsupported)showPack('unsupported','此设备暂不支持内置语音。',0,which);else showPack('partial',v.chunks?'已缓存 '+v.chunks+' 个模型分块，点下载继续。':'先点下载语音包，下载完成再试听。',0,which);});
+      }finally{if(packStates[which].state!=='checking')checking.delete(which);}})();
     }
-    function mirrorPack(state,message){
-      var m=String(message||'').match(/正在下载语音包 (\d+)%/);
-      if(m)showPack('pending',message,Number(m[1]));
-      else if(state==='playing'&&packState==='pending')showPack('partial','当前声线已就绪。可下载全部声线，或直接试听。',100);
-      else if(state==='error'&&packState==='pending')showPack('error',message||'下载或播放失败，请重试。',packPercent);
-      else if(state==='idle'&&packState==='pending'&&!pack?.isPreparing())showPack('partial','试听已停止，可继续下载语音包。',packPercent);
+    function mirrorPack(state,message,which){
+      which=which||selectedPack;var current=packStates[which],m=String(message||'').match(/正在下载语音包 (\d+)%/);
+      if(m)showPack('pending',message,Number(m[1]),which);
+      else if(state==='playing'&&current.state==='pending')showPack('partial','当前声线已就绪。可下载完整语音包，或直接试听。',100,which);
+      else if(state==='error'&&current.state==='pending')showPack('error',message||'下载或播放失败，请重试。',current.percent,which);
+      else if(state==='idle'&&current.state==='pending'&&!pack?.isPreparing())showPack('partial','试听已停止，可继续下载语音包。',current.percent,which);
     }
-
     var favoritesKey='mao_local_role_speech_favorites_v1', recentKey='mao_local_role_speech_recent_v1';
     function savedVoices(key){var v=getJSON(key,[]);return Array.isArray(v)?v:[];}
     function rememberVoice(key,v){return setItem(key,JSON.stringify([service.identity(v)].concat(savedVoices(key).filter(x=>!service.matches(v,x))).slice(0,40)));}
@@ -1626,13 +1636,13 @@
         favorite.setAttribute('aria-pressed',String(marked));
         var audition=catalogButton('[ 试听 ]',e=>{
           if(!e.isTrusted)return;
-          if(pack?.isPreparing()){catalogNotice.textContent='语音包正在下载，完成后再试听。';return;}
+          if(pack?.isPreparing()){catalogNotice.textContent='语音包正在下载，完成后再试听。';return;}var voicePack=pack.packFor(v.voiceURI);if(sourceMode==='builtin'){choosePack(voicePack);if(voicePack==='foreign'&&!pack.licenseAccepted()){revealLicense();catalogNotice.textContent='请先确认外语模型许可。';return;}}
           if(service.isActive(catalog)&&audition.getAttribute('aria-pressed')==='true'){service.stop();return;}
           var cfg={mode:sourceMode,voice:service.identity(v),pitch:field('pitch').value,rate:field('rate').value,volume:field('volume').value,pause:field('pause').value,brightness:field('brightness').value};
           var base=String(v.lang||'').toLowerCase().split('-')[0], samples={zh:sourceMode==='builtin'?'今天辛苦了，早点休息吧。':'你好，这是一条声线试听。',yue:'你好，呢個係聲線試聽。',en:'Hello. This is a voice preview.',ja:'こんにちは。音声サンプルです。',ko:'안녕하세요. 음성 미리 듣기입니다。',fr:'Bonjour. Voici un aperçu de cette voix.',de:'Hallo. So klingt diese Stimme.',es:'Hola. Esta es una muestra de voz.'};
           if(!service.speak(role.value,auditionText.trim()||samples[base]||v.name,{anchor:catalog,localPreview:cfg,isCurrent:()=>catalog.classList.contains('active')&&!panel?.inert,onState:(state,message)=>{
             var active=state==='playing'||state==='pending';audition.setAttribute('aria-pressed',String(active));audition.textContent=active?'[ 停止 ]':'[ 试听 ]';
-            catalogNotice.textContent=message||(active?'正在试听 '+v.name:'');mirrorPack(state,message);
+            catalogNotice.textContent=message||(active?'正在试听 '+v.name:'');mirrorPack(state,message,voicePack);
             if(state==='playing')rememberVoice(recentKey,v);
           }}))catalogNotice.textContent='暂时无法试听，请先选择角色。';
         });
@@ -1640,15 +1650,15 @@
           var from=mode.value;mode.value=sourceMode;previousMode=sourceMode;syncTuning();if(sourceMode==='builtin'&&from==='off'&&Number(field('rate').value)===1)applyPreset('natural');list=[];voice.value='0';refreshVoices(true);values();
           var i=list.findIndex(x=>service.matches(x,service.identity(v)));
           if(i<0){catalogNotice.textContent='此声线已不可用。';return;}
-          voice.value=String(i+1);catalog.querySelector('[data-back]').click();
+          voice.value=String(i+1);if(sourceMode==='builtin')choosePack(pack.packFor(v.voiceURI));catalog.querySelector('[data-back]').click();
           status.textContent='已选用，保存后绑定当前角色。';
         }));
         row.append(head,actions);catalogList.append(row);
       });
-      catalogNotice.textContent=visible.length?visible.length+(sourceMode==='builtin'?' 个内置免费声线，首次请点上方下载语音包。':' 个本机声线'):(available.length?'没有匹配的声线。':'这台设备未提供本机声线。');
+      catalogNotice.textContent=visible.length?visible.length+(sourceMode==='builtin'?' 个内置免费声线，按语言选择，首次请点上方下载相应语音包。':' 个本机声线'):(available.length?'没有匹配的声线。':'这台设备未提供本机声线。');
     }
     if(catalog){
-      query.addEventListener('input',showCatalog);group.addEventListener('change',showCatalog);
+      query.addEventListener('input',showCatalog);group.addEventListener('change',()=>{showCatalog();if(group.value.startsWith('lang:'))choosePack(group.value==='lang:zh-CN'?'chinese':'foreign');});
       new MutationObserver(()=>{
         if(catalog.classList.contains('active')){if(service.isActive(anchor))service.stop();catalog.scrollTop=0;showCatalog();refreshPack();}
         else if(service.isActive(catalog))service.stop();refreshPack();
@@ -1676,12 +1686,13 @@
     global.addEventListener('pagehide',disconnect);
     global.addEventListener('pageshow',syncLifecycle);
     if(panel)new MutationObserver(syncLifecycle).observe(panel,{attributes:true,attributeFilter:['inert']});
+    voice.addEventListener('change',()=>{var v=list[Number(voice.value)-1];if(v&&mode.value==='builtin')choosePack(pack.packFor(v.voiceURI));});
     role.addEventListener('change',()=>{if(service.isActive(anchor))service.stop();readRole();status.textContent='';});
     mode.addEventListener('change',()=>{
       if(service.isActive(anchor))service.stop();var from=previousMode;previousMode=mode.value;syncTuning();
       if(mode.value==='builtin'&&from==='off'&&Number(field('rate').value)===1)applyPreset('natural');
       list=[];voice.value='0';storedVoice=null;refreshVoices();
-      if(mode.value==='builtin'){var recommended=list.findIndex(v=>v.recommended);if(recommended>=0)voice.value=String(recommended+1);}
+      if(mode.value==='builtin'){var recommended=list.findIndex(v=>v.recommended);if(recommended>=0){voice.value=String(recommended+1);choosePack('chinese');}}
       values();status.textContent=mode.value==='builtin'?'先点上方下载语音包，试听后保存声线。':'';
     });
     tuningKeys.forEach(k=>field(k).addEventListener('input',values));
@@ -1689,6 +1700,7 @@
       if(!role.value){status.textContent='尚无可设置的角色。';return;}
       var selected=list[Number(voice.value)-1];
       if((mode.value==='local'||mode.value==='builtin')&&!selected){status.textContent='请先选择声线。';return;}
+      if(mode.value==='builtin'&&pack.packFor(selected.voiceURI)==='foreign'&&!pack.licenseAccepted()){revealLicense();status.textContent='请先确认外语模型许可。';return;}
       var saved=service.save(role.value,{mode:mode.value,voice:selected?service.identity(selected):storedVoice,
         pitch:field('pitch').value,rate:field('rate').value,volume:field('volume').value,pause:field('pause').value,brightness:field('brightness').value,background:field('background').getAttribute('aria-pressed')==='true'});
       status.textContent=saved?'已保存':'未能保存，请稍后重试。';
@@ -1699,9 +1711,9 @@
       if(service.isActive(anchor)){service.stop();return;}
       var selected=list[Number(voice.value)-1];
       var previewOptions={anchor,onState:statusUpdate,isCurrent:()=>details.classList.contains('active')&&!panel?.inert};
-      if(mode.value==='builtin'){if(!selected){status.textContent='请先选择内置声线。';return;}previewOptions.localPreview={mode:'builtin',voice:service.identity(selected),pitch:field('pitch').value,rate:field('rate').value,volume:field('volume').value,pause:field('pause').value,brightness:field('brightness').value};}
+      if(mode.value==='builtin'){if(!selected){status.textContent='请先选择内置声线。';return;}choosePack(pack.packFor(selected.voiceURI));if(selectedPack==='foreign'&&!pack.licenseAccepted()){revealLicense();status.textContent='请先确认外语模型许可。';return;}previewOptions.localPreview={mode:'builtin',voice:service.identity(selected),pitch:field('pitch').value,rate:field('rate').value,volume:field('volume').value,pause:field('pause').value,brightness:field('brightness').value};}
       else if(service.read(role.value).mode==='off'){status.textContent='请先保存这个角色的播放方式。';return;}
-      if(!service.speak(role.value,auditionText.trim()||(mode.value==='builtin'?'今天辛苦了，早点休息吧。':'这是一条角色声音试听。'),previewOptions)&&!status.textContent)
+      if(!service.speak(role.value,auditionText.trim()||(mode.value==='builtin'?({'ja-JP':'こんにちは。','ko-KR':'안녕하세요.','en-US':'Hello there.'}[selected?.lang]||'今天辛苦了，早点休息吧。'):'这是一条角色声音试听。'),previewOptions)&&!status.textContent)
         status.textContent='暂时无法播放。';
     });
   }

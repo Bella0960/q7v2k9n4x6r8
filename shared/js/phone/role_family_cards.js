@@ -127,6 +127,35 @@
     catch (_) { return null; }
   }
 
+  // Recover only a formally linked role message already persisted in this
+  // account. Never infer a financial record from a legacy display amount.
+  function recordLinkedMessage(roleId, message) {
+    roleId = String(roleId || '');
+    if (!roleId || !message || message.role !== 'assistant' || message.type !== 'family' ||
+        message.hiddenInV21 || message.recalled || message.deleted || message.mode === 'date' ||
+        typeof message.actionId !== 'string' || !message.actionId || !message.familyWallet ||
+        message.familyWallet.id !== 'rfc_r21:' + JSON.stringify([roleId, message.actionId])) return null;
+    return recordChatInvite({
+      id:message.familyWallet.id, roleId:roleId, roleName:message.senderName,
+      amount:message.familyWallet.amount, createdAt:message.time
+    });
+  }
+
+  // Legacy chat-detail already saved actual wallet cards before writing a
+  // role_family_card reference. Resolve exact card ID, never mint from text.
+  function linkedCard(roleId, message) {
+    if (!roleId || !message || message.role !== 'assistant' || message.hiddenInV21 ||
+        message.deleted || message.recalled || message.mode === 'date') return null;
+    var id = message.type === 'role_family_card' ? message.cardId
+      : (message.type === 'family' && message.familyWallet && typeof message.actionId === 'string' &&
+         message.familyWallet.id === 'rfc_r21:' + JSON.stringify([String(roleId), message.actionId])
+        ? message.familyWallet.id : null);
+    if (typeof id !== 'string' || !id) return null;
+    var card = find(id);
+    return card && String(card.roleId) === String(roleId) &&
+        (card.kind === 'family' || card.kind === 'intimate') ? card : null;
+  }
+
   function update(cardId, action) {
     var cards = readAll();
     var card = cards.find(function (item) { return String(item.id) === String(cardId); });
@@ -222,6 +251,8 @@
     canUse: canUse,
     createInvite: createInvite,
     recordChatInvite: recordChatInvite,
+    recordLinkedMessage: recordLinkedMessage,
+    linkedCard: linkedCard,
     update: update,
     applyRoleChange: applyRoleChange,
     consume: consume

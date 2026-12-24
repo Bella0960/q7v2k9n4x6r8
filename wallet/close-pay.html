@@ -47,6 +47,10 @@
     display: flex; align-items: center; justify-content: space-between;
     padding: calc(50px + env(safe-area-inset-top,0px)) 0 12px;
   }
+  @media (max-width: 480px) {
+    /* 移动端只按真实安全区留白，保留原顶栏/卡片的视觉和尺寸。 */
+    .cp-topbar { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+  }
   .cp-back {
     width: 32px; height: 32px; border: none; background: transparent;
     border-bottom: 1px solid #bdbdbd; cursor: pointer;
