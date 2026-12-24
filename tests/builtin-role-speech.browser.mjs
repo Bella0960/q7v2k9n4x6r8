@@ -88,6 +88,14 @@ try {
  await panel.locator('[data-voice-preset="soft"]').tap();
  await panel.locator('[data-advanced-label]').tap();
  await field('voice').selectOption('2');
+ await panel.locator('[data-pack-download]').waitFor();
+ if(process.env.VOICE_DOWNLOAD_SHOT){await panel.locator('[data-pack-download]').scrollIntoViewIfNeeded();await p.screenshot({path:process.env.VOICE_DOWNLOAD_SHOT});}
+ await panel.locator('[data-pack-download]').tap();
+ if(process.env.VOICE_PROGRESS_SHOT){await panel.locator('.voice-pack-download progress').waitFor();await p.screenshot({path:process.env.VOICE_PROGRESS_SHOT});}
+ await p.waitForFunction(()=>document.querySelector('.v9-shadow-host[data-v9-page="03"]').shadowRoot.querySelector('#localRoleSpeech03 [data-pack-download]').textContent.includes('检查已下载'),{},{timeout:150000});
+ assert.equal(await p.evaluate(()=>voiceProof.starts.length),0,'explicit download must not synthesize or play');
+ assert.equal(packRequests.length,6,'explicit download fetches exactly six verified model chunks');
+ assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('a').mode),'off','download must not bind role');
  await panel.locator('[data-action="preview"]').tap();
  await p.waitForFunction(()=>window.voiceProof.starts.length===1,{},{timeout:150000});
  const female=await p.evaluate(()=>window.voiceProof.starts[0]);

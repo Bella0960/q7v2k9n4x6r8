@@ -29,16 +29,21 @@ async function dbOp(mode,method,key,value){
   tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(Error('cache-unavailable'));tx.onabort=()=>reject(Error('cache-unavailable'));
  });
 }
-async function bytes(url,item){
+async function bytes(url,item,onProgress){
  const target=new URL(url,import.meta.url),key=target.href+'#'+item.sha256;
  let stored=await dbOp('readonly','get',key);
  if(stored){
   const a=new Uint8Array(stored);
-  if(a.length===item.bytes&&hex(await crypto.subtle.digest('SHA-256',a))===item.sha256)return a;
+  if(a.length===item.bytes&&hex(await crypto.subtle.digest('SHA-256',a))===item.sha256){onProgress?.(a.length);return a;}
   await dbOp('readwrite','delete',key);
  }
  const r=await fetch(target,{cache:'no-cache'});if(!r.ok)throw Error('pack-fetch');
- const a=new Uint8Array(await r.arrayBuffer());
+ let a;
+ if(r.body?.getReader&&onProgress){
+  a=new Uint8Array(item.bytes);let offset=0,last=0;const reader=r.body.getReader();
+  try{while(true){const {done,value}=await reader.read();if(done)break;if(offset+value.length>a.length)throw Error('pack-integrity');a.set(value,offset);offset+=value.length;const now=performance.now();if(now-last>200||offset===a.length){onProgress(offset);last=now;}}}finally{reader.releaseLock();}
+  if(offset!==a.length)throw Error('pack-integrity');
+ }else{a=new Uint8Array(await r.arrayBuffer());onProgress?.(a.length);}
  if(a.length!==item.bytes||hex(await crypto.subtle.digest('SHA-256',a))!==item.sha256)throw Error('pack-integrity');
  await dbOp('readwrite','put',key,a.buffer);
  return a;
@@ -55,8 +60,8 @@ async function load(){
      !Array.isArray(manifest.voices)||manifest.voices.length!==6||
      !manifest.voices.every(v=>VOICE_SHA[v.id]===v.sha256&&v.bytes===522240))throw Error('pack-integrity');
   vocab=(await (await fetch(new URL('phoneme-vocab.json',import.meta.url))).json()).model.vocab;
-  const total=manifest.modelBytes;const model=new Uint8Array(total);let pos=0;
-  for(const item of manifest.chunks){const b=await bytes('pack/'+item.name,item);model.set(b,pos);pos+=b.byteLength;postMessage({kind:'progress',bytes:pos,total});}
+  const total=manifest.modelBytes;const model=new Uint8Array(total);let pos=0;postMessage({kind:'progress',bytes:0,total});
+  for(const item of manifest.chunks){const b=await bytes('pack/'+item.name,item,n=>postMessage({kind:'progress',bytes:pos+n,total}));model.set(b,pos);pos+=b.byteLength;postMessage({kind:'progress',bytes:pos,total});}
   if(pos!==total)throw Error('pack-length');
   session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
   postMessage({kind:'ready',threads:ort.env.wasm.numThreads});
@@ -81,4 +86,21 @@ async function speak(message){
   postMessage({kind:'audio',voice:voice.id,pcm,sampleRate:manifest.sampleRate,ms:Math.round(performance.now()-t),rms},[pcm.buffer]);
  }finally{busy=false;}
 }
-self.onmessage=async e=>{try{if(e.data.action==='speak')await speak(e.data);else if(e.data.action==='load')await load();else throw Error('invalid-action');}catch(error){postMessage({kind:'error',reason:String(error.message||'failed')});}};
+// Explicit installation is user-initiated; it does not create AudioContext
+// or synthesize speech. Each verified model/voice chunk is kept in the same
+// public versioned database as normal playback. Closing the page cancels.
+async function prepare(){
+ if(busy)throw Error('busy');busy=true;
+ try{await load();var count=0;
+  for(const voice of manifest.voices){if(!voiceCache.has(voice.id)){const b=await bytes('voices/'+voice.id+'.bin',voice);voiceCache.set(voice.id,new Float32Array(b.buffer));}postMessage({kind:'voice-progress',count:++count,total:manifest.voices.length});}
+  postMessage({kind:'installed'});
+ }finally{busy=false;}
+}
+async function status(){
+ // getKey checks existence without materializing the 114 MiB payload; the
+ // full hash check still runs on installation/playback before any use.
+ let count=0;for(let i=0;i<CHUNK_SHA.length;i++){const name='model-'+String(i).padStart(2,'0')+'.bin',key=new URL('pack/'+name,import.meta.url).href+'#'+CHUNK_SHA[i];if(await dbOp('readonly','getKey',key)!==undefined)count++;}
+ let v=0;for(const id of Object.keys(VOICE_SHA)){const key=new URL('voices/'+id+'.bin',import.meta.url).href+'#'+VOICE_SHA[id];if(await dbOp('readonly','getKey',key)!==undefined)v++;}
+ postMessage({kind:'status',chunks:count,voices:v,installed:count===6&&v===6});
+}
+self.onmessage=async e=>{try{if(e.data.action==='speak')await speak(e.data);else if(e.data.action==='load')await load();else if(e.data.action==='prepare')await prepare();else if(e.data.action==='status')await status();else throw Error('invalid-action');}catch(error){postMessage({kind:'error',reason:String(error.message||'failed')});}};

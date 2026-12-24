@@ -19,11 +19,12 @@
  const number=(v,lo,hi,fallback)=>Number.isFinite(+v)?Math.max(lo,Math.min(hi,+v)):fallback;
  function clearIdle(){root.clearTimeout(idle);idle=0;}
  function releaseWorker(){if(worker)worker.terminate();worker=null;}
- function stop(){
-  epoch++;active=null;clearIdle();root.clearTimeout(between);between=0;
+ function stop(silent){
+  const previous=active;epoch++;active=null;clearIdle();root.clearTimeout(between);between=0;
   if(source){try{source.onended=null;source.stop();}catch{}source=null;}
   if(ctx){try{ctx.close();}catch{}ctx=null;gain=null;tone=null;}
   releaseWorker();
+  if(previous?.preparing&&!silent)previous.onState('cancelled','下载已暂停，下次可继续。');
  }
  function split(text){
   const pieces=String(text).match(/[^。！？；，、.!?;]+[。！？；，、.!?;]*|[。！？；，、.!?;]+/g)||[];
@@ -31,15 +32,17 @@
   for(const piece of pieces){for(const c of piece){if(current.length>=35){out.push(current);current='';}current+=c;}if(current.length>=8&&/[。！？；.!?;]$/.test(current)){out.push(current);current='';}}
   if(current.trim())out.push(current);return out.filter(x=>x.trim());
  }
- function fail(item,message){if(active!==item)return;stop();item.onState('error',message);}
+ function fail(item,message){if(active!==item)return;stop(true);item.onState('error',message);}
  function startWorker(){
   if(worker)return worker;
   worker=new root.Worker('/shared/voice-pack/engine-worker.mjs',{type:'module',name:'mao-local-voice'});
   worker.onerror=()=>{if(active)fail(active,'内置语音引擎未能启动。');else releaseWorker();};
   worker.onmessage=e=>{
-   const item=active,d=e.data||{};if(!item||item.epoch!==epoch)return;
-   if(d.kind==='progress'){item.onState('pending','首次语音包准备 '+Math.min(100,Math.round(d.bytes/d.total*100))+'%');return;}
-   if(d.kind==='ready'){item.onState('pending','语音引擎已准备，正在合成…');return;}
+   const item=active,d=e.data||{};if(!item||item.epoch!==epoch)return;if(item.preparing&&!item.isCurrent()){stop();return;}
+   if(d.kind==='progress'){const percent=Math.min(100,Math.round(d.bytes/d.total*100));item.onState('pending','正在下载语音包 '+percent+'% · '+Math.floor(d.bytes/1048576)+' / '+Math.ceil(d.total/1048576)+' MiB',{percent});return;}
+   if(d.kind==='ready'){item.onState('pending',item.preparing?'模型已校验，正在准备六款声线…':'语音引擎已准备，正在合成…',{percent:100});return;}
+   if(d.kind==='voice-progress'&&item.preparing){item.onState('pending','正在准备声线 '+d.count+' / '+d.total,{percent:100});return;}
+   if(d.kind==='installed'&&item.preparing){active=null;clearIdle();idle=root.setTimeout(()=>{if(!active)stop();},30000);item.onState('installed','语音包已下载，六款声线可试听。',{percent:100});return;}
    if(d.kind==='error'){
     const reason={ 'cache-unavailable':'设备无法保存语音包，可能存储不足或浏览器限制。','pack-fetch':'语音包下载失败，请检查网络后重试。','pack-integrity':'语音包校验失败，已拒绝播放。','unknown-phoneme':'当前中文包暂不能朗读这段文字。','silent-audio':'声线合成异常，请重试。','nonfinite-audio':'声线合成异常，请重试。' };
     fail(item,reason[d.reason]||'内置音色暂不可用，未调用付费服务。');return;
@@ -72,7 +75,20 @@
    return true;
   }catch{onState('error','内置语音暂时无法使用。');stop();return false;}
  }
- root.addEventListener('pagehide',stop);
+ function prepare(options){
+  const o=options||{},onState=typeof o.onState==='function'?o.onState:()=>{};
+  if(!compatible()){onState('error','此设备暂不支持内置语音。');return false;}
+  if(active)stop();else clearIdle();
+  try{const item={epoch:++epoch,preparing:true,background:false,onState,isCurrent:typeof o.isCurrent==='function'?o.isCurrent:()=>true};active=item;onState('pending','开始检查和下载语音包…',{percent:0});startWorker().postMessage({action:'prepare'});return true;}
+  catch(_){stop(true);onState('error','暂时无法下载语音包，请重试。');return false;}
+ }
+ function checkPack(callback){
+  if(!compatible()){callback({installed:false,unsupported:true});return;}
+  // A status-only worker never loads the model or synthesizes audio.
+  let w,timer,done=false;function finish(v){if(done)return;done=true;root.clearTimeout(timer);w?.terminate();callback(v);}
+  try{w=new root.Worker('/shared/voice-pack/engine-worker.mjs',{type:'module',name:'mao-voice-status'});w.onmessage=e=>{if(e.data.kind==='status')finish(e.data);else if(e.data.kind==='error')finish({installed:false,unknown:true});};w.onerror=()=>finish({installed:false,unknown:true});timer=root.setTimeout(()=>finish({installed:false,unknown:true}),8000);w.postMessage({action:'status'});}catch(_){finish({installed:false,unknown:true});}
+ }
+ root.addEventListener('pagehide',()=>stop());
  root.document.addEventListener('visibilitychange',()=>{if(root.document.hidden&&(!active||!active.background||!source))stop();});
- root.MaoBuiltinSpeech={voices:()=>voices.slice(),presets,compatible,speak,stop};
+ root.MaoBuiltinSpeech={voices:()=>voices.slice(),presets,compatible,speak,prepare,checkPack,isPreparing:()=>!!active?.preparing,stop};
 })(window);
