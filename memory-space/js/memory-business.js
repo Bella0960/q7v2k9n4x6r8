@@ -38,7 +38,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
       speakerIdentity:speakerIdentity(m),
       text:m.text||m.content,summaryEligible:(!m.type||m.type==='text')&&
         speakerIdentity(m)!=='未标明发言者'&&
-        !m.error&&!m.isError&&!m.sendFailed&&!m.silent&&!m.synthetic}));
+        !m.error&&!m.isError&&!m.sendFailed&&!m.silent&&!m.synthetic&&!m.roleTypingSlip}));
     const mem=[],legacyGroups=new Map();
     const historyById=new Map(history.map(x=>[x.id,x]));
     original.forEach((m,i)=>{
