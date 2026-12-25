@@ -1365,6 +1365,7 @@
         tg('followUp', false, '03', '自然追问') +
         tg('autoCommentMoments', false, '04', '自动评论我的动态') +
         tg('roleAutoInteract', false, '05', '角色自动互动') +
+        rowHtml('06', '查看时刻', '[ VIEW ]', "go('moments')") +
         pk('moments', '开启', '07', '时刻', ['开启', '关闭']));
       var f07 = folderHtml('07', '聊天工具', 'TOOLS',
         rowHtml('01', '足迹', '[ VIEW ]', 'window.v21R4Footprints(\'' + idJs + '\')') +
