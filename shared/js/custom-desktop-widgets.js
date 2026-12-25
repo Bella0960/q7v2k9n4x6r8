@@ -85,6 +85,8 @@ function ensureAssets(){if(g.MAOMAOThemeStudioAssets)return Promise.resolve(g.MA
 // Exchange is strictly visual. The current widget ID, words, asset reference and
 // placement are never serialized or replaced. All imports are in-memory plans.
 var STYLE_KEYS=['template','cols','rows','background','backgroundOpacity','color','line','borderWidth','align','textSize','radius','padding','imagePosition'];
+// Restore appearance only; the existing contents, photograph, size, placement and identity stay intact.
+function resetStyle(value){var v=clean(value);if(!v)return null;var base=defaults(v.id);STYLE_KEYS.forEach(function(key){if(!['template','cols','rows'].includes(key))v[key]=base[key];});return clean(v);}
 function exportStyle(value){var v=clean(value);if(!v)return null;var style={};STYLE_KEYS.forEach(function(k){style[k]=v[k];});return JSON.stringify({format:'mao-widget-style-v1',style:style},null,2);}
 function importStyle(raw,current){
  if(typeof raw!=='string'||raw.length>8192)return packageFailure('样式代码过大（最多 8KB）');
@@ -171,5 +173,5 @@ function watch(root){
  function destroy(){closed=true;if(observer){pause();observer.disconnect();doc.removeEventListener('visibilitychange',vis);g.removeEventListener('pagehide',hide);g.removeEventListener('pageshow',show);}if(shelfObserver)shelfObserver.disconnect();photos.clear();liveNodes.clear();}
  return {add:add,remove:remove,attachShelf:attachShelf,destroy:destroy};
 }
-g.MAOCustomWidgets=Object.freeze({KEY:KEY,MAX:MAX,account:account,validId:validId,makeId:makeId,defaults:defaults,clean:clean,exportStyle:exportStyle,importStyle:importStyle,usesPhoto:usesPhoto,read:read,get:get,save:save,captureForPackage:captureForPackage,validatePackageItems:validatePackageItems,preparePackageImport:preparePackageImport,placed:placed,placementIds:placementIds,ensureAssets:ensureAssets,specimen:specimen,updateSpecimen:updateSpecimen,desktopNode:desktopNode,placeholder:placeholder,watch:watch});
+g.MAOCustomWidgets=Object.freeze({KEY:KEY,MAX:MAX,account:account,validId:validId,makeId:makeId,defaults:defaults,clean:clean,resetStyle:resetStyle,exportStyle:exportStyle,importStyle:importStyle,usesPhoto:usesPhoto,read:read,get:get,save:save,captureForPackage:captureForPackage,validatePackageItems:validatePackageItems,preparePackageImport:preparePackageImport,placed:placed,placementIds:placementIds,ensureAssets:ensureAssets,specimen:specimen,updateSpecimen:updateSpecimen,desktopNode:desktopNode,placeholder:placeholder,watch:watch});
 })(window);

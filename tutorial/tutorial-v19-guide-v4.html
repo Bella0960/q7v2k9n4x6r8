@@ -230,6 +230,9 @@ for(const [group,name,topic,url,body] of guideTopics){
 // User-facing usage instructions and actual QA publication notices are distinct.
 // Preserve the V4 section IDs, deep-link topic IDs, rendering and interaction.
 sections[0][5].unshift(["邂逅 · 古言仙侠与角色细节","桌面 → 邂逅，点顶部菜单选择「架空古代」或「修仙仙侠」，也可以保留随机时代。遇到喜欢的人物点收藏，在候选收藏里点「去创建」，进入正式角色库编辑页。\n原身份、年龄、经历及一句话保留。若还想丰富角色语气、外貌和人设，点击人设框下「AI 完善人设 · 使用 API」，确认后才使用你当前配置的模型发起一次请求（是否计费取决于服务商）。检查生成草稿、手工修改，再保存角色；不想调用时直接手工填写即可。","beta-encounter-persona-expansion-1226","../encounter/encounter.html"]);
+sections[0][5].unshift(["聊天 · 角色思考与自然小动作","单聊 → 顶部 MENU → 对话设置 → 展开「消息偏好」，开启「角色思考」（默认关闭）。角色本轮有内心独白时，首条正常回复上方会出现折叠入口，点开查看；这里是角色虚构内心独白，不是模型真实思维链，不增加 API 请求。关闭只隐藏入口，原心声功能仍保留。\n角色也可根据人设和语境自然打错字、纠正或撤回自己的本轮消息，不是每次强制触发，也不会撤回你的消息。","beta-chat-human-detail-1226","../chat/v21/home.html"]);
+sections[0][5].unshift(["聊天 · 虚拟时间与群通知","单聊 → MENU → 消息偏好 → 时间感知，选择真实时间、关闭或虚拟时间。选虚拟时间后填写 60 字以内的时间情境并保存（例如「故事里的周五傍晚」）；下一次回复才按所选情境理解，不改变真实聊天记录时间。\n群聊 → MENU → 通知，选择消息免打扰、置顶聊天、消息音效；置顶决定聊天首页顺序，静音控制本群消息反馈，不会停止正常收发。","beta-chat-time-group-notify-1226","../chat/v21/home.html"]);
+sections[0][5].unshift(["日记 · 归档与背景","本人日记归档显示本人／SELF，不再写成 UNA；当前角色原名和原记录保留。日记背景灰度关闭时恢复图片原色，透明度可独立调节，不受聊天灰度总开关影响。","beta-diary-own-background-1226","../diary/diary-v19-hidden-functions-v4.html"]);
 const guideAssignments = {
   "api": [
     "minimax-preview",
@@ -241,6 +244,8 @@ const guideAssignments = {
     "beta-role-docx"
   ],
   "chat": [
+    "beta-chat-human-detail-1226",
+    "beta-chat-time-group-notify-1226",
     "beta-role-payment-receipt",
     "beta-role-sticker-packs",
     "beta-chat-poke-1223",
@@ -288,6 +293,9 @@ const guideAssignments = {
   ]
 };
 const guideReleaseSummaries = {
+  "beta-chat-human-detail-1226": "角色按人设自然出现错字、更正与自己本轮撤回；可选的角色思考默认关闭，只显示虚构内心独白。",
+  "beta-chat-time-group-notify-1226": "单聊虚拟时间输入及群消息免打扰、提示音和置顶实际接线修正。",
+  "beta-diary-own-background-1226": "归档名称与独立背景灰度／透明度修正，保留原图和日记。",
   "beta-encounter-persona-expansion-1226": "恢复确认的邂逅卡片比例，增加52种古代身份和42种修仙身份；收藏进入角色库后，保留原始信息并可手工或明确授权调用模型补充角色细节。",
   "beta-reader-paper-local-font-1223": "已恢复之前确认的实体纸书模式及阅读专用本机字体导入；纸页细调、章节页脚、引文和书名号标记保留。实体书默认关闭，原书籍和其他应用的字体不变。",
   "beta-memory-role-perspective-1225": "新回忆采用角色第一人称；旧回忆可人工修正并恢复原文，不消耗额外 API。",
@@ -311,6 +319,9 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
+  "beta-chat-human-detail-1226": "2026-12-26 04:28",
+  "beta-chat-time-group-notify-1226": "2026-12-26 04:28",
+  "beta-diary-own-background-1226": "2026-12-26 04:28",
   "beta-encounter-persona-expansion-1226": "2026-12-26 03:17",
   "beta-reader-paper-local-font-1223": "2026-12-26 00:33",
   "beta-couple-archive-1225": "2026-12-25 19:59",

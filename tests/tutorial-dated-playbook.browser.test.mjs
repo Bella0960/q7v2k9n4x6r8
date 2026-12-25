@@ -19,11 +19,12 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await log.waitFor({state:'visible'});
       const titles=await log.locator('.acc-title').allTextContents();
       const dated=titles.map(t=>t.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/)?.[0]).filter(Boolean);
-      assert.equal(dated.length,43);
+      assert.equal(dated.length,46);
       assert.deepEqual(dated,[...dated].sort().reverse());
-      assert.ok(titles[0].startsWith('2026-12-26 03:17'));
-      assert.ok(titles[1].startsWith('2026-12-26 00:33'));
-      assert.ok(titles.slice(2,5).every(t=>t.startsWith('2026-12-25 19:59')));
+      assert.ok(titles.slice(0,3).every(t=>t.startsWith('2026-12-26 04:28')));
+      assert.ok(titles[3].startsWith('2026-12-26 03:17'));
+      assert.ok(titles[4].startsWith('2026-12-26 00:33'));
+      assert.ok(titles.slice(5,8).every(t=>t.startsWith('2026-12-25 19:59')));
       assert.ok(titles.some(t=>t.startsWith('历史记录')));
       const btn=log.getByRole('button',{name:/2026-12-25 19:59.*记忆空间/});
       await btn.click();
@@ -54,6 +55,11 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await page.goto(url+'?topic=beta-encounter-persona-expansion-1226');
       const encounter=page.locator('#view-character .acc-item.active .step-text');
       await encounter.waitFor({state:'visible'});assert.match(await encounter.textContent(),/架空古代.*修仙仙侠/);assert.match(await encounter.textContent(),/确认后才使用/);
+      await page.goto(url+'?topic=beta-chat-human-detail-1226');
+      const human=page.locator('#view-chat .acc-item.active .step-text');
+      await human.waitFor({state:'visible'});assert.match(await human.textContent(),/角色虚构内心独白/);assert.match(await human.textContent(),/不是每次强制触发/);
+      await page.goto(url+'?topic=beta-chat-time-group-notify-1226');
+      await human.waitFor({state:'visible'});assert.match(await human.textContent(),/60 字以内/);assert.match(await human.textContent(),/不会停止正常收发/);
       await page.goto(url+'?topic=beta-reader-paper-local-font-1223');
       await guide.locator('.step-text').waitFor({state:'visible'});
       assert.match(await guide.locator('.step-text').textContent(),/TTF、OTF 或 WOFF2/);
