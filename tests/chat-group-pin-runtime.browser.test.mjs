@@ -56,6 +56,10 @@ test('group pin uses formal home ordering, honors legacy and explicit false, wit
         await home(true); // older drawer setting was ignored by home before the fix
         let row=await setting();
         assert.match(await row.innerText(),/\[ ON \]/);
+        assert.equal(await row.getAttribute('aria-pressed'),'true');
+        assert.notEqual(await row.getAttribute('data-v21-formal-group-pin'),null);
+        await page.evaluate(()=>window.syncChatSettings());
+        assert.match(await row.innerText(),/\[ ON \]/);
         await page.evaluate(()=>{
           window.__pinRefreshCount=0;
           const original=window.MaoV21Chat.refresh;
@@ -66,11 +70,14 @@ test('group pin uses formal home ordering, honors legacy and explicit false, wit
         });
         await row.click();
         assert.match(await row.innerText(),/\[ OFF \]/);
+        assert.equal(await row.getAttribute('aria-pressed'),'false');
         assert.deepEqual(await page.evaluate(()=>({
           pin:localStorage.getItem('chat_pin_group_pin'),
           other:localStorage.getItem('chat_pin_role_pin'),
           refresh:window.__pinRefreshCount
         })),{pin:'false',other:null,refresh:0});
+        await page.evaluate(()=>window.syncChatSettings());
+        assert.match(await row.innerText(),/\[ OFF \]/);
         await home(false);
         row=await setting();
         assert.match(await row.innerText(),/\[ OFF \]/);
