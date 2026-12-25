@@ -53,9 +53,43 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
     return raw.slice(1);
    }
    await open(ROLE,'role');
-   const normal=await send(ROLE,'今天好吗','很好，谢谢。',1);
+   const normal=await send(ROLE,'今天好吗','很好，谢谢。\n[心声:今天我很平静。]',1);
    assert.equal(normal.length,1);assert.equal(normal[0].type,'text');
    assert.ok(prompts.at(-1).includes('当前发言角色自己的人设'));
+   assert.equal(await page.locator('#chatStream .mao-role-thought').count(),0);
+   assert.ok(normal[0].innerVoice.includes('今天我很平静'));
+   const setThought=async(want)=>{
+    await page.locator('#p-chat header button').filter({hasText:'[ MENU ]'}).click();
+    const folder=page.locator('#p-chatSettings .folder').filter({has:page.locator('.folder-head').filter({hasText:'消息偏好'})});
+    const control=page.locator('#p-chatSettings .setting-row').filter({hasText:'角色思考'});
+    if(!await control.isVisible())await page.locator('#p-chatSettings .folder-head').filter({hasText:'消息偏好'}).click();
+    await control.waitFor({state:'visible'});
+    const on=(await control.innerText()).includes('[ ON ]');
+    if(on!==want)await control.click();
+    assert.equal((await control.innerText()).includes('[ ON ]'),want);
+    await page.locator('#p-chatSettings header button').filter({hasText:'[ BACK ]'}).click();
+    await page.locator('#p-chat').waitFor({state:'visible'});
+   };
+   await setThought(true);
+   assert.equal(await page.evaluate(()=>window.MaoV21Chat.chatSettings('other_human').roleThoughtDisplay),false);
+   const withThought=await send(ROLE,'想我了吗','当然想你。\\n[心声:我其实一直在等她。]',1);
+   assert.equal(withThought[0].roleThoughtDisplay,true);
+   assert.ok(prompts.at(-1).includes('可折叠的角色内心独白'));
+   const thought=page.locator('#chatStream details.mao-role-thought');
+   await thought.waitFor({state:'visible'});
+   assert.equal(await thought.count(),1);
+   assert.equal(await thought.getAttribute('open'),null);
+   await thought.locator('summary').click();
+   assert.equal(await thought.getAttribute('open'),'');
+   assert.match(await thought.locator('p').innerText(),/我其实一直在等她/);
+   assert.ok(!(await page.locator('#chatStream .msg-body').allTextContents()).join(' ').includes('我其实一直在等她'));
+   await open(ROLE,'role');
+   await thought.waitFor({state:'visible'});
+   assert.equal(await thought.getAttribute('open'),null);
+   await setThought(false);
+   assert.equal(await thought.count(),0);
+   assert.ok((await history(ROLE)).some(m=>m.innerVoice==='我其实一直在等她。'));
+
    const typo=await send(ROLE,'晚安','{"type":"chat_typo","text":"晚安哇哇","correction":"晚安哇"}',2);
    assert.equal(typo[0].text,'晚安哇哇');assert.equal(typo[0].roleTypingSlip,true);assert.equal(typo[1].text,'晚安哇');
    assert.ok(typo.every(m=>m.role==='assistant'));
