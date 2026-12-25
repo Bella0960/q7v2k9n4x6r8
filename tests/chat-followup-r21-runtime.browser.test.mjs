@@ -52,7 +52,7 @@ test('R21 natural follow-up only loads after opt-in and permits real rounds two 
    await page.evaluate(()=>window.go('chatSettings'));
    const row=page.locator('#p-chatSettings button.setting-row').filter({hasText:'自然追问'});
    const folder=row.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " folder ")][1]');
-   if(!(await folder.getAttribute('class')).includes(' open'))await folder.locator('.folder-head').click();
+   if(!(await folder.getAttribute('class')).includes(' open'))await folder.locator('.folder-head .folder-sign').click();
    await row.click();await page.evaluate(()=>window.go('chat'));
    await page.waitForFunction(id=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').some(m=>m.proactiveFollowUp&&m.followUpRound===2),ROLE);
    assert.equal(prompts.length,1);assert.match(prompts[0],/第 2 次追问/);

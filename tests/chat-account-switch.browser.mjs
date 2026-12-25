@@ -8,7 +8,7 @@
  *      （聊天历史不得写入跨账号 AI 回复）。
  *   S4 刷新恢复：A 会话刷新后历史消息完整保留（用户+AI 两条）。
  *
- * 服务：node http 静态服务 repo 根目录；chat-detail.html 按 ?acc=A|B 注入
+ * 服务：node http 静态服务 repo 根目录；chat-detail.html 和 r21.html 按 ?acc=A|B 注入
  * 对应账号 meta（super_admin 合规 ID 模式）。
  */
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const repo = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const PORT = Number(process.env.ACC_PORT || 8935);
@@ -67,7 +67,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, BASE);
   let filePath = path.join(repo, decodeURIComponent(url.pathname));
   if (!filePath.startsWith(repo)) { res.writeHead(403); res.end(); return; }
-  if (filePath.endsWith('chat-detail.html')) {
+  if (filePath.endsWith('chat-detail.html') || filePath.endsWith('/chat/v21/r21.html')) {
     const accKey = (url.searchParams.get('acc') || 'A').toUpperCase();
     const account = ACCOUNTS[accKey] || ACCOUNTS.A;
     const html = fs.readFileSync(filePath, 'utf8')
@@ -102,7 +102,10 @@ async function openPage(browser, accountKey, seeds, responseGate) {
           'data: [DONE]\n\n'
       });
     }
-    return route.continue();
+    if (url === BASE + '/api/accounts/me') {
+      return route.fulfill({ json: { ok: true, account: { id: account.id, role: 'super_admin', status: 'active' } } });
+    }
+    return url.startsWith(BASE + '/') ? route.continue() : route.abort();
   });
   const account = ACCOUNTS[accountKey];
   await page.addInitScript(`(() => {
@@ -115,16 +118,16 @@ async function openPage(browser, accountKey, seeds, responseGate) {
       localStorage.setItem(k,v);
     }
   })();`);
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${account.roleId}&acc=${accountKey}`,
+  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${account.roleId}&type=role&acc=${accountKey}`,
     { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#chat-input', { timeout: 20000 });
+  await page.waitForSelector('#messageInput', { timeout: 20000 });
   await page.waitForTimeout(900);
   return { ctx, page, completions, errors };
 }
 
 async function send(page) {
-  await page.fill('#chat-input', '你好呀');
-  await page.click('#chat-form .send-pair-send[type="submit"]');
+  await page.fill('#messageInput', '你好呀');
+  await page.click('#p-chat .composer-row .send[type="submit"]');
   await page.waitForTimeout(7000);
 }
 
@@ -137,7 +140,7 @@ async function readHistory(page, roleId) {
 
 async function main() {
   await new Promise(resolve => server.listen(PORT, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await (process.env.ENGINE === 'webkit' ? webkit : chromium).launch({ headless: true });
   const findings = [];
   const check = (name, ok, detail) => {
     findings.push({ name, ok: !!ok, detail });
@@ -156,7 +159,7 @@ async function main() {
 
     // S4 刷新恢复（A 会话）
     await a.page.reload({ waitUntil: 'domcontentloaded' });
-    await a.page.waitForSelector('#chat-input', { timeout: 20000 });
+    await a.page.waitForSelector('#messageInput', { timeout: 20000 });
     await a.page.waitForTimeout(800);
     const historyA = await readHistory(a.page, 'role_a');
     check('S4: 刷新后历史保留用户消息', Array.isArray(historyA) && historyA.some(m => m &&
@@ -184,10 +187,10 @@ async function main() {
     let release;
     const gate = new Promise(resolve => { release = resolve; });
     const late = await openPage(browser, 'A', seedFor('A'), gate);
-    await late.page.fill('#chat-input', '你好呀');
+    await late.page.fill('#messageInput', '你好呀');
     const request = late.page.waitForRequest('**/chat/completions*', {timeout:15000});
     try {
-      await late.page.click('#chat-form .send-pair-send[type="submit"]');
+      await late.page.click('#p-chat .composer-row .send[type="submit"]');
       await request;
       await late.page.evaluate(() => {
         window.__MAO_ACCOUNT_SCOPE__ = { ready: false, accountId: 'MAO-AAAAAAAAAAAA', role: 'super_admin' };

@@ -25,7 +25,7 @@ test('R21 chat setting has the restored moments view alongside its unchanged aut
    await page.evaluate(()=>{MaoV21Chat.open({id:'role_view',type:'role',name:'测试角色'});MaoV21Chat.refresh();window.openChat('测试角色','role','role_view');window.go('chatSettings');});
    const row=page.locator('#p-chatSettings button.setting-row').filter({hasText:'查看时刻'});
    const folder=row.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " folder ")][1]');
-   if(!(await folder.getAttribute('class')).includes(' open'))await folder.locator('.folder-head').click();
+   if(!(await folder.getAttribute('class')).includes(' open'))await folder.locator('.folder-head .folder-sign').click();
    await row.waitFor();
    const original=await page.evaluate(()=>localStorage.getItem('v21_chat_settings_role_view'));
    const momentRaw=await page.evaluate(()=>localStorage.getItem('moments'));

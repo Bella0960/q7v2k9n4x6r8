@@ -60,7 +60,7 @@ test('role auto-interaction performs one genuine other-role comment in the norma
    await page.evaluate(()=>window.go('chatSettings'));
    const row=page.locator('#p-chatSettings button.setting-row').filter({hasText:'角色自动互动'});
    const folder=row.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " folder ")][1]');
-   if(!(await folder.getAttribute('class')).includes(' open'))await folder.locator('.folder-head').click();
+   if(!(await folder.getAttribute('class')).includes(' open'))await folder.locator('.folder-head .folder-sign').click();
    await row.click();await page.evaluate(()=>window.go('chat'));
    await send('今天天气不错',wire);
    assert.match(prompts[1],/INTERACT_PERSONA/);assert.match(prompts[1],/可选角色间动态互动/);

@@ -1163,6 +1163,7 @@
     var pendingRetryMid = null;
     function reportChatError(code, retryMid) {
       var messages = {
+        ROLE_CONTEXT_UNAVAILABLE: '上下文协调模块不可用，请刷新后重试。',
         HTTP_401: '服务商未通过身份验证（401）。请在「AI 与连接」核对当前预设的 API Key。',
         HTTP_403: '服务商拒绝访问（403）。请检查当前预设的账号或模型权限。',
         HTTP_402: '服务商返回付款或额度错误（402）。请检查该服务商账户的余额或额度。',

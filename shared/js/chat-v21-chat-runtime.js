@@ -2584,6 +2584,11 @@
     }
 
     var sections = [envelope.expandedProtocol];
+    // A custom protocol can omit {{persona}}. Only use the selected speaker's
+    // already filtered persona, including the minimal fallback for opt-outs.
+    if (options.group && envelope.persona && !envelope.expandedProtocol.includes(envelope.persona)) {
+      sections.push('[本轮发言角色人设]\n' + envelope.persona);
+    }
     var prefs = NS.preferences();
     if (prefs && prefs.sources.language !== 'default') {
       var language = {zh:'中文',en:'英语',ja:'日语',ko:'韩语'}[prefs.language];
