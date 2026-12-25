@@ -225,7 +225,11 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 #readerView.paper-edition .chapter-no::before,#readerView.paper-edition .chapter-no::after{content:"";width:27px;height:1px;background:currentColor;opacity:.42}
 #readerView.paper-edition .chapter-title{font-weight:400;font-size:clamp(25px,7vw,32px);letter-spacing:.065em;line-height:1.28;overflow-wrap:anywhere}
 #readerView.paper-edition[data-paper-quotes] .paper-quote{color:var(--paper-quote-ink,#8b514b)}
-.paper-folio{position:absolute;left:var(--paper-page-margin,26px);right:var(--paper-page-margin,26px);bottom:calc(21px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:baseline;gap:12px;z-index:2;color:var(--reader-ink);padding:5px 0 2px;background:var(--reader-bg);pointer-events:none}
+.paper-folio{position:relative;flex:0 0 auto;min-width:0;width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:2;color:var(--reader-ink);padding:8px var(--paper-page-margin,26px) calc(14px + env(safe-area-inset-bottom));background:var(--reader-bg);pointer-events:none;filter:brightness(var(--reader-bright,1))}
+#readerView.paper-edition:not(.has-img) .paper-folio{background-image:linear-gradient(90deg,rgba(90,73,50,.08),transparent 12px,transparent calc(100% - 12px),rgba(90,73,50,.055)),linear-gradient(var(--paper-fibre-mask),var(--paper-fibre-mask)),url("./assets/paper-fibres.png");background-repeat:no-repeat,no-repeat,repeat}
+#readerView.paper-edition[data-paper-night] .paper-folio{background-image:linear-gradient(90deg,rgba(255,255,255,.05),transparent 12px,transparent calc(100% - 12px),rgba(255,255,255,.04))}
+#readerView.paper-edition .reader-body:is(.mode-scroll,.mode-none){padding-bottom:0}
+#readerView.paper-edition .reader-body:is(.mode-smooth,.mode-none) .chapter-page{padding-bottom:20px}
 #paperFolioName{max-width:72%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 10px var(--serif);letter-spacing:.035em}
 #paperFolioCount{flex:none;font:400 10px "Courier New",monospace;letter-spacing:.08em}
 #rsPaperDetails[hidden],#rsPaperTextureRow[hidden],#rsLocalFontRow[hidden],#rsPaperQuoteColorRow[hidden]{display:none}

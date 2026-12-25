@@ -516,7 +516,7 @@
     <div class="title">高级气泡参数</div>
     <a class="header-store-link" href="../theme-store/theme-store.html" aria-label="打开主题商城">主题商城</a>
     <div class="header-actions">
-      <button class="h-act h-act-sub" id="btnLeft" type="button" onclick="leftAction()">恢复默认</button>
+      <button class="h-act h-act-sub" id="btnLeft" type="button" onclick="leftAction()">恢复初始</button>
       <button class="h-act" id="btnPreset" type="button" style="font-size:11px;border-bottom:1px solid #999;padding-bottom:2px">预设</button>
       <button class="h-act h-act-main" id="btnRight" type="button" onclick="rightAction()">保存配置</button>
     </div>
@@ -750,7 +750,7 @@
           </div>
           <div class="vb-advanced-grid">
             <label class="vb-advanced-field"><span>描边样式</span>
-              <select id="vbSideBorderStyle"><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option></select>
+              <select id="vbSideBorderStyle"><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option><option value="double">双线</option></select>
             </label>
             <div class="vb-advanced-control">
               <div class="vb-advanced-control-head"><label for="vbSideLineHeight">文字行高</label><output id="vbSideLineHeightVal">1.4</output></div>
@@ -1138,7 +1138,7 @@ function renderCssScope(){
   if(cssScopeFilter==='*'||!api)return;
   var e=liveEntry(cssScopeFilter),scope=cssTarget(cssScopeFilter),status=document.createElement('output');status.textContent=e?(e.enabled?'正在应用：'+e.name:'已停用'):(scope[0]==='global'?'未应用':'跟随全局');box.appendChild(status);
   function action(label,fn){var b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;box.appendChild(b);}
-  if(e&&e.enabled)action('[ 停用 ]',function(){var r=api.stop(scope[0],scope[1]);showToast(r.ok?'已停用':r.error);renderList();});
+  if(e&&e.enabled)action('[ 恢复初始 ]',function(){var r=api.stop(scope[0],scope[1]);showToast(r.ok?'已停用当前 CSS，预设仍保留':r.error);renderList();});
   if(scope[0]!=='global')action('[ 跟随全局 ]',function(){var r=api.inherit(scope[0],scope[1]);showToast(r.ok?'已跟随全局':r.error);renderList();});
 }
 function renderList(){
@@ -1152,7 +1152,7 @@ function renderList(){
     var info=document.createElement('div');info.className='preset-info';var name=document.createElement('div');name.className='preset-name';name.textContent=p.name;
     var meta=document.createElement('div');meta.className='preset-meta';meta.textContent=targetLabel(p.target)+(same?' / 已应用':applied?' / 已保存修改，应用仍是上次版本':' / 已保存');info.append(name,meta);
     var actions=document.createElement('div');actions.className='preset-actions';
-    actions.append(makeAction('[ 编辑 ]',function(){showEdit(i);}),makeAction(same?'[ 停用 ]':'[ 应用 ]',function(){usePreset(i);},'preset-use'),makeAction('[ 删除 ]',function(ev){delPreset(ev,i);},'preset-del'));
+    actions.append(makeAction('[ 编辑 ]',function(){showEdit(i);}),makeAction(same?'[ 恢复初始 ]':'[ 应用 ]',function(){usePreset(i);},'preset-use'),makeAction('[ 删除 ]',function(ev){delPreset(ev,i);},'preset-del'));
     item.append(no,info,actions);box.appendChild(item);
   });
   if(!box.children.length){var empty=document.createElement('p');empty.className='empty';empty.textContent='尚无此范围的样式。可新建或导入。';box.appendChild(empty);}
@@ -1419,7 +1419,7 @@ window.addEventListener('pageshow',renderList);
     group('layout','排列与间距','气泡宽度 · 左右与上下间距',['vbBubbleGap','vbBubbleGapX','vbBubbleMaxWidth','vbBubblePadding','vbLayoutGroupMode','vbLayoutGroupGap','vbLayoutPreview','vbLayoutCode']);
     var colors=group('colors','双方气泡配色','底色 · 字色 · 明暗 · 透明度',['vbSideOpacity','vbSideFillHue','vbSideBorderHue']);
     colors.insertBefore(oldColors,colors.firstChild);
-    group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle','vbLayoutEdgeMode','vbLayoutMaterial','vbLayoutPadHorizontal','vbLayoutPadVertical']);
+    group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle','vbLayoutEdgeMode','vbLayoutMaterial','vbLayoutContourMode','vbLayoutContourOuterColor','vbLayoutContourOuterWidth','vbLayoutContourInnerColor','vbLayoutContourInnerWidth','vbLayoutContourGap','vbLayoutContourSheen','vbLayoutPadHorizontal','vbLayoutPadVertical']);
     group('text','文字细节','字号 · 字体 · 行高 · 对齐',['vbSideFontSize','vbSideFontFamily','vbSideLineHeight','vbSideTextAlign','vbBothAlignLeft','vbLayoutTextWeight','vbLayoutTextTracking']);
     group('tail','气泡尾巴','大小 · 形状 · 颜色 · 位置',['vbSideTailSize','vbSideTailShape','vbSideTailX','vbSideTailY','vbSideTailColor','vbLayoutTailDisplay']);
     group('shadow','阴影','开关 · 颜色 · 偏移与扩散',['vbSideShadowVisible','vbSideShadowColor','vbSideShadowX','vbSideShadowY','vbSideShadowBlur','vbSideShadowSpread']);
@@ -2675,16 +2675,47 @@ window.addEventListener('pageshow',renderList);
     persistVisual(null);
   }
 
-  function resetVisualScope() {
-    if (currentScope === 'global' && !confirm('确定恢复默认外观？当前的全局配置会被清除。')) return;
-    var scope = currentScope;
-    if(!window.MaoBubbleStyle?.clear(scope==='global'?'global':'role',scope==='global'?'':scope)){showToast('恢复失败，请检查存储权限');return;}
-    ChatBeauty.reset(scope);
-    if (wallpaperStore && typeof wallpaperStore.removeByKey === 'function') {
-      wallpaperStore.removeByKey(visualBgKey(scope)).catch(function () {});
-    }
-    loadVisualScope(scope);
-    showToast(scope === 'global' ? '已恢复默认外观' : '已清除单独配置，恢复跟随全局');
+  // Marketplace bubble packages may have activated separate image slots.
+  // Stop only the exact active package (including an inherited mask), using
+  // the same transactional package API as the market; never delete works.
+  var resetPending=false, resetPackageLoader=null;
+  function resetMarketPackage(){
+    if(window.MaoThemePackage&&window.PhoneStorage?.MediaRepository)return Promise.resolve(window.MaoThemePackage);
+    if(resetPackageLoader)return resetPackageLoader;
+    var dependencies=[['MaoMessageCardStyle','message-card-style.js'],['MAOMAOThemeStudio','theme-studio-runtime.js'],['PhoneStorage','phone/phone_storage.js'],['MediaRepository','phone/storage/media-repository.js'],['MaoBeautyCSS','beauty-css-live.js'],['MAOCustomWidgets','custom-desktop-widgets.js'],['MaoThemeDesktopAssets','theme-package-desktop-assets.js'],['MaoThemePackageFont','theme-package-font.js'],['MaoChatInterfaceSkin','chat-interface-skin.js'],['MaoThemePackage','theme-package.js']];
+    resetPackageLoader=dependencies.reduce(function(chain,row){return chain.then(function(){
+      function ready(){return row[0]==='MediaRepository'?!!window.PhoneStorage?.MediaRepository:!!window[row[0]];}
+      if(ready())return;
+      return new Promise(function(resolve,reject){var el=document.createElement('script'),url=new URL('../shared/js/'+row[1],location.href),rev=document.querySelector('meta[name="mao-build-release"]');
+        if(rev&&rev.content)url.searchParams.set('mao_rev',rev.content);
+        el.src=url.href;el.onload=function(){if(ready())resolve();else reject(Error('美化组件未准备好'));};el.onerror=function(){el.remove();reject(Error('读取美化组件失败'));};document.head.appendChild(el);
+      });
+    });},Promise.resolve()).then(function(){return window.MaoThemePackage;}).catch(function(e){resetPackageLoader=null;throw e;});
+    return resetPackageLoader;
+  }
+  async function resetVisualScope() {
+    if(resetPending)return;
+    var scope=currentScope, globalScope=scope==='global',type=globalScope?'global':'role',id=globalScope?'':scope,account=window.__MAO_ACCOUNT_SCOPE__,button=document.getElementById('btnLeft');
+    if(!confirm(globalScope?'恢复当前全局气泡初始样式？已保存预设、壁纸、其他组件和素材均保留。':'恢复当前角色初始气泡（跟随全局）？已保存预设不删除。'))return;
+    resetPending=true;button.disabled=true;
+    function sameScope(){return currentScope===scope&&window.__MAO_ACCOUNT_SCOPE__===account&&(!account||account.ready===true);}
+    try{
+      if(!sameScope())throw Error('账号或应用范围尚未就绪');
+      var raw=localStorage.getItem('maomao_theme_market_builtin_v1'),marker=raw?JSON.parse(raw):null;
+      if(marker&&(!Array.isArray(marker.entries)||marker.v!==1))throw Error('当前商城样式记录需要检查，未修改原样式');
+      var local=marker?.entries.find(function(r){return r&&r.type===type&&r.id===id;});
+      if(local){
+        if(account?.ready!==true)throw Error('商城账号尚未就绪，请稍后重试');
+        var api=await resetMarketPackage();if(!sameScope())throw Error('应用范围已切换，本次恢复取消');
+        var result=local.mode==='pink'?await api.stopMarketBuiltin(type,id):await api.switchMarketBubble(type,id,null);
+        if(!result.ok)throw Error(result.error||'原商城样式未恢复');
+        if(!sameScope())throw Error('应用范围已切换，请重新查看原作用域');
+      }
+      if(!window.MaoBubbleStyle?.restoreInitial(type,id))throw Error('恢复失败，请检查存储权限');
+      loadVisualScope(scope);
+      showToast(globalScope?'已恢复初始气泡，已保存预设保留':'已恢复跟随全局，预设保留');
+    }catch(e){showToast(e.message||'恢复失败，请重试');}
+    finally{resetPending=false;button.disabled=false;}
   }
 
   // ---- Tab 切换（联动底部按钮含义） ----
@@ -2710,12 +2741,12 @@ window.addEventListener('pageshow',renderList);
     if (headerActions) headerActions.style.display = tab === 'theme' ? 'none' : '';
     // The original CSS New/Cancel action is otherwise permanently hidden by .h-act-sub.
     // Keep the visual tab's approved layout and its existing preset action unchanged.
-    document.getElementById('btnLeft').style.display = tab === 'css' ? 'inline-block' : '';
+    document.getElementById('btnLeft').style.display = tab === 'css' || tab === 'visual' ? 'inline-block' : 'none';
     if (pageTitle) pageTitle.textContent = tab === 'theme' ? '主题美化' : tab === 'css' ? '深度 CSS' : '高级气泡参数';
     document.body.dataset.beautyPanel=tab;
     document.getElementById('btnPreset').textContent=tab==='css'?'气泡预设':'预设';
     if (tab === 'visual') {
-      document.getElementById('btnLeft').textContent = '恢复默认';
+      document.getElementById('btnLeft').textContent = '恢复初始';
       document.getElementById('btnRight').textContent = '保存配置';
       loadVisualScope(currentScope);
     } else if (tab === 'css') {
