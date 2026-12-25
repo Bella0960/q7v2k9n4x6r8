@@ -44,7 +44,7 @@
 <p class="card-note" id="cardStatus" role="status" aria-live="polite"></p>
 <input type="file" id="cardImageFile" accept="image/png,image/jpeg,image/webp" hidden>
 </main>
-<footer class="card-actions"><button type="button" id="cardInherit" hidden>跟随全局</button><button type="button" id="cardStop">停用当前样式</button><button type="button" id="cardApply">应用到聊天</button></footer>
+<footer class="card-actions"><button type="button" id="cardInherit" hidden>跟随全局</button><button type="button" id="cardStop">恢复初始样式</button><button type="button" id="cardApply">应用到聊天</button></footer>
 </div>
 <script>if(!document.documentElement.dataset.cardWorkbench)document.getElementById("cardBasicSection").open=true;</script>
 <script>(function(){var q=new URLSearchParams(location.search),from=q.get("from"),back=document.getElementById("cardWorkbenchBack");if(from==="workspace"){back.href="workbench.html?area=chat";back.setAttribute("aria-label","返回美化工作台");}else if(from==="advanced"){back.href="../beauty/beauty.html?workbench=1&panel=visual"+(q.get("roleId")?"&roleId="+encodeURIComponent(q.get("roleId")):"");back.setAttribute("aria-label","返回高级气泡参数");}})();</script></body></html>
