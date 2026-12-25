@@ -9,7 +9,7 @@ const previewServer = process.env.MEMORY_TEST_ORIGIN ? null : await preview({
     preview: { host: '127.0.0.1', port: 0 }
 });
 const base = process.env.MEMORY_TEST_ORIGIN || 'http://127.0.0.1:' + previewServer.httpServer.address().port;
-let browser;
+let browser, checkpoint=375;
 try {
     browser = await chromium.launch({
         executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -37,11 +37,14 @@ try {
             ]));
             localStorage.setItem('phone_data_v2', JSON.stringify({ group: { chat: { history }, memories: { items: [{ content: '群记忆' }] } } }));
         });
+        checkpoint = width + 0;
         await page.goto(base + '/worldbook/memory/memory-legacy.html');
         await page.evaluate(() => document.fonts && document.fonts.ready);
         await page.locator('#charPicker .char-item').first().waitFor({ state: 'visible' });
+        checkpoint = width + 1;
         assert.deepEqual(await page.locator('#charPicker .char-item').evaluateAll(items =>
             items.map(item => item.dataset.id)), ['solo', 'single']);
+        checkpoint = width + 2;
         const layout = await page.locator('#mem-list').evaluate(list => {
             const [first, second] = list.querySelectorAll('.memory-archive-entry');
             const search = document.querySelector('.memory-search-wrap');
@@ -65,9 +68,11 @@ try {
             searchHeight: 36, searchFont: '12px', alignment: 0, actionFonts: ['12px', '12px'],
             gap: 12, leftBorders: ['0px', '0px'], bodyFont: '14px', timeColor: 'rgb(153, 153, 153)'
         });
+        checkpoint = width + 3;
         await page.locator('.memory-archive-entry').filter({ hasText: '待删除原文' }).getByRole('button', { name: '删除', exact: true }).click();
         await page.reload();
         assert.equal(await page.locator('.memory-archive-entry').count(), 1);
+        checkpoint = width + 4;
         await page.getByRole('button', { name: '记忆库', exact: true }).click();
         await page.locator('.lib-item').filter({ hasText: '待删除记忆' }).getByRole('button', { name: '删除', exact: true }).click();
         assert.equal(await page.locator('.lib-item').count(), 1);
@@ -77,6 +82,7 @@ try {
         assert.equal(await page.evaluate(() => PhoneStorage.getChatHistory('solo').length), 2);
         assert.equal(await page.evaluate(() => PhoneStorage.getMemoryArchiveEntries('solo').length), 0);
         assert.equal(await page.evaluate(() => PhoneStorage.getMemories('group').length), 1);
+        checkpoint = width + 5;
         await page.getByRole('button', { name: '群聊', exact: true }).click();
         await page.locator('.group-memory-item').getByRole('button', { name: '删除', exact: true }).click();
         assert.equal(await page.locator('.group-memory-item').count(), 0);
@@ -86,7 +92,8 @@ try {
         await page.evaluate(() => PhoneStorage.saveMemories('group', [{ id: 'again', content: '群记忆' }]));
         await page.evaluate(() => PhoneStorage.saveMemories('solo', [{ id: 'again', content: '单聊记忆' }]));
         for (const [id, button] of [['solo', '#actionClear'], ['group', '#actionGpClearRecord']]) {
-            const groupOptions = id === 'group' ? '&groupOptions=1' : '';
+            checkpoint = width + (id === 'group' ? 7 : 6);
+        const groupOptions = id === 'group' ? '&groupOptions=1' : '';
             await page.goto(base + '/chat/chat/chat-settings.html?roleId=' + id + groupOptions);
             await revealSettingsControl(page, button);
             await page.locator(button).click();
@@ -95,6 +102,9 @@ try {
         console.log('Memory Space passed at ' + width + 'px');
         await page.close();
     }
+} catch(error) {
+    console.log('SEALED_MEMORY_CHECKPOINT:' + checkpoint);
+    throw error;
 } finally {
     await browser?.close();
     if (previewServer) await new Promise(resolve => previewServer.httpServer.close(resolve));
