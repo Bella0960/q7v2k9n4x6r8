@@ -66,3 +66,14 @@
   color: #aaa;
   font: 7px var(--mono);
 }
+
+/* The independent diary page uses the same account switch. Keep the
+   original background wash, brightness, zoom and local picture intact. */
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="0"] .diary-bg,
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="0"] .d-wallpaper-sample i {filter:contrast(1.1) brightness(1.2)!important}
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="1"] .diary-bg,
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="1"] .d-wallpaper-sample i {filter:grayscale(1) contrast(1.1) brightness(1.2)!important}
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="0"] .diary-bg.d-custom-wallpaper,
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="0"] .d-wallpaper-sample.custom i {filter:brightness(1.15)!important}
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="1"] .diary-bg.d-custom-wallpaper,
+#phone[data-mao-chat-gray-surface="diary"][data-mao-chat-gray-media="1"] .d-wallpaper-sample.custom i {filter:grayscale(1) contrast(1.02) brightness(1.15)!important}
