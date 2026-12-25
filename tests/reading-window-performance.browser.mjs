@@ -24,13 +24,13 @@ try{
   const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   const page=await context.newPage();page.setDefaultTimeout(10000);
   await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
-  await context.addInitScript(()=>{
-    localStorage.setItem('maomao_reader_settings_v1',JSON.stringify({comments:true,mode:'scroll'}));
+  await context.addInitScript(paperEdition=>{
+    localStorage.setItem('maomao_reader_settings_v1',JSON.stringify({comments:true,mode:'scroll',paperEdition}));
     window.readerOffsetReads=0;
     document.addEventListener('click',e=>{if(e.target.closest('#shelfGrid .book-card'))window.readingStart=performance.now();},true);
     const offset=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'offsetTop');
     Object.defineProperty(HTMLElement.prototype,'offsetTop',{...offset,get(){if(this.classList.contains('chapter-page'))readerOffsetReads++;return offset.get.call(this);}});
-  });
+  },process.env.PAPER==='1');
   await page.goto(base+'/library/library.html#shelf');
   const paragraphs=1800, chapters=42;
   const long=Array.from({length:chapters},(_,c)=>'第'+(c+1)+'章 边界 '+(c+1)+'\n'+

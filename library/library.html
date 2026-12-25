@@ -128,6 +128,24 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 .step:active{background:#f2f2f2}
 .step.is-off{color:#c8c8c8}
 
+/* 阅读独立设置沿用本页标题的中文衬线；仅小字索引和数值使用等宽。 */
+#settingsView{--settings-mono:"Courier New",Courier,monospace}
+#settingsView .set-label,
+#settingsView .set-value,
+#settingsView .set-sub-zh{font-family:var(--serif);font-weight:400}
+#settingsView .set-sub-zh{line-height:1}
+#settingsView .page-title{font-size:21px}
+#settingsView .section-title{font-size:14px}
+#settingsView .set-label,#settingsView .set-value{font-size:12px}
+#settingsView .page-sub,#settingsView .section-count,#settingsView .set-sub{font-size:8px}
+#settingsView .set-row{min-height:65px}
+#settingsView .page-sub,
+#settingsView .section-count,
+#settingsView .set-sub,
+#settingsView #fsValue,
+#settingsView .step{font-family:var(--settings-mono);font-weight:400}
+
+
 /* ===== 斜体衬线文字按钮（弹窗用） ===== */
 .text-action{position:relative;padding:4px 0 9px;font-family:var(--serif);font-size:16px;font-style:italic;letter-spacing:.02em;color:var(--ink)}
 .text-action:after{content:"";position:absolute;left:0;bottom:2px;width:100%;height:1px;background:currentColor;transform:scaleX(.55);transform-origin:left;transition:transform .28s ease}
@@ -179,8 +197,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 .reader-bgimg{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;background-repeat:no-repeat;
   opacity:0;pointer-events:none;transition:opacity .3s ease}
 .reader-bgimg.has-img{opacity:1}
-.reader-bgimg:after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.6)}
+.reader-bgimg:after{content:"";position:absolute;inset:0;background:var(--reader-image-mask,rgba(255,255,255,.6))}
 .view.reader.has-img{background:transparent}
+#readerView.paper-edition.has-img{background:var(--paper-solid-bg,#f8f5ee)}
 .reader-meta{display:flex;justify-content:space-between;align-items:center;font-size:8px;letter-spacing:.2em;color:var(--reader-ink,#8c8c8c);opacity:.55;text-transform:uppercase;padding-bottom:14px;border-bottom:1px solid var(--reader-line,#d8d8d8)}
 .reader-chapter{margin:30px 0 24px}
 .chapter-no{font-size:8px;letter-spacing:.28em;color:var(--reader-ink,#8c8c8c);opacity:.5}
@@ -188,6 +207,63 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 .reader-content p{font-family:var(--reader-font,var(--serif));font-size:var(--reader-fs,16px);line-height:var(--reader-lh,1.8);color:var(--reader-ink,#2c2c2c);margin:0 0 var(--reader-para,1.5em);text-indent:2em;text-align:justify}
 .reader-foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:30px;padding-top:13px;border-top:1px solid var(--reader-line,#d8d8d8)}
 .reader-foot .foot-num{font-size:18px}
+
+/* 实体书阅读：可关闭，纹理仅在阅读页可见时生效。 */
+#readerView:not(.paper-edition) :is(.paper-folio,.paper-turn){display:none}
+#readerView.paper-edition:not(.has-img) .reader-body{
+  background-image:linear-gradient(90deg,rgba(90,73,50,.08),transparent 12px,transparent calc(100% - 12px),rgba(90,73,50,.055)),linear-gradient(var(--paper-fibre-mask),var(--paper-fibre-mask)),url("./assets/paper-fibres.png");
+  background-repeat:no-repeat,no-repeat,repeat;background-attachment:local,local,local;
+}
+#readerView.paper-edition[data-paper-night] .reader-body{background-image:linear-gradient(90deg,rgba(255,255,255,.05),transparent 12px,transparent calc(100% - 12px),rgba(255,255,255,.04))}
+#readerView.paper-edition .reader-head{position:absolute;top:0;left:0;right:0;padding-top:calc(15px + env(safe-area-inset-top));background:var(--reader-bg)}
+#readerView.paper-edition :is(.reader-meta,.reader-foot){display:none}
+#readerView.paper-edition .chapter-page{padding-left:var(--paper-page-margin,26px);padding-right:var(--paper-page-margin,26px)}
+#readerView.paper-edition .chapter-page[data-ch="0"]{padding-top:calc(44px + env(safe-area-inset-top))}
+#readerView.paper-edition .reader-chapter{text-align:center}
+#readerView.paper-edition .reader-paragraph{letter-spacing:var(--paper-letter-space,0px)}
+#readerView.paper-edition .chapter-no{display:flex;align-items:center;justify-content:center;gap:10px;opacity:1;color:var(--paper-ink-accent,#8b514b);font:400 10px/1.2 var(--serif);letter-spacing:.18em}
+#readerView.paper-edition .chapter-no::before,#readerView.paper-edition .chapter-no::after{content:"";width:27px;height:1px;background:currentColor;opacity:.42}
+#readerView.paper-edition .chapter-title{font-weight:400;font-size:clamp(25px,7vw,32px);letter-spacing:.065em;line-height:1.28;overflow-wrap:anywhere}
+#readerView.paper-edition[data-paper-quotes] .paper-quote{color:var(--paper-quote-ink,#8b514b)}
+.paper-folio{position:absolute;left:var(--paper-page-margin,26px);right:var(--paper-page-margin,26px);bottom:calc(21px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:baseline;gap:12px;z-index:2;color:var(--reader-ink);padding:5px 0 2px;background:var(--reader-bg);pointer-events:none}
+#paperFolioName{max-width:72%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 10px var(--serif);letter-spacing:.035em}
+#paperFolioCount{flex:none;font:400 10px "Courier New",monospace;letter-spacing:.08em}
+#rsPaperDetails[hidden],#rsPaperTextureRow[hidden],#rsLocalFontRow[hidden],#rsPaperQuoteColorRow[hidden]{display:none}
+#readerView.paper-edition .paper-quote{font-family:var(--paper-quotes-font,inherit)}
+#readerView.paper-edition[data-paper-books] .paper-book-title{color:var(--paper-books-ink,#8b514b)}
+#readerView.paper-edition[data-paper-head="plain"] .chapter-no::before,#readerView.paper-edition[data-paper-head="plain"] .chapter-no::after{display:none}
+#readerView.paper-edition[data-paper-head="double"] .chapter-no::before,#readerView.paper-edition[data-paper-head="double"] .chapter-no::after{height:4px;background:none;border-top:1px solid currentColor;border-bottom:1px solid currentColor}
+#readerView.paper-edition #paperFolioName{color:var(--paper-folio-name,var(--reader-ink))}
+#readerView.paper-edition #paperFolioCount{color:var(--paper-folio-count,var(--reader-ink))}
+.paper-subgroup{margin-left:12px}
+.rs-paper-select{appearance:none;-webkit-appearance:none;max-width:66%;min-width:112px;border:0;border-bottom:1px solid #dedede;border-radius:0;background:transparent;font:400 12px var(--serif);color:#555}
+.rs-paper-select:focus-visible,.rs-paper-action:focus-visible{outline:1px solid #887071;outline-offset:2px}
+.rs-paper-action{font:400 10px var(--serif);padding:9px 0}
+#rsPaperClearImage[hidden]{display:none}
+#rsPaperQuoteColor,.rs-paper-color{width:27px;height:23px;padding:1px;border:1px solid #ddd;background:transparent}
+#rsPaperQuoteColorRow{justify-content:space-between}
+#rsPaperQuoteColorRow .paper-quote-controls{display:flex;align-items:center;gap:8px}
+#rsPaperQuoteReset,#rsLocalFontRemove{font:400 10px var(--serif);padding:9px 0}
+#rsLocalFont{max-width:50%;min-width:0;appearance:none;-webkit-appearance:none;border:0;border-bottom:1px solid #dedede;border-radius:0;background:transparent;font:400 12px var(--serif);color:#555}
+#rsLocalFont:focus-visible{outline:none;border-bottom-color:#555;box-shadow:0 1px #777}
+#rsLocalFontRow{flex-wrap:wrap}
+/* WebKit may retain inherited visibility on native controls first populated
+   while the reader sheet is hidden; scope the reveal to the active picker. */
+.read-settings.is-open #rsLocalFontRow:not([hidden]),
+.read-settings.is-open #rsLocalFontRow:not([hidden]) :is(label,select,button){visibility:visible}
+
+#readerFontStatus:not(:empty){display:block;padding:7px 0;font:400 11px/1.45 var(--serif);color:var(--muted)}
+#rsPaperDetails .rs-row label{flex-basis:60px}
+#rsPaperDetails .paper-subgroup .rs-row label{flex-basis:114px;white-space:nowrap}
+#rsPaperDetails .paper-subgroup .rs-row :is(.rs-paper-select,.rs-paper-color){margin-left:auto}
+.rs-paper-color{border:0;padding:0;cursor:pointer}
+.rs-paper-color::-webkit-color-swatch-wrapper{padding:3px 0}
+.rs-paper-color::-webkit-color-swatch{border:0}
+.rs-paper-color::-moz-color-swatch{border:0}
+#rsPaperDetails .rs-row output{min-width:37px;text-align:right;font:400 10px "Courier New",monospace}
+#phone:has(.reader-controls.is-open,.sheet-backdrop.is-open) .paper-folio{visibility:hidden}
+.paper-turn{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;background:linear-gradient(90deg,transparent 64%,rgba(123,99,70,.13) 91%,rgba(248,244,232,.70) 97%,transparent)}
+#readerView.has-img .paper-turn,#readerView[data-paper-night] .paper-turn{background:linear-gradient(90deg,transparent 66%,rgba(146,142,131,.13) 92%,rgba(213,208,199,.22) 97%,transparent)}
 
 /* ===== 阅读器底部：悬浮药丸气泡（毛玻璃） ===== */
 .reader-controls{position:absolute;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));z-index:36;
@@ -480,16 +556,20 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       <section class="set-block">
         <div class="section-head">
           <span class="section-title">数据与操作</span>
-          <span class="section-count">02 Items</span>
+          <span class="section-count">03 Items</span>
         </div>
         <div class="set-list">
           <button class="set-row" type="button" id="importRow">
             <span>
               <span class="set-label">导入书籍</span>
-              <span class="set-sub">TXT / EPUB · 系统文件</span>
+              <span class="set-sub">TXT / EPUB · <span class="set-sub-zh">系统文件</span></span>
             </span>
             <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
+          <button class="set-row" type="button" id="readerFontImport">
+            <span><span class="set-label">导入字体</span><span class="set-sub">TTF / OTF / WOFF2 · <span class="set-sub-zh">仅阅读</span></span></span>
+            <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button><span id="readerFontStatus" role="status"></span>
           <button class="set-row" type="button" id="clearRow">
             <span>
               <span class="set-label">清空本地书籍</span>
@@ -505,6 +585,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     </div>
 
     <!-- 系统文件选择器：TXT / EPUB -->
+    <input type="file" id="readerFontFile" accept=".ttf,.otf,.woff2,font/ttf,font/otf,font/woff2" hidden>
     <input type="file" id="importFile" accept=".txt,.epub,text/plain,application/epub+zip" hidden>
   </section>
 
@@ -534,6 +615,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       <h2 class="reader-title" id="readerTitle">书名</h2>
     </header>
     <main class="reader-body" id="readerBody"><!-- 每章一页，由 JS 渲染 --></main>
+    <div class="paper-turn" id="paperTurn" aria-hidden="true"></div><div class="paper-folio" id="paperFolio" aria-hidden="true"><span id="paperFolioName"></span><span id="paperFolioCount"></span></div>
   </section>
 
   <!-- 控制栏（悬浮药丸气泡） / 目录面板 / 阅读设置 / 弹窗 -->
@@ -611,6 +693,43 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
         </span>
       </div>
       <div class="rs-row">
+        <span class="rs-label">实体书</span>
+        <button class="rs-switch" type="button" id="rsPaper" role="switch" aria-checked="false" aria-label="实体书"></button>
+      </div>
+      <details class="coread-disclosure" id="rsPaperDetails" hidden>
+        <summary>纸页细调</summary>
+        <div class="rs-row"><label class="rs-label" for="rsPaperLetter">字距</label><input class="rs-range" type="range" id="rsPaperLetter" min="0" max="20" step="1" value="0"><output id="rsPaperLetterValue" for="rsPaperLetter">0 px</output></div>
+        <div class="rs-row"><label class="rs-label" for="rsPaperMargin">页边距</label><input class="rs-range" type="range" id="rsPaperMargin" min="18" max="40" step="1" value="26"><output id="rsPaperMarginValue" for="rsPaperMargin">26 px</output></div>
+        <div class="rs-row" id="rsPaperTextureRow"><label class="rs-label" for="rsPaperTexture">纸纹</label><input class="rs-range" type="range" id="rsPaperTexture" min="0" max="100" step="5" value="100"><output id="rsPaperTextureValue" for="rsPaperTexture">100%</output></div>
+        <div class="rs-row"><span class="rs-label">引文标红</span><button class="rs-switch" type="button" id="rsPaperQuotes" role="switch" aria-checked="true" aria-label="引文标红"></button></div>
+        <div class="rs-row" id="rsPaperQuoteColorRow"><label class="rs-label" for="rsPaperQuoteColor">引文颜色</label><span class="paper-quote-controls"><input id="rsPaperQuoteColor" type="color" value="#8b514b"><button id="rsPaperQuoteReset" type="button">恢复默认</button></span></div>
+        <details class="coread-disclosure paper-subgroup" data-paper-custom>
+          <summary>纸面与颜色</summary>
+          <div class="rs-row"><label class="rs-label" for="rsPaperPageColor">纸面底色</label><input class="rs-paper-color" id="rsPaperPageColor" type="color" value="#f8f5ee"></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperBodyInk">正文颜色</label><input class="rs-paper-color" id="rsPaperBodyInk" type="color" value="#333333"></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperAccentInk">章节强调</label><input class="rs-paper-color" id="rsPaperAccentInk" type="color" value="#8b514b"></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperFolioNameInk">书名颜色</label><input class="rs-paper-color" id="rsPaperFolioNameInk" type="color" value="#333333"></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperFolioCountInk">章序与进度颜色</label><input class="rs-paper-color" id="rsPaperFolioCountInk" type="color" value="#333333"></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperImage">纸面图片</label><button class="rs-paper-action" type="button" id="rsPaperImage">选图</button> <button class="rs-paper-action" type="button" id="rsPaperClearImage" hidden>移除图片</button></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperImageOpacity">图片透明度</label><input class="rs-range" type="range" id="rsPaperImageOpacity" min="0" max="40" step="1" value="40"><output id="rsPaperImageOpacityValue" for="rsPaperImageOpacity">40%</output></div>
+          <button class="rs-paper-action" type="button" id="rsPaperResetColors">恢复纸面默认色</button>
+        </details>
+        <details class="coread-disclosure paper-subgroup" data-paper-custom>
+          <summary>章节与页脚</summary>
+          <div class="rs-row"><label class="rs-label" for="rsPaperHeading">章标题样式</label><select class="rs-paper-select" id="rsPaperHeading"><option value="line">远山淡线</option><option value="double">章回双线</option><option value="plain">素排</option></select></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperFolioVisible">显示章序</label><button class="rs-switch" type="button" id="rsPaperFolioVisible" role="switch" aria-checked="false" aria-label="显示章序"></button></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperProgress">显示阅读进度</label><button class="rs-switch" type="button" id="rsPaperProgress" role="switch" aria-checked="false" aria-label="显示阅读进度"></button></div>
+
+        </details>
+        <details class="coread-disclosure paper-subgroup" data-paper-custom>
+          <summary>字体与标记</summary>
+          <div class="rs-row"><label class="rs-label" for="rsPaperQuoteFont">引文字体</label><select class="rs-paper-select" id="rsPaperQuoteFont"><option value="">跟随正文</option></select></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperBooks">强调书名号</label><button class="rs-switch" type="button" id="rsPaperBooks" role="switch" aria-checked="false" aria-label="强调书名号"></button></div>
+          <div class="rs-row"><label class="rs-label" for="rsPaperBooksInk">书名号颜色</label><input class="rs-paper-color" id="rsPaperBooksInk" type="color" value="#8b514b"></div>
+
+        </details>
+      </details>
+      <div class="rs-row">
         <span class="rs-label">行距</span>
         <input class="rs-range" type="range" id="rsLineHeight" min="14" max="24" step="1" value="18" aria-label="行距">
       </div>
@@ -626,6 +745,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
           <button class="rs-chip" type="button" data-font="mono">等宽</button>
         </span>
       </div>
+      <div class="rs-row rs-row--choice" id="rsLocalFontRow" hidden><label class="rs-label" for="rsLocalFont">本机字体</label><select class="rs-role-select" id="rsLocalFont"></select><button id="rsLocalFontRemove" type="button">移除</button></div>
       <div class="rs-row">
         <span class="rs-label">翻页</span>
         <span class="rs-chips" id="rsModeChips">
@@ -653,6 +773,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
         </div>
       </details>
     </div>
+    <input type="file" id="rsPaperImageInput" accept="image/png,image/jpeg,image/webp" hidden>
     <input type="file" id="rsImageInput" accept="image/*" hidden>
   </div>
 
@@ -747,8 +868,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 
   /* ===== 本地书库：正文放 IndexedDB，避免占满 localStorage ===== */
   var READER_DB_NAME = 'maomao-reading-library';
-  var READER_DB_VERSION = 1;
+  var READER_DB_VERSION = 2;
   var READER_SETTINGS_KEY = 'maomao_reader_settings_v1';
+  var PAPER_BG_KEY='maomao_reader_paper_bg_v1';
   var READER_BG_KEY = 'maomao_reader_bg_v1';       // 阅读器背景图独立存储，不进 READER_SETTINGS_KEY 以避免挤配额
   var READER_BG_MAX_CHARS = 600000;                // 600KB 字符上限：单张背景图 DataURL 会与聊天/记忆等共享 localStorage 配额
   var readerDbPromise = null;
@@ -781,8 +903,13 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
           var db = request.result;
           if (!db.objectStoreNames.contains('books')) db.createObjectStore('books', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('comments')) db.createObjectStore('comments', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('reader_fonts')) db.createObjectStore('reader_fonts', { keyPath: 'id' });
         };
-        request.onsuccess = function () { resolve(request.result); };
+        request.onsuccess = function () {
+          var db=request.result;
+          db.onversionchange=function(){db.close();readerDbPromise=null;};
+          resolve(db);
+        };
         request.onerror = function () {
           readerDbPromise = null;
           reject(request.error || new Error('本地书库打开失败'));
@@ -863,7 +990,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
         alert('背景图过大（约 ' + Math.round(img.length / 1024) + ' KB），未保存。建议用更小的图片，或先压缩后再上传。');
       } else {
         try {
-          localStorage.setItem(READER_BG_KEY, img);
+          if(localStorage.getItem(READER_BG_KEY)!==img)localStorage.setItem(READER_BG_KEY, img);
           if (localStorage.getItem(READER_BG_KEY) !== img) throw new Error('Background not saved');
         } catch (e) {
           backgroundSaved = false;
@@ -882,7 +1009,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
         if (!previous || typeof previous !== 'object' || Array.isArray(previous)) throw new Error('Invalid reader preferences');
         if (!backgroundSaved && previous.image) compact.image = previous.image;
         var payload = JSON.stringify(compact);
-        localStorage.setItem(READER_SETTINGS_KEY, payload);
+        if(stored!==payload)localStorage.setItem(READER_SETTINGS_KEY, payload);
         saved = localStorage.getItem(READER_SETTINGS_KEY) === payload;
       } catch (e) { saved = false; }
     }
@@ -1149,6 +1276,16 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     para: 1.5,
     font: 'serif',
     mode: 'scroll',
+    paperEdition: false,
+    paperLetter: 0,
+    paperMargin: 26,
+    paperTexture: 100,
+    paperQuotes: true,
+    paperQuoteColor: '',
+    paperQuoteFont: '', paperCustomBg: '', paperBodyInk: '', paperHeadingInk: '',
+    paperNameInk: '', paperCountInk: '', paperBooksInk: '', paperBooks: false,
+    paperHeadStyle: 'line', paperFolioVisible: true, paperProgress: false, paperImageOpacity: 40,
+    readerFonts: [],
     image: '',
     comments: false,
     commentRoleId: '',
@@ -1161,7 +1298,139 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   var readerView = document.getElementById('readerView');
   var readerBody = document.getElementById('readerBody');
   var readerBgImg = document.getElementById('readerBgImg');
+  var rsPaper = document.getElementById('rsPaper'), rsPaperDetails=document.getElementById('rsPaperDetails');
+  var paperFolioName=document.getElementById('paperFolioName'), paperFolioCount=document.getElementById('paperFolioCount'), paperTurn=document.getElementById('paperTurn');
+  var paperControls=[
+    ['rsPaperLetter','paperLetter',0,20,0,function(v){return v/10+' px';}],
+    ['rsPaperMargin','paperMargin',18,40,26,function(v){return v+' px';}],
+    ['rsPaperTexture','paperTexture',0,100,100,function(v){return v+'%';}]
+  ];
+  function paperNumber(key,low,high,fallback){
+    var n=Number(settings[key]);return Number.isFinite(n)?Math.round(Math.max(low,Math.min(high,n))):fallback;
+  }
+  var paperTurnMotion=null;
+  var paperCustomColors = {rsPaperPageColor:'paperCustomBg',rsPaperBodyInk:'paperBodyInk',rsPaperAccentInk:'paperHeadingInk',rsPaperFolioNameInk:'paperNameInk',rsPaperFolioCountInk:'paperCountInk',rsPaperBooksInk:'paperBooksInk'};
+  var paperCustomSwitches = {rsPaperFolioVisible:'paperFolioVisible',rsPaperProgress:'paperProgress',rsPaperBooks:'paperBooks'};
+  var quoteFontFace=null,quoteFontId='',quoteFontEpoch=0,quoteFontPending='';
+  var paperImageMemo=null,activeReaderBg=null;
+  function paperImage(){
+    if(paperImageMemo===null){try{var saved=localStorage.getItem(PAPER_BG_KEY)||'';paperImageMemo=/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(saved)&&saved.length<READER_BG_MAX_CHARS?saved:'';}catch(_){paperImageMemo='';}}
+    return paperImageMemo;
+  }
+  var quoteFontSelect=document.getElementById('rsPaperQuoteFont');
+  function paperHex(value){return typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value:'';}
+  function paperLight(hex){return [1,3,5].reduce(function(v,i,j){var q=parseInt(hex.slice(i,i+2),16)/255;return v+(q<=.04045?q/12.92:Math.pow((q+.055)/1.055,2.4))*[.2126,.7152,.0722][j];},0);}
+  function paperContrast(a,b){return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);}
+  function paperReadable(hex,bg,preferred,low,high) {
+    function fails(ink){var l=paperLight(ink);return Math.min(paperContrast(l,low),paperContrast(l,high),l>low&&l<high?1:Infinity)<4.5;}
+    return hex&&!fails(hex)?hex:!fails(preferred)?preferred:paperLight(bg)>.18?'#171717':'#ffffff';
+  }
+  function populateQuoteFonts(){
+    quoteFontSelect.replaceChildren(new Option('跟随正文',''),new Option('默认','sans'), new Option('衬线','serif'),new Option('等宽','mono'));
+    readerFontCatalog().forEach(function(f){quoteFontSelect.add(new Option(f.name,f.id));});
+    quoteFontSelect.value=Array.from(quoteFontSelect.options).some(function(o){return o.value===settings.paperQuoteFont;})?settings.paperQuoteFont:'';
+  }
+  function releaseQuoteFont(){
+    quoteFontEpoch++;quoteFontPending='';if(quoteFontFace&&document.fonts)document.fonts.delete(quoteFontFace);
+    quoteFontFace=null;quoteFontId='';
+  }
+  async function useQuoteFont(id,select){
+    if(!settings.paperEdition||document.hidden||readerView.getAttribute('aria-hidden')!=='false'||!select&&quoteFontPending===id)return;
+    var current=readerAccountToken(),stamp=++quoteFontEpoch;quoteFontPending=id;
+    if(!/^rf_/.test(id)){if(select)applyReaderTypography(function(){releaseQuoteFont();settings.paperQuoteFont=FONT_STACKS[id]?id:'';});return;}
+    if(quoteFontId===id&&quoteFontFace)return;
+    try{
+      var row=await readerFontStore('get',id,null,current);
+      if(!row||!readerFontHeader(row.bytes,row.format))throw Error('引文字体文件不可用，已保留原字体');
+      var face=await new FontFace('MaoReaderQuoteFont',row.bytes).load();
+      if(stamp!==quoteFontEpoch||!readerCurrent(current)||!settings.paperEdition||document.hidden||readerView.getAttribute('aria-hidden')!=='false')return;
+      applyReaderTypography(function(){releaseQuoteFont();document.fonts.add(face);quoteFontFace=face;quoteFontId=id;if(select)settings.paperQuoteFont=id;});
+    }catch(e){if(stamp===quoteFontEpoch){populateQuoteFonts();showToast(e.message||'引文字体未载入');}}finally{if(stamp===quoteFontEpoch)quoteFontPending='';}
+  }
   var readerTitle = document.getElementById('readerTitle');
+  var readerFontInput=document.getElementById('readerFontFile'),readerFontStatus=document.getElementById('readerFontStatus');
+  var rsLocalFont=document.getElementById('rsLocalFont'),rsLocalFontRow=document.getElementById('rsLocalFontRow'),rsLocalFontRemove=document.getElementById('rsLocalFontRemove');
+  var rsPaperQuotes=document.getElementById('rsPaperQuotes'),rsPaperQuoteColor=document.getElementById('rsPaperQuoteColor');
+  var readerFontId='',readerFontFace=null,readerFontEpoch=0,readerFontBusy=false;
+  var READER_FONT_LIMIT=16*1024*1024,READER_FONT_FAMILY='MaoReaderLocalFont';
+  function readerFontCatalog(){
+    return (Array.isArray(settings.readerFonts)?settings.readerFonts:[]).filter(function(f){
+      return f&&/^rf_[a-z0-9_]{8,64}$/.test(f.id)&&typeof f.name==='string'&&f.name.length<=70;
+    }).slice(0,4);
+  }
+  function readerFontHeader(bytes,format){
+    if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<12||bytes.byteLength>READER_FONT_LIMIT)return false;
+    var n=new DataView(bytes).getUint32(0);
+    return format==='woff2'?n===0x774f4632:format==='opentype'?n===0x4f54544f:(format==='truetype'&&(n===0x00010000||n===0x74727565));
+  }
+  async function readerFontStore(kind, id, data, token){
+    const db=await openReaderDb();
+    if(!readerCurrent(token))throw Error('阅读账号已变化');
+    return new Promise(function(resolve,reject){
+      var tx=db.transaction('reader_fonts',kind==='get'?'readonly':'readwrite'),store=tx.objectStore('reader_fonts');
+      var q=kind==='put'?store.put(data):kind==='delete'?store.delete(id):store.get(id);
+      tx.oncomplete=function(){try{if(!readerCurrent(token))throw Error('阅读账号已变化');resolve(q.result);}catch(e){reject(e);}};
+      tx.onerror=tx.onabort=function(){reject(Error('本地字体存取未完成'));};
+    });
+  }
+  function drawReaderFontCatalog(){
+    var list=readerFontCatalog();
+    rsLocalFontRow.hidden=list.length===0;
+    rsLocalFont.replaceChildren(new Option('选择已导入字体',''));
+    list.forEach(function(f){rsLocalFont.add(new Option(f.name,f.id));});
+    rsLocalFont.value=list.some(function(f){return f.id===settings.font;})?settings.font:'';
+    rsLocalFontRemove.disabled=!rsLocalFont.value;
+  }
+  function releaseReaderFont(){
+    readerFontEpoch++;
+    if(document.hidden||readerView.getAttribute('aria-hidden')!=='false')releaseQuoteFont();
+    if(readerFontFace&&document.fonts)document.fonts.delete(readerFontFace);
+    readerFontId='';readerFontFace=null;
+  }
+  async function useReaderFont(id,select){
+    const token=readerAccountToken(),epoch=++readerFontEpoch;
+    if(document.hidden||readerView.getAttribute('aria-hidden')!=='false'||!readerFontCatalog().some(f=>f.id===id))return false;
+    try{
+      var row=await readerFontStore('get',id,null,token);
+      if(!row||!readerFontHeader(row.bytes,row.format))throw Error('本机字体文件不可用，可选回衬线或重新导入');
+      var face=await new FontFace(READER_FONT_FAMILY,row.bytes).load();
+      if(!readerCurrent(token)||epoch!==readerFontEpoch||document.hidden||readerView.getAttribute('aria-hidden')!=='false'||(!select&&settings.font!==id))return false;
+      applyReaderTypography(function(){
+        if(readerFontFace)document.fonts.delete(readerFontFace);
+        document.fonts.add(face);readerFontFace=face;readerFontId=id;
+        if(select)settings.font=id;
+      });
+      return true;
+    }catch(e){if(epoch===readerFontEpoch)showToast(e.message||'本机字体无法显示，已保留原字体');return false;}
+  }
+  async function importReaderFont(file){
+    if(!file||readerFontBusy)return;
+    var name=String(file.name||''),ext=(/\.(ttf|otf|woff2)$/i.exec(name)||[])[1],formats={ttf:'truetype',otf:'opentype',woff2:'woff2'};
+    var format=ext&&formats[ext.toLowerCase()];
+    if(!format||!file.size||file.size>READER_FONT_LIMIT){readerFontStatus.textContent='请选择 16 MB 以内的 TTF、OTF 或 WOFF2 字体。';return;}
+    if(readerFontCatalog().length>=4){readerFontStatus.textContent='最多保留 4 款字体。可在书内阅读设置移除后再导入。';return;}
+    readerFontBusy=true;readerFontStatus.textContent='正在检查字体文件…';readerFontInput.disabled=true;
+    var storedId='',token;
+    try{
+      token=readerAccountToken();
+      const bytes=await file.arrayBuffer();
+      if(!readerFontHeader(bytes,format)||!window.FontFace||!document.fonts)throw Error('字体文件损坏或浏览器不支持，原设置未更改。');
+      try{await new FontFace(READER_FONT_FAMILY,bytes).load();}catch(_){throw Error('字体文件无法解码，原设置未更改。');}
+      if(!readerCurrent(token))throw Error('阅读账号已变化');
+      var id='rf_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
+      var label=name.replace(/\.[^.]+$/,'').trim().slice(0,70)||'本机字体';
+      await readerFontStore('put',id,{id,format,bytes,byteLength:bytes.byteLength},token);storedId=id;
+      const before=settings.readerFonts;
+      settings.readerFonts=readerFontCatalog().concat([{id,name:label}]);
+      if(!saveReaderSettings()){settings.readerFonts=before;throw Error('未能保存字体，原设置未更改。');}
+      storedId='';
+      readerFontStatus.textContent='已导入 '+label+'，打开书籍后可在阅读设置中选用。';
+    }catch(e){
+      if(storedId&&token&&readerCurrent(token))try{await readerFontStore('delete',storedId,null,token);}catch(_){}
+      readerFontStatus.textContent=e.message||'导入失败，原字体未更改。';
+    }finally{readerFontBusy=false;readerFontInput.disabled=false;}
+  }
+
   var readerControls = document.getElementById('readerControls');
   var ctrlPage = document.getElementById('ctrlPage');
   var readSettings = document.getElementById('readSettings');
@@ -1213,7 +1482,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   function setHidden(el, hidden) {
     el.classList.toggle('is-hidden', hidden);
     el.setAttribute('aria-hidden', hidden ? 'true' : 'false');
-    if (el===readerView) reconcileReadingActivity();
+    if (el===readerView) {if(hidden){stopPaperTurn();releaseReaderFont();}reconcileReadingActivity();}
   }
 
   var toastTimer = null;
@@ -1669,10 +1938,19 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     if(!count)return '';
     return '<div class="paragraph-tools"><button class="paragraph-comment-trigger" type="button" data-paragraph-comment="'+index+'" aria-label="查看 '+count+' 条段评"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-6l-4.5 3v-3H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5Z"/></svg><span>'+count+'</span></button></div>';
   }
+  function paperQuoteHtml(text) {
+    var value=String(text), out='', cursor=0;
+    var quote=/“[^“”\n]{1,180}”|「[^「」\n]{1,180}」|『[^『』\n]{1,180}』|《[^《》\n]{1,180}》/g, item;
+    while((item=quote.exec(value))){
+      out+=esc(value.slice(cursor,item.index))+'<span class="'+(item[0][0]==='《'?'paper-book-title':'paper-quote')+'">'+esc(item[0])+'</span>';
+      cursor=quote.lastIndex;
+    }
+    return out+esc(value.slice(cursor));
+  }
   function paragraphHtml(book, chapter, chapterIndex, paragraph, paragraphIndex) {
     var target={bookId:book.id,chapterIndex:chapterIndex,paragraphIndex:paragraphIndex};
     var count=settings.comments?mergedReadingThread(target,settings.commentRoleId||'').length:0;
-    return '<div class="paragraph-block" data-reader-paragraph="'+paragraphIndex+'"><p class="reader-paragraph" tabindex="0" aria-label="长按或按 Enter 写段评">'+esc(paragraph)+'</p>'+paragraphBubbleHtml(paragraphIndex,count)+'</div>';
+    return '<div class="paragraph-block" data-reader-paragraph="'+paragraphIndex+'"><p class="reader-paragraph" tabindex="0" aria-label="长按或按 Enter 写段评">'+(settings.paperEdition===true?paperQuoteHtml(paragraph):esc(paragraph))+'</p>'+paragraphBubbleHtml(paragraphIndex,count)+'</div>';
   }
 
   function refreshReaderParagraphs() {
@@ -2075,8 +2353,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     return book.chapters.length>7 || book.chapters.reduce(function(n,c){return n+c.paras.length;},0)>96;
   }
   function chapterMetrics(book) {
-    var width=Math.max(240,Math.min(330,readerBody.clientWidth-52));
-    var characterLimit=Math.max(8,Math.floor(width/Math.max(10,settings.fs)))-1;
+    var paper=settings.paperEdition===true;
+    var width=Math.max(240,Math.min(330,readerBody.clientWidth-(paper?paperNumber('paperMargin',18,40,26)*2:52)));
+    var letter=paper?paperNumber('paperLetter',0,20,0)/10:0;
+    var characterLimit=Math.max(8,Math.floor(width/Math.max(10,settings.fs+letter)))-1;
     var metrics=[], offsets=[0];
     book.chapters.forEach(function(c){
       var offsetsIn=new Float64Array(c.paras.length+1);
@@ -2191,6 +2471,17 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     if(offset===null)return false;
     var scroller=settings.mode==='smooth'?sec:readerBody;
     if(Math.abs(offset-anchor.offset)>.5)scroller.scrollTop+=offset-anchor.offset;
+    // On WebKit an integer scrollTop can leave a fractional sliver of the
+    // preceding paragraph after a paper-mode font/layout change. Do not let
+    // that sliver displace the saved/visible reading anchor.
+    if(settings.paperEdition===true&&readerWindow&&anchor.offset>=0){
+      var paragraph=sec.querySelector('[data-reader-paragraph="'+anchor.paragraph+'"]');
+      var previous=paragraph&&paragraph.previousElementSibling;
+      if(previous&&previous.matches('[data-reader-paragraph]')){
+        var exposed=previous.getBoundingClientRect().bottom-scroller.getBoundingClientRect().top;
+        if(exposed>.5&&exposed<=1.5)scroller.scrollTop+=1;
+      }
+    }
     readerLastAnchor=anchorInView()||anchor;
     return true;
   }
@@ -2261,11 +2552,31 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     document.getElementById('ctrlPrev').classList.toggle('is-off', state.ch <= 0);
     document.getElementById('ctrlNext').classList.toggle('is-off', state.ch >= total - 1);
     ctrlPage.textContent = pad2(state.ch + 1) + '/' + pad2(total);
+    if(settings.paperEdition===true){
+      paperFolioName.textContent=state.book.name;
+      syncPaperFolio();
+    }
     Array.prototype.forEach.call(tocList.children, function (el, i) {
       el.classList.toggle('is-current', i === state.ch);
     });
   }
 
+  function syncPaperFolio(){
+    if(!settings.paperEdition||!state.book)return;
+    var total=state.book.chapters.length,msg=settings.paperFolioVisible!==false?pad2(state.ch+1)+' / '+pad2(total):'';
+    if(settings.paperProgress===true){
+      var span=readerBody.scrollHeight-readerBody.clientHeight, percent;
+      if(settings.mode==='scroll')percent=span>0?readerBody.scrollTop/span:1;
+      else {var page=readerBody.querySelector('.chapter-page[data-ch="'+state.ch+'"]'), range=page?Math.max(0,page.scrollHeight-page.clientHeight):0;percent=(state.ch+(range?Math.max(0,Math.min(1,page.scrollTop/range)):1))/Math.max(1,total);}
+      msg+=(msg?' · ':'')+Math.round(Math.max(0,Math.min(1,percent))*100)+'%';
+    }
+    if(paperFolioCount.textContent!==msg)paperFolioCount.textContent=msg;
+  }
+  var paperProgressFrame=0;
+  readerBody.addEventListener('scroll',function(){
+    if(settings.paperProgress!==true||!settings.paperEdition||readerView.getAttribute('aria-hidden')!=='false'||document.hidden||paperProgressFrame)return;
+    paperProgressFrame=requestAnimationFrame(function(){paperProgressFrame=0;if(settings.paperProgress&&settings.paperEdition&&!document.hidden&&readerView.getAttribute('aria-hidden')==='false')syncPaperFolio();});
+  },{passive:true,capture:true});
   /* 根据滚动位置反算当前章（平滑 / 上下模式） */
   function indexFromScroll() {
     if (settings.mode === 'smooth') {
@@ -2286,12 +2597,30 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     return -1;
   }
 
+  function stopPaperTurn(){if(paperTurnMotion){paperTurnMotion.cancel();paperTurnMotion=null;}}
+  function playPaperTurn(direction){
+    if(settings.paperEdition!==true||settings.mode==='none'||document.hidden||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches||typeof paperTurn.animate!=='function')return;
+    stopPaperTurn();
+    var sign=direction<0?-1:1;
+    var motion=paperTurn.animate([
+      {opacity:0,transform:'translateX('+(sign*34)+'%) scaleX('+sign+')'},
+      {opacity:.54,offset:.43},
+      {opacity:0,transform:'translateX('+(-sign*28)+'%) scaleX('+sign+')'}
+    ],{duration:220,easing:'cubic-bezier(.24,.65,.32,1)'});
+    paperTurnMotion=motion;
+    motion.onfinish=function(){if(paperTurnMotion===motion)paperTurnMotion=null;};
+  }
+  document.addEventListener('visibilitychange',function(){if(document.hidden)stopPaperTurn();});
+  window.addEventListener('pagehide',stopPaperTurn);
+
   /* 切换章节：三种模式各自定位 */
   function goChapter(i, instant) {
     var total = state.book.chapters.length;
     if (i < 0) i = 0;
     if (i > total - 1) i = total - 1;
     var adjacent=Math.abs(state.ch-i)<=1;
+    if(!instant&&adjacent&&i!==state.ch)playPaperTurn(i-state.ch);
     state.ch = i;
     abortStaleReadingRequest();
     if(readerWindow){
@@ -2332,7 +2661,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     var anchor=fresh?null:(anchorInView()||readerLastAnchor), chapter=state.ch;
     holdReaderLayout(function(){
       settings.mode=mode;
-      if(mode==='none')setReadingChrome(true);
+      if(mode==='none'&&settings.paperEdition!==true)setReadingChrome(true);
       readerBody.classList.remove('mode-scroll','mode-smooth','mode-none');
       readerBody.classList.add('mode-'+mode);
       applySettings();
@@ -2401,6 +2730,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   }
   function openReadSettings() {
     toggleControls(false);
+    rsPaperDetails.open=false;rsPaperDetails.querySelectorAll('[data-paper-custom]').forEach(function(d){d.open=false;});drawReaderFontCatalog();populateQuoteFonts();
     document.getElementById('coReadPreferences').open = false;
     document.getElementById('readerRolePreferences').open=false;
     renderRoleOptions();
@@ -2439,7 +2769,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     hideAllMain();
     setHidden(readerView, false);
     setMode(settings.mode,true);   /* 按当前翻页模式布局 */
-    setReadingChrome(true);
+    setReadingChrome(settings.paperEdition!==true);applySettings();
+    if(/^rf_/.test(settings.font))useReaderFont(settings.font,false);
     if(Number.isInteger(chapter)&&chapter>=0&&chapter<book.chapters.length){goChapter(chapter,true);saveExplicitChapterPosition(book,chapter);}else {restoreReadingPosition(book);var p=getBookProgress(book.id);try{var ch=p&&book.chapters[p.chapter]&&book.chapters[p.chapter].paras[p.paragraph]?p.chapter:0,para=ch===p?.chapter?p.paragraph:0;if(book.chapters[ch]&&book.chapters[ch].paras[para])saveReadingPosition(makeReadingTarget(book,ch,para),true);}catch(e){showToast('阅读位置未能保存');}}
   }
 
@@ -2517,18 +2848,81 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   /* ===== 设置 ===== */
   function applySettings() {
     var tone = BG_TONES[settings.bg];
-    var hasImg = !!settings.image;
+    var paper=settings.paperEdition===true;
+    var image=paper?(paperImage()||settings.image):settings.image;
+    var hasImg=!!image,paperNight=paper&&!hasImg&&!paperHex(settings.paperCustomBg)&&settings.bg===3;
+    readerView.classList.toggle('paper-edition',paper);
+    if(paperNight) readerView.setAttribute('data-paper-night','');else readerView.removeAttribute('data-paper-night');
+    var quote=paperHex(settings.paperQuoteColor);
+    var accent=paperNight?'#e2a59a':'#8b514b';
+    var fabric=paper&&paperHex(settings.paperCustomBg);
+    var backdrop=fabric||(hasImg?'#ffffff':settings.bg===0?'#f8f5ee':tone.bg);
+    var tint=paperNumber('paperImageOpacity',0,40,40)/100;
+    var channels=[1,3,5].map(function(i){return parseInt(backdrop.slice(i,i+2),16);});
+    var mixture=function(tone){return '#'+channels.map(function(v){return Math.round(v*(1-tint)+tone*tint).toString(16).padStart(2,'0');}).join('');};
+    var light=paperLight(backdrop),low=hasImg?paperLight(mixture(0)):light,high=hasImg?paperLight(mixture(255)):light;
+    // A middle-toned custom backdrop cannot guarantee contrast at every image pixel.
+    if(hasImg&&fabric&&low<.18&&high>.18){tint=Math.min(tint,.18);low=paperLight(mixture(0));high=paperLight(mixture(255));}
+    var preferred=hasImg?'#151515':tone.ink;
+    var quoteInk=paperReadable(quote,backdrop,hasImg?'#6e3935':accent,low,high);
+    var bodyInk=paperReadable(paperHex(settings.paperBodyInk),backdrop,preferred,low,high);
+    var customColor=Object.keys(paperCustomColors).some(function(id){return !!paperHex(settings[paperCustomColors[id]]);});
+    if(paper){
+      readerView.style.setProperty('--paper-ink-accent',paperReadable(paperHex(settings.paperHeadingInk),backdrop,accent,low,high));
+      readerView.style.setProperty('--paper-folio-name',paperReadable(paperHex(settings.paperNameInk),backdrop,bodyInk,low,high));
+      readerView.style.setProperty('--paper-folio-count',paperReadable(paperHex(settings.paperCountInk),backdrop,bodyInk,low,high));
+      readerView.style.setProperty('--paper-books-ink',paperReadable(paperHex(settings.paperBooksInk),backdrop,quoteInk,low,high));
+      readerView.style.setProperty('--paper-quotes-font',quoteFontFace&&quoteFontId===settings.paperQuoteFont?'MaoReaderQuoteFont, var(--reader-font)':(FONT_STACKS[settings.paperQuoteFont]||'inherit'));
+      readerView.dataset.paperHead=['double','plain'].includes(settings.paperHeadStyle)?settings.paperHeadStyle:'line';
+      readerView.toggleAttribute('data-paper-books',settings.paperBooks===true);
+    }
+    var bgMask=hasImg&&paper?(fabric?'rgba('+channels.join(',')+','+(1-tint)+')':'rgba(255,255,255,'+(1-tint)+')'):'';
+    readerBgImg.style.setProperty('--reader-image-mask',bgMask);
+    Object.keys(paperCustomColors).forEach(function(id){
+      var el=document.getElementById(id), key=paperCustomColors[id], chosen=paperHex(settings[key]), fallback=key==='paperCustomBg'?backdrop:key==='paperHeadingInk'||key==='paperBooksInk'?accent:bodyInk;
+      el.value=chosen||paperHex(fallback)||'#333333';el.title=chosen&&key!=='paperCustomBg'&&paperReadable(chosen,backdrop,bodyInk,low,high)!==chosen?'当前底色下对比不足，使用清晰的替代色':'';
+    });
+    Object.keys(paperCustomSwitches).forEach(function(id){var e=document.getElementById(id),k=paperCustomSwitches[id],v=k==='paperFolioVisible'?settings[k]!==false:settings[k]===true;e.classList.toggle('is-on',v);e.setAttribute('aria-checked',String(v));});
+    document.getElementById('rsPaperHeading').value=readerView.dataset.paperHead||'line';
+    document.getElementById('rsPaperImageOpacity').disabled=!hasImg;
+    document.getElementById('rsPaperImageOpacity').value=Math.round(tint*100);
+    document.getElementById('rsPaperImageOpacityValue').textContent=Math.round(tint*100)+'%';
+    document.getElementById('rsPaperClearImage').hidden=!paper||!paperImage();syncPaperFolio();
+    readerView.style.setProperty('--paper-quote-ink',quoteInk);
+    var quoted=settings.paperQuotes!==false;
+    if(quoted)readerView.setAttribute('data-paper-quotes','');else readerView.removeAttribute('data-paper-quotes');
+    rsPaperQuotes.classList.toggle('is-on',quoted);rsPaperQuotes.setAttribute('aria-checked',String(quoted));
+    document.getElementById('rsPaperQuoteColorRow').hidden=!quoted;
+    rsPaperQuoteColor.value=quote||accent;
+    rsPaperQuoteColor.title=quote&&quote!==quoteInk?'当前底色下对比不足，正文使用清晰的替代色':'引文颜色';
+    rsPaper.classList.toggle('is-on',paper);rsPaper.setAttribute('aria-checked',String(paper));
+    if(!paper){stopPaperTurn();if(quoteFontFace)releaseQuoteFont();}else if(!quoteFontFace&&/^rf_/.test(settings.paperQuoteFont)&&readerView.getAttribute('aria-hidden')==='false')useQuoteFont(settings.paperQuoteFont,false);
+    rsPaperDetails.hidden=!paper;if(!paper)rsPaperDetails.open=false;
+    document.getElementById('rsPaperTextureRow').hidden=hasImg||paperNight;
+    paperControls.forEach(function(c){
+      var v=paperNumber(c[1],c[2],c[3],c[4]), input=document.getElementById(c[0]);
+      input.value=v;document.getElementById(c[0]+'Value').textContent=c[5](v);
+    });
+    readerView.style.setProperty('--paper-page-margin',paperNumber('paperMargin',18,40,26)+'px');
+    readerView.style.setProperty('--paper-letter-space',paperNumber('paperLetter',0,20,0)/10+'px');
+    var paperColor=fabric||(settings.bg===0?'#f8f5ee':tone.bg);
+    readerView.style.setProperty('--paper-solid-bg',paperColor);
+    var rgb=[1,3,5].map(function(i){return parseInt(paperColor.slice(i,i+2),16);}).join(',');
+    readerView.style.setProperty('--paper-fibre-mask','rgba('+rgb+','+(1-paperNumber('paperTexture',0,100,100)/100)+')');
     /* 有背景图时底色透明、文字强制深色，保证叠加白遮罩后可读 */
-    readerView.style.setProperty('--reader-bg', hasImg ? 'transparent' : tone.bg);
-    readerView.style.setProperty('--reader-ink', hasImg ? '#1c1c1c' : tone.ink);
+    readerView.style.setProperty('--reader-bg', hasImg ? 'transparent' : (fabric||(paper&&settings.bg===0?'#f8f5ee':tone.bg)));
+    readerView.style.setProperty('--reader-ink', paper&&(customColor||hasImg&&tint!==.4)?bodyInk:hasImg?'#1c1c1c':tone.ink);
     readerView.style.setProperty('--reader-line', hasImg ? 'rgba(0,0,0,.18)' : tone.line);
     readerView.style.setProperty('--reader-fs', settings.fs + 'px');
     readerView.style.setProperty('--reader-bright', settings.bright);
-    readerView.style.setProperty('--reader-font', FONT_STACKS[settings.font]);
+    readerView.style.setProperty('--reader-font', readerFontFace&&readerFontId===settings.font?READER_FONT_FAMILY+', '+FONT_STACKS.serif:(FONT_STACKS[settings.font]||FONT_STACKS.serif));
     readerView.style.setProperty('--reader-lh', settings.lh);
     readerView.style.setProperty('--reader-para', settings.para + 'em');
     readerView.classList.toggle('has-img', hasImg);
-    readerBgImg.style.backgroundImage = hasImg ? 'url("' + settings.image + '")' : '';
+    if(readerBgImg.dataset.activeImage!==String(hasImg)||activeReaderBg!==image){
+      readerBgImg.style.backgroundImage=hasImg?'url("'+image+'")':'';
+      readerBgImg.dataset.activeImage=String(hasImg);activeReaderBg=image;
+    }
     readerBgImg.classList.toggle('has-img', hasImg);
     /* 设置页同步 */
     document.getElementById('bgSwatch').style.background = tone.bg;
@@ -2822,6 +3216,26 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       saveReaderSettings();
     });
   });
+  rsPaper.addEventListener('click',function(){
+    applyReaderTypography(function(){settings.paperEdition=settings.paperEdition!==true;setReadingChrome(settings.paperEdition!==true);});
+    if(state.book)syncReaderUi();
+    // Keep the existing paragraph IDs, focus targets and meaning unchanged.
+    // No work is done for hidden/unmounted paragraphs while reading.
+    readerBody.querySelectorAll('.reader-paragraph').forEach(function(p){
+      var text=p.textContent;
+      if(settings.paperEdition===true)p.innerHTML=paperQuoteHtml(text);
+      else if(p.querySelector('.paper-quote'))p.textContent=text;
+    });
+  });
+  paperControls.forEach(function(c){
+    var input=document.getElementById(c[0]),out=document.getElementById(c[0]+'Value');
+    input.addEventListener('input',function(){out.textContent=c[5](Number(input.value));});
+    input.addEventListener('change',function(){
+      var value=Number(input.value);
+      if(c[1]==='paperTexture'){settings[c[1]]=value;applySettings();return;}
+      applyReaderTypography(function(){settings[c[1]]=value;});
+    });
+  });
   /* 排版：行距 / 段距 */
   rsLineHeight.addEventListener('input', function () {
     applyReaderTypography(()=>{settings.lh = parseInt(rsLineHeight.value, 10) / 10;});
@@ -2832,9 +3246,58 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
   /* 字体：默认 / 衬线 / 等宽 */
   Array.prototype.forEach.call(rsFontChips, function (el) {
     el.addEventListener('click', function () {
-      applyReaderTypography(()=>{settings.font = el.dataset.font;});
+      applyReaderTypography(()=>{releaseReaderFont();settings.font = el.dataset.font;});
+      drawReaderFontCatalog();
     });
   });
+  document.getElementById('readerFontImport').addEventListener('click',function(){if(!readerFontBusy){readerFontInput.value='';readerFontInput.click();}});
+  readerFontInput.addEventListener('change',function(){var file=this.files[0];this.value='';if(file)importReaderFont(file);});
+  rsLocalFont.addEventListener('change',async function(){
+    var id=this.value;if(id)await useReaderFont(id,true); drawReaderFontCatalog();
+  });
+  rsLocalFontRemove.addEventListener('click',async function(){
+    var id=rsLocalFont.value;if(!id||readerFontBusy||!confirm('从本机阅读中移除所选字体？'))return;
+    var before=settings.readerFonts, previous=settings.font;
+    settings.readerFonts=readerFontCatalog().filter(f=>f.id!==id);
+    var oldQuote=settings.paperQuoteFont;if(previous===id)settings.font='serif';
+    if(oldQuote===id)settings.paperQuoteFont='';
+    if(!saveReaderSettings()){settings.readerFonts=before;settings.font=previous;settings.paperQuoteFont=oldQuote;return;}
+    if(oldQuote===id){releaseQuoteFont();applyReaderTypography(function(){});}
+    if(previous===id)applyReaderTypography(()=>{releaseReaderFont();settings.font='serif';});
+    try{await readerFontStore('delete',id,null,readerAccountToken());}catch(_){showToast('字体已移出列表，文件清理未完成。');}
+    drawReaderFontCatalog();populateQuoteFonts();
+  });
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden)releaseReaderFont();
+    else if(readerView.getAttribute('aria-hidden')==='false'){if(/^rf_/.test(settings.font))useReaderFont(settings.font,false);if(settings.paperEdition&&/^rf_/.test(settings.paperQuoteFont))useQuoteFont(settings.paperQuoteFont,false);}
+  });
+  window.addEventListener('pagehide',function(){releaseReaderFont();releaseQuoteFont();});
+  window.addEventListener('pageshow',function(e){if(e.persisted&&readerView.getAttribute('aria-hidden')==='false'&&/^rf_/.test(settings.font))useReaderFont(settings.font,false);});
+  rsPaperQuotes.addEventListener('click',function(){settings.paperQuotes=settings.paperQuotes===false;applySettings();});
+  rsPaperQuoteColor.addEventListener('change',function(){settings.paperQuoteColor=this.value;applySettings();});
+  document.getElementById('rsPaperQuoteReset').addEventListener('click',function(){settings.paperQuoteColor='';applySettings();});
+  Object.keys(paperCustomColors).forEach(function(id){document.getElementById(id).addEventListener('change',function(){settings[paperCustomColors[id]]=paperHex(this.value);applySettings();});});
+  Object.keys(paperCustomSwitches).forEach(function(id){document.getElementById(id).addEventListener('click',function(){settings[paperCustomSwitches[id]]=this.getAttribute('aria-checked')!=='true';applySettings();});});
+  document.getElementById('rsPaperResetColors').addEventListener('click',function(){Object.values(paperCustomColors).forEach(function(key){settings[key]='';});applySettings();});
+  document.getElementById('rsPaperHeading').addEventListener('change',function(){var value=this.value;applyReaderTypography(function(){settings.paperHeadStyle=value;});});
+  var paperImageInput=document.getElementById('rsPaperImageInput'),paperImageEpoch=0;
+  document.getElementById('rsPaperImage').addEventListener('click',function(){paperImageInput.value='';paperImageInput.click();});
+  document.getElementById('rsPaperClearImage').addEventListener('click',function(){paperImageEpoch++;try{localStorage.removeItem(PAPER_BG_KEY);paperImageMemo='';applySettings();}catch(_){showToast('纸面图片未能移除');}});
+  paperImageInput.addEventListener('change',function(){
+    var f=this.files&&this.files[0];if(!f)return;
+    var epoch=++paperImageEpoch;
+    if(!/^image\/(png|jpeg|webp)$/.test(f.type)||!f.size||f.size>(READER_BG_MAX_CHARS-128)*.75){showToast('请选择尺寸较小的 PNG、JPG 或 WebP 图片，原图未更改。');return;}
+    var owner=readerAccountToken(),fr=new FileReader();
+    fr.onload=function(){
+      var value=fr.result,check=new Image();
+      check.onload=function(){if(epoch!==paperImageEpoch||!readerCurrent(owner))return;try{localStorage.setItem(PAPER_BG_KEY,value);paperImageMemo=value;applySettings();}catch(_){showToast('本地空间不足，纸面图片未更改。');}};
+      check.onerror=function(){if(epoch===paperImageEpoch)showToast('纸面图片无法解码，原图未更改。');};
+      check.src=value;
+    };
+    fr.onerror=function(){if(epoch===paperImageEpoch)showToast('纸面图片读取失败，原图未更改。');};fr.readAsDataURL(f);
+  });
+  document.getElementById('rsPaperImageOpacity').addEventListener('input',function(){settings.paperImageOpacity=Number(this.value);applySettings();});
+  quoteFontSelect.addEventListener('change',function(){useQuoteFont(this.value,true);});
   /* 翻页：上下 / 平滑 / 无动画 */
   Array.prototype.forEach.call(rsModeChips, function (el) {
     el.addEventListener('click', function () {
@@ -2903,7 +3366,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     closeSheets();
     toggleControls(false);
   });
-  sheetBackdrop.addEventListener('click', closeSheets);
+  sheetBackdrop.addEventListener('click',function(){var immersive=settings.paperEdition===true&&readSettings.classList.contains('is-open');closeSheets();if(immersive)setReadingChrome(false);});
   document.getElementById('dialogOk').addEventListener('click', closeSheets);
   document.getElementById('cancelBookImport').addEventListener('click', closeImportDialog);
   document.getElementById('confirmBookImport').addEventListener('click', confirmImportedBook);

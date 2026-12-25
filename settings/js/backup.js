@@ -79,11 +79,12 @@
         },
         {
             db: 'maomao-reading-library',
-            version: 1,
+            version: 2,
             clearOnRestore: true,
             stores: [
                 { store: 'books',    keyPath: 'id' },
-                { store: 'comments', keyPath: 'id' }
+                { store: 'comments', keyPath: 'id' },
+                { store: 'reader_fonts', keyPath: 'id', blobFields: ['bytes'], blobMaxBytes: 16 * 1024 * 1024, blobStoreMaxBytes: 64 * 1024 * 1024 }
             ]
         },
         {
@@ -1012,6 +1013,16 @@
                     }
                 }
 
+                if (storeDef.store === 'reader_fonts' && blobFields.indexOf('bytes') !== -1) {
+                    try {
+                        if (!readerFontRowValid(rawValue) || !(rawValue.bytes instanceof ArrayBuffer) ||
+                            rawValue.bytes.byteLength!==rawValue.byteLength ||
+                            !packageFontHeaderValid(new Uint8Array(rawValue.bytes),rawValue.format,true)) throw Error('阅读字体字节无效');
+                        rawValue=Object.assign({},rawValue,{bytes:new Blob([rawValue.bytes],{type:activeFontMime(rawValue.format)})});
+                    } catch(e) {
+                        skipped.push({id:idForReport,reason:'阅读字体无效：'+e.message,bytes:0});idx++;continue;
+                    }
+                }
                 // WPE 下新字体预设使用字节存储，旧 Blob/URL 预设维持原有格式。
                 if (storeDef.store === 'presets' && rawValue && rawValue.binaryStorage === 'bytes-v1' &&
                     blobFields.indexOf('bytes') !== -1) {
@@ -1261,6 +1272,11 @@
                                             base64DecodedLength(v) !== value.byteLength)
                                             throw new Error('invalid theme package font');
                                         value[f] = base64ToBytes(v).buffer;
+                                    } else if (storeName === 'reader_fonts' && f === 'bytes') {
+                                        if(!readerFontRowValid(value)||mime!==activeFontMime(value.format)||base64DecodedLength(v)!==value.byteLength)throw Error('invalid reader font');
+                                        var readerBytes=base64ToBytes(v);
+                                        if(!packageFontHeaderValid(readerBytes,value.format,true))throw Error('invalid reader font signature');
+                                        value[f]=readerBytes.buffer;
                                     } else if (storeName === 'presets' && f === 'bytes') {
                                         if (!activeByteFontEncoded(value) || mime !== value.mimeType)
                                             throw new Error('invalid byte-backed active font');
@@ -1429,7 +1445,17 @@
                 rows.forEach(function(r){if(r&&r.accountToken&&readingTokenOwner(r.accountToken)!==owner)throw Error('阅读段评或书籍设置属于其他账号，请切回原账号');});
             }
             var db=idb&&idb['maomao-reading-library'];
-            if(db){if(db.books!==undefined)checkRows(db.books);if(db.comments!==undefined)checkRows(db.comments);}
+            if(db){
+                if(db.books!==undefined)checkRows(db.books);if(db.comments!==undefined)checkRows(db.comments);
+                if(db.reader_fonts!==undefined){
+                    if(!Array.isArray(db.reader_fonts)||db.reader_fonts.length>4)throw Error('阅读字体备份结构无效');
+                    db.reader_fonts.forEach(function(row){
+                        if(!readerFontRowValid(row)||typeof row.bytes!=='string'||base64DecodedLength(row.bytes)!==row.byteLength||
+                            row.__blobMime_bytes!==activeFontMime(row.format)||!packageFontHeaderValid(base64ToBytes(row.bytes),row.format,true))
+                            throw Error('阅读字体备份缺少有效字节');
+                    });
+                }
+            }
             ['maomao_reader_local_books_v1','maomao_reader_comments_v1'].forEach(function(key){if(data&&data[key]!=null)checkRows(JSON.parse(data[key]));});
             return [];
         }catch(e){return ['阅读备份验证失败：'+e.message];}
@@ -1881,6 +1907,10 @@
     }
     // Bounds and format signature, matching the typed attachment contract.
     // A self-declared SHA of arbitrary non-font bytes is not a valid attachment.
+    function readerFontRowValid(row){
+        return !!(row&&/^rf_[a-z0-9_]{8,64}$/.test(row.id)&&['truetype','opentype','woff2'].indexOf(row.format)>=0&&
+            Number.isInteger(row.byteLength)&&row.byteLength>=12&&row.byteLength<=16*1024*1024);
+    }
     function packageFontHeaderValid(b, format) {
         var len = b.length, n, size, i, off, packed, original;
         var activePreset = arguments[2] === true;
