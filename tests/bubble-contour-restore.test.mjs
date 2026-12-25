@@ -31,3 +31,17 @@ test('restore current bubble only; saved preset, other role, background and comp
  assert.equal(map.get('beauty_visual_presets_v1'),saved);assert.equal(map.get('beauty_chat_other'),other);
  assert.deepEqual(JSON.parse(map.get('beauty_chat_global_v1')).vars,{chatBg:'idb-image:wallpaper',redPacketBg:'#123456'});
 });
+
+test('workbench restores exact marketplace scope before clearing appearance, never on failed transition',async()=>{
+ const source=readFileSync(new URL('../beauty/beauty.html',import.meta.url),'utf8');const start=source.indexOf('  async function resetVisualScope()'),end=source.indexOf('  // ---- Tab',start);assert.ok(start>0&&end>start);
+ const code=source.slice(start,end);
+ for(const mode of ['pink','mask','none','fail','switch','local']){
+  const target=mode==='mask'?'r1':'global',type=target==='global'?'global':'role',id=type==='global'?'':target,marker=mode==='none'||mode==='local'?null:{v:1,entries:[{type,id,mode:mode==='mask'?'mask':'pink'}]};
+  const account=mode==='local'?undefined:{ready:true,accountId:'test'}, calls=[], button={disabled:false};
+  const ctx={currentScope:target,resetPending:false,window:{__MAO_ACCOUNT_SCOPE__:account,MaoBubbleStyle:{restoreInitial:(...args)=>{calls.push(['restore',...args]);return true;}}},localStorage:{getItem:()=>marker?JSON.stringify(marker):null},document:{getElementById:()=>button},confirm:()=>true,showToast:m=>calls.push(['toast',m]),loadVisualScope:scope=>calls.push(['load',scope])};
+  ctx.resetMarketPackage=async()=>{if(mode==='switch')ctx.currentScope='another';return {stopMarketBuiltin:async(...args)=>{calls.push(['stop',...args]);return mode==='fail'?{ok:false,error:'test failure'}:{ok:true};},switchMarketBubble:async(...args)=>{calls.push(['switch',...args]);return {ok:true};}};};
+  vm.createContext(ctx);vm.runInContext(code,ctx);await ctx.resetVisualScope();assert.equal(button.disabled,false);assert.equal(ctx.resetPending,false);
+  const actual=calls.filter(x=>x[0]!=='toast');
+  if(mode==='fail')assert.deepEqual(actual,[['stop',type,id]]);else if(mode==='switch')assert.deepEqual(actual,[]);else if(mode==='pink')assert.deepEqual(actual,[['stop',type,id],['restore',type,id],['load',target]]);else if(mode==='mask')assert.deepEqual(actual,[['switch',type,id,null],['restore',type,id],['load',target]]);else assert.deepEqual(actual,[['restore',type,id],['load',target]]);
+ }
+});
