@@ -1,0 +1,50 @@
+# Tutorial release-time evidence — 2026-12-25
+
+Times are Beijing time (UTC+8), rounded down to the actual minute. They identify the most recent verified update of each notice, not the first launch of a feature. The dated entries were recovered by comparing complete tutorial content from successive uploaded candidate snapshots and matching the formal run upload timestamps with Cloudflare deployment times. At 02:15, upload and successful origin verification were within the same minute; the deployment list no longer retains it. At 04:37, the deployment succeeded at the Worker while the final origin receipt failed, and the 09:24 successor retained the changes. The tutorial explicitly marks that distinction. At 14:37, the initial origin receipt failed and an independent origin check later verified the same candidate. Older entries lacking reliable evidence remain marked unknown. No pending candidate is represented as deployed.
+
+| Notice ID | Beijing update | Source SHA | Formal run | Origin result |
+|---|---|---|---|---|
+| beta-cloud-inbox-link-1225 | 2026-12-25 14:37 | 5bcb94d51c03fb4ee02802bafac5040a557c6c07 | 51736967880 | upload verified, origin initially failed |
+| beta-workbench-chat-layout-1225 | 2026-12-25 14:37 | 5bcb94d51c03fb4ee02802bafac5040a557c6c07 | 51736967880 | upload verified, origin initially failed |
+| beta-workbench-footer-frame-1225 | 2026-12-25 13:55 | 655ae73da292c7c8e5113a3d6b1d711926eb59a6 | 51731768095 | passed |
+| cloud-role-safe-1225 | 2026-12-25 13:20 | 5e8cebcbb776ae3b4955e098debd04d0254c58a4 | 51727796946 | passed |
+| beta-beauty-chat-components-1223 | 2026-12-25 12:37 | a98d3487b27b198bd9c2a558baa6c36cb780efcc | 51722473852 | passed |
+| beta-workbench-bubble-layer-1225 | 2026-12-25 12:37 | a98d3487b27b198bd9c2a558baa6c36cb780efcc | 51722473852 | passed |
+| beta-market-pink-star-1225 | 2026-12-25 12:37 | a98d3487b27b198bd9c2a558baa6c36cb780efcc | 51722473852 | passed |
+| beta-workbench-global-skin-1225 | 2026-12-25 12:37 | a98d3487b27b198bd9c2a558baa6c36cb780efcc | 51722473852 | passed |
+| beta-beauty-css-1223 | 2026-12-25 12:37 | a98d3487b27b198bd9c2a558baa6c36cb780efcc | 51722473852 | passed |
+| inspect-life-context-1225 | 2026-12-25 12:08 | 133431ea07fc7b0a14f7ffcbc3e95d6b7439d9e4 | 51716444466 | passed |
+| inspect-white-home-1225 | 2026-12-25 12:08 | 133431ea07fc7b0a14f7ffcbc3e95d6b7439d9e4 | 51716444466 | passed |
+| beta-live-core-1223 | 2026-12-25 09:24 | 4650b4c042af944021a08eedbd33521d3de97f56 | 51697757338 | passed |
+| beta-encounter-role-life-1225 | 2026-12-25 09:24 | 4650b4c042af944021a08eedbd33521d3de97f56 | 51697757338 | passed |
+| beta-chat-gray-all-media | 2026-12-25 09:24 | 4650b4c042af944021a08eedbd33521d3de97f56 | 51697757338 | passed |
+| beta-novel-archive-plan | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-desktop-icon-shapes-1223 | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-theme-store-bottom-clearance | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-desktop-return-page-1223 | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-api-rename-viewport | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-novel-no-mock | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-reading-window-1223 | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-reading-safe-1223 | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-moments-nine-1223 | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-chat-live-photo | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-moments-live-photo | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-android-motion-photo | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-turn-memory-optin | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-group-call-identities | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-couple-unbound-portrait | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-memory-episodes | 2026-12-25 04:37 | aba5a15f11ac5c9978db6b69e2eab8ee402ed130 | 51659307917 | upload verified, origin initially failed |
+| beta-local-role-speech-1223 | 2026-12-25 04:07 | 6a76e565593d2682f793e686367f9ce533f4c8d0 | 51655079832 | passed |
+| QA-MOBILE-SMALL-REPAIRS | 2026-12-25 04:07 | 6a76e565593d2682f793e686367f9ce533f4c8d0 | 51655079832 | passed |
+| QA-WALLET-TOP-SPACE | 2026-12-25 04:07 | 6a76e565593d2682f793e686367f9ce533f4c8d0 | 51655079832 | passed |
+| QA-AI-FORUM-SWITCH | 2026-12-25 04:07 | 6a76e565593d2682f793e686367f9ce533f4c8d0 | 51655079832 | passed |
+| beta-family-card-chat-wallet | 2026-12-25 04:07 | 6a76e565593d2682f793e686367f9ce533f4c8d0 | 51655079832 | passed |
+| beta-chat-interface-skin-1225 | 2026-12-25 03:12 | bc2846149d1bb4ddc518d6e6e2065c580626346f | 51646542126 | passed |
+| beta-beauty-workbench-1223 | 2026-12-25 02:15 | 2100bce44c13c9054fbefa288036e71666435554 | 51638418209 | passed |
+| beta-beauty-desktop-1223 | 2026-12-25 02:15 | 2100bce44c13c9054fbefa288036e71666435554 | 51638418209 | passed |
+
+| beta-couple-archive-1225 | 2026-12-25 19:59 | c4f25b7f328cbb747f0540d262a5742095794314 | 51778123758 | passed, independent online exact source |
+| beta-memory-role-perspective-1225 | 2026-12-25 19:59 | c4f25b7f328cbb747f0540d262a5742095794314 | 51778123758 | passed, independent online exact source |
+| beta-launcher-cat-1225 | 2026-12-25 19:59 | c4f25b7f328cbb747f0540d262a5742095794314 | 51778123758 | passed, independent online exact source |
+
+The final three entries correspond to verified changes in the candidate source (not a prior tutorial snapshot), deployed 11:59:02 UTC with 100% rollout and successful controller origin checks. The tutorial build that presents these notices is a later candidate, not the release described by the notices.

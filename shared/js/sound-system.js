@@ -136,13 +136,14 @@ var SoundSystem = {
     },
 
     // 播放事件音效（receive 时可传 charId 走角色覆盖）
-    play: function (event, charId) {
+    play: function (event, charId, options) {
         var cfg = this.readConfig();
         var key = cfg[event];
         if (event === 'receive' && charId) {
             var cs = this.readCharSound(charId);
             if (cs) key = cs;
         }
+        if(options&&typeof options.soundKey==='string'&&Object.prototype.hasOwnProperty.call(this.SOUNDS,options.soundKey))key=options.soundKey;
         // 静音只关声音，轻震由单独开关控制；不动现有音效设置。
         if ((event === 'send' || event === 'receive') &&
             window.MAOMAOHaptics && window.MAOMAOHaptics.trigger) {

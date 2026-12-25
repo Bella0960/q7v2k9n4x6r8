@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v328';
+const CACHE_NAME = 'phone-app-pwa-v329';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -70,6 +70,9 @@ const APP_SHELL = [
   './chat/v21/home.html',
   './chat/v21/r21.html',
   './shared/js/chat-v21-chat-runtime.js',
+  './shared/js/chat-time-settings.js',
+  './shared/js/chat-group-notification-prefs.js',
+  './shared/js/sound-system.js',
   './shared/js/chat-v21-bridge.js',
   './chat/contacts/npc-friends.html',
   './shared/js/phone/npc-social.js?v=20261108i',

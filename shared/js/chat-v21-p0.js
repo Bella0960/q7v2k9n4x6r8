@@ -911,7 +911,12 @@
         try { if (typeof window.syncDrawer === 'function') window.syncDrawer(folder); } catch (_) {}
       });
     }
-    function r4SettingsRaw(id) { var s = readJSON(settingStorageKey(id), {}); return s && typeof s === 'object' ? s : {}; }
+    function r4SettingsRaw(id) {
+      var s = readJSON(settingStorageKey(id), {});
+      s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+      if (window.MaoChatTimeSettings) s.timeAwareness = window.MaoChatTimeSettings.read(id).label;
+      return s;
+    }
     function r4Bool(raw, key, def) { return raw[key] === undefined ? !!def : !!raw[key]; }
     var R4_DISPLAY = {
       contextCount: function (v) { return String(v).replace(' 条', ''); },
@@ -975,6 +980,7 @@
       window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: 'textSnow', value: value } }));
     }
     window.v21R4Toggle = function (id, key, def) {
+      if (key === 'roleThoughtDisplay') { var owner=activeConversation(); if (!owner || owner.type !== 'role' || String(owner.id) !== String(id)) return; }
       var saved = r4SettingsRaw(id);
       saved[key] = !r4Bool(saved, key, def);
       if (!writeJSON(settingStorageKey(id), saved)) { toast('设置保存失败'); return; }
@@ -995,7 +1001,49 @@
       html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
       showOverlay(html);
     };
+    function currentRoleSettingOwner(id) {
+      var active=activeConversation();
+      return active && active.type==='role' && String(active.id)===String(id);
+    }
+    function saveTimeChoice(id,mode,text) {
+      if (!currentRoleSettingOwner(id)) { closeOverlay(); return; }
+      var time=window.MaoChatTimeSettings;
+      if (!time || !time.save(id,mode,text)) { toast('时间感知设置保存失败，请检查输入'); return; }
+      closeOverlay();
+      // Only the next AI request uses this setting; leave the existing chat DOM untouched.
+      var row=Array.from(document.querySelectorAll('#p-chatSettings .setting-row')).find(function (item) {
+        return item.firstElementChild && item.firstElementChild.textContent==='时间感知';
+      });
+      if (row && row.querySelector('.value')) {
+        row.querySelector('.value').textContent=r4Choice({timeAwareness:time.read(id).label},'timeAwareness','真实时间');
+      } else rerenderChatSettings();
+      window.dispatchEvent(new CustomEvent('mao:chat-setting-change',{detail:{id:String(id),key:'timeAwareness',value:time.read(id).label}}));
+    }
+    function openVirtualTime(id) {
+      if (!currentRoleSettingOwner(id) || !window.MaoChatTimeSettings) return;
+      var value=window.MaoChatTimeSettings.read(id).virtualTimeStr;
+      showOverlay('<div class="sysheader"><span>CHAT SETTING</span><span>TIME</span></div>'+
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">虚拟时间</p>'+
+        '<label class="archive-field">时间与场景<textarea id="r21VirtualTime" rows="3" maxlength="60" placeholder="例如：深秋的傍晚，下着小雨">'+esc(value)+'</textarea></label>'+
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>'+
+        '<button type="button" class="primary" id="r21VirtualTimeSave">[ SAVE ]</button></div>',true);
+      var save=document.getElementById('r21VirtualTimeSave');
+      if(save) save.addEventListener('click',function(){
+        var input=document.getElementById('r21VirtualTime');
+        var value=input?input.value.trim():'';
+        if(!value||value.length>60){toast('请填写60字以内的虚拟时间描述');return;}
+        saveTimeChoice(id,'virtual',value);
+      });
+    }
     window.v21R4Set = function (id, key, value) {
+      if(key==='timeAwareness'){
+        if(!currentRoleSettingOwner(id) || !window.MaoChatTimeSettings) return;
+        var config=window.MaoChatTimeSettings.read(id);
+        var mode=window.MaoChatTimeSettings.modeFor(value);
+        if(mode==='virtual') return openVirtualTime(id);
+        if(mode) return saveTimeChoice(id,mode,config.virtualTimeStr);
+        return;
+      }
       var saved = r4SettingsRaw(id);
       saved[key] = value;
       writeJSON(settingStorageKey(id), saved);
@@ -1293,7 +1341,8 @@
         pk('timeAwareness', '真实时间', '05', '时间感知', ['关闭', '真实时间', '虚拟时间']) +
         pk('stickerScope', '角色表情', '06', '挂载表情包', ['角色表情', '全部表情']) +
         pk('bubbleMode', '自动', '07', '回复气泡模式', ['自动', '单条', '连续多条']) +
-        pk('soundMode', '跟随全局默认', '08', '消息音效', ['跟随全局默认', '静音']));
+        pk('soundMode', '跟随全局默认', '08', '消息音效', ['跟随全局默认', '静音']) +
+        tg('roleThoughtDisplay', false, '09', '角色思考'));
       var f03 = folderHtml('03', '归档', 'ARCHIVE',
         rowHtml('01', '查找聊天记录', '[ SEARCH ]', "go('search')") +
         rowHtml('02', '聊天背景', '[ VIEW ]', "go('wallpaper')") +
@@ -1366,7 +1415,17 @@
 
     /* ---------- Group settings / manage / notices ---------- */
 /* ---------- 第四轮：群聊对话设置完整恢复（R21 原稿 01—04 + b3 挂载世界书） ---------- */
-    function r4GroupRaw(id) { var s = readJSON('v21_group_settings_' + String(id), {}); return s && typeof s === 'object' ? s : {}; }
+    function r4GroupRaw(id) {
+      var s = readJSON('v21_group_settings_' + String(id), {});
+      s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+      // The chat home and standalone group settings already use this formal key.
+      // Explicit true AND false take precedence over the older group drawer value.
+      try {
+        var pin = localStorage.getItem('chat_pin_' + String(id));
+        if (pin !== null) s.pinned = pin === 'true';
+      } catch (_) {}
+      return s;
+    }
     var R4_CANONICAL_GROUP_KEYS = {
       scheduleEnabled: true, memorySharing: true, spectatorMode: true, allowRoleActions: true,
       allowRoleInvitations: true, allowPrivateMessages: true, autoTalkEnabled: true,
@@ -1406,7 +1465,42 @@
         window.groupPlay(window.__r4GroupPlayType);
       }
     }
+    function updateGroupNoticePreference(id,patch,label,value) {
+      var group=activeGroup(),prefs=window.MaoGroupNotificationPrefs;
+      if(!group||groupId(group)!==String(id)||!prefs)return false;
+      if(!prefs.save(id,patch)){toast('群聊设置保存失败');return false;}
+      var active=activeConversation();if(active)active.entity=groupById(id)||active.entity;
+      var row=Array.from(document.querySelectorAll('#p-groupSettings .setting-row')).find(function(item){return item.firstElementChild&&item.firstElementChild.textContent===label;});
+      if(row&&row.querySelector('.value')){
+        row.querySelector('.value').textContent=value;
+        if(typeof patch.muted==='boolean')row.setAttribute('aria-pressed',String(patch.muted));
+      }else window.v21RenderGroupSettings();
+      return true;
+    }
     function r4GroupToggle(id, key, def) {
+      if(key==='mute'){
+        var current=window.MaoGroupNotificationPrefs&&window.MaoGroupNotificationPrefs.read(id);
+        if(current)updateGroupNoticePreference(id,{muted:!current.muted},'消息免打扰',current.muted?'[ OFF ]':'[ ON ]');
+        return;
+      }
+      if (key === 'pinned') {
+        var active = activeGroup();
+        if (!active || groupId(active) !== String(id)) return;
+        var pinned = r4GroupRaw(id).pinned === true;
+        try {
+          localStorage.setItem('chat_pin_' + String(id), pinned ? 'false' : 'true');
+        } catch (_) { toast('置顶设置保存失败'); return; }
+        // Pinning is a conversation list preference, not a history mutation.
+        // The list reads this key on entry; do not rebuild a hidden chat stream.
+        var row = Array.from(document.querySelectorAll('#p-groupSettings .setting-row')).find(function (item) {
+          return item.firstElementChild && item.firstElementChild.textContent === '置顶聊天';
+        });
+        if (row && row.querySelector('.value')) {
+          row.querySelector('.value').textContent = pinned ? '[ OFF ]' : '[ ON ]';
+          row.setAttribute('aria-pressed', String(!pinned));
+        } else window.v21RenderGroupSettings();
+        return;
+      }
       if (key === 'textSnow') {
         var owner = activeGroup();
         if (!owner || groupId(owner) !== String(id)) return;
@@ -1444,6 +1538,7 @@
       var group = groupById(id);
       var settings = r4CanonicalSettings(group);
       var current = saved[key];
+      if(key==='sound'&&window.MaoGroupNotificationPrefs){var notice=window.MaoGroupNotificationPrefs.read(id);if(notice)current=notice.sound;}
       if (key === 'chatMode') current = settings.chatMode === 'offline' ? '线下' : '线上';
       else if (key === 'maxAutoTurns') {
         var total = Number(settings.autoTalkTotalRounds);
@@ -1462,6 +1557,10 @@
       showOverlay(html);
     }
     window.v21R4GroupSet = function (id, key, value) {
+      if(key==='sound'){
+        if(updateGroupNoticePreference(id,{sound:value},'消息提示音','[ '+value+' ]'))closeOverlay();
+        return;
+      }
       if (R4_CANONICAL_GROUP_KEYS[key]) {
         var updated = r4ApplyGroupSetting(id, key, value);
         if (!updated) { toast('群聊设置保存失败'); return; }
@@ -1841,6 +1940,8 @@
       var cover = group.cover && /^(snow|forest|ridge)$/.test(group.cover) ? group.cover : 'snow';
       var saved = r4GroupRaw(id);
       saved.textSnow = r4CanonicalSettings(group).textSnow;
+      var noticePrefs=window.MaoGroupNotificationPrefs&&window.MaoGroupNotificationPrefs.read(id);
+      if(noticePrefs){saved.mute=noticePrefs.muted;saved.sound=noticePrefs.sound;}
       var myNick = String((group.preferences && group.preferences.myNickname) || saved.myNickname || '').trim();
       var handle = String(group.handle || group.wechatId || '').trim();
       var memberHtml = members.length ? members.map(function (member, i) {
