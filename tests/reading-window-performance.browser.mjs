@@ -82,6 +82,8 @@ try{
   const afterMode=await visible();assert.equal(afterMode[0],initialAnchor[0]);assert.ok(Math.abs(afterMode[1]-initialAnchor[1])<=1,JSON.stringify({initialAnchor,afterMode}));
   await page.locator('#readSettings [data-mode="none"]').click();
   assert.deepEqual(await visible(),afterMode,'no-animation mode keeps the same reading anchor');
+  await page.locator('#readSettings [data-mode="curl"]').click();
+  assert.deepEqual(await visible(),afterMode,'real fold mode preserves the same reading anchor');
   await page.locator('#readSettings [data-mode="smooth"]').click();
   assert.deepEqual(await visible(),afterMode,'back to smooth mode keeps the same reading anchor');
   await page.locator('#sheetBackdrop').click({position:{x:8,y:8}});
