@@ -75,3 +75,6 @@
   position:absolute;display:block;overflow:visible;max-width:none;max-height:none;
   z-index:-1;pointer-events:none!important;user-select:none;
 }
+
+/* Asynchronously loaded decorative layers keep their own fill and art. */
+[data-ml-contour][data-mao-layer-active]>.ml-contour-svg>path:first-child{fill-opacity:0!important}
