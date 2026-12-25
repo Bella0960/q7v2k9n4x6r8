@@ -3912,8 +3912,13 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     var toggle = document.getElementById(toggleId);
     var sub = document.getElementById(subId);
     if (!card || !toggle) return;
+    var interactionKey=storageKey==='chat_auto_interact_'+roleId?'v21_chat_settings_'+roleId:null;
     function readState() {
       try {
+        if(interactionKey){
+          var formal=JSON.parse(localStorage.getItem(interactionKey)||'{}');
+          if(formal&&typeof formal.roleAutoInteract==='boolean')return formal.roleAutoInteract;
+        }
         var raw = localStorage.getItem(storageKey);
         if (raw === null) return false;
         return JSON.parse(raw) === true;
@@ -3929,7 +3934,12 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     card.addEventListener('click', function () {
       var next = !toggle.checked;
       try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
+        if(interactionKey){
+          var formal=JSON.parse(localStorage.getItem(interactionKey)||'{}');
+          if(!formal||typeof formal!=='object'||Array.isArray(formal))formal={};
+          localStorage.setItem(interactionKey,JSON.stringify(Object.assign({},formal,{roleAutoInteract:next})));
+          try{localStorage.setItem(storageKey,JSON.stringify(next));}catch(_){}
+        }else localStorage.setItem(storageKey, JSON.stringify(next));
       } catch (e) {
         showToast('操作失败，请重试');
         return;

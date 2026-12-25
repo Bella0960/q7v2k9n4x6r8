@@ -915,6 +915,7 @@
       var s = readJSON(settingStorageKey(id), {});
       s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
       if (window.MaoChatTimeSettings) s.timeAwareness = window.MaoChatTimeSettings.read(id).label;
+      if (typeof s.roleAutoInteract !== 'boolean') s.roleAutoInteract = localStorage.getItem('chat_auto_interact_' + id) === 'true';
       return s;
     }
     function r4Bool(raw, key, def) { return raw[key] === undefined ? !!def : !!raw[key]; }
@@ -980,7 +981,7 @@
       window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: 'textSnow', value: value } }));
     }
     window.v21R4Toggle = function (id, key, def) {
-      if (key === 'roleThoughtDisplay') { var owner=activeConversation(); if (!owner || owner.type !== 'role' || String(owner.id) !== String(id)) return; }
+      if (key === 'roleThoughtDisplay' || key === 'roleAutoInteract') { var owner=activeConversation(); if (!owner || owner.type !== 'role' || String(owner.id) !== String(id)) return; }
       var saved = r4SettingsRaw(id);
       saved[key] = !r4Bool(saved, key, def);
       if (!writeJSON(settingStorageKey(id), saved)) { toast('设置保存失败'); return; }
