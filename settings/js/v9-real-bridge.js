@@ -3215,15 +3215,8 @@
     var store = mediaStore();
     if (!store) return;
     bindWallSlotPreviews(root);
-    // The icon archive only displays provenance/status, not bitmap previews.
-    // Its own refresh uses metadata when opened; avoid decoding image bytes here.
-    if (!root.getElementById('iconsPage')) return;
-    if (typeof store.getExistingKeys === 'function') {
-      var labels = Object.keys(ICON_ROW_MAP);
-      store.getExistingKeys(labels.map(function(label){return ICON_IMAGE_PREFIX+ICON_ROW_MAP[label];})).then(function(keys){
-        labels.forEach(function(label){if(keys.indexOf(ICON_IMAGE_PREFIX+ICON_ROW_MAP[label])>=0)paintIconRow(root,label,true);});
-      }).catch(function(){});
-    }
+    // The separate icon archive initializes and checks its metadata only
+    // when that signed subpage opens. The appearance overview needs neither.
   }
   function saveWallSlot(root, slot, file) {
     var store = mediaStore();
@@ -3276,6 +3269,27 @@
       toast(root, '图标保存失败 · ' + String((error && error.message) || 'UNKNOWN'));
       throw error;
     });
+  }
+  function installDesktopIconArchiveOnOpen(root) {
+    var panel = root.getElementById('iconsPage');
+    if (!panel || panel.hasAttribute('data-mao-icon-open-watched')) return;
+    panel.setAttribute('data-mao-icon-open-watched', '');
+    var activeSeen = false, onOpen = null;
+    function activate() {
+      var active = panel.classList.contains('active') && panel.getAttribute('aria-hidden') !== 'true';
+      if (!active) { activeSeen = false; return; }
+      if (activeSeen) return;
+      activeSeen = true;
+      if (!onOpen) onOpen = bindDesktopIconArchive(root);
+      if (onOpen) onOpen();
+    }
+    // The signed button opens its own panel first. Also observe the state
+    // because workbench/deep-link navigation may open it programmatically.
+    var open = root.querySelector('[data-open="iconsPage"]');
+    if (open) open.addEventListener('click', activate);
+    panel.addEventListener('click', activate);
+    if (typeof MutationObserver === 'function') new MutationObserver(activate).observe(panel,{attributes:true,attributeFilter:['class','aria-hidden']});
+    activate();
   }
   function bindDesktopIconArchive(root) {
     var panel = root.getElementById('iconsPage');
@@ -3575,6 +3589,8 @@
         if (!feedback.textContent && panel.classList.contains('active')) {
           say('暂未读到完整桌面清单，可先管理当前可用的入口。');
         }
+        // A failed catalog request must still restore existing signed rows.
+        return refreshEntries();
       }).then(function () { loading = null; });
       return loading;
     }
@@ -3617,7 +3633,8 @@
     }
     apps.forEach(attachRestore);
     numberRealIconRows();
-    refreshEntries();
+    // No initial metadata request: fillCatalog/refreshEntries is called
+    // once per visible archive opening (and after a real icon change).
     // Even an existing single-file change must refresh the restore affordance.
     var singlePicker = root.getElementById('iconItemFile');
     if (singlePicker) {
@@ -3633,8 +3650,6 @@
       });
       observeRows.observe(list, { childList: true, subtree: true, characterData: true });
     }
-    var open = root.querySelector('[data-open="iconsPage"]');
-    if (open) open.addEventListener('click', fillCatalog);
     function pickBatch() {
       if (!busy) {
         discard();closeEdit(false);
@@ -3731,6 +3746,7 @@
         apply.disabled = false;
       });
     });
+    return function() { return loaded ? refreshEntries() : fillCatalog(); };
   }
 
   function saveCustomFont(root, file) {
@@ -4688,7 +4704,7 @@
       },true);
       if (desktopSave) desktopSave.addEventListener('click',function(){toast(root,'桌面布局已保存 · 返回桌面即可生效');});
       bindAppearanceScope05(root);
-      bindDesktopIconArchive(root);
+      installDesktopIconArchiveOnOpen(root);
       var selectedIcon = '';
       root.addEventListener('click', function (event) {
         var target = event.target;
