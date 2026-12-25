@@ -711,7 +711,59 @@
       if (moodText) rows.push(makeLogRow(truncate(moodText, 18), '今日心情', false));
     }
 
-    rows.forEach(function (row) { drawerContent.appendChild(row); });
+    rows.forEach(function (row) { drawerContent.insertBefore(row, archiveTools && archiveTools.parentNode===drawerContent ? archiveTools : null); });
+    renderArchiveTools();
+  }
+
+  // The previous version had editable Moments, Whispers, check-in and Today.
+  // Restore their local-only operations using exactly their established keys and shapes.
+  // Keep drafts as the current user's own records, never a fabricated role reply.
+  var archiveTools = null;
+  var archiveAccount = '';
+  function archiveMayWrite() {
+    if (!canStore || !archiveAccount || archiveAccount !== activePortraitAccount() || !roleById(roleId)) {
+      toast('请选择有效角色并登录后再保存'); return false;
+    }
+    return true;
+  }
+  function archiveText(parent, cls, value) {
+    var e = document.createElement('div'); e.className = cls; e.textContent = value; parent.appendChild(e); return e;
+  }
+  function renderArchiveTools(force) {
+    if (!drawerContent) return;
+    if (archiveTools && !force) return;
+    var previous = archiveTools;
+    var open = previous ? Array.from(previous.querySelectorAll('details[open]')).map(function(e){return e.dataset.archiveKind;}) : [];
+    var drafts = new Map(); if(previous)previous.querySelectorAll('details textarea').forEach(function(t){var kind=t.closest('details').dataset.archiveKind;if(kind!==force)drafts.set(t.getAttribute('aria-label'),t.value);});
+    if (previous) previous.remove();
+    if (!previous) archiveAccount = activePortraitAccount();
+    archiveTools = document.createElement('div'); archiveTools.className = 'couple-archive-tools';
+    var section = function(name, kind) {
+      var details = document.createElement('details'); details.dataset.archiveKind=kind;
+      details.open=open.includes(kind); var title=document.createElement('summary'); title.textContent=name;
+      details.appendChild(title); var body=document.createElement('div'); body.className='archive-form';
+      details.appendChild(body); archiveTools.appendChild(details); return body;
+    };
+    var field=function(body,label,max,value){var l=document.createElement('label'); l.textContent=label; var t=document.createElement('textarea');t.maxLength=max;t.value=drafts.has(label)?drafts.get(label):String(value||''); t.setAttribute('aria-label',label);l.appendChild(t);body.appendChild(l);return t;};
+    var action=function(body,label,fn){var b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=!canStore||!archiveAccount;b.addEventListener('click',function(){if(archiveMayWrite())fn();});body.appendChild(b);return b;};
+    var list=function(body,items,format,remove){var rows=items.filter(function(x){return x&&typeof x==='object';}).slice().reverse(),offset=0;if(!rows.length){archiveText(body,'archive-record','暂无记录');return;}var host=document.createElement('div');body.appendChild(host);var more=document.createElement('button');more.type='button';more.textContent='[ MORE ]';body.appendChild(more);function draw(){rows.slice(offset,offset+30).forEach(function(item){var row=archiveText(host,'archive-record',format(item));if(remove&&item.id!=null){var del=document.createElement('button');del.type='button';del.textContent='[ DELETE ]';del.setAttribute('aria-label','删除此回忆');del.disabled=!canStore||!archiveAccount;del.onclick=function(){if(archiveMayWrite()&&confirm('删除这条本地回忆？'))remove(item);};row.appendChild(del);}});offset+=30;more.hidden=offset>=rows.length;}more.onclick=draw;draw();};
+    var momentBody=section('共同回忆 · '+moments.length+' 段','moments');
+    var moment=field(momentBody,'记录值得记住的事',500,'');
+    action(momentBody,'[ SAVE MEMORY ]',function(){var value=moment.value.trim();if(!value)return toast('请填写回忆');var next=moments.concat([{id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),text:value,created:todayISO()}]);if(write(K.moments,next)){moments=next;renderArchiveTools('moments');renderArchive();toast('回忆已保存');}});
+    list(momentBody,moments,function(x){return String(x.created||'—')+' · '+String(x.text||'');},function(item){var next=moments.filter(function(x){return x!==item});if(write(K.moments,next)){moments=next;renderArchiveTools('moments');renderArchive();toast('回忆已删除');}});
+    var msgBody=section('悄悄话 · '+msgs.length+' 条','whispers');
+    var msg=field(msgBody,'我的悄悄话（本地记录，不发聊天）',100,'');
+    action(msgBody,'[ SAVE WHISPER ]',function(){var value=msg.value.trim();if(!value)return toast('请填写悄悄话');var now=new Date(),next=msgs.concat([{who:'me',text:value,time:pad2(now.getHours())+':'+pad2(now.getMinutes()),ts:Date.now()}]);if(write(K.msgs,next)){msgs=next;renderArchiveTools('whispers');renderArchive();toast('悄悄话已保存');}});
+    list(msgBody,msgs,function(x){return (x.who==='me'?'我':'TA · 历史记录')+' / '+String(x.time||'—')+' · '+String(x.text||'');});
+    var day= todayISO(), checkBody=section('同频打卡 · '+checkins.length+' 天','checkin');
+    archiveText(checkBody,'archive-record',checkins.includes(day)?'今天已打卡':'记录今天的本地打卡；不代表角色已同意绑定。');
+    var check=action(checkBody,'[ CHECK IN ]',function(){if(checkins.includes(day)||day!==todayISO())return toast('请刷新今日档案');var next=checkins.concat([day]);if(write(K.checkin,next)){checkins=next;renderArchiveTools('checkin');renderArchive();toast('今日打卡已保存');}});
+    check.disabled=check.disabled||checkins.includes(day);
+    var moodBody=section('今日心情','mood');var values=Array.isArray(mood[day])?mood[day]:[];
+    var mine=field(moodBody,'我的心情',200,values[0]);var other=field(moodBody,'TA 的心情（我的手动备注）',200,values[1]);
+    action(moodBody,'[ SAVE MOOD ]',function(){if(day!==todayISO())return toast('请刷新今日档案');var next=Object.assign({},mood);next[day]=[mine.value.trim(),other.value.trim()];if(write(K.mood,next)){mood=next;renderArchiveTools('mood');renderArchive();toast('心情已保存');}});
+    archiveText(archiveTools,'archive-record','纪念日 / '+(formatDate(profileRaw.anniversary)||'尚未设置'));
+    drawerContent.appendChild(archiveTools);
   }
 
   /* ---------------- 双人同频邀请：保留草稿与入口，不走预览或普通聊天伪装发送 ---------------- */
@@ -823,6 +875,19 @@
       '/* 原稿 30px / 130px 的相对底距必须共用同一真实安全区。 */',
       '.info-bar { bottom: calc(30px + max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px))) !important; }',
       '.ecg-wrap { bottom: calc(130px + max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px))) !important; }',
+      '/* 仅柔化粉灰交界：渐变在椭圆最短边完全透明，移除中途裁切。原稿颜色、尺寸和 float1/float2 保留。 */',
+      '.ambient-bg .blob-1 { border-radius: 0; background: radial-gradient(ellipse closest-side, rgba(253,238,238,.9) 0%, rgba(253,238,238,.45) 48%, rgba(253,238,238,0) 100%); }',
+      '.ambient-bg .blob-2 { border-radius: 0; background: radial-gradient(ellipse closest-side, rgba(238,240,243,.9) 0%, rgba(238,240,243,.45) 48%, rgba(238,240,243,0) 100%); }',
+      '.couple-archive-tools details { border-bottom: 1px dashed var(--line); padding: 14px 0; }',
+      '.couple-archive-tools summary { cursor: pointer; color: var(--body); font: 13px var(--serif); letter-spacing: 1px; list-style: none; display:flex; justify-content:space-between; gap:10px; }',
+      '.couple-archive-tools summary::-webkit-details-marker { display:none; }',
+      '.couple-archive-tools summary::after { content: "[ + ]"; font: 9px var(--mono); color: var(--muted); }',
+      '.couple-archive-tools details[open] summary::after { content: "[ - ]"; }',
+      '.couple-archive-tools .archive-form { display:grid; gap:10px; margin:12px 0 2px; font:12px/1.7 var(--serif); color: var(--body); }',
+      '.couple-archive-tools textarea { width:100%; min-height:64px; padding:8px 4px; resize:vertical; border:0; border-bottom:1px solid var(--line); color:var(--ink); font:12px/1.7 var(--serif); background:transparent; user-select:text; }',
+      '.couple-archive-tools button { font:10px var(--mono); background:none; border:0; color:var(--accent); text-align:right; padding:8px 0; cursor:pointer; }',
+      '.couple-archive-tools button:disabled { color:var(--faint); cursor:default; }',
+      '.couple-archive-tools .archive-record { white-space:pre-wrap; overflow-wrap:anywhere; border-top:1px solid var(--line); padding-top:8px; }',
       'html.couple-motion-paused .blob-1, html.couple-motion-paused .blob-2, html.couple-motion-paused .ecg-svg, html.couple-motion-paused .pulse-dot, html.couple-motion-paused .cursor, html.couple-motion-paused .invite-btn.waiting { animation-play-state: paused !important; }',
       '@media (max-width: 767px) {',
       '  html, body { background: #ffffff !important; }',

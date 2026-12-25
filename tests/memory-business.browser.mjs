@@ -18,7 +18,7 @@ try {
      const user=calls.at(-1).at(-1).content;
      const isEpisode=user.startsWith('[{');
      const item=isEpisode?{category:'detail',importance:4,
-       content:'角色提到想喝奶茶，我们约好下次去看电影，还没有去看。',
+       content:'我提到想喝奶茶，TA提议下次去看电影，我们约好但还没有去看。',
        evidence:[{n:1,quote:invalidEvidence?'不存在的证据':'想喝奶茶'},{n:2,quote:'下次去看电影'}]}:{category:'detail',importance:4,content:'已合并的旧记忆'};
      return route.fulfill({json:{choices:[{message:{content:JSON.stringify([item])}}]}});
    }
@@ -59,6 +59,9 @@ try {
  assert.equal((await list()).at(-1).category,'anniversary');
  await page.locator('[data-act=edit]').last().click();await page.fill('#modal textarea','changed');await click('#confirm');
  await page.reload();await manage();assert.match(await page.innerText('#library'),/changed/);
+ assert.equal((await list()).find(e=>e.content==='changed').narrativeBeforeEdit,'manual');
+ await page.locator('[data-act=edit]').last().click();await page.getByRole('button',{name:'查看／恢复修改前原文'}).click();assert.equal(await page.inputValue('#modal textarea'),'manual');await click('#cancel');
+ assert.match(await page.innerText('#library'),/changed/);
  await page.locator('[data-act=delete]').last().click();await click('#cancel');assert.equal((await list()).length,5);
  await page.locator('[data-act=delete]').last().click();await click('#confirm');assert.equal((await list()).length,4);
  await click('[data-role=b]');assert.match(await page.innerText('#library'),/secret-b/);
@@ -85,14 +88,16 @@ try {
  assert.equal(episode.episodeAt,'2026-12-22T00:00:00.000Z');
  assert.deepEqual(episode.evidence.map(e=>e.id),['x','z']);
  const payload=JSON.parse(calls.at(-1).at(-1).content);
- assert.deepEqual(payload.map(e=>e.speaker),['One','我']);
- assert.match(episode.content,/下次去看电影，还没有去看/);
+ assert.deepEqual(payload.map(e=>e.speaker),['角色','用户']);
+ assert.match(calls.at(-1).filter(e=>e.role==='system').map(e=>e.content).join(' '),/我=角色（assistant），不是用户/);
+ assert.match(episode.content,/我提到想喝奶茶，TA提议下次去看电影/);
  await section('merge');await click('#merge');await click('#confirm');
  await page.waitForFunction(()=>PhoneStorage.getMemories('a').some(e=>e.source==='ai-merge'));
  assert.equal((await list()).length,3);assert.equal((await list())[0].content,'fixed');
  assert.equal((await list()).find(e=>e.source==='ai-merge').mergedFrom.length,3);
  await page.reload();
- assert.match(await page.innerText('#memList'),/下次去看电影，还没有去看/);
+ assert.match(await page.innerText('#memList'),/TA提议下次去看电影/);
+ await page.locator('.mao-record-trigger').first().click();await page.getByRole('button',{name:/编辑／修正人称/}).click();assert.match(await page.inputValue('#modal textarea'),/我提到想喝奶茶/);await click('#cancel');
  assert.doesNotMatch(await page.innerText('#memList'),/message-A/);
  await click('[data-role=b]');
  assert.doesNotMatch(await page.innerText('#memList'),/奶茶/);
