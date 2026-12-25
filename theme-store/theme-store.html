@@ -8,7 +8,7 @@
   <script src="../shared/js/font-loader.js?v=20261102v1"></script>
   <script src="../shared/js/native-feel.js"></script>
   <script src="../shared/js/chat-beauty.js?v=20261112at1"></script>
-  <script src="../shared/js/chat-bubble-optin.js"></script>
+  <script src="../shared/js/chat-bubble-optin.js"></script><script src="../shared/js/chat-layout-details.js"></script><link rel="stylesheet" href="../shared/css/chat-layout-details.css">
   <script src="../shared/js/wallpaper-store.js?v=20261112m2"></script>
   <script src="../shared/js/atmosphere-icons.js?v=20261112i1"></script>
   <script src="./market-expansion.js?v=20261113m2"></script>
@@ -331,6 +331,7 @@
     var defaultOwned=['default'];
     // Bubble-only preset: it is stored with ChatBeauty.save(), never as a page theme.
     var builtinBubblePresets=[
+      {"id":"builtin-candy-fog-outline","name":"糖雾双线","builtin":true,"data":{"avatarSize":30,"avatarRadius":8,"bubbleGap":13,"bubbleMaxWidth":84,"myBubbleBg":"#FFF5FA","myBubbleOpacity":48,"myBubbleColor":"#40373B","partnerBubbleBg":"#E9F8FC","partnerBubbleOpacity":56,"partnerBubbleColor":"#353D40","messageTimeVisible":true,"messageTimePosition":"side","messageTimeSize":9,"messageTimeColor":"#817E81","messageTimeShowRead":false,"myBubbleRadius":"10px","myBubbleRadiusTL":10,"myBubbleRadiusTR":10,"myBubbleRadiusBR":10,"myBubbleRadiusBL":10,"myBubblePadding":9,"myBubbleFontSize":13,"myBubbleTextAlign":"left","myBubbleFontFamily":"system","myBubbleBorderWidth":1,"myBubbleBorderStyle":"solid","myBubbleBorderColor":"#FFFFFF","myBubbleTailSize":8,"myBubbleTailShape":"curve","myBubbleTailX":0,"myBubbleTailY":9,"myBubbleTailColor":"","myBubbleContourMode":"double","myBubbleContourOuterColor":"#FFFFFF","myBubbleContourInnerColor":"#F1DCE6","myBubbleContourOuterWidth":1,"myBubbleContourInnerWidth":1,"myBubbleContourGap":2,"myBubbleGroupMode":"group","myBubbleGroupGap":7,"myBubbleAvatarShape":"rounded","myBubbleAvatarDisplay":"first","myBubbleTimePlacement":"inner","myBubbleTimeFrequency":"each","myBubbleTimeFormat":"local12","myBubbleTimeFontSize":8,"myBubbleTimeFontColor":"#817E81","partnerBubbleRadius":"10px","partnerBubbleRadiusTL":10,"partnerBubbleRadiusTR":10,"partnerBubbleRadiusBR":10,"partnerBubbleRadiusBL":10,"partnerBubblePadding":9,"partnerBubbleFontSize":13,"partnerBubbleTextAlign":"left","partnerBubbleFontFamily":"system","partnerBubbleBorderWidth":1,"partnerBubbleBorderStyle":"solid","partnerBubbleBorderColor":"#FFFFFF","partnerBubbleTailSize":8,"partnerBubbleTailShape":"curve","partnerBubbleTailX":0,"partnerBubbleTailY":9,"partnerBubbleTailColor":"","partnerBubbleContourMode":"double","partnerBubbleContourOuterColor":"#FFFFFF","partnerBubbleContourInnerColor":"#D4E7EF","partnerBubbleContourOuterWidth":1,"partnerBubbleContourInnerWidth":1,"partnerBubbleContourGap":2,"partnerBubbleGroupMode":"group","partnerBubbleGroupGap":7,"partnerBubbleAvatarShape":"rounded","partnerBubbleAvatarDisplay":"first","partnerBubbleTimePlacement":"inner","partnerBubbleTimeFrequency":"each","partnerBubbleTimeFormat":"local12","partnerBubbleTimeFontSize":8,"partnerBubbleTimeFontColor":"#817E81"}},
       {id:'builtin-atmosphere',name:'薄影线条',builtin:true,data:window.ChatBeauty&&ChatBeauty.getAtmosphereBubbleDefaults?ChatBeauty.getAtmosphereBubbleDefaults():{}},{
       id:'builtin-wechat-bubble',name:'微信经典气泡',builtin:true,
       data:{
@@ -414,7 +415,8 @@
     function isBubblePresetActive(preset,scope){
       var target=bubbleScope(scope),expected=formalBubbleValues(preset,scope);
       var selected=window.MaoBubbleStyle&&MaoBubbleStyle.selected(target.type,target.id);
-      return !!(expected&&selected&&JSON.stringify(expected)===JSON.stringify(selected));
+      var prepared=window.MaoBubbleStyle?.prepareDraft(target.type,target.id,preset.data||{}),entry=window.MaoBubbleStyle?.entry(target.type,target.id);
+      return !!(expected&&selected&&exactParts(expected,selected)&&prepared&&entry&&exactParts(prepared.extras||{},entry.extras||{}));
     }
     function bubbleSampleMarkup(data){
       var my=data.myBubbleBg||'#111111',myColor=data.myBubbleColor||'#fff';
@@ -530,14 +532,14 @@
     }
     function renderBubbles(){
       var presets=availableBubblePresets(),scopeSelect='<div class="scope-row"><label for="bubbleScope">应用范围</label><select id="bubbleScope" class="scope-select"><option value="global">全部聊天 · 全局</option></select></div>';
-      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>气泡与语音样式独立换装；不改变原聊天页面</p></div>'+scopeSelect;
+      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>气泡与语音样式独立换装；不改变原聊天页面</p></div>'+scopeSelect+'<div class="helper-row"><p>只还原当前应用范围；收藏和预设不删除。</p><button class="text-link" data-action="bubble-reset-initial" type="button">恢复初始气泡</button></div>';
       if(!presets.length){
         html+='<div class="empty-state"><strong>这里还没有气泡预设</strong><p>在聊天美化里调好气泡样式，保存为预设后，就会自动出现在这里。</p><button class="action-btn" type="button" data-action="open-beauty">去创建气泡预设</button></div>';
       }else{
         html+='<div class="bubble-list">'+pinkPreviewMarkup();
         presets.forEach(function(p){
           var active=isBubblePresetActive(p,bubbleScopeValue);
-          html+='<article class="bubble-card"><div class="bubble-preview"><span class="bubble-preview-label">'+(p.builtin?'BUILT-IN':'BUBBLE PRESET')+'</span>'+bubbleSampleMarkup(p.data)+'</div><div class="bubble-details"><strong>'+esc(p.name||'未命名预设')+'</strong><small>'+(active?'正在使用':(p.builtin?'内置预设':'已保存'))+'</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="bubble-apply" data-id="'+esc(p.id)+'" '+(active?'aria-pressed="true"':'aria-pressed="false"')+'>'+(active?'恢复原稿':'应用')+'</button></div></article>';
+          html+='<article class="bubble-card'+(p.data.myBubbleContourMode==='double'||p.data.partnerBubbleContourMode==='double'?' mao-market-contour-preview':'')+'" data-contour-id="'+esc(p.id)+'"><div class="bubble-preview"><span class="bubble-preview-label">'+(p.builtin?'BUILT-IN':'BUBBLE PRESET')+'</span>'+bubbleSampleMarkup(p.data)+'</div><div class="bubble-details"><strong>'+esc(p.name||'未命名预设')+'</strong><small>'+(active?'正在使用':(p.builtin?'内置预设':'已保存'))+'</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="bubble-apply" data-id="'+esc(p.id)+'" '+(active?'aria-pressed="true"':'aria-pressed="false"')+'>'+(active?'恢复原稿':'应用')+'</button></div></article>';
         });
         html+='</div>';
       }
@@ -659,7 +661,7 @@
       else content.innerHTML='<p class="sf-empty">这个分类暂不可用，请返回上一页。</p>';
       if(market&&(currentCategory==='wallpapers'||currentCategory==='discover'||currentCategory==='mine'))
         market.loadWallpaper(function(){if(['wallpapers','discover','mine'].indexOf(currentCategory)>=0)render();});
-      if(currentCategory==='bubbles')fillScope();
+      if(currentCategory==='bubbles'){fillScope();var byId=new Map(availableBubblePresets().map(p=>[String(p.id),p.data]));content.querySelectorAll('.mao-market-contour-preview').forEach(el=>{var data=byId.get(el.dataset.contourId);if(!data)return;for(const [side,sel] of [['myBubble','.sample-row.mine .sample-bubble'],['partnerBubble','.sample-row:not(.mine) .sample-bubble']]){var b=el.querySelector(sel);if(b)window.MaoChatLayoutDetails?.paintContourSample(b,data,side);}});}
 
       if(currentCategory==='mine'){document.querySelectorAll('[data-filter]').forEach(function(button){button.classList.toggle('active',button.dataset.filter===mineFilter);});renderLocalWorks(content);}
 
@@ -689,7 +691,7 @@
         }catch(e){toast(e&&e.message||'气泡切换失败，原样式未更改');return;}finally{pinkBusy=false;}
       }
       if(isBubblePresetActive(preset,scope)){
-        if(!MaoBubbleStyle.clear(target.type,target.id)){toast('恢复失败，请检查本机存储空间');return;}
+        if(!MaoBubbleStyle.restoreInitial(target.type,target.id)){toast('恢复失败，请检查本机存储空间');return;}
         toast(scope==='global'?'已停用全局气泡美化':'已停用角色气泡美化，跟随全局');render();return;
       }
       var values=formalBubbleValues(preset,scope);
@@ -697,6 +699,14 @@
       if(!MaoBubbleStyle.applyDraft(target.type,target.id,preset.data||{},true)){toast('应用失败，请检查本机存储空间');return;}
       try{window.dispatchEvent(new CustomEvent('maomao:chat-theme-change',{detail:{scope:scope,presetId:preset.id}}));}catch(e){}
       toast(scope==='global'?'已应用到全部聊天':'已应用到所选角色');render();
+    }
+    async function resetMarketBubble(){
+      if(pinkBusy)return;var t=bubbleScope(bubbleScopeValue),a=window.__MAO_ACCOUNT_SCOPE__;
+      if(!confirm(t.type==='global'?'恢复初始气泡？保留所有收藏和预设。':'恢复当前角色跟随全局？保留所有收藏和预设。'))return;
+      pinkBusy=true;try{var mark=pinkMarker(t);if(mark&&mark.mode==='pink'){var api=await loadPinkDependencies();assertPinkAccount(a);var stopped=await api.stopMarketBuiltin(t.type,t.id);assertPinkAccount(a);if(!stopped.ok)throw Error(stopped.error);}
+        if(!MaoBubbleStyle.restoreInitial(t.type,t.id))throw Error('恢复失败，原数据保留');
+        toast(t.type==='global'?'已恢复初始气泡，预设保留':'已恢复跟随全局，预设保留');render();
+      }catch(e){toast(e.message||'气泡恢复未完成');}finally{pinkBusy=false;}
     }
     function applyChatListTheme(){
       toast('历史聊天列表主题已退役，当前仅使用 Archive V19');
@@ -777,6 +787,7 @@
       var id=action.dataset.id;
       if(action.dataset.action==='chat-list-theme-toggle')applyChatListTheme();
       else if(action.dataset.action==='bubble-apply')applyBubblePreset(id);
+      else if(action.dataset.action==='bubble-reset-initial')resetMarketBubble();
       else if(action.dataset.action==='pink-star-apply')applyPinkStar().catch(function(e){toast(e&&e.message||'气泡换装失败');});
       else if(action.dataset.action==='pink-star-preview'){pinkPreviewExpanded=!pinkPreviewExpanded;var card=action.closest('.pink-star-card');card.querySelector('.pink-star-extra').hidden=!pinkPreviewExpanded;action.setAttribute('aria-expanded',String(pinkPreviewExpanded));action.textContent=pinkPreviewExpanded?'收起预览':'长句预览';}
       else if(action.dataset.action==='font-apply')applyFont(id);
