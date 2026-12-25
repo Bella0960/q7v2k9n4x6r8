@@ -8,7 +8,7 @@ const encounter = fs.readFileSync(new URL('../encounter/encounter.html', import.
 const profilePage = fs.readFileSync(new URL('../worldbook/characters/characters.html', import.meta.url), 'utf8');
 
 function render(role, ledger) {
-  const start = manager.indexOf('function renderRoleEncounterHistory(role) {');
+  const start = manager.indexOf('function readRoleEncounterHistory(role) {');
   const stop = manager.indexOf('\nfunction renderRoleProfile() {', start);
   assert.ok(start > 0 && stop > start);
   const ctx = {
@@ -55,13 +55,13 @@ test('profile shows only real formal role ID events and local date deep link', (
   assert.match(html,/reunionRole=role_enc_123/);
   assert.match(html,/roleId=role_enc_123/);
   assert.match(html,/date=\d{4}-\d{2}-\d{2}/);
-  assert.match(html,/<details/);
+  assert.match(html,/eco-profile-history-body/);
 });
 
 test('unreadable ledger explicitly reports error and keeps role profile links', () => {
   const html = render(role,{listForRole:()=>({ok:false,error:'damaged'})});
   assert.match(html,/相遇记录暂时无法读取/);
-  assert.match(html,/0 条记录/);
+  assert.match(html,/记录待核验/);
 });
 
 test('event text escapes markup and only shows encounter first-met and reunion', () => {
@@ -78,7 +78,7 @@ test('event text escapes markup and only shows encounter first-met and reunion',
 });
 
 test('profile history is placed after original social branches and collapsed by default', () => {
-  assert.ok(manager.indexOf("renderRoleEncounterHistory(role) +") > manager.indexOf('data-profile-action="life"'));
+  assert.ok(manager.indexOf("renderRoleEncounterBranch(role) +") > manager.indexOf('data-profile-action="life"'));
   assert.match(profilePage, /\.eco-profile-history/);
   assert.match(profilePage,/world-events\.js/);
 });
@@ -110,7 +110,7 @@ test('verified encounter with missing first-meet event offers explicit recovery,
   });
   assert.equal(scanned, 2);
   assert.match(html,/data-eco-restore-first/);
-  assert.match(html,/<details/);
+  assert.match(html,/eco-profile-history-body/);
 });
 
 test('successful first-meet lookup hides recovery and links to the actual first date', () => {
@@ -159,7 +159,7 @@ test('manual recovery handler uses the same formal role and preserved linkedAt',
 
 test('clicking confirmed first-meet repair writes one event and rerenders; opening alone never writes', async () => {
   const sourceStart=manager.indexOf("const restoreButton = event.target.closest ? event.target.closest('[data-eco-restore-first]')");
-  const sourceEnd=manager.indexOf("const pairButton = event.target.closest ?",sourceStart);
+  const sourceEnd=manager.indexOf("    };\n}\n\nfunction renderRoleProfile()",sourceStart);
   assert.ok(sourceStart>0 && sourceEnd>sourceStart);
   const source=manager.slice(sourceStart,sourceEnd);
   const confirmed={id:'role_enc_123',name:'角色A',encounterOrigin:{
@@ -170,7 +170,7 @@ test('clicking confirmed first-meet repair writes one event and rerenders; openi
   const status={textContent:''};
   const ctx={
     event:{target:{closest:()=>button}},
-    content:{contains:item=>item===button,querySelector:selector=>
+    scope:undefined, content:{closest:()=>true,contains:item=>item===button,querySelector:selector=>
       selector==='[data-eco-restore-status]'?status:null},
     currentProfileRoleId:confirmed.id,
     getRoleById:id=>id===confirmed.id?confirmed:null,
@@ -181,7 +181,7 @@ test('clicking confirmed first-meet repair writes one event and rerenders; openi
       append:async item=>{calls.push(item);return {ok:true,value:item}}
     }},
     rerenders:0,
-    renderRoleProfile:()=>{ctx.rerenders++},
+    renderRoleEncounterView:()=>{ctx.rerenders++},
   };
   const script='(function click(event){\n'+source+'\n})(event)';
   vm.runInNewContext(script,ctx,{filename:'first-meet-restore-click.js'});
@@ -196,21 +196,21 @@ test('clicking confirmed first-meet repair writes one event and rerenders; openi
 
 test('clicking recovery while role is deleted or event read is corrupt refuses to write', async () => {
   const begin=manager.indexOf("const restoreButton = event.target.closest ? event.target.closest('[data-eco-restore-first]')");
-  const end=manager.indexOf("const pairButton = event.target.closest ?",begin);
+  const end=manager.indexOf("    };\n}\n\nfunction renderRoleProfile()",begin);
   assert.ok(begin>0 && end>begin);
   const button={disabled:false};
   const note={textContent:''};
   let writes=0;
   const ctx={
     event:{target:{closest:()=>button}},
-    content:{contains:item=>item===button,querySelector:()=>note},
+    scope:undefined, content:{closest:()=>true,contains:item=>item===button,querySelector:()=>note},
     currentProfileRoleId:'role_enc_123',
     getRoleById:()=>null,
     window:{WorldEvents:{
       listForRole:()=>({ok:false,error:'corrupt'}),
       append:async()=>{writes++;return {ok:true}}
     }},
-    renderRoleProfile:()=>{throw new Error('no rerender should occur')}
+    renderRoleEncounterView:()=>{throw new Error('no rerender should occur')}
   };
   const script='(function click(event){\n'+manager.slice(begin,end)+'\n})(event)';
   vm.runInNewContext(script,ctx);

@@ -842,6 +842,14 @@
         .life-event-date { flex-shrink:0; color:#999; font-size:9px; }
         .life-event-detail { margin-top:7px; color:#666; font-size:11px; line-height:1.75; white-space:pre-wrap; }
         .life-event-meta { margin-top:8px; color:#999; font-size:9px; }
+        .life-event-open { width:100%; display:block; border:0; padding:0; background:transparent; font:inherit; color:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+        .life-event-open:focus-visible { outline:1px solid #777; outline-offset:3px; }
+        .life-event-preview { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+        .life-event-open .life-event-meta { display:block; }
+        .life-event-read { display:block; margin-top:8px; font-size:10px; color:#555; }
+        .life-event-read span { font-size:16px; line-height:1; }
+        .life-record-heading { overflow-wrap:anywhere; }
+        .life-record-text { color:#555; font-size:13px; line-height:1.85; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px 0 18px; }
         .life-event-delete { margin-top:8px; padding:3px 0; border:0; background:transparent; color:#999; font:inherit; font-size:9px; cursor:pointer; }
         @media (max-width:360px) {
             .profile-container,.relationship-container,.npc-profile-container,.npc-editor-container,.life-container { padding-left:19px; padding-right:19px; }
@@ -1095,23 +1103,8 @@
         #btnAiRelationships { margin-top:10px; }
         #npcEditorView .header-title,#lifeView .header-title { min-width:0; }
     
-        /* ECO: verified history stays inside the existing white editorial profile list. */
-        .eco-profile-history { margin:0; padding:0; background:transparent; border:0; border-radius:0; color:#171717; }
-        .eco-profile-history summary {
-            display:grid; grid-template-columns:34px minmax(0,1fr) auto;
-            align-items:center; gap:12px;
-            min-height:74px; padding:12px 0;
-            border:0; border-bottom:1px solid #E7E7E2;
-            cursor:pointer; list-style:none; text-align:left;
-            color:#171717; font:inherit;
-        }
-        .eco-profile-history summary::-webkit-details-marker { display:none; }
-        .eco-profile-history summary:active { background:#F7F7F5; }
-        .eco-profile-history-count {
-            justify-self:end; color:#888; font-size:10px;
-            font-weight:400; line-height:1.5; white-space:nowrap;
-        }
-        .eco-profile-history-body { padding:10px 0 14px 46px; font-size:12px; line-height:1.7; }
+        /* Verified encounter records live in their own archive subpage. */
+        .eco-profile-history-body { padding:0 0 14px; font-size:12px; line-height:1.7; }
         .eco-records { list-style:none; padding:0; margin:0 0 12px; }
         .eco-record { padding:8px 0; border-top:1px solid #E5E5E8; }
         .eco-record-label { font-size:12px; font-weight:600; }
@@ -1335,6 +1328,24 @@
                     <div class="life-event-list" id="lifeEventList"></div>
                 </section>
             </main>
+        </div>
+
+        <div class="view-section hidden" id="lifeRecordView">
+            <header class="header">
+                <button class="btn-header-cancel" id="btnBackLifeRecord" type="button" aria-label="返回个人生活线">‹</button>
+                <h1 class="header-title">LIFE RECORD</h1>
+                <span style="width:36px"></span>
+            </header>
+            <main class="life-container" id="lifeRecordContent"></main>
+        </div>
+
+        <div class="view-section hidden" id="encounterHistoryView">
+            <header class="header">
+                <button class="btn-header-cancel" id="btnBackEncounterHistory" type="button" aria-label="返回主角色档案">‹</button>
+                <h1 class="header-title">ENCOUNTER</h1>
+                <span style="width:36px"></span>
+            </header>
+            <main class="life-container" id="encounterHistoryContent"></main>
         </div>
 
         <!-- 角色卡编辑/新增界面 -->

@@ -64,7 +64,7 @@ function escapeHtml(input) {
   }[ch]));
 }
 function renderHistory(f) {
-  const script=editorSnippet('function renderRoleEncounterHistory(role) {',
+  const script=editorSnippet('function readRoleEncounterHistory(role) {',
     'function renderRoleProfile() {');
   return new Function('window','role','escapeHtml',
     script+';return renderRoleEncounterHistory(role);')(f.root,f.role,escapeHtml);
@@ -180,7 +180,7 @@ test('event projection preserves the original footprint DOM structure and local 
 
 test('deep links only route to existing formal character and retain parent date',()=>{
   assert.match(editor,/params\.get\('showEncounter'\) === '1'/);
-  assert.match(editor,/details\.eco-profile-history/);
+  assert.match(editor,/showAppView\('encounterHistoryView'\)/);
   assert.match(editor,/from === 'footprint'/);
   assert.match(encounter,/data-return-footprint/);
   assert.match(encounter,/footprintReturnRoute\(reunion\.id\)/);
