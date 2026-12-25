@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
-const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer(),browser=await (apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
+const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer(),browser=await (apple?webkit.launch({executablePath:process.env.WEBKIT_PATH}):chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
 const A='MAO-AAAAAAAAAAAA',B='MAO-BBBBBBBBBBBB',png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1hAAAAASUVORK5CYII=';
 const sample=[{type:'text',text:'原文不改',innerVoice:'合成隐藏心声'},{type:'text',role:'user',text:'我的消息'},{type:'packet',role:'user',amount:52,packetStatus:'未领取',text:'红包'},{type:'transfer',role:'user',amount:12,packetStatus:'已领取',opened:true,text:'转账'},{type:'gift',text:'一束花',gift:{name:'一束花'}},{type:'family',text:'100.00'},{type:'voice',duration:8,transcript:'原始语音转写',text:'8'},{type:'image',photo:png,text:'图片'},{type:'sticker',photo:png,text:'表情'},{type:'file',file:{name:'原文档.txt',size:12},text:'文件'},{type:'music',text:'夜曲',music:{trackName:'夜曲',artist:'示例'}},{type:'location',text:'图书馆',address:'示例地址'},{type:'anniversary',text:'纪念',date:'2026-12-23'},{type:'narration',text:'旁白原文'},{type:'card',text:'角色乙',cardId:'role-beta'},{type:'todo',text:'待办一',done:false},{type:'momentShare',text:'动态内容',author:'角色甲'},{type:'gameResult',text:'测试游戏',outcome:'已结束'},{type:'poll',text:'投票题目',options:['A','B']},{type:'chain',text:'接龙题目',entries:['原始条目']}];
 const seed={ai_custom_characters:JSON.stringify([{id:'role-alpha',name:'角色甲',persona:'甲'},{id:'role-beta',name:'角色乙',persona:'乙'}]),phone_groups:JSON.stringify([{id:'G',name:'测试群',groupName:'测试群',type:'group',owner:'me',members:[{id:'role-alpha',name:'角色甲'}]}]),beauty_chat_global_v1:JSON.stringify({v:1,vars:{redPacketBg:'#ABCDEF',redPacketShowStatus:false}})};
@@ -31,7 +31,20 @@ try{
  const saved=await p.evaluate(()=>localStorage.getItem(MaoBeautyCSS.KEY));assert.equal(await p.evaluate(()=>MaoBeautyCSS.activate('global','','不合法','.packet .amount{display:none}').ok),false);assert.equal(await p.evaluate(()=>localStorage.getItem(MaoBeautyCSS.KEY)),saved);
  // This CSS is sourced from the static trusted rule map, never the user's raw text.
  assert.equal(await p.locator('#mao-deep-css-scoped').count(),1);assert.doesNotMatch(await p.locator('#mao-deep-css-scoped').textContent(),/#AABBCC|#080808|https?:/);
- await activate(p,'role','role-alpha','角色甲独立','.msg.me .msg-body{background-color:#BBAACC}');assert.equal(await style(p,mine,'backgroundColor'),'rgb(187, 170, 204)');
+ // Rich text/voice decoration uses only trusted selectors and checked variables.
+ const richCss='.msg.me .msg-body{background:linear-gradient(125deg,rgba(255,250,247,.55),#E8D1FA99);border:1px solid rgba(255,255,255,.8);border-radius:27px 20px 17px 8px;border-bottom-right-radius:5px;box-shadow:0 3px 12px #46375038;font-weight:600;color:#222222}.msg.them .msg-body{background-color:#FCD8}.voice-note{background:linear-gradient(to bottom right,#F8F8F888,#E8D1FA);box-shadow:0 2px 3px #0002;font-weight:600;border-top-left-radius:24px}';
+ await activate(p,'global','','精细气泡',richCss);
+ assert.match(await style(p,mine,'backgroundImage'),/linear-gradient/);assert.match(await style(p,mine,'backgroundImage'),/rgba\(/);
+ assert.match(await style(p,mine,'borderTopColor'),/rgba\(255, 255, 255, 0\.8\)/);
+ assert.equal(await style(p,mine,'borderTopLeftRadius'),'27px');assert.equal(await style(p,mine,'borderBottomRightRadius'),'5px');
+ assert.equal(await style(p,mine,'fontWeight'),'600');assert.match(await style(p,mine,'boxShadow'),/12px/);
+ assert.match(await style(p,other,'backgroundColor'),/rgba\(255, 204, 221, 0\.53/);
+ assert.match(await style(p,'#chatStream .voice-note','backgroundImage'),/linear-gradient/);assert.equal(await style(p,'#chatStream .voice-note','fontWeight'),'600');assert.equal(await style(p,'#chatStream .voice-note','borderTopLeftRadius'),'24px');
+ assert.match(await p.locator(packet).innerText(),/52/);assert.match(await p.locator(transfer).innerText(),/已领取/);assert.equal(await p.evaluate(()=>localStorage.getItem('chat_history_role-alpha')),oldRaw);
+ const richRejected=await p.evaluate(()=>{const before=localStorage.getItem(MaoBeautyCSS.KEY);return ['.packet{background:linear-gradient(#fff,#000)}','.msg-body{color:rgba(0,0,0,0)}','.msg-body::after{background-image:url(https://evil.invalid)}'].every(css=>!MaoBeautyCSS.activate('global','','禁止',css).ok)&&before===localStorage.getItem(MaoBeautyCSS.KEY);});assert.equal(richRejected,true);
+ await activate(p,'global','','测试样式',globalCss);
+ assert.equal(await style(p,mine,'backgroundImage'),'none');assert.equal(await style(p,mine,'borderBottomRightRadius'),'8px');
+  await activate(p,'role','role-alpha','角色甲独立','.msg.me .msg-body{background-color:#BBAACC}');assert.equal(await style(p,mine,'backgroundColor'),'rgb(187, 170, 204)');
  await activate(p,'group','G','测试群独立','.msg.me .msg-body{background-color:#CCDDAA}');await enter(p,'role-beta');await waitActive(p,true);assert.equal(await style(p,mine,'backgroundColor'),'rgb(170, 187, 204)');
  await enter(p,'G','group');await waitActive(p,true);assert.equal(await style(p,mine,'backgroundColor'),'rgb(204, 221, 170)');await enter(p,'role-alpha');await waitActive(p,true);assert.equal(await style(p,mine,'backgroundColor'),'rgb(187, 170, 204)');
  assert.equal(await p.evaluate(()=>MaoBeautyCSS.stop('role','role-alpha').ok),true);await waitActive(p,false);assert.equal(await style(p,mine,'backgroundColor'),originalBg);

@@ -53,6 +53,7 @@
         myBubblePadding: 10, partnerBubblePadding: 10,
         myBubbleFontSize: 12, partnerBubbleFontSize: 12,
         myBubbleFontFamily: 'system', partnerBubbleFontFamily: 'system',
+        myBubbleTextAlign: 'original', partnerBubbleTextAlign: 'original',
         myBubbleTailSize: 0, myBubbleTailX: 0, myBubbleTailY: 12,
         myBubbleTailShape: 'triangle', myBubbleTailColor: '',
         partnerBubbleTailSize: 0, partnerBubbleTailX: 0, partnerBubbleTailY: 12,
@@ -430,6 +431,18 @@
 
     // 把一份最终参数写成 CSS 变量。rootEl：聊天容器（.chat-stage）或美化中心的预览容器。
     // ta = 对方（partner）。双写：新 --chat-* 变量（预览/新 UI 消费）+ 旧变量（现有页面 CSS 消费）。
+    // Fixed-pixel mirrored tail geometry, independent of bubble width.
+    NS.tailSpec = function(v,side) {
+        var mine=side==='myBubble',p=side,shape=v[p+'TailShape'];
+        var clamp=function(n,lo,hi,f){n=Number(n);return Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):f;};
+        var points=shape==='curve'?[[100,0],[72,3],[48,9],[26,12],[0,0],[10,30],[23,53],[48,72],[75,85],[100,100]]:shape==='round'?[[100,0],[55,0],[26,7],[7,22],[0,42],[10,63],[35,80],[66,92],[100,100]]:[[100,0],[0,0],[100,100]];
+        var chosen=v[p+'TailColor']||v[p+'Bg']||'#FFFFFF',hex=/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(chosen);
+        var color='transparent';
+        if(hex){var h=hex[1];if(h.length===3)h=h.split('').map(function(c){return c+c;}).join('');color='rgba('+[0,2,4].map(function(i){return parseInt(h.slice(i,i+2),16);}).join(',')+','+(clamp(v[p+'Opacity'],0,100,100)/100)+')';}
+        var size=clamp(v[p+'TailSize'],0,20,0);
+        return {size:size+'px',x:clamp(v[p+'TailX'],-16,16,0)+'px',y:clamp(v[p+'TailY'],0,64,12)+'px',clip:'polygon('+points.map(function(pt){return (mine?100-pt[0]:pt[0])+'% '+pt[1]+'%';}).join(',')+')',color:color};
+    };
+
     NS.applyVars = function (v, rootEl) {
         if (!rootEl || !v) return v;
         var s = rootEl.style;

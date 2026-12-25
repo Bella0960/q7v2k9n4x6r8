@@ -34,7 +34,7 @@
     return result;
   }
   var extraRange={avatarSize:[20,64],avatarRadius:[0,50],bubbleGap:[0,40],bubbleGapX:[0,30],bubbleMaxWidth:[40,95],bubblePadding:[2,28]};
-  var sideRanges={Padding:[2,28],FontSize:[8,28],TailSize:[0,16],LineHeight:[1,2.4],BorderWidth:[0,6],ShadowX:[-20,20],ShadowY:[-20,20],ShadowBlur:[0,40],ShadowSpread:[-10,20]};
+  var sideRanges={Padding:[2,28],FontSize:[8,28],TailSize:[0,20],TailX:[-16,16],TailY:[0,64],LineHeight:[1,2.4],BorderWidth:[0,6],ShadowX:[-20,20],ShadowY:[-20,20],ShadowBlur:[0,40],ShadowSpread:[-10,20]};
   function normalizeExtras(data){
     if(data===undefined||data===null)return {};
     if(!object(data))return null;var out={};
@@ -44,10 +44,12 @@
       var n=data[key],r=ranges[key];if(typeof n!=='number'||!Number.isFinite(n)||n<r[0]||n>r[1])return null;out[key]=n;
     }
     for(var side of SIDES){
-      for(var field of ['BorderColor','ShadowColor']){var k=side+field;if(!own.call(data,k))continue;var v=data[k];if(typeof v!=='string'||!/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/.test(v))return null;out[k]=v;}
-      for(var field of ['FontFamily','BorderStyle']){var k=side+field;if(!own.call(data,k))continue;var v=data[k];if(!(field==='FontFamily'?['system','serif','mono']:['solid','dashed','dotted','double','none']).includes(v))return null;out[k]=v;}
+      for(var field of ['BorderColor','ShadowColor','TailColor']){var k=side+field;if(!own.call(data,k))continue;var v=data[k];if(field==='TailColor'&&v===''){out[k]=v;continue;}if(typeof v!=='string'||!/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/.test(v))return null;out[k]=v;}
+      for(var field of ['FontFamily','BorderStyle','TextAlign','TailShape','AvatarPosition']){var k=side+field;if(!own.call(data,k))continue;var v=data[k];var choices=field==='FontFamily'?['system','serif','mono']:field==='AvatarPosition'?['side','top','bottom']:field==='TailShape'?['triangle','round','curve']:field==='TextAlign'?['original','left','center','right']:['solid','dashed','dotted','double','none'];if(!choices.includes(v))return null;out[k]=v;}
       var k=side+'ShadowVisible';if(own.call(data,k)){if(typeof data[k]!=='boolean')return null;out[k]=data[k];}
     }
+    if(own.call(data,'messageTimeVisible')){if(typeof data.messageTimeVisible!=='boolean')return null;out.messageTimeVisible=data.messageTimeVisible;}
+    if(own.call(data,'messageTimePosition')){if(!['above','below','side'].includes(data.messageTimePosition))return null;out.messageTimePosition=data.messageTimePosition;}
     return out;
   }
   function ready() { var a = global.__MAO_ACCOUNT_SCOPE__; return !a || a.ready === true; }

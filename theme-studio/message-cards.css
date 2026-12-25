@@ -121,3 +121,20 @@ html[data-card-avatar-frame][data-code-mode="1"] #cardSample .mao-decor-preview.
 .card-frame-preset-grid button{min-height:42px;background:#eeeeee;border:0;border-radius:9px;color:#444;font:12px/1.4 var(--serif);padding:6px 3px;white-space:normal}
 .card-frame-preset-grid button:first-child{background:#333;color:white}
 .card-frame-presets .card-note,.card-frame-note{margin:0;color:#666;font:11px/1.7 var(--serif);white-space:normal;overflow-wrap:anywhere}
+
+.card-layer-choice{margin:8px 0;padding:0;border-bottom:1px solid #e5e5e5}
+.card-layer-choice summary{cursor:pointer;list-style:none;padding:13px 0;min-height:44px;color:#4c4c4c}
+.card-layer-choice summary::after{content:'+';float:right;color:#777}
+.card-layer-choice[open] summary::after{content:'−'}
+.card-layer-choice select{width:100%;max-width:100%;height:44px;border:0;background:#eee;border-radius:9px;padding:6px 10px;color:#333}
+html[data-card-layer] .card-preview{height:clamp(200px,31dvh,300px)}
+html[data-card-layer] #cardSample{overflow:visible;padding:12px 34px}
+.mao-layer-samples{display:flex;flex-direction:column;gap:34px;width:100%;max-width:370px;align-items:flex-start}
+.mao-layer-samples.mine{align-items:flex-end}
+.mao-layer-preview{padding:9px 12px!important;background:#fff;border:1px solid #ddd;border-radius:16px;color:#333;font:14px/1.5 var(--serif);max-width:100%;word-break:break-word}
+.mao-layer-preview.long{max-width:min(100%,260px)}
+.mao-layer-preview.voice-note{min-width:96px;min-height:30px}
+.mao-layer-preview.voice-note.long{min-width:160px}
+.card-exchange-actions button[hidden]{display:none!important}
+
+.card-field[hidden]{display:none!important}

@@ -294,7 +294,7 @@
                 // Opt-in safe local image writers avoid unsupported native Blob writes on some WebKit ports.
                 // Preserve live background GIF byte storage; additionally admit only
                 // the exact existing decoration/package theme slots for GIFs.
-                var decorationGif=opts.ownerType==='theme-studio' && (/^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion)Image$/.test(opts.ownerId)||/^theme-package-(?:capture|import):tp_[0-9a-f]{32}$/.test(opts.ownerId));
+                var decorationGif=opts.ownerType==='theme-studio' && (/^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion|(?:my|partner)(?:Bubble|Voice)(?:Sticker[12]|Slice))Image$/.test(opts.ownerId)||/^theme-package-(?:capture|import):tp_[0-9a-f]{32}$/.test(opts.ownerId));
                 var liveVideo = opts.livePhotoVideo === true && ((opts.ownerType === 'chat-message' && type === 'chat-media') || (opts.ownerType === 'moment-image' && type === 'video')) && /^video\/(mp4|quicktime)$/.test(mimeType) && mimeType === blob.type;
                 if (opts.livePhotoVideo === true && (!liveVideo || !blob.size || blob.size > 12*1024*1024 )) return {ok:false,error:{code:_ERR.VALIDATION_FAILED,message:'invalid live video'}};
                 var compatible = (opts.ownerType === 'theme-studio' || (opts.ownerType === 'moment-image' && type === 'image') || (opts.ownerType === 'live-background-staging' && type === 'image') || (opts.ownerType === 'role-avatar' && type === 'image') || (opts.ownerType === 'chat-message' && type === 'chat-media')) && opts.binaryStorage === 'bytes-v1' &&

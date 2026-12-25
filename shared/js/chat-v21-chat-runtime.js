@@ -1159,6 +1159,12 @@
       text: messagePlainText(message),
       time: message.time || Date.now()
     };
+    // Optional cosmetic timestamps use only a recorded time, never the
+    // display fallback Date.now() when old history has no time.
+    var recordedTime=message.time??message.timestamp??message.createdAt;
+    if(recordedTime!==null&&recordedTime!==undefined&&recordedTime!==''){
+      var date=new Date(recordedTime);if(Number.isFinite(date.getTime())&&date.getTime()>0)view.beautyTimestamp=date.toISOString();
+    }
     if (message.senderName) view.senderName = String(message.senderName);
     if (message.recipientName) view.recipientName = String(message.recipientName);
     if (!mine && current && current.type === 'group') {

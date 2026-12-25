@@ -143,6 +143,23 @@
     .sample-avatar{width:17px;height:17px;border-radius:50%;background:#ddd;display:grid;place-items:center;color:#777;font-size:8px;flex:0 0 17px}
     .sample-bubble{max-width:85%;font-size:10px;line-height:1.45;padding:6px 9px;overflow-wrap:anywhere}
     .bubble-details{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+    /* Native specimen for the tested original pink-star recipe; the portable
+       package ships the same source artwork, not screenshots or demo data. */
+    .pink-star-preview{gap:9px;padding:3px 4px 3px 0}
+    .pink-star-row{display:flex;justify-content:flex-start;padding:1px 6px}
+    .pink-star-row.mine{justify-content:flex-end}
+    .pink-star-bubble{position:relative;display:inline-block;max-width:94%;box-sizing:border-box;padding:6px 10px;color:#5c4d56;background:#fae8efcc;border-radius:10px;font:11px/1.5 'Songti SC',STSong,SimSun,serif;text-align:left;overflow-wrap:anywhere;isolation:isolate}
+    .pink-star-row.mine .pink-star-bubble{background:#f3d8e4cc}
+    .pink-star-bubble::before{content:"";position:absolute;inset:-1px;border:8px solid transparent;border-image:url('./builtins/pink-star/frame.png') 25% stretch;pointer-events:none;z-index:-1}
+    .pink-star-bubble::after{content:"";position:absolute;right:-9px;bottom:-8px;width:20px;height:20px;background:url('./builtins/pink-star/star.png') center/contain no-repeat;pointer-events:none}
+    .pink-star-row.mine .pink-star-bubble:not(.pink-star-voice)::after{right:auto;left:-9px;bottom:auto;top:-8px}
+    .pink-star-voice{letter-spacing:.1em;min-width:75px}
+    .pink-star-ornament{position:absolute;right:-9px;bottom:-8px;width:18px;height:18px;background:url('./builtins/pink-star/star.png') center/contain no-repeat;pointer-events:none}
+    .pink-star-row.mine .pink-star-voice::after{content:none}
+    .pink-star-row:not(.mine) .pink-star-voice::after{bottom:auto;top:-7px;width:16px;height:16px}
+    .pink-star-extra[hidden]{display:none!important}
+    .pink-star-more{border:0;background:transparent;color:#888;font-size:10px;text-decoration:underline;padding:4px 0;min-height:28px}
+    .pink-star-card .bubble-details .action-btn{white-space:nowrap}
     .bubble-details strong{max-width:118px;font-size:11px;font-weight:600;text-align:right;overflow-wrap:anywhere}
     .bubble-details small{font-size:9px;color:#999}
     .font-list{display:flex;flex-direction:column;gap:9px}
@@ -456,13 +473,68 @@
           '<div class="product-foot"><span class="product-price">'+(listOwned?'已收录':'FREE')+'</span><button type="button" class="action-btn '+(listActive?'light':'')+'" data-action="chat-list-theme-toggle">'+label+'</button></div>'+
         '</article></div>';
     }
+    var PINK_MARKET_KEY='maomao_theme_market_builtin_v1',pinkBusy=false,pinkPreviewExpanded=false,pinkDependencies=null;
+    function pinkMarker(target){var m=readJSON(PINK_MARKET_KEY,null);return m&&m.v===1&&Array.isArray(m.entries)?m.entries.find(function(r){return r&&r.type===target.type&&r.id===target.id;})||null:null;}
+    function marketTransitionNeeded(t,ordinary){var local=pinkMarker(t),global=t.type==='global'?null:pinkMarker({type:'global',id:''});return !!(local||ordinary&&global&&global.mode==='pink');}
+    function pinkRevisionURL(path){var u=new URL(path,location.href),rev=document.querySelector('meta[name="mao-build-release"]');if(rev&&rev.content)u.searchParams.set('mao_rev',rev.content);return u;}
+    function loadPinkDependencies(){
+      if(pinkDependencies)return pinkDependencies;
+      var dependencies=[
+        ['MaoMessageCardStyle','../shared/js/message-card-style.js'],
+        ['MAOMAOThemeStudio','../shared/js/theme-studio-runtime.js'],
+        ['PhoneStorage','../shared/js/phone/phone_storage.js'],
+        ['MediaRepository','../shared/js/phone/storage/media-repository.js'],
+        ['MaoBeautyCSS','../shared/js/beauty-css-live.js'],
+        ['MAOCustomWidgets','../shared/js/custom-desktop-widgets.js'],
+        ['MaoThemeDesktopAssets','../shared/js/theme-package-desktop-assets.js'],
+        ['MaoThemePackageFont','../shared/js/theme-package-font.js'],
+        ['MaoChatInterfaceSkin','../shared/js/chat-interface-skin.js']
+      ];
+      pinkDependencies=dependencies.reduce(function(p,row){return p.then(function(){
+        if(row[0]==='MediaRepository'?window.PhoneStorage&&PhoneStorage.MediaRepository:window[row[0]])return;
+        return new Promise(function(resolve,reject){var el=document.createElement('script');el.src=pinkRevisionURL(row[1]).href;el.onload=function(){if(row[0]==='MediaRepository'?window.PhoneStorage&&PhoneStorage.MediaRepository:window[row[0]])resolve();else reject(Error('美化组件没有准备好'));};el.onerror=function(){el.remove();reject(Error('读取美化组件失败'));};document.head.appendChild(el);});
+      });},Promise.resolve()).then(loadWorksSummary).catch(function(e){pinkDependencies=null;throw e;});
+      return pinkDependencies;
+    }
+    function pinkAccount(){var a=window.__MAO_ACCOUNT_SCOPE__;if(!a||a.ready!==true)throw Error('账号尚未就绪');return a;}
+    function assertPinkAccount(a){if(window.__MAO_ACCOUNT_SCOPE__!==a||a.ready!==true)throw Error('账号已切换，本次操作取消');}
+    function exactParts(a,b){function stable(v){if(Array.isArray(v))return v.map(stable);if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(function(k){return [k,stable(v[k])];}));return v;}return JSON.stringify(stable(a))===JSON.stringify(stable(b));}
+    function pinkPreviewMarkup(){
+      var marker=pinkMarker(bubbleScope(bubbleScopeValue)),active=marker&&marker.mode==='pink';
+      return '<article class="bubble-card pink-star-card" aria-label="粉雾星星气泡预设"><div class="bubble-preview pink-star-preview"><span class="bubble-preview-label">MAO. / STAR 01</span>'+
+        '<div class="pink-star-row"><span class="pink-star-bubble">来啦！</span></div><div class="pink-star-row mine"><span class="pink-star-bubble">今天的星星也很温柔。<i class="pink-star-ornament" aria-hidden="true"></i></span></div>'+
+        '<div class="pink-star-extra"'+(pinkPreviewExpanded?'':' hidden')+'><div class="pink-star-row"><span class="pink-star-bubble">这是一段长句，看看文字的换行与四角贴图，边角始终保持原来的大小。</span></div><div class="pink-star-row mine" style="margin-top:9px"><span class="pink-star-bubble pink-star-voice">丨 丨 丨 4″</span></div><div class="pink-star-row" style="margin-top:9px"><span class="pink-star-bubble pink-star-voice">丨 丨 丨 4″</span></div></div>'+
+        '</div><div class="bubble-details"><strong>粉雾星星</strong><small>文字 · 语音 · 原创贴纸</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="pink-star-apply" aria-pressed="'+(active?'true':'false')+'">'+(active?'恢复换装前':'换上')+'</button><button class="pink-star-more" type="button" data-action="pink-star-preview" aria-expanded="'+pinkPreviewExpanded+'">'+(pinkPreviewExpanded?'收起预览':'长句预览')+'</button></div></article>';
+    }
+    async function applyPinkStar(){
+      if(pinkBusy)return;var scope=bubbleScopeValue,target=bubbleScope(scope),marker=pinkMarker(target),a=pinkAccount();pinkBusy=true;
+      toast(marker&&marker.mode==='pink'?'正在恢复原样式…':'正在准备本机气泡作品…');
+      try{
+        var api=await loadPinkDependencies();assertPinkAccount(a);
+        if(marker&&marker.mode==='pink'){
+          var stopped=await api.stopMarketBuiltin(target.type,target.id);assertPinkAccount(a);if(!stopped.ok)throw Error(stopped.error);
+          toast(stopped.value.retained?'已恢复未改动部分，保留你的自定义样式':'已恢复换装前的气泡');render();return;
+        }
+        var response=await fetch(pinkRevisionURL('./builtins/pink-star/work.json').href,{credentials:'same-origin'});assertPinkAccount(a);
+        if(!response.ok)throw Error('气泡作品下载失败，请重试');var blob=await response.blob();assertPinkAccount(a);
+        if(blob.size<1||blob.size>200000)throw Error('内置作品大小异常');
+        var file=new Blob([blob],{type:'application/json'}),raw=typeof file.text==='function'?await file.text():await new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(String(reader.result));};reader.onerror=function(){reject(Error('作品文件读取失败'));};reader.readAsText(file);}),portable=JSON.parse(raw);assertPinkAccount(a);
+        var current=api.list();if(!current.ok)throw Error(current.error);
+        var existing=current.value.find(function(p){return p.name===portable.manifest.name&&exactParts(p.parts,portable.manifest.parts)&&exactParts(p.assetIds,portable.manifest.assetIds);});
+        if(!existing){var imported=await api.importFile(file);assertPinkAccount(a);if(!imported.ok)throw Error(imported.error);existing=imported.value;}
+        var applied=await api.applyMarketBuiltin(existing.id,target.type,target.id);assertPinkAccount(a);
+        if(!applied.ok)throw Error('作品已收录，换上未完成：'+applied.error);
+        toast(scope==='global'?'粉雾星星已换上 · 全局':'粉雾星星已换上 · 所选角色');render();
+      }catch(e){toast(e&&e.message||'气泡换装失败，请重试');}
+      finally{pinkBusy=false;}
+    }
     function renderBubbles(){
       var presets=availableBubblePresets(),scopeSelect='<div class="scope-row"><label for="bubbleScope">应用范围</label><select id="bubbleScope" class="scope-select"><option value="global">全部聊天 · 全局</option></select></div>';
-      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>仅应用普通文字气泡颜色、透明度与圆角；页面主题独立</p></div>'+scopeSelect;
+      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>气泡与语音样式独立换装；不改变原聊天页面</p></div>'+scopeSelect;
       if(!presets.length){
         html+='<div class="empty-state"><strong>这里还没有气泡预设</strong><p>在聊天美化里调好气泡样式，保存为预设后，就会自动出现在这里。</p><button class="action-btn" type="button" data-action="open-beauty">去创建气泡预设</button></div>';
       }else{
-        html+='<div class="bubble-list">';
+        html+='<div class="bubble-list">'+pinkPreviewMarkup();
         presets.forEach(function(p){
           var active=isBubblePresetActive(p,bubbleScopeValue);
           html+='<article class="bubble-card"><div class="bubble-preview"><span class="bubble-preview-label">'+(p.builtin?'BUILT-IN':'BUBBLE PRESET')+'</span>'+bubbleSampleMarkup(p.data)+'</div><div class="bubble-details"><strong>'+esc(p.name||'未命名预设')+'</strong><small>'+(active?'正在使用':(p.builtin?'内置预设':'已保存'))+'</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="bubble-apply" data-id="'+esc(p.id)+'" '+(active?'aria-pressed="true"':'aria-pressed="false"')+'>'+(active?'恢复原稿':'应用')+'</button></div></article>';
@@ -601,11 +673,21 @@
       document.getElementById('storeContent').scrollTop=0;
       loadFonts().then(function(ok){if(ok){if(currentCategory==='fonts'||currentCategory==='mine')render();else updateOwnedCount();}});
     }
-    function applyBubblePreset(id){
+    async function applyBubblePreset(id){
+      if(pinkBusy)return;
       var preset=availableBubblePresets().filter(function(p){return String(p.id)===String(id);})[0];
       if(!preset||!window.MaoBubbleStyle){toast('没有找到这条预设，请刷新列表');return;}
       var scope=bubbleScopeValue,target=bubbleScope(scope);
       if(scope!=='global'&&!readRoles().some(function(r){return String(r.id)===scope;})){toast('角色不存在，请重新选择');return;}
+      var active=isBubblePresetActive(preset,scope);
+      if(marketTransitionNeeded(target,!active)){
+        pinkBusy=true;try{
+          var a=pinkAccount(),api=await loadPinkDependencies();assertPinkAccount(a);
+          var switched=await api.switchMarketBubble(target.type,target.id,active?null:(preset.data||{}));assertPinkAccount(a);
+          if(!switched.ok)throw Error(switched.error);
+          if(switched.value.handled){toast(active?'已恢复原气泡':(switched.value.retained?'已换上新气泡，保留你另行修改的装饰':'已换上新气泡'));render();return;}
+        }catch(e){toast(e&&e.message||'气泡切换失败，原样式未更改');return;}finally{pinkBusy=false;}
+      }
       if(isBubblePresetActive(preset,scope)){
         if(!MaoBubbleStyle.clear(target.type,target.id)){toast('恢复失败，请检查本机存储空间');return;}
         toast(scope==='global'?'已停用全局气泡美化':'已停用角色气泡美化，跟随全局');render();return;
@@ -695,6 +777,8 @@
       var id=action.dataset.id;
       if(action.dataset.action==='chat-list-theme-toggle')applyChatListTheme();
       else if(action.dataset.action==='bubble-apply')applyBubblePreset(id);
+      else if(action.dataset.action==='pink-star-apply')applyPinkStar().catch(function(e){toast(e&&e.message||'气泡换装失败');});
+      else if(action.dataset.action==='pink-star-preview'){pinkPreviewExpanded=!pinkPreviewExpanded;var card=action.closest('.pink-star-card');card.querySelector('.pink-star-extra').hidden=!pinkPreviewExpanded;action.setAttribute('aria-expanded',String(pinkPreviewExpanded));action.textContent=pinkPreviewExpanded?'收起预览':'长句预览';}
       else if(action.dataset.action==='font-apply')applyFont(id);
       else if(action.dataset.action==='font-default')useSystemFont();
       else if(action.dataset.action==='market-preview'&&market)toast('历史主题预览已退役');

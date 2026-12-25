@@ -237,3 +237,99 @@ html[data-mao-partner-avatar-hole="square"] :is(.msg.them > .chat-avatar-mini,.m
   -webkit-mask:linear-gradient(#000,#000) top/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) bottom/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) left/var(--hole-edge) 100% no-repeat,linear-gradient(#000,#000) right/var(--hole-edge) 100% no-repeat;
   mask:linear-gradient(#000,#000) top/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) bottom/100% var(--hole-edge) no-repeat,linear-gradient(#000,#000) left/var(--hole-edge) 100% no-repeat,linear-gradient(#000,#000) right/var(--hole-edge) 100% no-repeat
 }
+
+/* Fixed-pixel decoration slots apply only to selected normal/voice bubbles.
+   Stickers float outside the border without consuming or intercepting hit areas.
+   The nine-slice border uses the original image corners and independent fixed
+   widths; the center is optional and behind existing message content. */
+:is(.msg-body,.voice-note)[data-mao-layer-active],
+.mao-layer-preview{position:relative;isolation:isolate;overflow:visible!important}
+.mao-chat-decoration.mao-bubble-sticker{
+  position:absolute;display:block;z-index:-1;pointer-events:none!important;user-select:none;
+  width:var(--mao-layer-size,28px);height:var(--mao-layer-size,28px);
+  max-width:none;max-height:none;object-fit:contain;
+  left:0;top:0;right:auto;bottom:auto;
+  transform:translate(calc(-50% + var(--mao-layer-x,0px)),calc(-50% + var(--mao-layer-y,0px)));
+}
+.mao-bubble-sticker[data-anchor="top-right"]{left:100%}
+.mao-bubble-sticker[data-anchor="bottom-left"]{top:100%}
+.mao-bubble-sticker[data-anchor="bottom-right"]{left:100%;top:100%}
+.mao-bubble-sticker[data-anchor="top-center"]{left:50%}
+.mao-bubble-sticker[data-anchor="bottom-center"]{left:50%;top:100%}
+.mao-chat-decoration.mao-slice-frame{
+  display:block;position:absolute;z-index:-3;pointer-events:none!important;
+  inset:calc(-1 * var(--mao-layer-outside,0px));width:auto;height:auto;transform:none;
+  border:var(--mao-layer-edge,14px) solid transparent;
+  border-image-slice:var(--mao-layer-slice,25%);
+  border-image-width:var(--mao-layer-edge,14px);
+  border-image-repeat:stretch;box-sizing:border-box;
+}
+[data-mao-layer-active]>.mao-bubble-motion{z-index:-2}
+.mao-slice-frame[data-slice-fill="fill"]{z-index:-3}
+
+/* Opt-in fitted backing: one alpha plane across the exact nine-slice box, not
+   the original differently rounded bubble plus a second translucent layer.
+   The original host's padding, border widths and hit areas remain unchanged. */
+:is(.msg-body,.voice-note,.mao-layer-preview)[data-mao-fitted-fill]{
+  background-color:transparent!important;background-image:none!important;border-color:transparent!important;
+}
+.mao-slice-frame[data-slice-base="fitted"]{
+  border:0;background:var(--mao-layer-base,transparent);
+  border-radius:var(--mao-layer-base-radius,12px);
+}
+.mao-slice-frame[data-slice-base="fitted"]>.mao-slice-art{
+  position:absolute;inset:0;display:block;pointer-events:none;box-sizing:border-box;
+  border:var(--mao-layer-edge,14px) solid transparent;
+  border-image-slice:var(--mao-layer-slice,25%);
+  border-image-width:var(--mao-layer-edge,14px);border-image-repeat:stretch;
+}
+
+/* Newly decorated bubbles: the message stays on its sender's side; paragraphs
+   start on the same left edge. Explicit typed alignment can override this. */
+#p-chat .msg.me > .msg-body[data-mao-text-bubble][data-mao-fitted-fill],
+#p-chat .msg.them > .msg-body[data-mao-text-bubble][data-mao-fitted-fill]{text-align:left}
+/* Opt-in native tails, no layout or hit-target change. The known typed
+   variables are validated, never arbitrary selectors or uploaded code. */
+#p-chat[data-mao-beauty-props~="my-tail-size"] .msg.me > .msg-body[data-mao-text-bubble],
+#p-chat[data-mao-beauty-props~="other-tail-size"] .msg.them > .msg-body[data-mao-text-bubble]{position:relative}
+#p-chat[data-mao-beauty-props~="my-tail-size"] .msg.me > .msg-body[data-mao-text-bubble]::before,
+#p-chat[data-mao-beauty-props~="other-tail-size"] .msg.them > .msg-body[data-mao-text-bubble]::before{
+  content:"";position:absolute;pointer-events:none;width:var(--bubble-tail-size);height:var(--bubble-tail-size);
+  top:clamp(0px,var(--bubble-tail-y),max(0px,calc(100% - var(--bubble-tail-size))));
+  background:var(--bubble-tail-color);clip-path:var(--bubble-tail-clip);
+}
+#p-chat[data-mao-beauty-props~="my-tail-size"] .msg.me > .msg-body[data-mao-text-bubble]::before{
+  --bubble-tail-size:var(--mao-v21-my-tail-size);--bubble-tail-y:var(--mao-v21-my-tail-y);
+  --bubble-tail-color:var(--mao-v21-my-tail-color);--bubble-tail-clip:var(--mao-v21-my-tail-clip);right:var(--mao-v21-my-tail-x);
+}
+#p-chat[data-mao-beauty-props~="other-tail-size"] .msg.them > .msg-body[data-mao-text-bubble]::before{
+  --bubble-tail-size:var(--mao-v21-other-tail-size);--bubble-tail-y:var(--mao-v21-other-tail-y);
+  --bubble-tail-color:var(--mao-v21-other-tail-color);--bubble-tail-clip:var(--mao-v21-other-tail-clip);left:var(--mao-v21-other-tail-x);
+}
+
+/* Opt-in stacked avatar arrangements. Original side avatars remain untouched.
+   A time above a stacked portrait shares its header row, not the bubble. */
+#p-chat:is([data-mao-beauty-props~="my-avatar-top"],[data-mao-beauty-props~="my-avatar-bottom"]) .msg.me.has-chat-avatar,
+#p-chat:is([data-mao-beauty-props~="other-avatar-top"],[data-mao-beauty-props~="other-avatar-bottom"]) .msg.them.has-chat-avatar{margin-inline:0;max-width:85%}
+#p-chat:is([data-mao-beauty-props~="my-avatar-top"],[data-mao-beauty-props~="my-avatar-bottom"]) .msg.me.has-chat-avatar>.chat-avatar-mini,
+#p-chat:is([data-mao-beauty-props~="other-avatar-top"],[data-mao-beauty-props~="other-avatar-bottom"]) .msg.them.has-chat-avatar>.chat-avatar-mini{position:relative;inset:auto;flex:none}
+#p-chat[data-mao-beauty-props~="my-avatar-top"] .msg.me.has-chat-avatar>.chat-avatar-mini,
+#p-chat[data-mao-beauty-props~="other-avatar-top"] .msg.them.has-chat-avatar>.chat-avatar-mini{order:-2}
+#p-chat[data-mao-beauty-props~="my-avatar-bottom"] .msg.me.has-chat-avatar>.chat-avatar-mini,
+#p-chat[data-mao-beauty-props~="other-avatar-bottom"] .msg.them.has-chat-avatar>.chat-avatar-mini{order:3}
+#p-chat[data-mao-beauty-props~="time-above"] .msg>.msg-meta:last-child{order:-1}
+#p-chat[data-mao-beauty-props~="my-avatar-top"][data-mao-beauty-props~="time-above"] .msg.me.has-chat-avatar,
+#p-chat[data-mao-beauty-props~="other-avatar-top"][data-mao-beauty-props~="time-above"] .msg.them.has-chat-avatar{
+  display:grid;grid-template-columns:auto auto;column-gap:8px;max-width:85%;align-items:center
+}
+#p-chat[data-mao-beauty-props~="my-avatar-top"][data-mao-beauty-props~="time-above"] .msg.me.has-chat-avatar>*,
+#p-chat[data-mao-beauty-props~="other-avatar-top"][data-mao-beauty-props~="time-above"] .msg.them.has-chat-avatar>*{grid-column:1/-1;min-width:0;max-width:100%}
+#p-chat[data-mao-beauty-props~="my-avatar-top"][data-mao-beauty-props~="time-above"] .msg.me.has-chat-avatar>.chat-avatar-mini{grid-area:1/2;justify-self:end}
+#p-chat[data-mao-beauty-props~="other-avatar-top"][data-mao-beauty-props~="time-above"] .msg.them.has-chat-avatar>.chat-avatar-mini{grid-area:1/1;justify-self:start}
+#p-chat[data-mao-beauty-props~="my-avatar-top"][data-mao-beauty-props~="time-above"] .msg.me.has-chat-avatar>.msg-meta:last-child{grid-area:1/1;justify-self:end}
+#p-chat[data-mao-beauty-props~="other-avatar-top"][data-mao-beauty-props~="time-above"] .msg.them.has-chat-avatar>.msg-meta:last-child{grid-area:1/2;justify-self:start}
+#p-chat[data-mao-beauty-props~="my-avatar-top"][data-mao-beauty-props~="time-above"] .msg.me.has-chat-avatar{justify-items:end;grid-template-columns:minmax(0,1fr) auto}
+#p-chat[data-mao-beauty-props~="other-avatar-top"][data-mao-beauty-props~="time-above"] .msg.them.has-chat-avatar{justify-items:start;grid-template-columns:auto minmax(0,1fr)}
+
+#p-chat .msg>.mao-opt-in-time{display:none}
+#p-chat[data-mao-beauty-props~="time-above"] .msg>.mao-opt-in-time{display:block}

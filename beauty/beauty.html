@@ -244,6 +244,10 @@
   .vbp-row.me + .vbp-row.me .vbp-avatar::after{content:none}
   /* 标签钉在气泡角落时，用气泡伪元素 */
   .vbp-bubble{position:relative}
+  #vbPreview .vbp-row .vbp-bubble[data-mao-preview-tail]::before{content:"";position:absolute;pointer-events:none;width:var(--mao-preview-tail-size);height:var(--mao-preview-tail-size);top:clamp(0px,var(--mao-preview-tail-y),max(0px,calc(100% - var(--mao-preview-tail-size))));background:var(--mao-preview-tail-color);clip-path:var(--mao-preview-tail-clip)}
+  #vbPreview .vbp-row.me .vbp-bubble[data-mao-preview-tail]::before{right:var(--mao-preview-tail-x)}
+  #vbPreview .vbp-row.ta .vbp-bubble[data-mao-preview-tail]::before{left:var(--mao-preview-tail-x)}
+  #vbPreview .vbp-row .vbp-bubble[data-mao-preview-tail]::after{width:0;height:0;background:none;clip-path:none;transform:none}
   .vbp-row.ta .vbp-bubble::after{
     content:'';position:absolute;font:7px Arial,sans-serif;letter-spacing:.05em;line-height:1.3;white-space:nowrap;pointer-events:none;
   }
@@ -682,6 +686,8 @@
             <label class="vb-advanced-field"><span>字体</span>
               <select id="vbSideFontFamily"><option value="system">系统默认</option><option value="serif">衬线</option><option value="mono">等宽</option></select>
             </label>
+            <label class="vb-advanced-field"><span>气泡内文字对齐</span><select id="vbSideTextAlign"><option value="original">跟随默认</option><option value="left">靠左</option><option value="center">居中</option><option value="right">靠右</option></select></label>
+            <div class="vb-advanced-field"><button type="button" class="btn btn-secondary" id="vbBothAlignLeft">双方文字统一靠左</button></div>
           </div>
           <div class="vb-side-color-sliders">
             <div class="vb-side-color-channel">
@@ -713,7 +719,7 @@
               <input type="range" id="vbSideTailY" min="0" max="64" step="1" value="12">
             </div>
             <label class="vb-advanced-field"><span>尾巴形状</span>
-              <select id="vbSideTailShape"><option value="triangle">直角三角</option><option value="round">圆角尾巴</option></select>
+              <select id="vbSideTailShape"><option value="triangle">直角三角</option><option value="round">圆角尾巴</option><option value="curve">柔弯尖尾</option></select>
             </label>
             <div class="vb-advanced-control">
               <div class="vb-advanced-control-head"><label for="vbSideTailColor">尾巴颜色</label><output id="vbSideTailColorHex">跟随气泡</output></div>
@@ -1034,7 +1040,7 @@
         <label>CSS</label>
         <textarea id="presetCss" spellcheck="false" placeholder=".msg-body { border-radius: 10px; }"></textarea>
         <div class="css-checkline"><button type="button" id="cssValidate">[ 检查样式 ]</button><output id="cssCheckResult" role="status"></output></div>
-        <div class="field-hint">保存保留原始代码（64 KiB 以内）；应用时仅执行通过安全检查的聊天样式。</div>
+        <div class="field-hint">保存保留原始代码（64 KiB 以内）；应用检查限 32 KiB。普通文字与语音气泡支持 rgba / #RRGGBBAA 背景和边线、2–4 色 linear-gradient、最多两层阴影、400–700 字重与独立四角。正文保持不透明；红包和转账保留金额可读性限制。图片装饰请在本地素材面板添加，不执行外链、@规则或任意选择器。</div>
       </div>
     </div>
     </div>
@@ -1344,7 +1350,7 @@ window.addEventListener('pageshow',renderList);
 // ====================== Tab 1：可视化调节 ======================
 // 数据链路：draft（内存）--input 事件--> applyVars 到预览区（零延迟）；点保存才 ChatBeauty.save 落盘
 (function () {
-  var VISUAL_FIELDS = ['avatarSize','avatarRadius','bubbleGap','bubbleGapX','bubbleMaxWidth','bubblePadding','myBubbleBg','myBubbleColor','myBubbleOpacity','partnerBubbleBg','partnerBubbleColor','partnerBubbleOpacity','myBubbleRadius','myBubbleRadiusTL','myBubbleRadiusTR','myBubbleRadiusBR','myBubbleRadiusBL','partnerBubbleRadiusTL','partnerBubbleRadiusTR','partnerBubbleRadiusBR','partnerBubbleRadiusBL','myBubbleBorderStyle','partnerBubbleBorderStyle','myBubbleLineHeight','partnerBubbleLineHeight','myBubbleShadowVisible','myBubbleShadowColor','myBubbleShadowX','myBubbleShadowY','myBubbleShadowBlur','myBubbleShadowSpread','partnerBubbleShadowVisible','partnerBubbleShadowColor','partnerBubbleShadowX','partnerBubbleShadowY','partnerBubbleShadowBlur','partnerBubbleShadowSpread','myBubbleBorderColor','myBubbleBorderWidth','partnerBubbleBorderColor','partnerBubbleBorderWidth','myBubbleRadiusSize','partnerBubbleRadiusSize','myBubblePadding','partnerBubblePadding','myBubbleFontSize','partnerBubbleFontSize','myBubbleFontFamily','partnerBubbleFontFamily','myBubbleTailSize','myBubbleTailX','myBubbleTailY','myBubbleTailShape','myBubbleTailColor','partnerBubbleTailSize','partnerBubbleTailX','partnerBubbleTailY','partnerBubbleTailShape','partnerBubbleTailColor','myBubbleDecorations','partnerBubbleDecorations','myBubbleAvatarPosition','partnerBubbleAvatarPosition','myBubbleBadge','partnerBubbleBadge','myBubbleBadgeColor','partnerBubbleBadgeColor','myBubbleBadgeX','partnerBubbleBadgeX','myBubbleBadgeY','partnerBubbleBadgeY','partnerBubbleBadgeAnchor','myBubbleBadgeAnchor','partnerBubbleBadgeSize','myBubbleBadgeSize','avatarBorderColor','avatarBorderWidth','messageTimeVisible','messageTimeColor','messageTimeSize','messageTimePosition','messageTimeShowRead','messageReadPosition','messageShowDate','imageBubbleOpacity','imageBubbleRadius','redPacketBg','redPacketBgOpacity','redPacketImage','redPacketImageOpacity','redPacketBorderColor','redPacketBorderWidth','redPacketRadius','redPacketShowStatus','redPacketTextColor','redPacketFontSize','redPacketTitle','redPacketTitleColor','redPacketAmountTemplate','redPacketAmountColor','transferBg','transferBorderColor','transferBorderWidth','transferTextColor','transferImage','transferImageOpacity','chatBg','chatBgDim'];
+  var VISUAL_FIELDS = ['avatarSize','avatarRadius','bubbleGap','bubbleGapX','bubbleMaxWidth','bubblePadding','myBubbleBg','myBubbleColor','myBubbleOpacity','partnerBubbleBg','partnerBubbleColor','partnerBubbleOpacity','myBubbleRadius','myBubbleRadiusTL','myBubbleRadiusTR','myBubbleRadiusBR','myBubbleRadiusBL','partnerBubbleRadiusTL','partnerBubbleRadiusTR','partnerBubbleRadiusBR','partnerBubbleRadiusBL','myBubbleBorderStyle','partnerBubbleBorderStyle','myBubbleLineHeight','partnerBubbleLineHeight','myBubbleShadowVisible','myBubbleShadowColor','myBubbleShadowX','myBubbleShadowY','myBubbleShadowBlur','myBubbleShadowSpread','partnerBubbleShadowVisible','partnerBubbleShadowColor','partnerBubbleShadowX','partnerBubbleShadowY','partnerBubbleShadowBlur','partnerBubbleShadowSpread','myBubbleBorderColor','myBubbleBorderWidth','partnerBubbleBorderColor','partnerBubbleBorderWidth','myBubbleRadiusSize','partnerBubbleRadiusSize','myBubblePadding','partnerBubblePadding','myBubbleFontSize','partnerBubbleFontSize','myBubbleFontFamily','partnerBubbleFontFamily','myBubbleTextAlign','partnerBubbleTextAlign','myBubbleTailSize','myBubbleTailX','myBubbleTailY','myBubbleTailShape','myBubbleTailColor','partnerBubbleTailSize','partnerBubbleTailX','partnerBubbleTailY','partnerBubbleTailShape','partnerBubbleTailColor','myBubbleDecorations','partnerBubbleDecorations','myBubbleAvatarPosition','partnerBubbleAvatarPosition','myBubbleBadge','partnerBubbleBadge','myBubbleBadgeColor','partnerBubbleBadgeColor','myBubbleBadgeX','partnerBubbleBadgeX','myBubbleBadgeY','partnerBubbleBadgeY','partnerBubbleBadgeAnchor','myBubbleBadgeAnchor','partnerBubbleBadgeSize','myBubbleBadgeSize','avatarBorderColor','avatarBorderWidth','messageTimeVisible','messageTimeColor','messageTimeSize','messageTimePosition','messageTimeShowRead','messageReadPosition','messageShowDate','imageBubbleOpacity','imageBubbleRadius','redPacketBg','redPacketBgOpacity','redPacketImage','redPacketImageOpacity','redPacketBorderColor','redPacketBorderWidth','redPacketRadius','redPacketShowStatus','redPacketTextColor','redPacketFontSize','redPacketTitle','redPacketTitleColor','redPacketAmountTemplate','redPacketAmountColor','transferBg','transferBorderColor','transferBorderWidth','transferTextColor','transferImage','transferImageOpacity','chatBg','chatBgDim'];
   var previewEl = document.getElementById('vbPreview');
   var scopeSel = document.getElementById('vbScope');
   var currentScope = 'global';
@@ -1398,7 +1404,7 @@ window.addEventListener('pageshow',renderList);
     var colors=group('colors','双方气泡配色','底色 · 字色 · 明暗 · 透明度',['vbSideOpacity','vbSideFillHue','vbSideBorderHue']);
     colors.insertBefore(oldColors,colors.firstChild);
     group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle']);
-    group('text','文字细节','字号 · 字体 · 行高',['vbSideFontSize','vbSideFontFamily','vbSideLineHeight']);
+    group('text','文字细节','字号 · 字体 · 行高 · 对齐',['vbSideFontSize','vbSideFontFamily','vbSideLineHeight','vbSideTextAlign','vbBothAlignLeft']);
     group('tail','气泡尾巴','大小 · 形状 · 颜色 · 位置',['vbSideTailSize','vbSideTailShape','vbSideTailX','vbSideTailY','vbSideTailColor']);
     group('shadow','阴影','开关 · 颜色 · 偏移与扩散',['vbSideShadowVisible','vbSideShadowColor','vbSideShadowX','vbSideShadowY','vbSideShadowBlur','vbSideShadowSpread']);
     group('avatar','头像与标签','大小 · 方圆 · 位置 · 小标签',['vbAvatarSize','vbAvatarRadius','vbAvatarBorderColor','vbAvatarBorderWidth','vbPartnerAvatarPos','vbMyAvatarPos','vbPartnerBadge','vbPartnerBadgeX','vbPartnerBadgeY','vbPartnerBadgeSize','vbMyBadge','vbMyBadgeX','vbMyBadgeY','vbMyBadgeSize']);
@@ -1809,6 +1815,7 @@ window.addEventListener('pageshow',renderList);
     if (!draft || !canShowVisual(previewEl)) return;
     hydrateDraftBackground(currentScope);
     try { ChatBeauty.applyVars(draft, previewEl); } catch (e) {}
+    ['myBubble','partnerBubble'].forEach(function(side){var choice=draft[side+'TextAlign'];var a=['left','center','right'].includes(choice)?choice:side==='myBubble'?'right':'left';previewEl.querySelectorAll(side==='myBubble'?'.vbp-row.me .vbp-bubble':'.vbp-row.ta .vbp-bubble').forEach(function(el){el.style.textAlign=a;});});
     if(modern){
       // color-mix(...,0%) can retain a non-transparent colour channel in
       // computed style; use precisely R21's zero-alpha default.
@@ -1822,6 +1829,11 @@ window.addEventListener('pageshow',renderList);
     previewEl.querySelectorAll('.vbp-row.ta').forEach(function(el){ el.setAttribute('data-anchor', draft.partnerBubbleBadgeAnchor || 'avatar'); });
     previewEl.querySelectorAll('.vbp-row.me').forEach(function(el){ el.setAttribute('data-anchor', draft.myBubbleBadgeAnchor || 'avatar'); });
     previewEl.querySelectorAll('.vbp-row.me .vbp-content').forEach(function(el){ el.classList.toggle('read-on-bubble', readPos === 'bubble'); });
+    ['myBubble','partnerBubble'].forEach(function(side){
+      var mine=side==='myBubble',nodes=previewEl.querySelectorAll(mine?'.vbp-row.me .vbp-bubble':'.vbp-row.ta .vbp-bubble');
+      var spec=ChatBeauty.tailSpec(draft,side);
+      nodes.forEach(function(el){el.toggleAttribute('data-mao-preview-tail',parseFloat(spec.size)>0);for(var key of ['size','x','y','clip','color'])el.style.setProperty('--mao-preview-tail-'+key,spec[key]);});
+    });
     updatePreviewSamples();
   }
 
@@ -1950,6 +1962,7 @@ window.addEventListener('pageshow',renderList);
     setAdvRange('vbSideFontSize', draft[prefix + 'FontSize'], 'px', 12);
     var sideFF = document.getElementById('vbSideFontFamily');
     if (sideFF) sideFF.value = draft[prefix + 'FontFamily'] || 'system';
+    var sideAlign=document.getElementById('vbSideTextAlign');if(sideAlign)sideAlign.value=draft[prefix+'TextAlign']||'original';
     setAdvRange('vbSideTailSize', draft[prefix + 'TailSize'], 'px', 0);
     setAdvRange('vbSideTailX', draft[prefix + 'TailX'], 'px', 0);
     setAdvRange('vbSideTailY', draft[prefix + 'TailY'], 'px', 12);
@@ -2208,6 +2221,8 @@ window.addEventListener('pageshow',renderList);
     draft[getSidePrefix() + 'FontFamily'] = this.value;
     applyPreviewDraft();
   });
+  document.getElementById('vbSideTextAlign').addEventListener('change',function(){draft[getSidePrefix()+'TextAlign']=this.value;applyPreviewDraft();});
+  document.getElementById('vbBothAlignLeft').addEventListener('click',function(){draft.myBubbleTextAlign='left';draft.partnerBubbleTextAlign='left';document.getElementById('vbSideTextAlign').value='left';applyPreviewDraft();});
   document.getElementById('vbPartnerAvatarPos').addEventListener('change', function () {
     draft.partnerBubbleAvatarPosition = this.value;
     applyPreviewDraft();

@@ -8,7 +8,7 @@
   var GLOBAL_KEY = 'beauty_chat_global_v1';
   var ROLE_PREFIX = 'beauty_chat_';
   var APPLIED = 'data-r3-beauty-props';
-  var TEXT_FIELDS = new Set(['myBubble','partnerBubble'].flatMap(function(side){return ['Bg','Color','Opacity','Radius','RadiusTL','RadiusTR','RadiusBR','RadiusBL'].map(function(key){return side+key;});}));
+  var TEXT_FIELDS = new Set(['myBubble','partnerBubble'].flatMap(function(side){return ['Bg','Color','Opacity','Radius','RadiusTL','RadiusTR','RadiusBR','RadiusBL','TextAlign','TailSize','TailX','TailY','TailShape','TailColor','AvatarPosition'].map(function(key){return side+key;});}));
 
   function readVars(key) {
     try {
@@ -94,6 +94,7 @@
     if (own(explicit, prefix + 'FontSize')) set(node, 'font-size', number(resolved[prefix + 'FontSize'], 12) + 'px', applied);
     if (own(explicit, prefix + 'FontFamily')) set(node, 'font-family', fontFamily(resolved[prefix + 'FontFamily']), applied);
     if (own(explicit, prefix + 'LineHeight')) set(node, 'line-height', String(number(resolved[prefix + 'LineHeight'], 1.4)), applied);
+    if (own(explicit, prefix + 'TextAlign') && ['left','center','right'].includes(resolved[prefix + 'TextAlign'])) set(node, 'text-align', resolved[prefix + 'TextAlign'], applied);
     if (any(explicit, [prefix + 'BorderWidth', prefix + 'BorderColor', prefix + 'BorderStyle'])) {
       set(node, 'border', number(resolved[prefix + 'BorderWidth'], 0) + 'px ' +
         (resolved[prefix + 'BorderStyle'] || 'solid') + ' ' + (color(resolved[prefix + 'BorderColor']) || 'transparent'), applied);
@@ -115,10 +116,10 @@
     {name:'normal-other',selector:'.msg.them > .msg-body[data-mao-text-bubble]'}
   ];
   var propertyMap = {
-    my:['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow'],
-    other:['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow'],
+    my:['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow','text-align'],
+    other:['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow','text-align'],
     row:['max-width','margin-left','margin-right'], avatar:['width','height','border-radius'], stream:['gap'],
-    'normal-my':['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow'],'normal-other':['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow']
+    'normal-my':['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow','text-align'],'normal-other':['background-color','color','border-radius','padding','font-size','font-family','line-height','border','box-shadow','text-align']
   };
   function ensureStyles() {
     if (styleReady) return;
@@ -181,6 +182,15 @@
     if(hasTyped){
       paintBubble(collector('normal-my',values),true,normalExplicit,normal);
       paintBubble(collector('normal-other',values),false,normalExplicit,normal);
+    }
+    if(hasTyped) ['myBubble','partnerBubble'].forEach(function(side){
+      if(!own(normalExplicit,side+'TailSize')||Number(normal[side+'TailSize'])<=0)return;
+      var spec=global.ChatBeauty.tailSpec(normal,side),prefix=side==='myBubble'?'my-tail-':'other-tail-';
+      Object.keys(spec).forEach(function(k){values[prefix+k]=spec[k];});
+    });
+    if(hasTyped){
+      ['myBubble','partnerBubble'].forEach(function(side){var position=normal[side+'AvatarPosition'];if(own(normalExplicit,side+'AvatarPosition')&&['top','bottom'].includes(position))values[(side==='myBubble'?'my':'other')+'-avatar-'+position]='1';});
+      if(own(normalExplicit,'messageTimePosition')&&normal.messageTimePosition==='above'&&normal.messageTimeVisible!==false)values['time-above']='1';
     }
     setPanel(panel,values,hasTyped);global.MaoMessageCardStyle?.paint(document.documentElement,active);return true;
   }

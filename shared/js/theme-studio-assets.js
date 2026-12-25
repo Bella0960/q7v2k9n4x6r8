@@ -42,7 +42,7 @@
       img.src=src;
     });
   }
-  function decorativeSlot(slot){return /^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion)Image$/.test(slot);}
+  function decorativeSlot(slot){return /^cards\.(myAvatarFrame|partnerAvatarFrame|myBubbleMotion|partnerBubbleMotion|(?:my|partner)(?:Bubble|Voice)(?:Sticker[12]|Slice))Image$/.test(slot);}
   async function decorationBytes(blob){if(typeof blob.arrayBuffer==='function')return new Uint8Array(await blob.arrayBuffer());return await new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(new Uint8Array(r.result));};r.onerror=no;r.readAsArrayBuffer(blob);});}
   async function decorativeBlob(id){
     if(!valid(id))return null;var account=global.__MAO_ACCOUNT_SCOPE__,r=await media().getAsset(id),b=r?.value?.blob,a=r?.value?.asset;
@@ -57,6 +57,7 @@
       throw Error(frame?'请选择 8 MiB 以内的 PNG、JPG、WebP，或 2 MiB 以内的 GIF':'请选择 2 MiB 以内的 PNG、GIF 或 WebP 装饰图');
     var info=global.MaoMessageCardStyle?.decorationInfo(await decorationBytes(file),file.type,{staticSource:frame});
     if(!info||account!==global.__MAO_ACCOUNT_SCOPE__)throw Error('图片尺寸、动画或文件结构不受支持（静态最大4096像素，动画512像素、60帧及总帧像素限制）');
+    if(/SliceImage$/.test(slot)&&(info.animated||!['image/png','image/webp'].includes(file.type)))throw Error('九宫格需要静态 PNG 或 WebP。动画请使用贴纸图层。');
     if(document.hidden)throw Error('请回到编辑页再上传');
     var prepared=await new Promise(function(ok,no){var url=URL.createObjectURL(file),img=new Image(),done=false,timer,canvas=null;
       function end(error,value){if(done)return;done=true;clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);img.onload=img.onerror=null;img.removeAttribute('src');URL.revokeObjectURL(url);if(canvas){canvas.width=canvas.height=1;}error?no(error):ok(value);}

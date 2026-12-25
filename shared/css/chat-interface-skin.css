@@ -5,11 +5,12 @@
 [data-mao-ui-skin="paper"]{--skin-paper:#f8f8f8;--skin-head:#fff;--skin-ink:#222;--skin-muted:#777;--skin-input:#efefef;--skin-own:#e7e6e4;--skin-own-ink:#343434;--skin-partner:#fff;--skin-partner-ink:#333;--skin-radius:10px;--skin-input-radius:10px;--skin-accent:#444}
 [data-mao-ui-skin="rose"]{--skin-paper:#fff8f9;--skin-head:#fff;--skin-ink:#56404b;--skin-muted:#8b6676;--skin-input:#fff;--skin-own:#f1d6e1;--skin-own-ink:#503747;--skin-partner:#fff;--skin-partner-ink:#4b3844;--skin-radius:19px;--skin-input-radius:22px;--skin-accent:#9f4c71}
 [data-mao-ui-skin="night"]{--skin-paper:#15202e;--skin-head:#1b2939;--skin-ink:#f2f4f6;--skin-muted:#c3cbd4;--skin-input:#263748;--skin-own:#476581;--skin-own-ink:#fff;--skin-partner:#293545;--skin-partner-ink:#f5f5f5;--skin-radius:15px;--skin-input-radius:16px;--skin-accent:#d4e8fd}
-[data-mao-ui-skin]{background:var(--skin-paper)!important;color:var(--skin-ink)!important}
+[data-mao-ui-skin]{background-color:var(--skin-paper)!important;color:var(--skin-ink)!important}
 [data-mao-ui-skin] .chat-head,[data-mao-ui-skin] .composer{background:var(--skin-head)!important;color:var(--skin-ink)}
 [data-mao-ui-skin] .chat-head>button,[data-mao-ui-skin] .chat-identity .name,[data-mao-ui-skin] .composer-row>button,[data-mao-ui-skin] .send-pair button{color:var(--skin-accent)!important}
 [data-mao-ui-skin] .chat-identity .status,[data-mao-ui-skin] .send-pair,[data-mao-ui-skin] .date-divider{color:var(--skin-muted)!important}
 [data-mao-ui-skin] .stream{background-color:var(--skin-paper)!important}
+[data-mao-ui-skin].r3-wallpaper-active .stream,[data-mao-ui-skin].r3-wallpaper-active .chat-head,[data-mao-ui-skin].r3-wallpaper-active .composer{background-color:transparent!important}
 [data-mao-ui-skin] .msg.me>.msg-body[data-mao-text-bubble]{background-color:var(--skin-own)!important;color:var(--skin-own-ink)!important;border:0!important;border-radius:var(--skin-radius)!important;padding:9px 12px!important}
 [data-mao-ui-skin] .msg.them>.msg-body[data-mao-text-bubble]{background-color:var(--skin-partner)!important;color:var(--skin-partner-ink)!important;border:0!important;border-radius:var(--skin-radius)!important;padding:9px 12px!important}
 [data-mao-ui-skin] .composer-row input{background:var(--skin-input)!important;color:var(--skin-ink)!important;border:0!important;border-radius:var(--skin-input-radius)!important;padding:8px 10px!important;min-width:0}
@@ -25,3 +26,49 @@
 [data-mao-ui-ornaments="none"] .send-pair>span[aria-hidden="true"]{display:none!important}
 [data-mao-ui-ornaments="custom"] .send-pair>span[aria-hidden="true"]{display:none!important}
 [data-mao-ui-ornaments="custom"] .send-pair>button.gen::after{content:attr(data-mao-ui-sep);font-size:10px;margin-left:4px;color:inherit}
+
+/* Optional independent surfaces; no broad CSS, arbitrary selectors or content/layout replacement.
+   Actual route and editor specimen use the same rules. */
+#p-home[data-mao-ui-surface~="listHeaderBg"] .rootnav, .skin-preview[data-mao-ui-surface~="listHeaderBg"] .skin-list-preview .rootnav{background-color:var(--mao-ui-surface-list-header-bg)!important}
+#p-home[data-mao-ui-surface~="listCanvasBg"]>.scroll, .skin-preview[data-mao-ui-surface~="listCanvasBg"] .skin-list-preview>.scroll{background-color:var(--mao-ui-surface-list-canvas-bg)!important}
+#p-home[data-mao-ui-surface~="listRowBg"] .archive-swipe .conversation, .skin-preview[data-mao-ui-surface~="listRowBg"] .skin-list-preview .archive-swipe .conversation{background-color:var(--mao-ui-surface-list-row-bg)!important}
+#p-home[data-mao-ui-surface~="listNameWeight"] .conversation .name, .skin-preview[data-mao-ui-surface~="listNameWeight"] .skin-list-preview .conversation .name{font-weight:var(--mao-ui-surface-list-name-weight)!important}
+#p-home[data-mao-ui-surface~="listTimeSize"] .conversation .time, .skin-preview[data-mao-ui-surface~="listTimeSize"] .skin-list-preview .conversation .time{font-size:var(--mao-ui-surface-list-time-size)!important}
+#p-chat[data-mao-ui-surface~="headBg"] .chat-head, .skin-preview[data-mao-ui-surface~="headBg"] .chat-head{background-color:var(--mao-ui-surface-head-bg)!important}
+#p-chat[data-mao-ui-surface~="streamBg"] .stream, .skin-preview[data-mao-ui-surface~="streamBg"] .stream{background-color:var(--mao-ui-surface-stream-bg)!important}
+#p-chat[data-mao-ui-surface~="composerBg"] .composer, .skin-preview[data-mao-ui-surface~="composerBg"] .composer{background-color:var(--mao-ui-surface-composer-bg)!important}
+#p-chat[data-mao-ui-surface~="inputBg"] .composer-row input, .skin-preview[data-mao-ui-surface~="inputBg"] .composer-row input{background-color:var(--mao-ui-surface-input-bg)!important}
+#p-chat[data-mao-ui-surface~="inputColor"] .composer-row input, .skin-preview[data-mao-ui-surface~="inputColor"] .composer-row input{color:var(--mao-ui-surface-input-color)!important}
+#p-chat[data-mao-ui-surface~="placeholderColor"] .composer-row input::placeholder, .skin-preview[data-mao-ui-surface~="placeholderColor"] .composer-row input::placeholder{color:var(--mao-ui-surface-placeholder-color)!important}
+#p-chat[data-mao-ui-surface~="inputSize"] .composer-row input, .skin-preview[data-mao-ui-surface~="inputSize"] .composer-row input{font-size:var(--mao-ui-surface-input-size)!important}
+#p-chat[data-mao-ui-surface~="statusColor"] .chat-identity .status, .skin-preview[data-mao-ui-surface~="statusColor"] .chat-identity .status{color:var(--mao-ui-surface-status-color)!important}
+#p-chat[data-mao-ui-surface~="statusSize"] .chat-identity .status, .skin-preview[data-mao-ui-surface~="statusSize"] .chat-identity .status{font-size:var(--mao-ui-surface-status-size)!important}
+#p-chat[data-mao-ui-surface~="dateColor"] .date-divider, .skin-preview[data-mao-ui-surface~="dateColor"] .date-divider{color:var(--mao-ui-surface-date-color)!important}
+#p-chat[data-mao-ui-surface~="dateSize"] .date-divider, .skin-preview[data-mao-ui-surface~="dateSize"] .date-divider{font-size:var(--mao-ui-surface-date-size)!important}
+#p-chat[data-mao-ui-surface~="metaColor"] .msg-meta, .skin-preview[data-mao-ui-surface~="metaColor"] .msg-meta{color:var(--mao-ui-surface-meta-color)!important}
+#p-chat[data-mao-ui-surface~="metaSize"] .msg-meta, .skin-preview[data-mao-ui-surface~="metaSize"] .msg-meta{font-size:var(--mao-ui-surface-meta-size)!important}
+#p-chat[data-mao-ui-surface~="systemColor"] .sysnote, .skin-preview[data-mao-ui-surface~="systemColor"] .sysnote{color:var(--mao-ui-surface-system-color)!important}
+#p-chat[data-mao-ui-surface~="systemBg"] .sysnote, .skin-preview[data-mao-ui-surface~="systemBg"] .sysnote{background-color:var(--mao-ui-surface-system-bg)!important}
+#p-chat[data-mao-ui-surface~="systemSize"] .sysnote, .skin-preview[data-mao-ui-surface~="systemSize"] .sysnote{font-size:var(--mao-ui-surface-system-size)!important}
+#p-chat[data-mao-ui-surface~="quoteColor"] :is(.quoted-message,.quote-draft>span), .skin-preview[data-mao-ui-surface~="quoteColor"] :is(.quoted-message,.quote-draft>span){color:var(--mao-ui-surface-quote-color)!important}
+#p-chat[data-mao-ui-surface~="quoteBg"] :is(.quoted-message,.quote-draft>span), .skin-preview[data-mao-ui-surface~="quoteBg"] :is(.quoted-message,.quote-draft>span){background-color:var(--mao-ui-surface-quote-bg)!important}
+#p-chat[data-mao-ui-surface~="quoteBorder"] :is(.quoted-message,.quote-draft>span), .skin-preview[data-mao-ui-surface~="quoteBorder"] :is(.quoted-message,.quote-draft>span){border-left-color:var(--mao-ui-surface-quote-border)!important}
+#p-chat[data-mao-ui-surface~="quoteSize"] :is(.quoted-message,.quote-draft>span), .skin-preview[data-mao-ui-surface~="quoteSize"] :is(.quoted-message,.quote-draft>span){font-size:var(--mao-ui-surface-quote-size)!important}
+#matrix[data-mao-ui-surface~="menuBg"] .overlay-content, #overlay[data-mao-ui-surface~="menuBg"]:has(#r12Menu) .overlay-content, .skin-preview[data-mao-ui-surface~="menuBg"] .skin-menu-preview .overlay-content{background-color:var(--mao-ui-surface-menu-bg)!important}
+#matrix[data-mao-ui-surface~="menuText"] :is(.matrix-grid button,.sysheader,#r12Menu button), #overlay[data-mao-ui-surface~="menuText"]:has(#r12Menu) :is(.matrix-grid button,.sysheader,#r12Menu button), .skin-preview[data-mao-ui-surface~="menuText"] .skin-menu-preview :is(.matrix-grid button,.sysheader,#r12Menu button){color:var(--mao-ui-surface-menu-text)!important}
+#matrix[data-mao-ui-surface~="menuDivider"] :is(.matrix-grid button,.sysheader,#r12Menu button), #overlay[data-mao-ui-surface~="menuDivider"]:has(#r12Menu) :is(.matrix-grid button,.sysheader,#r12Menu button), .skin-preview[data-mao-ui-surface~="menuDivider"] .skin-menu-preview :is(.matrix-grid button,.sysheader,#r12Menu button){border-color:var(--mao-ui-surface-menu-divider)!important}
+#p-home[data-mao-ui-surface~="listAvatarSide"] .conversation .portrait,
+.skin-preview[data-mao-ui-surface~="listAvatarSide"] .skin-list-preview .conversation .portrait{order:var(--mao-ui-surface-list-avatar-side)}
+#p-chat[data-mao-ui-surface~="statusSize"] .status[data-mao-ui-label]::before,.skin-preview[data-mao-ui-surface~="statusSize"] .status[data-mao-ui-label]::before{font-size:var(--mao-ui-surface-status-size)!important}
+#p-chat[data-mao-ui-surface~="statusColor"] .status[data-mao-ui-label]::before,.skin-preview[data-mao-ui-surface~="statusColor"] .status[data-mao-ui-label]::before{color:var(--mao-ui-surface-status-color)!important}
+/* A translucent conversation row must not reveal inert swipe commands through it.
+   The existing swiped state still exposes the real action buttons unchanged. */
+#p-home[data-mao-ui-surface~="listRowBg"] .archive-swipe:not(.swiped) .swipe-actions{visibility:hidden}
+#p-home[data-mao-ui-surface~="listOuterBg"],.skin-preview[data-mao-ui-surface~="listOuterBg"] .skin-list-preview{background-color:var(--mao-ui-surface-list-outer-bg)!important}
+#p-home[data-mao-ui-surface~="listHeaderText"] .rootnav button,.skin-preview[data-mao-ui-surface~="listHeaderText"] .rootnav{color:var(--mao-ui-surface-list-header-text)!important}
+#p-home[data-mao-ui-surface~="listNameColor"] .conversation .name,.skin-preview[data-mao-ui-surface~="listNameColor"] .skin-list-preview .conversation .name{color:var(--mao-ui-surface-list-name-color)!important}
+#p-home[data-mao-ui-surface~="listPreviewColor"] .conversation .preview,.skin-preview[data-mao-ui-surface~="listPreviewColor"] .skin-list-preview .conversation .preview{color:var(--mao-ui-surface-list-preview-color)!important}
+#p-home[data-mao-ui-surface~="listTimeColor"] .conversation .time,.skin-preview[data-mao-ui-surface~="listTimeColor"] .skin-list-preview .conversation .time{color:var(--mao-ui-surface-list-time-color)!important}
+#p-home[data-mao-ui-surface~="listFooterBg"] .music-bar,.skin-preview[data-mao-ui-surface~="listFooterBg"] .skin-preview-music{background-color:var(--mao-ui-surface-list-footer-bg)!important}
+#p-home[data-mao-ui-surface~="listFooterText"] :is(.music-bar .mb-name,.music-bar .mb-time,.lyric-float,.r21-desktop-return),.skin-preview[data-mao-ui-surface~="listFooterText"] .skin-preview-music{color:var(--mao-ui-surface-list-footer-text)!important}
+#p-home[data-mao-ui-surface~="listDividerColor"] :is(.conversation-list,.archive-swipe),.skin-preview[data-mao-ui-surface~="listDividerColor"] .skin-list-preview .conversation{border-color:var(--mao-ui-surface-list-divider-color)!important}
