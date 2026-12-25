@@ -4004,7 +4004,7 @@
           if (data) {
             page.dataset.r4ChatBgApplied = '1';
             page.classList.add('r3-wallpaper-active');
-            page.style.backgroundImage = 'linear-gradient(rgba(247,247,247,.79),rgba(247,247,247,.79)),url("' + data + '")';
+            page.style.backgroundImage = 'linear-gradient(rgba(247,247,247,var(--mao-chat-wallpaper-wash,.24)),rgba(247,247,247,var(--mao-chat-wallpaper-wash,.24))),url("' + data + '")';
           } else if (page.dataset.r4ChatBgApplied === '1') {
             delete page.dataset.r4ChatBgApplied;
             page.classList.remove('r3-wallpaper-active');
