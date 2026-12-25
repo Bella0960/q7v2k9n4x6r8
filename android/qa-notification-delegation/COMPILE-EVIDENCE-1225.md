@@ -1,0 +1,9 @@
+# Native notification display compile evidence 2026-12-25
+Source candidate 32ed9f2704c0d7cb07e1391acea3caf5e13f5d09, no production or QA release.
+
+- All three Java source files compiled at Java 17 source/target with actual Android SDK 36 android.jar (Google platform-36_r02.zip SHA-1 2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576 verified) and official Android Browser Helper 2.8.0/browser 1.10.0/core 1.17.0, official AndroidX and Kotlin compile dependencies. Generated R symbol was a synthetic compilation stub, not a resource merge.
+- Javac had no errors; expected warning about system modules / source target and old-API deprecation. All 17 standalone JVM text cases and source-only manifest/scope checks passed again.
+- This is real Java SDK compilation, NOT an AGP/Gradle build, app installation, provider/OS notification, or network-delivery test. No APK was built/signed; no new push, AI call, domain binding, service account or database action occurred.
+- Android browser-generated notification origin is not controlled by the website. TWA supported provider + verified existing QA package association required, no ordinary-browser fallback. Existing direct-launch version previously exited on vivo. Actual APK signing requires matching private signing material; do not guess or replace the cert. If provider unavailable, continue in-app messages; a free vendor-native push adapter requires platform-specific availability and separate validation.
+- iOS/iPadOS 16.4+ installed web app remains a separate real-device acceptance; MAO manifest label staged in the preceding web candidate. Do not treat a display-mode match or permission flag as proof that the source is absent.
+- User's condition is all supported system notification display surfaces: visible MAO, role name, body, no origin/URL. Only verified routes may qualify; source-only results are not publishable full acceptance.
