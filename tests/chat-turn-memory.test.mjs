@@ -60,6 +60,7 @@ test('default off; enabled canonical completed turn writes scoped, pending extra
   {content:'already remembered',sourceRoleId:'role',accountId:'A'});
  f.enable();f.run();await f.flush();assert.equal(f.calls.length,1);
  assert.deepEqual(JSON.parse(f.calls[0].user),{user_message:msg.text,assistant_reply:reply.text,existing_memories:['already remembered']});
+ assert.match(f.calls[0].system,/我=角色（assistant），绝不是用户/);
  const row=f.saved.at(-1);assert.equal(row.accountId,'A');assert.equal(row.sourceRoleId,'role');
  assert.equal(row.source,'daily-summary');assert.equal(row.status,'pending');assert.equal(row.category,'plot');assert.deepEqual(JSON.stringify(row.evidence.map(e=>e.id)),JSON.stringify(['u1','r1']));
  f.run();await f.flush();assert.equal(f.calls.length,1);

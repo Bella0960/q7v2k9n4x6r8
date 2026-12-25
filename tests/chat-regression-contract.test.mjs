@@ -2167,13 +2167,15 @@ test('MAo uses the cat as its installed app icon and ships no bundled rabbit/cat
   assert.equal(manifest.name, 'MAO');
   assert.equal(manifest.short_name, 'MAO');
   assert.ok(manifest.icons.every(icon => !icon.src.includes('mao-bunny')), 'official manifest icons must not reference the retired bunny');
-  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-192.png' && icon.sizes === '192x192' && icon.purpose === 'any'));
-  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-512.png' && icon.sizes === '512x512' && icon.purpose === 'any'));
-  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-maskable-512.png' && icon.sizes === '512x512' && icon.purpose === 'maskable'));
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-launcher-cat-192.png' && icon.sizes === '192x192' && icon.purpose === 'any'));
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-launcher-cat-512.png' && icon.sizes === '512x512' && icon.purpose === 'any'));
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-launcher-cat-maskable-512.png' && icon.sizes === '512x512' && icon.purpose === 'maskable'));
 
+  assert.ok(manifest.icons.some(icon=>icon.src==='./assets/mao-launcher-cat.svg'&&icon.sizes==='any'&&icon.type==='image/svg+xml'));
+  assert.ok(manifest.shortcuts.every(s=>s.icons.every(icon=>icon.src==='./assets/mao-launcher-cat-192.png')));
   assert.ok(homePage.includes('<title>MAo</title>'));
   assert.match(homePage, /name="apple-mobile-web-app-title" content="MAO"/);
-  assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-cat-192.png'));
+  assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-launcher-cat-192.png'));
 
   for (const asset of ['avatar-bunny.svg', 'avatar-cat.svg', 'avatar-cat-dark.svg', 'mao-bunny-192.png', 'mao-bunny-512.png']) {
     assert.equal(existsSync(resolve(root, 'assets', asset)), false, 'retired animal avatar asset must be removed: ' + asset);
@@ -2183,9 +2185,9 @@ test('MAo uses the cat as its installed app icon and ships no bundled rabbit/cat
   assert.equal((profileEditor.match(/data-avatar-src="gray"/g) || []).length, 1);
   assert.match(profileEditor, /var AVATAR_PRESET_DATA = \{gray:"data:image\/svg\+xml/);
   assert.match(profileEditor, /isRetiredBuiltinAvatar\(avatarUrl\)/);
-  assert.ok(serviceWorker.includes('./assets/mao-cat-192.png'));
-  assert.ok(serviceWorker.includes('./assets/mao-cat-512.png'));
-  assert.ok(serviceWorker.includes('./assets/mao-cat-maskable-512.png'));
+  assert.ok(serviceWorker.includes('./assets/mao-launcher-cat-192.png'));
+  assert.ok(serviceWorker.includes('./assets/mao-launcher-cat-512.png'));
+  assert.ok(serviceWorker.includes('./assets/mao-launcher-cat-maskable-512.png'));
 });
 
 

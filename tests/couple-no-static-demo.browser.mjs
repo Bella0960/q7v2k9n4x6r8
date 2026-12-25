@@ -32,8 +32,17 @@ try{
  await b.locator('.info-text > div:last-child').tap();await b.locator('.add-todo').tap();await b.locator('#newWishText').fill('角色A真实心愿');await b.locator('#saveNewWish').tap();
  await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_bucket_fixture-role')||'[]').some(x=>x.text==='角色A真实心愿'));
  await b.locator('.todo-item',{hasText:'角色A真实心愿'}).tap();await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_bucket_fixture-role')||'[]').some(x=>x.text==='角色A真实心愿'&&x.done));
+ const archive=b.locator('.couple-archive-tools');
+ await archive.locator('[data-archive-kind=moments] summary').tap();await archive.getByLabel('记录值得记住的事').fill('合成回忆A');await archive.getByText('[ SAVE MEMORY ]',{exact:true}).tap();
+ await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_moments_fixture-role')||'[]').some(x=>x.text==='合成回忆A'));
+ await archive.locator('[data-archive-kind=whispers] summary').tap();await archive.getByLabel('我的悄悄话（本地记录，不发聊天）').fill('合成悄悄话A');await archive.getByText('[ SAVE WHISPER ]',{exact:true}).tap();
+ await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_msgs_fixture-role')||'[]').some(x=>x.text==='合成悄悄话A'&&x.who==='me'));
+ await archive.locator('[data-archive-kind=checkin] summary').tap();await archive.getByText('[ CHECK IN ]',{exact:true}).tap();assert.equal(await archive.getByText('[ CHECK IN ]',{exact:true}).isDisabled(),true);
+ await archive.locator('[data-archive-kind=mood] summary').tap();await archive.getByLabel('我的心情',{exact:true}).fill('合成心情A');await archive.getByText('[ SAVE MOOD ]',{exact:true}).tap();
+ assert.equal(await b.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('maoer_couple_mood_fixture-role')||'{}')).at(-1)[0]),'合成心情A');
+ assert.equal(await b.evaluate(()=>localStorage.getItem('chat_history_fixture-role')),null);
  const beforeRoleA=await b.evaluate(()=>localStorage.getItem('maoer_couple_bucket_fixture-role'));
- await b.goto(server.origin+'/couple/couple.html?id='+roleB);await b.waitForFunction(()=>window.__maoCoupleAdapterReady===true);await b.locator('.info-text > div:last-child').tap();assert.equal(await b.locator('.todo-item',{hasText:'角色A真实心愿'}).count(),0);
+ await b.goto(server.origin+'/couple/couple.html?id='+roleB);await b.waitForFunction(()=>window.__maoCoupleAdapterReady===true);await b.locator('.info-text > div:last-child').tap();assert.equal(await b.locator('.todo-item',{hasText:'角色A真实心愿'}).count(),0);assert.doesNotMatch(await b.locator('.drawer-content').textContent(),/合成回忆A|合成悄悄话A|合成心情A/);
  await b.locator('.add-todo').tap();await b.locator('#newWishText').fill('角色B真实心愿');await b.locator('#saveNewWish').tap();await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_bucket_fixture-role-b')||'[]').some(x=>x.text==='角色B真实心愿'&&!x.done));
  assert.deepEqual(await b.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),previewKeys),oldBytes);
  assert.equal(await b.evaluate(()=>localStorage.getItem('maoer_couple_bucket_fixture-role')),beforeRoleA);

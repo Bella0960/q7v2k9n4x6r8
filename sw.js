@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v327';
+const CACHE_NAME = 'phone-app-pwa-v328';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -222,7 +222,11 @@ const APP_SHELL = [
   './assets/icon-512.png',
   './assets/mao-cat-192.png',
   './assets/mao-cat-512.png',
-  './assets/mao-cat-maskable-512.png'
+  './assets/mao-cat-maskable-512.png',
+  './assets/mao-launcher-cat-192.png',
+  './assets/mao-launcher-cat-512.png',
+  './assets/mao-launcher-cat-maskable-512.png',
+  './assets/mao-launcher-cat.svg'
 ];
 
 // Protected HTML must reach the server's session gate, even if a stale
