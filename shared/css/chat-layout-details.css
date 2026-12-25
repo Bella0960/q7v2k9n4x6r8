@@ -68,6 +68,7 @@
 /* New optional unified outline only; original bubble and gesture targets stay unchanged. */
 :is(#p-chat,#vbPreview,.mao-market-contour-preview) [data-ml-contour]{
   position:relative!important;isolation:isolate;overflow:visible!important;
+  width:fit-content;max-width:100%;min-width:0;
   background-color:transparent!important;border-color:transparent!important;
 }
 :is(#p-chat,#vbPreview,.mao-market-contour-preview) [data-ml-contour]::before{display:none!important}
