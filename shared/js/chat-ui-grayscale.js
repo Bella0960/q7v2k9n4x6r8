@@ -5,7 +5,7 @@
   var key = 'mao_chat_ui_grayscale';
   var screen = document.currentScript && document.currentScript.getAttribute('data-mao-chat-surface');
   var phone = document.getElementById('phone');
-  if (!phone || (screen !== 'r21' && screen !== 'home' && screen !== 'diary')) return;
+  if (!phone || (screen !== 'r21' && screen !== 'home')) return;
   var button = null;
   phone.setAttribute('data-mao-chat-gray-surface', screen);
 
@@ -77,5 +77,4 @@
   global.addEventListener('pageshow', paint);
   global.addEventListener('focus', paint);
   global.addEventListener('storage', paint);
-  global.addEventListener('mao:chat-gray-change', paint);
 })(window);
