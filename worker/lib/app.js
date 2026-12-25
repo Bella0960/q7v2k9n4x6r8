@@ -1,4 +1,5 @@
 import { FOREIGN_VOICE_LICENSE_VERSION, FOREIGN_VOICE_LICENSE_STATUS } from './foreign-voice-license.js';
+import { trialScope, trialDispatchIdentity, trialAuthorized, trialPreparationAllowed, TRIAL_PREFIX } from './qa-ai-trial.js';
 import { createAccountAuth } from './account-auth.js';
 import { createMaoSocial } from './mao-social.js';
 import { createMaoSocialPush } from './mao-social-push.js';
@@ -331,7 +332,7 @@ export async function dispatchPendingOutboundPushes({
 
   const mockScope={userId:env.MAO_QA_MOCK_ACCOUNT_ID,deviceId:env.MAO_QA_MOCK_DEVICE_ID,characterId:env.MAO_QA_MOCK_CHARACTER_ID,runId:env.MAO_QA_MOCK_RUN_ID};
   const candidates = store.listOutboundPushCandidates({ now: timestamp, limit,
-    qaMockScope:qaMockAllowed(env,mockScope.userId,mockScope.deviceId,mockScope.characterId)?mockScope:null });
+    qaMockScope:qaMockAllowed(env,mockScope.userId,mockScope.deviceId,mockScope.characterId)?mockScope:null, qaAiScope:trialScope(env,timestamp) });
   const summary = {
     configured: true,
     attempted: 0,
@@ -360,6 +361,7 @@ export async function dispatchPendingOutboundPushes({
       candidate.target_account_id, candidate.character_id, candidate.device_id, revision)[0];
     }
     const qaMock = String(candidate.server_message_id).startsWith('qa_mock_');
+    const qaAi = String(candidate.server_message_id).startsWith(TRIAL_PREFIX);
     function mockIdentity() {
       if (candidate.source_device_id!==candidate.device_id) return null;
       const task=store.getActivity(String(candidate.server_message_id).slice('qa_mock_'.length));
@@ -370,6 +372,7 @@ export async function dispatchPendingOutboundPushes({
     }
     function canSend() {
       if (!store.isActivePushSubscription(candidate.subscription_id, candidate.device_id)) return false;
+      if (qaAi) return Boolean(trialDispatchIdentity(store,env,candidate,clock));
       if (qaMock) { const identity=mockIdentity(); return Boolean(identity && qaMockLocallyAuthorized(store,env,identity,clock())); }
       if (revision == null) return true;
       if (candidate.source_device_id !== candidate.device_id || !backgroundIdentityConfigured(env)) return false;
@@ -379,6 +382,7 @@ export async function dispatchPendingOutboundPushes({
       ));
     }
     async function authorizeSend() {
+      if (qaAi) { const scope=trialDispatchIdentity(store,env,candidate,clock); return Boolean(scope && await trialAuthorized(store,env,scope,clock)); }
       if (qaMock) { const identity=mockIdentity(); return Boolean(identity && await verifyQaMockAuthorization(store,env,identity,clock)); }
       if (revision == null) return true;
       const context = cloudConsent();
@@ -1285,7 +1289,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         ...(cloudRoleGenerationConfigured ? ['cloud_model_generation_not_verified'] : ['server_model_credentials_missing']),
         ...(contextVersionReady ? [] : ['context_version_unavailable'])
       ],
-      note: cloudRoleGenerationConfigured ? '已配置独立云端角色生成。只有你在角色云端消息页手动填写、确认的简介可以用于一条问候；不上传聊天正文或本机 API Key。实际服务商和真机送达仍需确认。' : '独立云端模型或后台身份/调度尚未配置。页面关闭后不会调用本机 API；可以单独使用免费通知测试，不会调用 AI。'
+      note: cloudRoleGenerationConfigured ? '已配置独立云端角色生成。只有你在角色云端消息页手动填写、确认的简介可以用于一条问候；不上传聊天正文或本机 API Key。实际服务商和真机送达仍需确认。' : '独立云端模型、免费硬限确认或后台身份/调度尚未配置。仅保存简介不会生成消息；可以单独使用免费通知测试，不会调用 AI。'
     });
   }
 
@@ -1352,8 +1356,12 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       throw new ApiError(403, 'CLOUD_CONTEXT_UNAVAILABLE', '当前会话不能授权云端角色运行');
     }
     const body = method === 'PUT' ? await readJsonBody(request) : null;
-    if(method==='PUT'&&typeof body?.description==='string'&&body.description.trim()&&(!cloudRoleExecutorConfigured(env)||!readActivityExecutionConfig(env)||!readPresenceConfig(env))){
-      throw new ApiError(503,'CLOUD_ROLE_EXECUTOR_UNAVAILABLE','独立云端模型或后台调度尚未配置，简介未上传');
+    const positiveContext=method==='PUT'&&typeof body?.description==='string'&&Boolean(body.description.trim());
+    const preparation=()=>trialPreparationAllowed(store,env,{userId:device.user_id,deviceId:device.id,characterId,sessionId:session.session_id,body},now());
+    const normalConfigured=()=>cloudRoleExecutorConfigured(env)&&Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env));
+    const maySetContext=()=>normalConfigured()||(env.MAO_QA_AI_TRIAL==='true'?Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env))&&preparation():body?.autoDaily!==true);
+    if(positiveContext&&!maySetContext()){
+      throw new ApiError(503,'CLOUD_ROLE_EXECUTOR_UNAVAILABLE','独立云端模型或后台调度尚未配置，未开启每日问候；可仅保存简介');
     }
     if (method === 'PUT' && typeof body?.description === 'string' && body.description.trim() &&
         !(await verifyBackgroundAccountDeviceSession({ store, env, accountId: device.user_id,
@@ -1364,6 +1372,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       if (!store.isActiveAccountDeviceSession(device.user_id, device.id, session.session_id, now())) {
         throw new ApiError(401, 'LOGIN_REQUIRED', '登录状态已变化');
       }
+      if(positiveContext&&!maySetContext())throw new ApiError(409,'AUTHORIZATION_CHANGED','云端角色授权已变化，简介未上传');
       const row = store.exec('SELECT * FROM cloud_role_context WHERE account_id=? AND character_id=?',
         device.user_id, characterId)[0];
       const revision = row?.revision ?? 0;
@@ -1382,6 +1391,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         throw new ApiError(400, 'INVALID_CLOUD_CONTEXT', '只允许同步角色简介、版本及授权状态');
       }
       const autoDaily=!!description&&body.autoDaily===true;
+      if(autoDaily&&(store.getUserAutonomy(device.user_id)?.enabled!==1||store.getCharacterAutonomy(device.user_id,characterId)?.enabled!==1))throw new ApiError(403,'AUTONOMY_NOT_AUTHORIZED','请单独开启该角色的主动联系授权');
       if (revision !== body.baseRevision) {
         if (revision === body.baseRevision + 1 && row.role_description === description &&
             row.device_id === device.id && row.session_id === session.session_id &&
@@ -1642,7 +1652,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const characterEnabled = characterAutonomy?.enabled == null
       ? globalAutonomy?.enabled === 1
       : characterAutonomy.enabled === 1;
-    if (globalAutonomy?.enabled !== 1 || !characterEnabled) {
+    if (globalAutonomy?.enabled !== 1 || !characterEnabled || (cloudOnly&&characterAutonomy?.enabled!==1)) {
       throw new ApiError(403, 'AUTONOMY_NOT_AUTHORIZED', '当前账号或角色尚未授权自主活动');
     }
 
@@ -1672,7 +1682,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       cloudContextRevision=row.revision;
       const latest=store.exec('SELECT revision,context_version,session_id,role_description FROM cloud_role_context WHERE account_id=? AND character_id=? AND device_id=?',userId,characterId,device.id)[0];
       const versionNow=store.getCharacterContextVersion(userId,characterId);
-      if(store.getUserAutonomy(userId)?.enabled!==1||store.getCharacterAutonomy(userId,characterId)?.enabled===0||!latest?.role_description||latest.revision!==cloudContextRevision||latest.context_version!==contextVersion||latest.session_id!==session.session_id||versionNow?.version!==contextVersion||versionNow.updated_by_device_id!==device.id||!store.isActiveAccountDeviceSession(userId,device.id,session.session_id,now())){
+      if(store.getUserAutonomy(userId)?.enabled!==1||store.getCharacterAutonomy(userId,characterId)?.enabled!==1||!latest?.role_description||latest.revision!==cloudContextRevision||latest.context_version!==contextVersion||latest.session_id!==session.session_id||versionNow?.version!==contextVersion||versionNow.updated_by_device_id!==device.id||!store.isActiveAccountDeviceSession(userId,device.id,session.session_id,now())){
         throw new ApiError(409,'AUTHORIZATION_CHANGED','授权或角色上下文已变化，未安排问候');
       }
     }
@@ -1700,7 +1710,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       characterId,
       kind: 'contact',
       scheduledAt: timestamp,
-      maxAttempts: config.maxAttempts,
+      maxAttempts: cloudOnly ? 1 : config.maxAttempts,
       payload: { contextVersion, sourceDeviceId: device.id, ...(cloudOnly ? {cloudContextRevision} : {}) },
       dedupeKey,
       now: timestamp,

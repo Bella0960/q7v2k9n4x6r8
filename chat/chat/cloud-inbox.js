@@ -67,7 +67,7 @@ async function refreshConsentState(){
   if(!knownRole()||!cloud._internal.readDevice()){consentState.textContent='尚未连接该角色的云端授权。';return;}
   try{
     const [readiness,consent]=await Promise.all([api('/api/autonomy/readiness'),api(role+'/cloud-context')]);
-    consentState.textContent=(consent.enabled?(consent.ownedByCurrentSession?'该角色已授权有限简介。':'该角色有旧设备或会话授权，必须重新确认。'):'该角色尚未授权云端简介。')+(readiness.cloudRoleGenerationConfigured?' 独立云端模型配置已接入，仍需实际送达验收。':' 未配置独立云端生成；可使用免费通知测试。');
+    consentState.textContent=(consent.enabled?(consent.ownedByCurrentSession?'该角色已授权有限简介。':'该角色有旧设备或会话授权，必须重新确认。'):'该角色尚未授权云端简介。')+(readiness.cloudRoleGenerationConfigured?' 独立云端模型配置已接入，仍需实际送达验收。':' 云端生成尚未启用；可仅保存简介或使用免费通知测试。');
     if(!draftTouched&&consent.ownedByCurrentSession&&typeof consent.description==='string')descriptionField.value=consent.description;
     if(!dailyTouched)dailyField.checked=consent.ownedByCurrentSession&&consent.autoDaily===true;
     if(consent.autoDaily&&consent.ownedByCurrentSession)consentState.textContent+=' 每日问候已开启。';
@@ -130,10 +130,10 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
       if (!description || description.length>1000 || data.get('start') === data.get('end')) throw new Error('请填写简介和有效时段');
       await enroll();
       const readiness=await api('/api/autonomy/readiness');
-      if (!readiness.cloudRoleGenerationConfigured) throw new Error('独立云端模型或后台调度尚未配置，简介未上传，也未安排问候。可以从设置发送免费测试消息。');
+      if ((queueNow||data.get('autoDaily')==='on')&&!readiness.cloudRoleGenerationConfigured) throw new Error('云端免费模型尚未启用；如仅保存简介，请取消每日问候并选择仅保存授权。');
       if (!readiness.globalAutonomyEnabled) throw new Error('请先在设置的云端推送中开启全局主动联系授权；本次未上传简介。');
       const rolePermission=await api(autonomy);
-      if(rolePermission.enabled===false)throw new Error('该角色的主动联系已关闭，请先在设置中单独开启；本次未上传简介。');
+      if(rolePermission.enabled!==true&&(queueNow||data.get('autoDaily')==='on'))throw new Error('该角色的主动联系已关闭，请先在设置中单独开启；本次未上传简介。');
       const current = await api(role + '/cloud-context');
       const existingSchedule=await api(role+'/schedule');
       await api(role + '/schedule', 'PUT', {
@@ -144,7 +144,7 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
       try{
         const { version } = await api(role + '/context-version', 'POST', { eventId: nonce() });
         await api(role + '/cloud-context', 'PUT', { baseRevision: current.revision, contextVersion: version, description, autoDaily:data.get('autoDaily')==='on' });summarySaved=true;
-        if(!queueNow){status.textContent='角色云端授权已保存。没有立即调用模型。';return;}
+        if(!queueNow){status.textContent='角色云端简介已保存。没有安排立即问候，也没有立即调用模型。';return;}
         const queued = await api(autonomy + '/cloud-contact', 'POST', { contextVersion: version });
         if (!queued.queued) throw new Error('云端未确认排队');
         status.textContent = '问候已排队。你可以关闭网页。';

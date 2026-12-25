@@ -1,11 +1,12 @@
-import { runTick, nextRetryAt } from './scheduler.js';
+import { executeQaAiTrial, TRIAL_MODEL } from './qa-ai-trial.js';
+import { runTick } from './scheduler.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 
 export function cloudRoleExecutorConfigured(env = {}) {
-  return env.MAO_CLOUD_ROLE_EXECUTOR === 'true' &&
+  return env.MAO_QA_AI_TRIAL !== 'true' && env.MAO_CLOUD_ROLE_EXECUTOR === 'true' && env.MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED === 'true' &&
     backgroundIdentityConfigured(env) &&
     typeof env.AI?.run === 'function' && typeof env.MAO_CLOUD_ROLE_MODEL === 'string' &&
-    env.MAO_CLOUD_ROLE_MODEL.startsWith('@cf/');
+    env.MAO_CLOUD_ROLE_MODEL === TRIAL_MODEL;
 }
 
 const DAY=86400000;
@@ -21,7 +22,7 @@ function queueDailyContacts(store, timestamp, limit) {
     JOIN mao_account_sessions s ON s.id=c.session_id AND s.account_id=p.account_id AND s.revoked_at IS NULL AND s.expires_at>?
     JOIN character_context_versions v ON v.user_id=p.account_id AND v.character_id=p.character_id AND v.updated_by_device_id=c.device_id
     JOIN character_schedules z ON z.user_id=p.account_id AND z.character_id=p.character_id
-    WHERE p.next_due_at<=? AND c.role_description!='' AND COALESCE(a.enabled,1)=1
+    WHERE p.next_due_at<=? AND c.role_description!='' AND a.enabled=1
     ORDER BY p.next_due_at,p.account_id,p.character_id LIMIT ?`,timestamp,timestamp,limit);
   for(const row of due)store.transaction(()=>{
     // At most one pending daily job per role, and three outstanding/attempted
@@ -36,7 +37,7 @@ function queueDailyContacts(store, timestamp, limit) {
       AND (q.status IN('waiting','retry','running') OR (q.attempt_count>0 AND q.updated_at>?))`,row.account_id,timestamp-DAY)[0].n;
     if(cap>=3){store.exec('UPDATE cloud_role_daily_policy SET next_due_at=? WHERE account_id=? AND character_id=? AND consent_revision=?',timestamp+60*60000,row.account_id,row.character_id,row.consent_revision);return;}
     const latest=store.getCharacterContextVersion(row.account_id,row.character_id);
-    if(!latest||latest.updated_by_device_id!==row.device_id||store.getUserAutonomy(row.account_id)?.enabled!==1||store.getCharacterAutonomy(row.account_id,row.character_id)?.enabled===0)return;
+    if(!latest||latest.updated_by_device_id!==row.device_id||store.getUserAutonomy(row.account_id)?.enabled!==1||store.getCharacterAutonomy(row.account_id,row.character_id)?.enabled!==1)return;
     const previous=store.exec(`SELECT MAX(q.updated_at) at FROM activity_queue q JOIN devices d ON d.id=q.device_id WHERE d.user_id=? AND q.character_id=? AND q.result_server_message_id IS NOT NULL AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NOT NULL ELSE 0 END`,row.account_id,row.character_id)[0]?.at;
     if(previous!=null&&Number(previous)>timestamp-DAY){store.exec('UPDATE cloud_role_daily_policy SET next_due_at=? WHERE account_id=? AND character_id=? AND consent_revision=?',Number(previous)+DAY,row.account_id,row.character_id,row.consent_revision);return;}
     // Consent covers the same manually reviewed description; the version is
@@ -51,6 +52,7 @@ function queueDailyContacts(store, timestamp, limit) {
 }
 
 export async function executeCloudTick({ store, env, now = Date.now, config, policy }) {
+  if (env.MAO_QA_AI_TRIAL === 'true') return executeQaAiTrial({store,env,now,config,policy});
   const enabled = cloudRoleExecutorConfigured(env);
   const owner = 'cloud:' + crypto.randomUUID();
   if(enabled&&Number.isSafeInteger(config?.tickLimit)&&config.tickLimit>0&&config.tickLimit<=50)queueDailyContacts(store,now(),config.tickLimit);
@@ -59,7 +61,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
     const row = store.exec(`SELECT * FROM cloud_role_context
       WHERE account_id=? AND character_id=? AND device_id=? AND role_description!=''`,
     task.user_id, task.character_id, task.device_id)[0];
-    if (!row || !store.isActiveAccountDeviceSession(row.account_id, row.device_id, row.session_id, now())) return null;
+    if (!row || store.getUserAutonomy(row.account_id)?.enabled!==1 || store.getCharacterAutonomy(row.account_id,row.character_id)?.enabled!==1 || !store.isActiveAccountDeviceSession(row.account_id, row.device_id, row.session_id, now())) return null;
     let payload;
     try { payload = JSON.parse(task.payload_json); } catch { return null; }
     // Only explicit, revision-bound cloud jobs may consume the cloud model.
@@ -107,10 +109,26 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
         continue;
       }
       let taskPayload=JSON.parse(task.payload_json);
-      if(taskPayload.cloudDaily===true){
-        const marked=store.exec(`UPDATE cloud_role_daily_policy SET last_attempt_at=?,next_due_at=MAX(next_due_at,?) WHERE account_id=? AND character_id=? AND consent_revision=? AND (last_attempt_at IS NULL OR last_attempt_at<=?) RETURNING consent_revision`,now(),now()+DAY,snapshot.account_id,snapshot.character_id,snapshot.revision,now()-DAY)[0];
-        if(!marked){denied=true;throw Error('daily_consent_changed');}
-      }
+      // Reserve every cost-bearing attempt, even a timeout or invalid answer.
+      // One durable transaction, no await between reservation and model call.
+      const reserved=store.transaction(()=>{
+        const stamp=now(),current=store.getActivity(task.id);
+        if(!valid()||current?.status!=='running'||current.locked_by!==owner||current.attempt_count!==1||current.locked_until<=stamp)return false;
+        const row=store.exec(`INSERT INTO execution_log(id,device_id,kind,status,reason_code,detail_json,duration_ms,created_at)
+          SELECT ?,?,'cloud_role_model','started','budget_reserved',?,0,?
+          WHERE (SELECT COUNT(*) FROM execution_log WHERE kind='cloud_role_model' AND status='started' AND created_at>?)<20
+          AND (SELECT COUNT(*) FROM execution_log WHERE kind='cloud_role_model' AND status='started' AND created_at>? AND CASE WHEN json_valid(detail_json) THEN json_extract(detail_json,'$.accountId') END=?)<3
+          AND (SELECT COUNT(*) FROM execution_log WHERE kind='cloud_role_model' AND status='started' AND created_at>? AND CASE WHEN json_valid(detail_json) THEN json_extract(detail_json,'$.accountId') END=? AND CASE WHEN json_valid(detail_json) THEN json_extract(detail_json,'$.roleId') END=?)<1
+          ON CONFLICT(id) DO NOTHING RETURNING id`,
+          'cloud-model-attempt-v1:'+task.id,task.device_id,JSON.stringify({accountId:task.user_id,roleId:task.character_id}),stamp,stamp-DAY,stamp-DAY,task.user_id,stamp-DAY,task.user_id,task.character_id)[0];
+        if(!row)return false;
+        if(taskPayload.cloudDaily===true){
+          const marked=store.exec(`UPDATE cloud_role_daily_policy SET last_attempt_at=?,next_due_at=MAX(next_due_at,?) WHERE account_id=? AND character_id=? AND consent_revision=? AND (last_attempt_at IS NULL OR last_attempt_at<=?) RETURNING consent_revision`,stamp,stamp+DAY,snapshot.account_id,snapshot.character_id,snapshot.revision,stamp-DAY)[0];
+          if(!marked)throw Error('daily_consent_changed');
+        }
+        return true;
+      });
+      if(!reserved){denied=true;throw Error('model_budget_unavailable');}
       const output = await env.AI.run(env.MAO_CLOUD_ROLE_MODEL, {
         messages: [
           { role: 'system', content: 'Write one short fictional character check-in in the reviewed character definition: match their distinctive voice and language. Respect their temperament and boundaries; do not invent previous conversations or recent events. Keep it age-appropriate. No links, personal requests, or pressure to reply.' },
@@ -133,7 +151,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
       const timestamp = now();
       store.failActivity({
         id: task.id, owner, attemptCount: task.attempt_count, now: timestamp,
-        nextAttemptAt: !denied && valid() ? nextRetryAt({ now: timestamp, attemptCount: task.attempt_count, retryBackoffMs: config.retryBackoffMs, maxAttempts: task.max_attempts }) : null
+        nextAttemptAt: null
       });
     }
   }

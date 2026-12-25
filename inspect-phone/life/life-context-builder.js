@@ -66,9 +66,15 @@ function callReader(storage, name, args = []) {
   }
 }
 
+function scopeVisible(item, roleId, accountId) {
+  return !!item && !item.hidden && !item.hiddenInV21 && !item.deleted && !item.recalled &&
+    !item.privateRoleId && !['private','role_only','hidden'].includes(item.visibility) &&
+    [item.accountId,item.ownerAccountId].every(v=>v==null||String(v)===String(accountId)) &&
+    [item.roleId,item.characterId,item.sourceRoleId].every(v=>v==null||String(v)===String(roleId));
+}
 function messageText(message) {
   if (!message || typeof message !== 'object') return '';
-  if (message.type === 'recalled' || message.isError || message.sendFailed) return '';
+  if (message.type === 'recalled' || message.isError || message.sendFailed || message.error || message.synthetic || message.status==='failed') return '';
   return clip(message.text || message.content || message.desc || '', 500);
 }
 
@@ -135,7 +141,7 @@ export class LifeContextBuilder {
     if (typeof custom === 'function') {
       try {
         const value = custom(this.roleId);
-        return { items: asArray(value), warning: null };
+        return { items: asArray(value).filter(item=>typeof item==='string'||scopeVisible(item,this.roleId,this.accountId)&&!['pending','rejected'].includes(item.status)), warning: null };
       } catch (error) {
         return { items: [], warning: { source: kind, code: error?.code || 'READ_FAILED' } };
       }
@@ -143,8 +149,7 @@ export class LifeContextBuilder {
     if (kind === 'longTerm') {
       const result = callReader(this.storage, 'getMemories', [this.roleId]);
       if (result.ok) return { items: asArray(result.value).filter(item =>
-        (!item?.ownerAccountId || item.ownerAccountId === this.accountId) &&
-        (!item?.roleId || String(item.roleId) === this.roleId)), warning: null };
+        scopeVisible(item,this.roleId,this.accountId)&&!['pending','rejected'].includes(item.status)), warning: null };
       if (result.error?.code === 'NOT_FOUND') return { items: [], warning: null };
       return { items: [], warning: { source: 'longTermMemory', code: result.error?.code || 'READ_FAILED' } };
     }
@@ -162,6 +167,7 @@ export class LifeContextBuilder {
       return { items: [], warning: { source: 'recentChat', code: result.error?.code || 'READ_FAILED' } };
     }
     const messages = asArray(result.value)
+      .filter(message=>scopeVisible(message,this.roleId,this.accountId))
       .slice(-this.limits.chatMessages)
       .map(message => ({
         role: roleLabel(message),

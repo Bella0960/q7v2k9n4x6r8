@@ -417,3 +417,19 @@ test('reject mixed roots and stale concurrent mutations without overwriting newe
   assert.throws(()=>repository.read(),{code:'EVENT_SCOPE_MISMATCH'});
   assert.equal(repository.exportRaw(),raw);
 });
+
+test('显式今日生活生成并发只调用一次；许可撤销在提交前保留旧历史', async()=>{
+  const {repository,events,state,time}=services();
+  const contextBuilder=new LifeContextBuilder({roleId:'role-a',accountId:'MAO-TEST0000000001',role:{id:'role-a',name:'小林'},repository});
+  let requests=0,active=true,release,started;
+  const began=new Promise(r=>started=r);
+  const pending=new Promise(r=>release=r);
+  const generation=new LifeGenerationService({repository,eventService:events,stateService:state,contextBuilder,clock:time.now,requester:async()=>{requests++;started();await pending;return validPlan();}});
+  const before=repository.exportRaw();
+  const a=generation.generateDailyIfDue({isActive:()=>active}),b=generation.generateDailyIfDue({isActive:()=>active});
+  await began;active=false;release();
+  const results=await Promise.allSettled([a,b]);
+  assert.equal(requests,1);assert.equal(results[0].status,'rejected');
+  assert.ok(results[1].status==='rejected'||results[1].value?.skipped===true&&results[1].value?.reason==='inactive');
+  assert.equal(repository.exportRaw(),before);
+});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { executeCloudTick } from '../worker/lib/cloud-role-executor.js';
+import { executeCloudTick, cloudRoleExecutorConfigured } from '../worker/lib/cloud-role-executor.js';
 import { applyMigrations } from '../worker/lib/migrations.js';
 import { createStore } from '../worker/lib/store.js';
 
@@ -19,6 +19,8 @@ test('server claims a consented role task once and refuses generation after sess
     VALUES('session',?,'token',?,?,?)`, account, timestamp, timestamp + 300000, timestamp);
   exec("INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at) VALUES('device','hash',?,?,?)",
     account, timestamp, timestamp);
+  const fixtureStore=createStore(exec);
+  await fixtureStore.setUserAutonomy(account,true,timestamp,'device');await fixtureStore.setCharacterAutonomy(account,'role',true,timestamp,'device');
   exec("INSERT INTO cloud_role_context VALUES (?,'role',1,2,'device','session','Fictional guide')", account);
   const enqueue = id => exec(`INSERT INTO activity_queue
     (id,device_id,character_id,scheduled_at,payload_json,created_at,updated_at)
@@ -31,7 +33,7 @@ test('server claims a consented role task once and refuses generation after sess
     config: { leaseMs: 60000, tickLimit: 4, retryBackoffMs: [1000] },
     policy: () => ({ autonomyAllowed: true, characterState: 'active' }),
     env: {
-      MAO_CLOUD_ROLE_EXECUTOR: 'true', MAO_CLOUD_ROLE_MODEL: '@cf/test-model',
+      MAO_CLOUD_ROLE_EXECUTOR: 'true', MAO_CLOUD_ROLE_MODEL: '@cf/ibm-granite/granite-4.0-h-micro', MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED:'true',
       AI: { async run(_model, payload) {
         calls++;
         assert.equal(payload.messages[1].content, 'Fictional guide');
@@ -53,7 +55,7 @@ test('server claims a consented role task once and refuses generation after sess
 });
 
 import { createHarness, fullEnv } from './fixtures/admin-cloud-harness.mjs';
-const providerEnv=extra=>fullEnv({MAO_CLOUD_ROLE_EXECUTOR:'true',MAO_CLOUD_ROLE_MODEL:'@cf/synthetic',AI:{async run(){return {response:'synthetic'};}},...extra});
+const providerEnv=extra=>fullEnv({MAO_CLOUD_ROLE_EXECUTOR:'true',MAO_CLOUD_ROLE_MODEL:'@cf/ibm-granite/granite-4.0-h-micro',MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED:'true',AI:{async run(){return {response:'synthetic'};}},...extra});
 async function apiFixture(t,env){
   const h=createHarness({env});t.after(()=>h.db.close());
   const user=await h.createActiveUser('cloud_role_user');
@@ -61,6 +63,7 @@ async function apiFixture(t,env){
   const call=(path,method='GET',body)=>h.call(path,{...user,headers:{'x-device-auth':id+'.'+secret},method,body});
   const enrollment=await call('/api/devices/register','POST',{deviceId:id,secret});assert.ok([200,201].includes(enrollment.status),enrollment.text);
   await call('/api/autonomy/global','PUT',{enabled:true});
+  await call('/api/autonomy/characters/role','PUT',{enabled:true});
   const version=(await call('/api/characters/role/context-version','POST',{eventId:'event_abcdefghijklmnop'})).json.version;
   return {h,user,id,secret,call,version};
 }
@@ -79,11 +82,13 @@ test('real router enforces configured provider, revision-bound explicit cloud jo
   const noQueue=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version});assert.equal(noQueue.status,409);
   assert.equal(h.exec('SELECT count(*) n FROM outbound_messages')[0].n,0);
 });
-test('missing model does not upload selected role description or pretend queued',async t=>{
+test('missing model permits explicit save only but does not queue or enable daily generation',async t=>{
   const {h,call,version}=await apiFixture(t,fullEnv());
   assert.equal((await call('/api/autonomy/readiness')).json.cloudRoleGenerationConfigured,false);
-  const r=await call('/api/characters/role/cloud-context','PUT',{description:'never saved',baseRevision:0,contextVersion:version});assert.equal(r.status,503,r.text);
-  assert.equal(h.exec('SELECT count(*) n FROM cloud_role_context')[0].n,0);
+  const r=await call('/api/characters/role/cloud-context','PUT',{description:'reviewed saved only',baseRevision:0,contextVersion:version,autoDaily:false});assert.equal(r.status,200,r.text);
+  assert.equal(h.exec('SELECT count(*) n FROM cloud_role_context')[0].n,1);
+  const blocked=await call('/api/characters/role/cloud-context','PUT',{description:'not activated',baseRevision:1,contextVersion:version,autoDaily:true});assert.equal(blocked.status,503,blocked.text);
+  assert.equal(h.exec('SELECT count(*) n FROM cloud_role_daily_policy')[0].n,0);
   assert.equal((await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version})).status,503);
   assert.equal(h.exec('SELECT count(*) n FROM activity_queue')[0].n,0);
 });
@@ -93,6 +98,7 @@ test('cloud tick skips blocked local-only backlog and serializes different roles
   await call('/api/characters/role/cloud-context','PUT',{description:'Fictional guide',baseRevision:0,contextVersion:version});
   const first=(await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version})).json.activityId;
   assert.ok(first);
+  await call('/api/autonomy/characters/role2','PUT',{enabled:true});
   const version2=(await call('/api/characters/role2/context-version','POST',{eventId:'event_role2_abcdefghijklmnop'})).json.version;
   await call('/api/characters/role2/cloud-context','PUT',{description:'Fictional second',baseRevision:0,contextVersion:version2});
   const second=(await call('/api/autonomy/characters/role2/cloud-contact','POST',{contextVersion:version2})).json.activityId;assert.ok(second);
@@ -128,6 +134,7 @@ test('daily contact account cap permits at most three scheduled tasks, with no m
   const DAY=86400000,{h,call}=await apiFixture(t,providerEnv());
   for(let i=1;i<=4;i++){
     const id='daily-'+i;
+    await call('/api/autonomy/characters/'+id,'PUT',{enabled:true});
     await call('/api/characters/'+id+'/schedule','PUT',{timeZone:'UTC',schedule:{active:[{start:'00:00',end:'24:00'}]}});
     const v=(await call('/api/characters/'+id+'/context-version','POST',{eventId:'daily_event_abcdefghijklmnop'+i})).json.version;
     const x=await call('/api/characters/'+id+'/cloud-context','PUT',{description:'Daily fictional guide '+i,baseRevision:0,contextVersion:v,autoDaily:true});assert.equal(x.status,200,x.text);
@@ -167,4 +174,23 @@ test('actual worker tick passes one advancing clock into executor and schedule g
   assert.match(route,/const clock = \(\) => Date\.now\(\)/);
   assert.equal((route.match(/now: clock/g)||[]).length,2);
   assert.doesNotMatch(route,/now: \(\) => timestamp/);
+});
+
+test('normal cloud generation requires actual free-plan attestation and the exact allowed model',()=>{
+ const env=providerEnv();assert.equal(cloudRoleExecutorConfigured(env),true);
+ for(const patch of [{MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED:''},{MAO_CLOUD_ROLE_MODEL:'@cf/other'},{MAO_CLOUD_ROLE_EXECUTOR:'false'},{MAO_QA_AI_TRIAL:'true'}])assert.equal(cloudRoleExecutorConfigured({...env,...patch}),false);
+});
+test('manual generation failure permanently reserves per-role budget across new consent versions and device restart',async t=>{
+ const {h,call,version}=await apiFixture(t,providerEnv());
+ const first=await call('/api/characters/role/cloud-context','PUT',{description:'Reviewed first',baseRevision:0,contextVersion:version});assert.equal(first.status,200,first.text);
+ const q=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:version});assert.equal(q.status,200,q.text);
+ let calls=0;const env={...h.env,AI:{async run(){calls++;throw Error('fixture model failed');}}};
+ const tick=()=>executeCloudTick({store:h.store,env,now:()=>h.clock.t,config:{leaseMs:60000,tickLimit:10,retryBackoffMs:[1000]},policy:()=>({autonomyAllowed:true,characterState:'active'})});
+ await tick();assert.equal(calls,1);assert.equal(h.exec("SELECT count(*) n FROM execution_log WHERE kind='cloud_role_model'")[0].n,1);
+ assert.equal(h.store.getActivity(q.json.activityId).status,'failed');
+ h.clock.t+=16*60000;
+ const v=(await call('/api/characters/role/context-version','POST',{eventId:'new_event_abcdefghijklmnop'})).json.version;
+ const changed=await call('/api/characters/role/cloud-context','PUT',{description:'Reviewed changed',baseRevision:1,contextVersion:v});assert.equal(changed.status,200,changed.text);
+ const second=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:v});assert.equal(second.status,200,second.text);
+ await Promise.all([tick(),tick()]);assert.equal(calls,1);assert.equal(h.exec('SELECT count(*) n FROM outbound_messages')[0].n,0);
 });

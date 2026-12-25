@@ -42,7 +42,7 @@ const workerOptions = {
     VAPID_PRIVATE_KEY: (await crypto.subtle.exportKey('jwk', vapid.privateKey)).d,
     VAPID_SUBJECT: 'mailto:fixture@example.com',
     DEVICE_SECRET_PEPPER: 'local-fixture-pepper'.repeat(3),
-    MAO_CLOUD_ROLE_EXECUTOR: 'true', MAO_CLOUD_ROLE_MODEL: '@cf/synthetic-fixture',
+    MAO_CLOUD_ROLE_EXECUTOR: 'true', MAO_CLOUD_ROLE_MODEL: '@cf/ibm-granite/granite-4.0-h-micro', MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED:'true',
     MAOMAO_QA_MOCK_CONTACT: 'true',
     MAO_QA_MOCK_ACCOUNT_ID:'MAO-CLOUDROLE0001', MAO_QA_MOCK_DEVICE_ID:'fixture_device_001',
     MAO_QA_MOCK_CHARACTER_ID:'test-role', MAO_QA_MOCK_RUN_ID:'fixture_mock_run_001',
@@ -116,6 +116,7 @@ try {
   ({deviceId,secret}=await page.evaluate(()=>JSON.parse(localStorage.getItem('cloud_device_v1'))));
   assert.equal((await call(role+'/cloud-context')).enabled,false);
   await call('/api/autonomy/global','PUT',{enabled:true});
+  await call('/api/autonomy/characters/test-role','PUT',{enabled:true});
   await page.getByRole('button',{name:'开启并安排一条问候'}).click();
   await page.getByText('问候已排队。你可以关闭网页。').waitFor({ timeout: 12000 });
   ({ deviceId, secret } = await page.evaluate(() => JSON.parse(localStorage.getItem('cloud_device_v1'))));
@@ -222,12 +223,13 @@ try {
   if (delegated) { await page.locator('#sync').click();await page.getByText('这是一条免费的云端联系测试消息。',{exact:true}).waitFor(); }
   const dailyInbox=new URL('/chat/chat/cloud-inbox.html?id=test-role-daily',base).href;
   await page.goto(dailyInbox);
+  await call('/api/autonomy/characters/test-role-daily','PUT',{enabled:true});
   await page.getByRole('button',{name:'带入本机人设草稿'}).click();
   assert.equal(await page.locator('[name=description]').inputValue(),'Reviewed fictional daily guide');
   await page.locator('[name=start]').fill(hour(-2));await page.locator('[name=end]').fill(hour(2));
   await page.locator('[name=autoDaily]').check();
   await page.getByRole('button',{name:'仅保存授权'}).click();
-  await page.getByText('角色云端授权已保存。没有立即调用模型。').waitFor();
+  await page.getByText('角色云端简介已保存。没有安排立即问候，也没有立即调用模型。').waitFor();
   assert.equal((await call('/fixture-state')).modelCalls,1);
   assert.equal((await call('/api/characters/test-role-daily/cloud-context')).autoDaily,true);
   await page.close();assert.equal(context.pages().length,0);
@@ -252,6 +254,7 @@ try {
     assert.equal((await consent.json()).error.code,'SOCIAL_PUSH_NOT_ENABLED');
     await call('/fixture-age');
     await page.goto(new URL('/chat/chat/cloud-inbox.html?id=test-role-revoked', base).href);
+    await call('/api/autonomy/characters/test-role-revoked','PUT',{enabled:true});
     await page.locator('[name=description]').fill('Another fictional guide');
     await page.locator('[name=start]').fill(hour(-2));
     await page.locator('[name=end]').fill(hour(2));
