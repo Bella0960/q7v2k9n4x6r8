@@ -2232,6 +2232,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     </div>
   </div>
 
+<script src="../../shared/js/chat-time-settings.js"></script>
 <script src="../../shared/js/sound-system.js"></script>
 <script>
   // ================= 基础数据（与 chat-detail.html 同一套 localStorage 约定） =================
@@ -3788,6 +3789,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   var tcDraftMode = 'real'; // 抽屉打开期间的临时选择，点保存才落盘
 
   function readTimeConfig() {
+    if (window.MaoChatTimeSettings) return window.MaoChatTimeSettings.read(roleId);
     try {
       var raw = localStorage.getItem(TC_KEY);
       if (raw) {
@@ -3850,9 +3852,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
         return;
       }
       var data = { mode: tcDraftMode, virtualTimeStr: virtualStr };
-      try {
-        localStorage.setItem(TC_KEY, JSON.stringify(data));
-      } catch (e) {
+      if (!window.MaoChatTimeSettings || !window.MaoChatTimeSettings.save(roleId,tcDraftMode,virtualStr)) {
         showToast('保存失败，请重试');
         return;
       }
