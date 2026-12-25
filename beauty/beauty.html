@@ -2698,13 +2698,14 @@ window.addEventListener('pageshow',renderList);
     var scope=currentScope, globalScope=scope==='global',type=globalScope?'global':'role',id=globalScope?'':scope,account=window.__MAO_ACCOUNT_SCOPE__,button=document.getElementById('btnLeft');
     if(!confirm(globalScope?'恢复当前全局气泡初始样式？已保存预设、壁纸、其他组件和素材均保留。':'恢复当前角色初始气泡（跟随全局）？已保存预设不删除。'))return;
     resetPending=true;button.disabled=true;
-    function sameScope(){return currentScope===scope&&window.__MAO_ACCOUNT_SCOPE__===account&&account?.ready===true;}
+    function sameScope(){return currentScope===scope&&window.__MAO_ACCOUNT_SCOPE__===account&&(!account||account.ready===true);}
     try{
       if(!sameScope())throw Error('账号或应用范围尚未就绪');
       var raw=localStorage.getItem('maomao_theme_market_builtin_v1'),marker=raw?JSON.parse(raw):null;
       if(marker&&(!Array.isArray(marker.entries)||marker.v!==1))throw Error('当前商城样式记录需要检查，未修改原样式');
       var local=marker?.entries.find(function(r){return r&&r.type===type&&r.id===id;});
       if(local){
+        if(account?.ready!==true)throw Error('商城账号尚未就绪，请稍后重试');
         var api=await resetMarketPackage();if(!sameScope())throw Error('应用范围已切换，本次恢复取消');
         var result=local.mode==='pink'?await api.stopMarketBuiltin(type,id):await api.switchMarketBubble(type,id,null);
         if(!result.ok)throw Error(result.error||'原商城样式未恢复');
