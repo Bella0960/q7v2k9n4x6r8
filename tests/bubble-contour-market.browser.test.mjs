@@ -28,6 +28,8 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('marke
    await page.setViewportSize({width,height:844});
    const layout=await page.locator('#chatStream [data-ml-contour]').evaluateAll(nodes=>nodes.map(b=>({body:b.getBoundingClientRect().width,svg:b.querySelector('svg').getBoundingClientRect().width,path:b.querySelector('path').getAttribute('d'),outer:b.querySelector('path').getAttribute('stroke'),inner:b.querySelectorAll('path')[1].getAttribute('stroke'),alpha:b.querySelector('path').getAttribute('fill-opacity')})));
    assert.equal(layout.length,2);for(const x of layout){assert.ok(x.svg>x.body&&x.path.includes(' C ')&&x.path.endsWith(' Z'));assert.notEqual(x.outer,x.inner);assert.ok(Number(x.alpha)>0&&Number(x.alpha)<1);}
+   assert.ok(layout[0].body<layout[1].body,'short bubble follows content rather than fixed long width');
+   const tight=await page.locator('#chatStream [data-ml-contour]').first().evaluate(b=>{const node=Array.from(b.childNodes).find(n=>n.nodeType===3&&n.textContent.trim());if(!node)return null;const range=document.createRange();range.selectNodeContents(node);const text=range.getBoundingClientRect();const style=getComputedStyle(b);return {extra:b.getBoundingClientRect().width-text.width,expected:parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+parseFloat(style.borderLeftWidth)+parseFloat(style.borderRightWidth)}});assert.ok(tight&&Math.abs(tight.extra-tight.expected)<=3,'one-line bubble fits text and equal padding '+JSON.stringify(tight));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
   await page.setViewportSize({width:390,height:844});
