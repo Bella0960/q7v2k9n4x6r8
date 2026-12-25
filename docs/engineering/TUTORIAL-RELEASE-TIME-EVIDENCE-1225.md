@@ -42,3 +42,9 @@ Times are Beijing time (UTC+8), rounded down to the actual minute. They identify
 | beta-chat-interface-skin-1225 | 2026-12-25 03:12 | bc2846149d1bb4ddc518d6e6e2065c580626346f | 51646542126 | passed |
 | beta-beauty-workbench-1223 | 2026-12-25 02:15 | 2100bce44c13c9054fbefa288036e71666435554 | 51638418209 | passed |
 | beta-beauty-desktop-1223 | 2026-12-25 02:15 | 2100bce44c13c9054fbefa288036e71666435554 | 51638418209 | passed |
+
+| beta-couple-archive-1225 | 2026-12-25 19:59 | c4f25b7f328cbb747f0540d262a5742095794314 | 51778123758 | passed, independent online exact source |
+| beta-memory-role-perspective-1225 | 2026-12-25 19:59 | c4f25b7f328cbb747f0540d262a5742095794314 | 51778123758 | passed, independent online exact source |
+| beta-launcher-cat-1225 | 2026-12-25 19:59 | c4f25b7f328cbb747f0540d262a5742095794314 | 51778123758 | passed, independent online exact source |
+
+The final three entries correspond to verified changes in the candidate source (not a prior tutorial snapshot), deployed 11:59:02 UTC with 100% rollout and successful controller origin checks. The tutorial build that presents these notices is a later candidate, not the release described by the notices.
