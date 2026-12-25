@@ -915,6 +915,9 @@
       var s = readJSON(settingStorageKey(id), {});
       s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
       if (window.MaoChatTimeSettings) s.timeAwareness = window.MaoChatTimeSettings.read(id).label;
+      if (typeof s.autoCall !== 'boolean') s.autoCall = localStorage.getItem('chat_auto_call_' + id) === 'true';
+      if (typeof s.followUp !== 'boolean') s.followUp = localStorage.getItem('chat_followup_enabled_' + id) === 'true';
+      if (typeof s.roleAutoInteract !== 'boolean') s.roleAutoInteract = localStorage.getItem('chat_auto_interact_' + id) === 'true';
       return s;
     }
     function r4Bool(raw, key, def) { return raw[key] === undefined ? !!def : !!raw[key]; }
@@ -980,7 +983,7 @@
       window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: 'textSnow', value: value } }));
     }
     window.v21R4Toggle = function (id, key, def) {
-      if (key === 'roleThoughtDisplay') { var owner=activeConversation(); if (!owner || owner.type !== 'role' || String(owner.id) !== String(id)) return; }
+      if (key === 'roleThoughtDisplay' || key === 'autoCall' || key === 'followUp' || key === 'roleAutoInteract') { var owner=activeConversation(); if (!owner || owner.type !== 'role' || String(owner.id) !== String(id)) return; }
       var saved = r4SettingsRaw(id);
       saved[key] = !r4Bool(saved, key, def);
       if (!writeJSON(settingStorageKey(id), saved)) { toast('设置保存失败'); return; }
@@ -1365,6 +1368,7 @@
         tg('followUp', false, '03', '自然追问') +
         tg('autoCommentMoments', false, '04', '自动评论我的动态') +
         tg('roleAutoInteract', false, '05', '角色自动互动') +
+        rowHtml('06', '查看时刻', '[ VIEW ]', "go('moments')") +
         pk('moments', '开启', '07', '时刻', ['开启', '关闭']));
       var f07 = folderHtml('07', '聊天工具', 'TOOLS',
         rowHtml('01', '足迹', '[ VIEW ]', 'window.v21R4Footprints(\'' + idJs + '\')') +

@@ -2547,7 +2547,7 @@
       mute: raw.mute === true,
       blocked: raw.blocked === true,
       autoChat: raw.autoChat === true,
-      autoCall: raw.autoCall === true,
+      autoCall: typeof raw.autoCall === 'boolean' ? raw.autoCall : global.localStorage.getItem('chat_auto_call_' + id) === 'true',
       callMode: String(raw.callMode || global.localStorage.getItem('chat_call_mode_' + id) || '跟随全局设置'),
       roleThoughtDisplay: raw.roleThoughtDisplay === true,
       walletRead: raw.walletRead === true
@@ -3155,7 +3155,7 @@
     return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
   }
 
-  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment', 'poke', 'set_poke_suffix', 'chat_typo', 'chat_recall'];
+  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment', 'poke', 'set_poke_suffix', 'chat_typo', 'chat_recall', 'moment_interact'];
 
   function actionJournal(conversationId, entry) {
     try {
@@ -3431,8 +3431,9 @@
       // Simulated voice accepts only strict JSON on a standalone line, never quoted examples.
       var obj;
       var humanDetail = hint === 'chat_typo' || hint === 'chat_recall';
-      if ((hint === 'poke' || hint === 'set_poke_suffix' || humanDetail) && !isBarePoke(start, end)) return false;
-      if (hint === 'voice' || hint === 'poke' || hint === 'set_poke_suffix' || humanDetail) {
+      var momentInteraction = hint === 'moment_interact';
+      if ((hint === 'poke' || hint === 'set_poke_suffix' || humanDetail || momentInteraction) && !isBarePoke(start, end)) return false;
+      if (hint === 'voice' || hint === 'poke' || hint === 'set_poke_suffix' || humanDetail || momentInteraction) {
         var before = source.slice(source.lastIndexOf('\n', start - 1) + 1, start);
         var nextLine = source.indexOf('\n', end);
         var after = source.slice(end, nextLine < 0 ? source.length : nextLine);
@@ -4117,6 +4118,19 @@
           : [generationCid, actionSource.mid]) : null;
       var explicitMoment = !!(explicitPlan && !explicitPlan.invalid && explicitPlan.type === 'moment');
       var mayPost = !!(actionKey && !group && (explicitMoment || canAutoPostMoment(generationCid)));
+      // This opt-in is an optional side effect of the current model reply, not
+      // a scheduled model request. Only signed-in, foreground normal role turns.
+      var momentInteractionAPI=global.MomentsChatAction, interactionOpts=null, interactionTargets=[];
+      if(!group&&actionKey&&!regenTarget&&!options.autoChat&&!options.groupFollowup&&!options.retryMid&&
+        !avatarPlan&&!couplePlan&&!explicitPlan&&!receiptTarget&&momentInteractionAPI&&momentInteractionAPI.roleInteractionCandidates){
+        interactionOpts={scope:global.__MAO_ACCOUNT_SCOPE__,accountId:generationAccountId,roleId:generationCid,
+          storage:global.localStorage,getCharacters:characters,owns:function(){
+            return current===conversation&&accountIdNow()===generationAccountId&&
+              !global.document.hidden&&!NS.chatSettings(generationCid).blocked&&!!findCharacter(generationCid);
+          }};
+        interactionTargets=momentInteractionAPI.roleInteractionCandidates(interactionOpts);
+        if(interactionTargets.length)context.system+='\n\n'+momentInteractionAPI.roleInteractionPrompt(interactionTargets);
+      }
       var allowProactiveCall = !regenTarget && global.localStorage.getItem('call_ai_initiate') === 'true' &&
         global.localStorage.getItem('call_dnd') !== 'true';
       var allowExplicitCall = explicitPlan && explicitPlan.type === 'call' && !explicitPlan.invalid &&
@@ -4254,9 +4268,14 @@
       }
       var extraction = extractActionWires(rawFullText);
       var humanWires=extraction.actions.filter(humanDetailWire);
-      extraction.actions=extraction.actions.filter(function(item){return !humanDetailWire(item);});
-      var humanPlan=streamResult.ok&&mayHumanDetail&&humanWires.length===1&&extraction.actions.length===0
+      function interactionWire(item){return item&&item.wire&&String(item.wire.type||'').toLowerCase()==='moment_interact';}
+      var interactionWires=extraction.actions.filter(interactionWire);
+      extraction.actions=extraction.actions.filter(function(item){return !humanDetailWire(item)&&!interactionWire(item);});
+      var humanPlan=streamResult.ok&&mayHumanDetail&&humanWires.length===1&&interactionWires.length===0&&extraction.actions.length===0
         ? validateHumanChatDetail(humanWires[0].wire):null;
+      var interactionPlan=streamResult.ok&&interactionTargets.length&&interactionWires.length===1&&humanWires.length===0&&
+        extraction.actions.length===0&&String(extraction.text||'').trim()?momentInteractionAPI.validateRoleInteraction(interactionWires[0].wire):null;
+      var interactionTarget=interactionPlan&&interactionTargets.find(function(target){return target.postId===interactionPlan.postId;});
       if (avatarPlan && extraction.actions.length) avatarDecision.decision = 'none';
       if(couplePlan&&extraction.actions.length) coupleDecision.decision='none';
       function isRoleReceiptWire(item) {
@@ -4508,13 +4527,22 @@
             if (!allowInvite && !allowExplicitCall) throw Error('CALL_UNAVAILABLE');
             if (regenTarget || NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) throw Error('CALL_UNAVAILABLE');
             if (history.some(function (m) { return m && (m.inviteId === actionId || m.actionId === actionId); })) throw Error('DUPLICATE_ACTION');
+            var explicitInvite = !!(sel.source === 'explicit' || allowExplicitCall);
+            var shouldRing = explicitInvite || NS.chatSettings(generationCid).autoCall;
             var callMsg = { mid: uid('mid_'), role: 'assistant', type: 'text', text: '[通话邀请]', name: speakerName,
               time: replyMeta.time + ai, turnId: turnId, inviteId: actionId, actionId: actionId, senderName: speakerName };
+            // With per-role auto ringing disabled keep the real call card, not
+            // a hidden marker. Direct user commands still ring without this switch.
+            if (!shouldRing) {
+              callMsg.type = 'call'; callMsg.callId = 'invite_' + actionId;
+              callMsg.call = { type: act.callType, connected: false, duration: 0, text: '未接听' };
+              callMsg.text = '';
+            }
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
             replies.push(callMsg);
             hadActionSuccess = true;
-            pendingInvites.push({ conversation: conversation, callType: act.callType, actionId: actionId,
-              explicit: !!(sel.source === 'explicit' || allowExplicitCall) });
+            if (shouldRing) pendingInvites.push({ conversation: conversation, callType: act.callType, actionId: actionId,
+              explicit: explicitInvite });
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
           } else if (act.kind === 'moment') {
             if (group) throw Error('MOMENT_ROLE_ONLY');
@@ -4769,6 +4797,13 @@
         } else await appendMessages(generationCid, replies);
       }
       if(coupleIntent){try{if(await couplePolicy.finish(couplePlan,coupleIntent))renderedChatTail=null}catch(_){}}
+      // The chat response is durable first. A role interaction is optional;
+      // an unavailable/stale post never prevents delivery of ordinary chat.
+      if(interactionTarget&&interactionPlan&&!transactional&&replies.some(function(item){
+        return item&&item.role==='assistant'&&(!item.type||item.type==='text')&&String(item.text||'').trim();
+      })){
+        await momentInteractionAPI.commitRoleInteraction(interactionOpts,interactionTarget,interactionPlan);
+      }
       if(pendingPokeSuffix){
         var suffixSaved=saveOwnPokeSuffix(conversation,pokeSuffixRoleId,pokeSuffixScope,generationAccountId,pokeSuffixSnapshot,pendingPokeSuffix.suffix);
         actionJournal(generationCid,{actionId:pendingPokeSuffix.actionId,type:'set_poke_suffix',status:suffixSaved?'succeeded':'failed'});
@@ -4853,10 +4888,10 @@
         NS.inviteCall(conversation, inviteJob.callType, function () {
           return current === conversation && accountIdNow() === generationAccountId &&
             !NS.chatSettings(generationCid).blocked && !!findCharacter(generationCid);
-        }, function (kind) {
+        }, function (kind, suppressed) {
           return appendMessages(generationCid, [{ mid: uid('mid_'), role: 'assistant', type: 'call', time: Date.now(),
             callId: 'invite_' + String(inviteJob.actionId || ''), inviteId: String(inviteJob.actionId || ''),
-            call: { type: kind, connected: false, duration: 0, text: '已拒绝' } }]).then(function () {
+            call: { type: kind, connected: false, duration: 0, text: suppressed ? '未接听' : '已拒绝' } }]).then(function () {
             if (current === conversation) NS.refresh();
           });
         }, { explicit: inviteJob.explicit === true });

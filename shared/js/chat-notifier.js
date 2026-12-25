@@ -141,7 +141,17 @@
         return Array.isArray(arr) ? arr : [];
     }
     // 判断当前页面是不是某个会话的聊天详情页
+    function isR21Detail() {
+        return /\/chat\/v21\/r21\.html$/i.test(location.pathname);
+    }
     function currentDetailRoleId() {
+        if (isR21Detail()) {
+            var current = global.MaoV21Chat && global.MaoV21Chat.current && global.MaoV21Chat.current();
+            if (current && current.id != null) return String(current.id);
+            var query = new URLSearchParams(location.search);
+            // R21 is a detail document even before its role has hydrated.
+            return query.get('id') || query.get('chat') || '__r21__';
+        }
         if (location.pathname.replace(/\\/g, '/').toLowerCase().indexOf('chat-detail.html') === -1) return '';
         try {
             var p = new URLSearchParams(window.location.search);
@@ -925,7 +935,7 @@
     }
     function followUpMessages(history) {
         return (Array.isArray(history) ? history : []).filter(function (item) {
-            if (!item || item.silent || item.isError || item.role === 'system_error') return false;
+            if (!item || item.silent || item.isError || item.hiddenInV21 === true || item.inviteId || item.role === 'system_error') return false;
             if (item.type === 'group_private' || item.type === 'group_game_private' ||
                 item.visibility === 'private' || item.visibility === 'role_only') return false;
             if (item.role !== 'user' && item.role !== 'sent' && item.role !== 'assistant' && item.role !== 'received') return false;
@@ -959,7 +969,10 @@
         var memberId = String(lastAssistant && lastAssistant.memberId || '');
         if (!memberId || !group || !Array.isArray(group.members)) return null;
         var member = group.members.find(function (item) { return item && String(item.id) === memberId; });
-        if (!member) return null;
+        if (!member || member.isUser === true || member.type === 'user') return null;
+        var muted = typeof member.muted === 'boolean' ? member.muted :
+            typeof member.isMuted === 'boolean' ? member.isMuted : !!(member.meta && member.meta.muted === true);
+        if (muted && (!(Number(member.mutedUntil)>0) || Number(member.mutedUntil)>Date.now())) return null;
         var characters = readCharacters();
         var character = characters.find(function (item) { return item && String(item.id) === memberId; });
         return {
@@ -1069,19 +1082,37 @@
             lastUser: lastUser
         };
     }
+    function followUpRoleEnabled(scope, id) {
+        if (isR21Detail()) {
+            var runtime=global.MaoV21Chat, active=runtime&&runtime.current&&runtime.current();
+            if (!active || String(active.id)!==String(id) || (active.type==='group')!==(scope==='group')) return false;
+            if (runtime.isBusy && runtime.isBusy(id)) return false;
+            if (scope==='private' && runtime.chatSettings && runtime.chatSettings(id).blocked===true) return false;
+        }
+        if (getBlockedIds().indexOf(String(id))!==-1) return false;
+        if(scope==='private') {
+            var role=readCharacters().find(function(v){return v&&String(v.id)===String(id);});
+            var canonical=safeJsonParse(safeGet('v21_chat_settings_'+id));
+            return !!role && !(canonical&&canonical.blocked===true) &&
+                (canonical && typeof canonical.followUp==='boolean' ? canonical.followUp : safeGet('chat_followup_enabled_'+id)==='true');
+        }
+        var group=readGroups().find(function(v){return v&&String(v.id)===String(id);});
+        return !!(group&&group.settings&&group.settings.followUpEnabled===true&&group.settings.chatMode!=='offline' &&
+            group.userMembership!=='left' && group.userMembership!=='removed');
+    }
     function followUpContactList() {
         var contacts = buildContactIndex();
         var result = [];
         Object.keys(contacts).forEach(function (id) {
             var contact = contacts[id];
-            if (!contact) return;
+            if (!contact || !followUpRoleEnabled(contact.isGroup?'group':'private',id)) return;
             if (contact.isGroup) {
                 var group = readGroups().find(function (item) { return item && String(item.id) === String(id); });
                 if (!group || !group.settings || group.settings.followUpEnabled !== true || group.settings.chatMode === 'offline') return;
                 contact.group = group;
                 contact.relationship = 'friend';
                 result.push({ scope: 'group', contact: contact });
-            } else if (safeGet('chat_followup_enabled_' + id) === 'true') {
+            } else {
                 result.push({ scope: 'private', contact: contact });
             }
         });
@@ -1093,7 +1124,7 @@
         var role = scope === 'group' ? followUpRoleForGroup(contact.group, candidate.lastAssistant) : {
             id: contact.id, name: contact.name, persona: contact.persona || '', relationship: contact.relationship || '朋友'
         };
-        if (!role) {
+        if (!role || !followUpRoleEnabled(scope,contact.id)) {
             var missingRoleState = readFollowUpState(scope, contact.id);
             missingRoleState.dueAt = 0;
             saveFollowUpState(scope, contact.id, missingRoleState);
@@ -1126,7 +1157,7 @@
             role: 'user',
             content: '请根据上面的对话生成这一次追问。不要解释，只返回 JSON。'
         });
-        if (!scheduledAllowed(undefined,policy.stamp)) return;
+        if (!scheduledAllowed(undefined,policy.stamp) || !followUpRoleEnabled(scope,contact.id)) return;
         var result = await global.PhoneAPI.completeJSON({
             messages: messages,
             usageContext:{feature:'notification',roleId:role.id,conversationId:contact.id},
@@ -1155,15 +1186,16 @@
             return;
         }
 
-        if (scope === 'private' && safeGet('chat_followup_enabled_' + contact.id) !== 'true') return;
-        if (!scheduledAllowed(undefined,policy.stamp)) return;
+        if (!scheduledAllowed(undefined,policy.stamp) || !followUpRoleEnabled(scope,contact.id)) return;
         if (scope === 'group') {
             var currentGroup = readGroups().find(function (item) { return item && String(item.id) === String(contact.id); });
-            if (!currentGroup || !currentGroup.settings || currentGroup.settings.followUpEnabled !== true) return;
+            if (!followUpRoleForGroup(currentGroup,candidate.lastAssistant)) return;
         }
         var now = Date.now();
         var newMessage = {
             role: 'assistant',
+            mid: global.crypto&&typeof global.crypto.randomUUID==='function'?'followup_'+global.crypto.randomUUID():'followup_'+String(contact.id)+'_'+now+'_'+candidate.round,
+            type: 'text',
             text: content,
             time: now,
             voiceMode: 'online',
@@ -1176,15 +1208,20 @@
         var saved = await global.ChatHistoryAtomic.appendIf(contact.id, newMessage, function (freshHistory) {
             if (!scheduledAllowed(undefined,policy.stamp)) return false;
             if (global.document.visibilityState === 'hidden') return false;
-            if (scope === 'private' && safeGet('chat_followup_enabled_' + contact.id) !== 'true') return false;
+            if (!followUpRoleEnabled(scope,contact.id)) return false;
             if (scope === 'group') {
                 var group = readGroups().find(function (item) { return item && String(item.id) === String(contact.id); });
-                if (!group || !group.settings || group.settings.followUpEnabled !== true) return false;
+                if (!followUpRoleForGroup(group,candidate.lastAssistant)) return false;
             }
             var messages = followUpMessages(freshHistory);
             var last = messages[messages.length - 1];
+            // Rounds 2/3 use the previous follow-up as their real anchor. Match
+            // that exact round and content rather than rejecting every follow-up.
             if (!last || Number(last.time || last.timestamp) !== candidate.lastAssistantAt ||
-                last.proactiveFollowUp === true) return false;
+                (last.proactiveFollowUp===true)!==(candidate.lastAssistant.proactiveFollowUp===true) ||
+                (Number(last.followUpRound)||0)!==(Number(candidate.lastAssistant.followUpRound)||0) ||
+                String(last.mid||'')!==String(candidate.lastAssistant.mid||'') ||
+                String(last.text||last.content||'')!==String(candidate.lastAssistant.text||candidate.lastAssistant.content||'')) return false;
             var user = null;
             for (var i = messages.length - 1; i >= 0; i--) {
                 if (messages[i].role === 'user' || messages[i].role === 'sent') { user = messages[i]; break; }
@@ -1213,8 +1250,17 @@
         tick();
     }
     async function checkFollowUpTasks() {
-        if (!automaticStorageReady()) return;
-        if (!scheduledAllowed()) return;
+        if (!automaticStorageReady() || !scheduledAllowed() || followUpRequestPending || proactiveRequestPending ||
+            document.visibilityState==='hidden') return;
+        // Same-account Web Lock covers dependency loads and model request, not
+        // merely the later history write. Old storage lock remains crash guard.
+        var scope=global.__MAO_ACCOUNT_SCOPE__;
+        var account=scope&&typeof scope.accountId==='string'?scope.accountId:'legacy';
+        try { await global.navigator.locks.request('mao-followup-scheduler:'+account,{ifAvailable:true},async function(lock){
+            if(lock && automaticStorageReady() && scheduledAllowed()) await checkFollowUpTasksLocked();
+        }); } catch (_) { /* no request without a lock */ }
+    }
+    async function checkFollowUpTasksLocked() {
         if (followUpRequestPending || proactiveRequestPending || document.visibilityState === 'hidden') return;
         var now = Date.now();
         var lockAt = Number(safeGet(FOLLOW_UP_LOCK_KEY)) || 0;
@@ -1224,9 +1270,10 @@
         var ready = await ensureFollowUpDependencies();
         if (!ready || !(await ensureScheduledSources()) || !global.ChatFollowUpPolicy || !global.PhoneAPI ||
             typeof global.PhoneAPI.completeJSON !== 'function') return;
-        if (document.visibilityState === 'hidden') return;
+        if (document.visibilityState === 'hidden' || !automaticStorageReady() || !scheduledAllowed()) return;
         var candidates = [];
         enabled.forEach(function (entry) {
+            if (!followUpRoleEnabled(entry.scope,entry.contact.id)) return;
             var history = readAutomaticHistory(entry.contact.id);
             if (!history) return;
             var candidate = getFollowUpCandidate(entry.scope, entry.contact, history, Date.now());
@@ -1260,6 +1307,13 @@
         global.addEventListener('visibilitychange', function () {
             if (document.visibilityState === 'visible') checkFollowUpTasks();
         });
+        if(isR21Detail()){
+            global.addEventListener('mao:conversation-open',checkFollowUpTasks);
+            global.addEventListener('mao:chat-setting-change',function(event){
+                var d=event&&event.detail;
+                if(d&&(d.key==='followUp'||d.key==='followUpEnabled')&&d.value===true)checkFollowUpTasks();
+            });
+        }
     }
 
     function startProactiveScheduler() {
