@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {chromium,webkit,devices} from 'playwright';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const chatKey='mao_chat_ui_grayscale', bg='mao-diary-v19-preview-wallpaper';
+for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('diary background controls are independent of chat gray filter: '+name,{timeout:100000},async()=>{
+ const server=await startPwaBuiltServer();let browser;
+ try{
+  browser=await engine.launch(name==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
+  const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+  await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===server.origin?(u.pathname.startsWith('/api/')?r.fulfill({json:{ok:false}}):r.continue()):r.abort()});
+  const diary=await ctx.newPage(),chat=await ctx.newPage(),url=server.origin+'/diary/diary-v19-hidden-functions-v4.html';
+  await diary.goto(url);await diary.locator('#p-diary').waitFor({state:'visible'});
+  const home='#p-diary .diary-bg', filter=(selector)=>diary.locator(selector).evaluate(el=>getComputedStyle(el).filter);
+  const opacity=(selector)=>diary.locator(selector).evaluate(el=>Number(getComputedStyle(el).opacity));
+  const saved=()=>diary.evaluate(k=>JSON.parse(localStorage.getItem(k)),bg);
+  const goTools=async()=>{await diary.locator('#p-diary .quote .sub').click();await diary.locator('#d-tools').click();await diary.locator('#d-bg').click();await diary.locator('#d-bg-mono').waitFor({state:'visible'})};
+  await diary.evaluate(k=>localStorage.setItem(k,'0'),chatKey);
+  assert.match(await filter(home),/grayscale\(1\)/);assert.ok(Math.abs((await opacity(home))-.15)<.001);
+  await goTools();
+  const local=diary.locator('#d-bg-mono'),slider=diary.locator('#d-bg-opacity');
+  assert.equal(await local.getAttribute('aria-checked'),'true');
+  assert.equal(await slider.getAttribute('min'),'0');assert.equal(await slider.getAttribute('max'),'100');
+  await local.click();assert.equal(await local.getAttribute('aria-checked'),'false');assert.doesNotMatch(await filter('.d-wallpaper-sample i'),/grayscale\(1\)/);
+  await slider.fill('60');assert.ok(Math.abs((await opacity(home))-.6)<.001);assert.equal((await saved()).opacity,.6);
+  assert.equal(await diary.evaluate(k=>localStorage.getItem(k),chatKey),'0');
+  await diary.reload();await diary.locator('#p-diary').waitFor({state:'visible'});assert.ok(Math.abs((await opacity(home))-.6)<.001);assert.doesNotMatch(await filter(home),/grayscale\(1\)/);
+  // A real encoded colored image with existing metadata: preserve it on adjustments.
+  const original=await diary.evaluate(bg=>{const c=document.createElement('canvas');c.width=8;c.height=8;const g=c.getContext('2d');g.fillStyle='#dd2233';g.fillRect(0,0,4,8);g.fillStyle='#11aa55';g.fillRect(4,0,4,8);const v={image:c.toDataURL('image/jpeg'),opacity:.12,position:'top',zoom:1.1,mono:true};localStorage.setItem(bg,JSON.stringify(v));return v},bg);
+  await diary.reload();await diary.waitForFunction(()=>document.querySelector('#p-diary .diary-bg')?.classList.contains('d-custom-wallpaper'));
+  await goTools();await local.click();await slider.fill('0');
+  assert.equal(await opacity(home),0);assert.equal((await saved()).opacity,0);
+  assert.equal(await filter('.d-wallpaper-sample i'),'none');
+  assert.deepEqual(await saved(),{...original,opacity:0,mono:false});
+  await diary.reload();await diary.waitForFunction(()=>document.querySelector('#p-diary .diary-bg')?.classList.contains('d-custom-wallpaper'));assert.equal(await opacity(home),0);
+  await goTools();await slider.fill('100');assert.equal(await opacity(home),1);
+  for(const page of ['#p-diary','#p-diaryRead','#p-diaryCompose']){assert.equal(await filter(page+' .diary-bg'),'none');assert.equal(await opacity(page+' .diary-bg'),1);}
+  await diary.evaluate(()=>{localStorage.setItem('myProfile',JSON.stringify({nickname:'测试用户'}));localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'diary_gray_role',name:'测试角色',persona:'测试'}]));localStorage.setItem('chat_history_diary_gray_role','[]');});
+  await chat.goto(server.origin+'/chat/v21/r21.html?id=diary_gray_role&type=role');
+  await chat.waitForFunction(()=>typeof window.go==='function'&&document.querySelector('#p-me [aria-label="灰度滤镜"]'));
+  await chat.evaluate(()=>window.go('me'));await chat.locator('#p-me.active').waitFor();await chat.locator('#p-me .folder-head').filter({hasText:'个人功能'}).click();
+  const chatToggle=chat.getByRole('switch',{name:'灰度滤镜'});await chatToggle.click();
+  assert.equal(await chat.evaluate(k=>localStorage.getItem(k),chatKey),'1');
+  assert.equal(await local.getAttribute('aria-checked'),'false');assert.doesNotMatch(await filter(home),/grayscale\(1\)/);
+  await local.click();assert.match(await filter(home),/grayscale\(1\)/);await local.click();
+  assert.equal(await chat.evaluate(k=>localStorage.getItem(k),chatKey),'1');
+  assert.deepEqual(await saved(),{...original,opacity:1,mono:false});
+  await diary.locator('#d-bg-reset').click();assert.equal(await local.getAttribute('aria-checked'),'true');assert.ok(Math.abs((await opacity(home))-.15)<.001);assert.equal(await saved(),null);
+  await diary.locator('#diary-panel [data-close]').click();
+  await diary.locator('#p-diary .write-entry').click();
+  await diary.locator('#diaryTitle').fill('归档身份验收');
+  await diary.locator('#diaryBody').fill('这是自己的日记，而不是演示角色。');
+  await diary.locator('#p-diaryCompose .nav button:last-child').click();
+  await diary.locator('#p-diaryTimeline [data-read]').filter({hasText:'归档身份验收'}).click();
+  const author=diary.locator('#d-record-menu');
+  assert.match(await author.textContent(),/SELF|本人归档/);
+  assert.doesNotMatch(await author.textContent(),/UNA/i);
+  await author.click();await diary.locator('#d-edit').waitFor({state:'visible'});
+  await ctx.close();
+ }finally{if(browser)await browser.close();await server.close()}
+});
