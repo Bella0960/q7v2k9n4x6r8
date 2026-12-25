@@ -211,6 +211,10 @@ sections[0][5].unshift(['主题商城 · 底栏与返回横条','打开原有主
 sections[0][5].unshift(['桌面图标 · 原图轮廓与自定义形状','工作台 → 图标，在应用行点「REPLACE」并选择照片，再在原位打开的图标浮层选原图、方形、圆形或爱心，预览后保存。原图保留透明 PNG/WebP 的透明边缘，不替 JPG 抠图。已上传的图标可点该行「已自定义」调整，不必重传；批量上传则在预览内选「轮廓」再确认。轮廓随选中的图标收入作品和主题备份。','beta-desktop-icon-shapes-1223','../settings/settings.html?page=05&sub=icon-manager&workbench=1']);
 sections[0][5].unshift(['小说工坊 · 作品设定与章节策划','书架 → 点击作品标题进入作品管理，打开作品设定、故事资料库或章节策划台。可编辑人物、时间线、伏笔以及每章目标、情绪、线索与避雷；点 SAVE 写入同一部作品。创作页的 AI 续写会读取当前作品及本章已保存策划，不混入其他作品。','beta-novel-archive-plan']);
 
+sections[0][5].unshift(["情侣空间 · 双人档案怎么使用","桌面 → 情侣空间，点中间的 520DAYS 打开双人档案，展开「共同回忆」「悄悄话」「同频打卡」或「今日心情」。\n共同回忆填写内容后点 SAVE MEMORY 保存；悄悄话点 SAVE WHISPER，文字只记在本机档案，不会发到聊天。每天点一次 CHECK IN；心情可填写我的心情和 TA 的手动备注，再点 SAVE MOOD。\n这些是当前账号、角色的本地记录，不代表角色确认绑定，也不会自动生成 TA 的感受。粉灰流动背景不影响记录。","beta-couple-archive-1225","../couple/couple.html"]);
+sections[0][5].unshift(["记忆空间 · 修正旧回忆的人称","桌面 → 记忆空间，先选对应角色，找到有问题的那段回忆，点「记忆管理」→ 编辑。以角色的视角修改：这里的「我」是角色，你是对方；保留原本的时间、事件和约定。保存前仔细核对。\n修改后再打开编辑，可点「查看／恢复修改前原文」把原文填回编辑框，确认保存才恢复。该操作不需要调用 AI，也不会修改原聊天。新生成回忆已统一要求按角色第一人称叙述，仍可手工核对。","beta-memory-role-perspective-1225","../memory-space/memory-original-plus-v5.html"]);
+sections[0][5].unshift(["猫咪桌面图标","已去掉安装图标中额外的白色底座，保留原猫咪图案。系统可能缓存已安装的旧图标，真机外观仍待核对；不必为此卸载或清除聊天数据。","beta-launcher-cat-1225"]);
+
 const guideTopics = [
   ['apps','日记','diary','../diary/diary-v19-hidden-functions-v4.html',
    '点 WRITE 写日记，点右侧的 + 选择人物记录。打开已有日记，展开 NOTES，点 CHAR / NOTES，选角色后生成、编辑或删除角色留言。选择角色会切换留言列表。\n人物记录里可开启自动写作。再次打开日记时，当前聊天角色有对话才会自动写，两次至少相隔六小时。若还想让它阅读某篇日记，请在该篇留言中单独授权一次。生成会把相关文字发送至配置的 AI 服务。\n点首页引文下方小字，再点 TOOLS 导出或导入含照片的 JSON。已有编号会跳过，请妥善保管备份。长按首页引文可回到本说明。'],
@@ -222,10 +226,164 @@ for(const [group,name,topic,url,body] of guideTopics){
   const i=entries.findIndex(e=>e[0]===name);
   entries[i<0?entries.length:i]=[name,body,topic,url];
 }
+
+// User-facing usage instructions and actual QA publication notices are distinct.
+// Preserve the V4 section IDs, deep-link topic IDs, rendering and interaction.
+const guideAssignments = {
+  "api": [
+    "minimax-preview",
+    "image-setup"
+  ],
+  "character": [
+    "beta-role-document-formats",
+    "beta-role-docx"
+  ],
+  "chat": [
+    "beta-role-payment-receipt",
+    "beta-role-sticker-packs",
+    "beta-chat-poke-1223",
+    "beta-group-call-identities",
+    "beta-chat-live-photo",
+    "beta-android-motion-photo",
+    "beta-moments-role-reply",
+    "beta-cloud-inbox-link-1225",
+    "cloud-role-safe-1225"
+  ],
+  "memory": [
+    "beta-worldbook-regex-trigger",
+    "beta-chat-worldbook-checked",
+    "beta-memory-episodes",
+    "beta-turn-memory-optin",
+    "beta-memory-role-perspective-1225"
+  ],
+  "writing": [
+    "beta-novel-archive-plan"
+  ],
+  "apps": [
+    "beta-date-native-four-round-gen",
+    "beta-couple-unbound-portrait",
+    "inspect-life-context-1225",
+    "beta-moments-live-photo",
+    "beta-reading-safe-1223",
+    "beta-couple-archive-1225"
+  ],
+  "settings": [
+    "beta-local-role-speech-1223",
+    "beta-beauty-workbench-1223",
+    "beta-beauty-chat-components-1223",
+    "beta-chat-interface-skin-1225",
+    "beta-workbench-chat-layout-1225",
+    "beta-workbench-bubble-layer-1225",
+    "beta-market-pink-star-1225",
+    "beta-beauty-css-1223",
+    "beta-beauty-desktop-1223",
+    "beta-beauty-works-1223",
+    "beta-desktop-icon-shapes-1223",
+    "beta-sticker-url-batch",
+    "beta-cloud-role-daily-1223",
+    "beta-cloud-role-inbox-1223"
+  ]
+};
+const guideReleaseSummaries = {
+  "beta-memory-role-perspective-1225": "新回忆采用角色第一人称；旧回忆可人工修正并恢复原文，不消耗额外 API。",
+  "beta-couple-archive-1225": "粉灰流动交界柔化，双人档案恢复四类本机记录。",
+  "beta-cloud-inbox-link-1225": "单聊对话设置新增当前角色的云端消息入口；不自动开启推送或生成。",
+  "beta-workbench-chat-layout-1225": "新增连续消息、头像、名字、时间、尾巴的细分排版及顶部、底部、输入框独立贴图。",
+  "beta-local-role-speech-1223": "内置免费语音包、试听与角色绑定；可按语言独立下载。粤语未接入。",
+  "beta-memory-episodes": "按真实日期显示成段回忆，原聊天保留在检索中，整理需确认。",
+  "beta-turn-memory-optin": "新增按日自动整理的可选授权和限额，默认关闭。",
+  "beta-workbench-bubble-layer-1225": "支持独立气泡图层、固定贴纸、完整填底与安全代码。",
+  "beta-couple-unbound-portrait": "未绑定状态和本机照片保存修正；邀请需实际发送与角色答复。",
+  "cloud-role-safe-1225": "角色云端生成支持严格授权和限额。当前单次试验仅创始人；不表示所有设备已可用。",
+  "inspect-life-context-1225": "角色生活记录按人设、世界书及已存在记录生成；无需进入即调用。",
+  "beta-beauty-css-1223": "新增安全 CSS 导入、编辑、应用与停用。",
+  "beta-beauty-desktop-1223": "支持更多尺寸的桌面组件、透明背景、独立图标更换。",
+  "beta-beauty-works-1223": "可按分项收录、导入导出以及明确选择应用范围。",
+  "beta-beauty-chat-components-1223": "新版气泡预览、折叠高级参数、消息组件及头像框。",
+  "beta-chat-interface-skin-1225": "支持完整聊天换肤，单独配置导航、按钮文字及本地图标。",
+  "beta-market-pink-star-1225": "新增可选粉雾星星气泡主题，不自动应用。",
+  "beta-beauty-workbench-1223": "聊天与桌面设计集中到美化工作台，原方案保留。"
+};
+// Only set a timestamp when the deployed QA receipt and actual deployment agree.
+const verifiedReleaseTimes = {
+  "beta-couple-archive-1225": "2026-12-25 19:59",
+  "beta-memory-role-perspective-1225": "2026-12-25 19:59",
+  "beta-launcher-cat-1225": "2026-12-25 19:59",
+  "beta-beauty-workbench-1223": "2026-12-25 02:15",
+  "beta-beauty-chat-components-1223": "2026-12-25 12:37",
+  "beta-beauty-desktop-1223": "2026-12-25 02:15",
+  "beta-local-role-speech-1223": "2026-12-25 04:07",
+  "beta-chat-interface-skin-1225": "2026-12-25 03:12",
+  "QA-MOBILE-SMALL-REPAIRS": "2026-12-25 04:07",
+  "QA-WALLET-TOP-SPACE": "2026-12-25 04:07",
+  "QA-AI-FORUM-SWITCH": "2026-12-25 04:07",
+  "beta-family-card-chat-wallet": "2026-12-25 04:07",
+  "beta-novel-archive-plan": "2026-12-25 04:37",
+  "beta-desktop-icon-shapes-1223": "2026-12-25 04:37",
+  "beta-theme-store-bottom-clearance": "2026-12-25 04:37",
+  "beta-desktop-return-page-1223": "2026-12-25 04:37",
+  "beta-api-rename-viewport": "2026-12-25 04:37",
+  "beta-novel-no-mock": "2026-12-25 04:37",
+  "beta-reading-window-1223": "2026-12-25 04:37",
+  "beta-reading-safe-1223": "2026-12-25 04:37",
+  "beta-moments-nine-1223": "2026-12-25 04:37",
+  "beta-chat-live-photo": "2026-12-25 04:37",
+  "beta-moments-live-photo": "2026-12-25 04:37",
+  "beta-android-motion-photo": "2026-12-25 04:37",
+  "beta-live-core-1223": "2026-12-25 09:24",
+  "beta-turn-memory-optin": "2026-12-25 04:37",
+  "beta-group-call-identities": "2026-12-25 04:37",
+  "beta-couple-unbound-portrait": "2026-12-25 04:37",
+  "beta-memory-episodes": "2026-12-25 04:37",
+  "beta-encounter-role-life-1225": "2026-12-25 09:24",
+  "beta-chat-gray-all-media": "2026-12-25 09:24",
+  "cloud-role-safe-1225": "2026-12-25 13:20",
+  "inspect-life-context-1225": "2026-12-25 12:08",
+  "inspect-white-home-1225": "2026-12-25 12:08",
+  "beta-workbench-bubble-layer-1225": "2026-12-25 12:37",
+  "beta-market-pink-star-1225": "2026-12-25 12:37",
+  "beta-workbench-global-skin-1225": "2026-12-25 12:37",
+  "beta-beauty-css-1223": "2026-12-25 12:37",
+  "beta-workbench-footer-frame-1225": "2026-12-25 13:55",
+  "beta-cloud-inbox-link-1225": "2026-12-25 14:37",
+  "beta-workbench-chat-layout-1225": "2026-12-25 14:37"
+};
+const logSection = sections.find(s=>s[0]==='log');
+logSection[4] = '内测更新公告。时间是本条内容最近一次核实的 QA 部署（北京时间），不是功能首次发布；旧记录缺少准确回执时不猜测。玩法请查看对应分类。';
+const historicalEntries = logSection[5].slice();
+const guideTargets = new Map();
+for (const [group, ids] of Object.entries(guideAssignments)) {
+  const target = sections.find(s=>s[0]===group);
+  for (const id of ids) {
+    const entry = historicalEntries.find(e=>e[2]===id);
+    if (!entry || !target) continue;
+    target[5].push(entry.slice());
+    guideTargets.set(id, target[1]);
+  }
+}
+logSection[5] = historicalEntries
+  .filter(e=>e[2]!=='minimax-preview'&&e[2]!=='image-setup')
+  .map(([title,body,id,url])=>{
+    const time = verifiedReleaseTimes[id];
+    const pending = id==='beta-open-ios-motion-speed';
+    const heading = pending ? '待核对 · ' : time ? time+' · ' : '历史记录 · ';
+    const status = pending ? '尚未确认上线，不计入正式发布。' :
+      time ? ('本条更新 QA 部署：'+time+'（北京时间）'+(time==='2026-12-25 04:37'?'；当时最终回执异常，后续 09:24 的正式核验版本保留此项。':'')) : '上线时间待核实。';
+    const guide = guideTargets.get(id);
+    return [heading+title,
+      status+'\n'+(guideReleaseSummaries[id] || (guide ? '此项操作和注意事项请查看「'+guide+'」中的同名教程。' : body)),
+      guide ? 'release-'+id : id, guide ? undefined : url];
+  })
+  .sort((a,b)=>{
+    const at=verifiedReleaseTimes[a[2].replace(/^release-/,'')]||'';
+    const bt=verifiedReleaseTimes[b[2].replace(/^release-/,'')]||'';
+    return bt.localeCompare(at);
+  });
+
 document.querySelector('.guide-footer span').textContent='GUIDE / '+sections.length;
 const $=id=>document.getElementById(id);const container=$('viewContainer');const menu=$('menuList');const header=$('headerTag');let current='index',previousIndexScroll=0;
 function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
-sections.forEach(([id,label,tag,title,desc,entries],i)=>{const b=el('button','menu-item text-block'+(id==='api'?' urgent':''));b.type='button';b.dataset.target=id;b.append(el('span','menu-title',String(i+1).padStart(2,'0')+' / '+label),el('span','menu-tag',tag));b.addEventListener('click',()=>switchView(id));menu.append(b);const v=el('section','page-view');v.id='view-'+id;v.inert=true;v.setAttribute('aria-hidden','true');const h=el('h1','intro-title',title);h.id='title-'+id;v.setAttribute('aria-labelledby',h.id);if(id==='api')h.style.color='var(--accent)';v.append(h,el('p','intro-desc',desc));if(id==='log'){v.append(el('p','log-empty','暂无已核实的正式版本记录。发布后在此展示版本号、日期及真实变更。'));}entries.forEach(([q,a,topic,url],j)=>{const item=el('div','acc-item text-block');item.id=id+'-entry-'+j;const btn=el('button','acc-header');btn.type='button';btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',item.id+'-body');btn.append(el('span','acc-title',q),el('span','acc-icon','[ + ]'));const content=el('div','acc-content');content.id=item.id+'-body';content.inert=true;const inner=el('div','acc-inner');const box=el('div','step-box');if(id==='api'&&j>=2){const card=el('div','api-explanation');card.append(el('p','api-label','[ 人话翻译 ]'));for(const line of a.split('\n')){const row=el('p','api-line');const split=line.indexOf('：')+1;row.append(el('strong','',line.slice(0,split)),document.createTextNode(line.slice(split)));card.append(row);}box.append(card);}else{box.append(el('p','step-text',a));}if(url){
+sections.forEach(([id,label,tag,title,desc,entries],i)=>{const b=el('button','menu-item text-block'+(id==='api'?' urgent':''));b.type='button';b.dataset.target=id;b.append(el('span','menu-title',String(i+1).padStart(2,'0')+' / '+label),el('span','menu-tag',tag));b.addEventListener('click',()=>switchView(id));menu.append(b);const v=el('section','page-view');v.id='view-'+id;v.inert=true;v.setAttribute('aria-hidden','true');const h=el('h1','intro-title',title);h.id='title-'+id;v.setAttribute('aria-labelledby',h.id);if(id==='api')h.style.color='var(--accent)';v.append(h,el('p','intro-desc',desc));if(id==='log'){v.append(el('p','log-empty','已核实的上线时间以北京时间列在公告标题；历史缺漏标为待核实。'));}entries.forEach(([q,a,topic,url],j)=>{const item=el('div','acc-item text-block');item.id=id+'-entry-'+j;const btn=el('button','acc-header');btn.type='button';btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',item.id+'-body');btn.append(el('span','acc-title',q),el('span','acc-icon','[ + ]'));const content=el('div','acc-content');content.id=item.id+'-body';content.inert=true;const inner=el('div','acc-inner');const box=el('div','step-box');if(id==='api'&&j>=2){const card=el('div','api-explanation');card.append(el('p','api-label','[ 人话翻译 ]'));for(const line of a.split('\n')){const row=el('p','api-line');const split=line.indexOf('：')+1;row.append(el('strong','',line.slice(0,split)),document.createTextNode(line.slice(split)));card.append(row);}box.append(card);}else{box.append(el('p','step-text',a));}if(url){
   const link=el('a','menu-tag','[ OPEN ]');
   link.href=url;link.dataset.topic=topic;box.append(link);
 }inner.append(box);content.append(inner);item.append(btn,content);btn.addEventListener('click',()=>toggleAcc(item));v.append(item);});container.append(v);});
