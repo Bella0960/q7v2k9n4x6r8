@@ -1381,6 +1381,7 @@
                         id="editRolePersona"
                         placeholder="请详细描述TA的身份、性格、背景等"
                     ></textarea>
+                    <button type="button" id="btnExpandEncounterPersona" class="import-json-btn hidden">AI 完善人设 · 使用 API</button>
                 </div>
 
                 <!-- 4. 聊天语气 -->
@@ -1425,7 +1426,6 @@
                     <label class="field-label" style="color: #8E8E93;">导入角色</label>
                     <button type="button" id="btnImportRole" class="import-json-btn">导入角色档案（JSON）或人设正文（TXT / DOCX）</button>
                     <button type="button" id="btnExportRole" class="import-json-btn">导出当前角色</button>
-                    <button type="button" id="btnExpandEncounterPersona" class="import-json-btn hidden">AI 完善人设 · 使用 API</button>
                     <input type="file" id="roleImportFile" accept=".json,.txt,.docx,application/json,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">
                 </div>
 

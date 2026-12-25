@@ -47,10 +47,10 @@
   .intro{padding:6px 24px 0;align-items:center;gap:12px}
   .intro-sub{line-height:1.45}
   .collection-link{display:inline-flex;align-items:baseline;gap:6px;padding:7px 0;font-variant-numeric:tabular-nums}
-  /* 底部操作区与卡片相邻，后景卡片跟随主卡片高度，而不是拉满空白。 */
-  .deck-wrap{margin:11px 0 5px;padding:4px 27px;align-items:stretch}
-  .card{max-height:none;padding:22px 24px}
-  .back-card{top:4px;bottom:4px;height:auto}
+  /* 恢复原来已确认的卡片高度上限；仅两侧各收窄 4px，保留全页视口适配。 */
+  .deck-wrap{margin:11px 0 5px;padding:4px 31px;align-items:flex-end}
+  .card{max-height:min(580px,100%);padding:22px 24px}
+  .back-card{top:auto;bottom:4px;height:min(580px,calc(100% - 8px));left:44px;right:44px}
   .name{font-size:31px}
   .bottom{padding:6px 27px calc(14px + env(safe-area-inset-bottom,0px))}
   .bottom-copy{margin-top:8px}
@@ -424,7 +424,7 @@ function openDetail(card,fromSaved,revealBlind,blindGuess,revealObject,objectGue
  });
 }
 function openSettings(){
- var p=engine.getPreferences(),allWorlds=['全部','现代都市','架空古代','东方幻想','西方奇幻','未来纪元','现代异闻','神话时代'];
+ var p=engine.getPreferences(),allWorlds=['全部','现代都市','架空古代','修仙仙侠','东方幻想','西方奇幻','未来纪元','现代异闻','神话时代'];
  function select(field,label,items,value){return '<div class="field"><label for="setting-'+field+'">'+label+'</label><select id="setting-'+field+'" data-setting="'+field+'">'+items.map(function(v){return '<option value="'+escapeHtml(v)+'" '+(v===value?'selected':'')+'>'+escapeHtml(v)+'</option>';}).join('')+'</select></div>';}
  openSheet(head('PREFERENCES / SETTINGS','抽卡偏好')+
  '<p class="tiny">设置藏在这里，抽卡首页只保留人物和操作。</p>'+
