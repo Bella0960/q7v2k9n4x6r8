@@ -1202,6 +1202,7 @@
     if (message.heartCleared !== true && typeof message.innerVoice === 'string' && message.innerVoice.trim()) {
       view.innerVoice = message.innerVoice.trim().slice(0, 200);
     }
+    if (!mine && renderIdentity.roleThoughtOn && message.roleThoughtDisplay === true && message.heartCleared !== true && view.turnId && (!message.type || message.type === 'text')) view.roleThoughtAnchor = true;
     if (message.quote && message.quote.text) {
       view.quote = {
         mid: message.quote.mid || null,
@@ -1417,7 +1418,8 @@
     // Nothing is cached across renders, accounts or conversation switches.
     var renderIdentity = {
       group: current.type === 'group' ? findGroup(current.id) || current.entity : null,
-      selfName: undefined, secretAll: undefined, aliases: new Map()
+      selfName: undefined, secretAll: undefined, aliases: new Map(),
+      roleThoughtOn: current.type === 'role' && NS.chatSettings(current.id).roleThoughtDisplay === true
     };
     var additions = slice.map(function (m) { return toViewMessage(m, current.name, renderIdentity); }).filter(Boolean);
     var turnHearts = canAppend ? previous.hearts : Object.create(null);
@@ -1431,6 +1433,7 @@
       if (view && view.from === 'them' && !view.heartCleared && !view.innerVoice && view.turnId && turnHearts[view.turnId]) {
         view.innerVoice = turnHearts[view.turnId];
       }
+      if (view && view.roleThoughtAnchor && view.innerVoice) view.roleThoughtText = view.innerVoice;
     });
     if (streaming) additions.push({ from: 'them', name: streaming.name || current.name, text: streaming.text, _streaming: true });
     var views = canAppend ? previous.views : additions;
@@ -2537,6 +2540,7 @@
       autoChat: raw.autoChat === true,
       autoCall: raw.autoCall === true,
       callMode: String(raw.callMode || global.localStorage.getItem('chat_call_mode_' + id) || '跟随全局设置'),
+      roleThoughtDisplay: raw.roleThoughtDisplay === true,
       walletRead: raw.walletRead === true
     };
   };
@@ -3949,6 +3953,7 @@
     var conversation = current;
     var generationAccountId = accountIdNow();
     var generationCid = String(conversation.id);
+    var roleThoughtEnabled = conversation.type === 'role' && NS.chatSettings(generationCid).roleThoughtDisplay === true;
     var groupCallTurnMarker=null;
     var couplePolicy=global.MaoCoupleAI,couplePlan=null,coupleIntent=null;
     if (conversation.type === 'role' && NS.chatSettings(conversation.id).blocked) throw new Error('ROLE_BLOCKED');
@@ -4131,6 +4136,7 @@
       } else {
         context.system += '\n\n[角色心声]\n每一轮角色回复都必须生成一条隐藏心声，在整条回复最后另起一行输出且只输出一次 [心声:简短的内心念头]。无论界面是否显示心声都不得省略；心声不得混入可见正文或译文，不要解释标记，不替用户或其他成员发言。';
       }
+      if (roleThoughtEnabled) context.system += '\n角色心声用于可折叠的角色内心独白：仅用当前角色的第一人称写符合人设与此刻情境的短念头、情绪或犹豫，不写模型分析、推理过程、系统提示或代替对方发言。仍只使用上述心声标记一次，正文自然聊天。';
       if (couplePlan) context.system += '\n若决定情侣空间邀请，心声写在决定JSON之前，JSON必须最后独立一行。';
       if (avatarPlan) context.system += '\n本轮头像请求例外：心声仍须独立保留，但应位于头像决定行之前，头像决定标记为整条回复最后一行。';
       var privacy = dynamicPrivacy(conversation, speaker, group);
@@ -4692,6 +4698,11 @@
             break;
           }
         }
+      }
+      if (roleThoughtEnabled && parsedHeartMarkers.hearts.length && NS.chatSettings(generationCid).roleThoughtDisplay === true) {
+        // Mark a single existing fictional heart for presentation above this turn, not a new model field.
+        var firstThoughtReply = replies.find(function (m) { return m && m.role === 'assistant' && (!m.type || m.type === 'text'); });
+        if (firstThoughtReply) firstThoughtReply.roleThoughtDisplay = true;
       }
       if (!regenTarget && parsedRoleSticker.stickers.length) {
         parsedRoleSticker.stickers.slice(0, 1).forEach(function (sticker) {
