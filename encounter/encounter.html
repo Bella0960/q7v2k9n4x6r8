@@ -424,7 +424,7 @@ function openDetail(card,fromSaved,revealBlind,blindGuess,revealObject,objectGue
  });
 }
 function openSettings(){
- var p=engine.getPreferences(),allWorlds=['全部','现代都市','架空古代','东方幻想','西方奇幻','未来纪元','现代异闻','神话时代'];
+ var p=engine.getPreferences(),allWorlds=['全部','现代都市','架空古代','修仙仙侠','东方幻想','西方奇幻','未来纪元','现代异闻','神话时代'];
  function select(field,label,items,value){return '<div class="field"><label for="setting-'+field+'">'+label+'</label><select id="setting-'+field+'" data-setting="'+field+'">'+items.map(function(v){return '<option value="'+escapeHtml(v)+'" '+(v===value?'selected':'')+'>'+escapeHtml(v)+'</option>';}).join('')+'</select></div>';}
  openSheet(head('PREFERENCES / SETTINGS','抽卡偏好')+
  '<p class="tiny">设置藏在这里，抽卡首页只保留人物和操作。</p>'+
