@@ -78,4 +78,7 @@
 }
 
 /* Asynchronously loaded decorative layers keep their own fill and art. */
-[data-ml-contour][data-mao-layer-active]>.ml-contour-svg>path:first-child{fill-opacity:0!important}
+[data-ml-contour][data-mao-layer-active]>.ml-contour-svg>path[data-ml-contour-fill]{fill-opacity:0!important}
+
+/* The transparent reflection replaces the legacy rectangular inset highlight. */
+#p-chat .msg[data-ml-material="glass"]>.msg-body[data-ml-glass],#vbPreview .vbp-row[data-ml-material="glass"] .vbp-bubble[data-ml-glass]{box-shadow:none!important}
