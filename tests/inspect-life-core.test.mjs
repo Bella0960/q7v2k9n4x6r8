@@ -312,6 +312,59 @@ test('上下文只读取当前角色，并暴露世界书/记忆/聊天来源警
   assert.doesNotMatch(context.userPrompt, /另一个角色/);
 });
 
+test('查手机只传当前角色可见的双向聊天；拒绝无归属旧记录、群聊私有回执及跨范围消息', async () => {
+  const now = Date.parse('2026-12-18T12:00:00+08:00');
+  const role = { id: 'role-a', name: '小林' };
+  const history = [
+    { role: 'user', text: '有效用户对话', time: now - 5000 },
+    { role: 'assistant', text: '有效角色答复', time: now - 4000 },
+    { side: 'me', text: '可读的合法旧侧别字段' },
+    { from: 'me', content: '可读的 R21 旧用户', timestamp: (now - 3000)/1000 },
+    { from: 'them', sender: '小林', message: '可读的 R21 旧角色', createdAt: new Date(now - 2000).toISOString() },
+    { sender: 'them', text: '可读的 R21 旧发送者', date: new Date(now - 1000).toISOString() },
+    { isSelf: true, text: '可读的 R21 旧自身标志', time: now },
+    { text: '禁止发送的旧历史' },
+    { name: '未知发言人', text: '无明确归属的文本' },
+    { role: 'assistant', type: 'group_private', text: '私有群聊回执' },
+    { from: 'them', type: 'group_game_private', text: '私有群游戏回执' },
+    { from: 'them', type: 'system', text: '系统展示内容' },
+    { from: 'them', mode: 'date', text: '线下非聊天记录' },
+    { sender: 'them', text: '旧格式跨角色消息', roleId: 'role-b' },
+    { from: 'me', text: '旧格式跨账号消息', accountId: 'other-account' },
+    { role: 'assistant', text: '隐藏内容', hiddenInV21: true },
+    { role: 'assistant', text: '跨角色内容', roleId: 'role-b' },
+    { role: 'user', text: '跨账号内容', ownerAccountId: 'other-account' },
+    { role: 'user', text: '失败消息', sendFailed: true },
+    { role: 'assistant', text: '撤回消息', recalled: true },
+    { role: 'system_error', text: '系统错误消息' }
+  ];
+  const before = JSON.stringify(history);
+  const builder = new LifeContextBuilder({
+    roleId: role.id, accountId: 'MAO-TEST0000000001', role,
+    storage: { result: { getChatHistory: () => ({ ok: true, value: history }) } }
+  });
+  const recent = builder.readChat();
+  assert.equal(recent.warning, null);
+  assert.deepEqual(recent.items.map(({ role, text }) => ({ role, text })), [
+    { role: '用户', text: '有效用户对话' },
+    { role: '角色', text: '有效角色答复' },
+    { role: '用户', text: '可读的合法旧侧别字段' },
+    { role: '用户', text: '可读的 R21 旧用户' },
+    { role: '角色', text: '可读的 R21 旧角色' },
+    { role: '角色', text: '可读的 R21 旧发送者' },
+    { role: '用户', text: '可读的 R21 旧自身标志' }
+  ]);
+  assert.deepEqual(recent.items.map(item=>item.time),[now-5000,now-4000,null,now-3000,now-2000,now-1000,now],
+    'R21 recognized legacy time/ISO fields are normalized, missing times are not invented');
+  const result = await builder.build({now});
+  assert.match(result.userPrompt, /有效用户对话/);
+  assert.match(result.userPrompt, /有效角色答复/);
+  assert.match(result.userPrompt, /可读的 R21 旧用户/);
+  assert.match(result.userPrompt, /可读的 R21 旧角色/);
+  assert.doesNotMatch(result.userPrompt, /禁止发送的旧历史|无明确归属的文本|私有群聊回执|私有群游戏回执|系统展示内容|线下非聊天记录|旧格式跨角色消息|旧格式跨账号消息|隐藏内容|跨角色内容|跨账号内容|失败消息|撤回消息|系统错误消息/);
+  assert.equal(JSON.stringify(history), before, 'context read never edits historic storage');
+});
+
 test('createLifeCore 可直接注入浏览器风格 localStorage 和 PhoneStorage', () => {
   const store = memoryStorage();
   const PhoneStorage = {
@@ -416,4 +469,20 @@ test('reject mixed roots and stale concurrent mutations without overwriting newe
   repository.storage.setItem(repository.key,raw);
   assert.throws(()=>repository.read(),{code:'EVENT_SCOPE_MISMATCH'});
   assert.equal(repository.exportRaw(),raw);
+});
+
+test('显式今日生活生成并发只调用一次；许可撤销在提交前保留旧历史', async()=>{
+  const {repository,events,state,time}=services();
+  const contextBuilder=new LifeContextBuilder({roleId:'role-a',accountId:'MAO-TEST0000000001',role:{id:'role-a',name:'小林'},repository});
+  let requests=0,active=true,release,started;
+  const began=new Promise(r=>started=r);
+  const pending=new Promise(r=>release=r);
+  const generation=new LifeGenerationService({repository,eventService:events,stateService:state,contextBuilder,clock:time.now,requester:async()=>{requests++;started();await pending;return validPlan();}});
+  const before=repository.exportRaw();
+  const a=generation.generateDailyIfDue({isActive:()=>active}),b=generation.generateDailyIfDue({isActive:()=>active});
+  await began;active=false;release();
+  const results=await Promise.allSettled([a,b]);
+  assert.equal(requests,1);assert.equal(results[0].status,'rejected');
+  assert.ok(results[1].status==='rejected'||results[1].value?.skipped===true&&results[1].value?.reason==='inactive');
+  assert.equal(repository.exportRaw(),before);
 });

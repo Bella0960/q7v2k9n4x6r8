@@ -41,15 +41,15 @@
             if(m.side==='system')return '<div class="nv-recall">'+esc(m.text)+'</div>';
             var owner=m.side==='me';
             return '<div class="nv-message '+(owner?'owner':'guest')+'">'+
-              (owner?'':avatar(c.avatar||c.name,'small'))+
+              (owner?'':avatar(c.name,'small',c.avatar))+
               '<div class="nv-message-body"><div class="nv-bubble">'+esc(m.text)+'</div>'+
               (m.status==='read_no_reply'?'<small class="nv-read">已读 · 暂未回复</small>':'')+'</div></div>';
           }).join('')+'</div></div>'+
-          '<form class="nv-compose" id="inspectCompose"><input name="message" maxlength="200" autocomplete="off" placeholder="以'+esc(name)+'的身份发消息" aria-label="聊天输入框"><button type="submit"'+(o.pendingChat?' disabled':'')+'>'+(o.pendingChat?'…':'发送')+'</button></form>';
+          '<form class="nv-compose" id="inspectCompose"><input name="message" maxlength="200" autocomplete="off" placeholder="输入消息" aria-label="聊天输入框"><button type="submit"'+(o.pendingChat?' disabled':'')+'>'+(o.pendingChat?'…':'发送')+'</button></form>';
       } else if(v&&v.kind==='chatTab'&&v.tab==='contacts') {
         title='通讯录';tab='contacts';
         body=searchbar('搜索联系人')+group('联系人',arr(s.contacts).map(function(c,i){
-          return tap('chat',i,avatar(c.avatar||c.name)+'<span class="nv-line-copy"><strong>'+esc(displayName(c.name))+'</strong><small>'+esc(c.relationship||'朋友')+'</small></span>','nv-contact');
+          return tap('chat',i,avatar(c.name,'',c.avatar)+'<span class="nv-line-copy"><strong>'+esc(displayName(c.name))+'</strong><small>'+esc(c.relationship||'朋友')+'</small></span>','nv-contact');
         }).join(''));
       } else if(v&&v.kind==='chatTab'&&v.tab==='discover') {
         title='发现';tab='discover';
@@ -75,7 +75,7 @@
         var list=arr(s.contacts).map(function(c,i){return {c:c,i:i};}).sort(function(a,b){return Number(b.c.id==='user')-Number(a.c.id==='user')||n(b.c.lastTime)-n(a.c.lastTime);});
         body=searchbar('搜索')+'<div class="nv-chat-list">'+list.map(function(p){
           var c=p.c,last=arr(c.messages).slice(-1)[0]||{},unread=n(c.unread);
-          return tap('chat',p.i,avatar(c.avatar||c.name)+
+          return tap('chat',p.i,avatar(c.name,'',c.avatar)+
             '<span class="nv-line-copy"><strong>'+esc(displayName(c.name))+'</strong><small>'+esc(last.text||'暂无消息')+'</small></span>'+
             '<span class="nv-chat-meta"><time>'+esc(hm(c.lastTime))+'</time>'+(unread?'<em>'+unread+'</em>':'')+'</span>','nv-contact');
         }).join('')+'</div>';
@@ -104,18 +104,18 @@
           paper(text)+'</div><div class="nv-edit-foot">'+esc(when(note.createdAt))+(v.kind==='note'?'<span class="nv-note-tools"><button type="button" data-action="editNote">编辑</button><button type="button" data-action="chatAboutNote">聊聊这件事</button></span>':'')+'</div>';
       } else {
         title='备忘录';
-        body='<div class="nv-notes-index"><div class="nv-notes-heading"><h1>备忘录</h1><button type="button" data-action="newNote" aria-label="新建备忘录">新建</button></div><div class="nv-search">⌕　搜索备忘录</div>'+
+        body='<div class="nv-notes-index"><div class="nv-notes-heading"><h1>备忘录</h1><button type="button" data-action="newNote" aria-label="新建备忘录">新建</button></div>'+searchbar('搜索备忘录')+
           '<div class="nv-note-count">'+publicNotes.length+' 条备忘录</div>'+
-          publicNotes.map(function(x,i){return tap('note',i,
-            '<span class="nv-note-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.text).replace(/\s+/g,' ').slice(0,65)+'</small>'+
-            '<time>'+esc(when(x.updatedAt))+'</time></span>','nv-note-row');}).join('')+
+          publicNotes.map(function(x,i){return {x:x,i:i};}).sort(function(a,b){return n(b.x.updatedAt)-n(a.x.updatedAt);}).map(function(item){var x=item.x;return tap('note',item.i,
+            '<span class="nv-note-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.text).replace(/\s+/g,' ').slice(0,65)+'</small></span>'+
+            '<time class="nv-note-time">'+esc(when(x.updatedAt))+'</time>','nv-note-row');}).join('')+
           '<div class="nv-folder-label">已锁定　'+arr(s.locked).length+' 条</div>'+
           (o.unlockedNotes?
             locked.map(function(x,i){return tap('locked-note',i,'<span class="nv-lock">▤</span><span class="nv-note-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.text).slice(0,45)+'</small></span>','nv-note-row');}).join('')+
-              (o.revealCount< arr(s.locked).length?'<p class="nv-hint">其余日记尚未得到角色分享许可</p>':''):
-            '<div class="nv-locked"><span>▣　私密备忘录</span><small>需要剧情密码才能查看</small>'+
+              (o.revealCount< arr(s.locked).length?'<p class="nv-hint">其余日记暂未解锁</p>':''):
+            '<div class="nv-locked"><span>▣　私密备忘录</span><small>输入密码后查看</small>'+
             (o.pinView==='notes'?o.pinForm():o.button('输入密码','notesPin'))+'</div>')+
-          (o.unlockedNotes&&o.revealCount?'<p class="nv-hint">相册线索：剧情密码 '+esc(o.hiddenPin)+'（仅供虚构解谜）</p>':'')+
+          (o.unlockedNotes&&o.revealCount?'<p class="nv-hint">相册密码线索：'+esc(o.hiddenPin)+'</p>':'')+
           (arr(s.archive).length?'<div class="nv-folder-label">往期记录</div>'+arr(s.archive).map(function(x,i){return tap('archived-note',i,'<span class="nv-note-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.text).slice(0,60)+'</small></span>','nv-note-row');}).join(''):'')+'</div>';
       }
     } else if(app==='moments') {
@@ -129,8 +129,8 @@
           '<button class="nv-chat-handoff" type="button" data-action="chatAboutMoment">去和'+esc(name)+'聊天</button>');
       } else {
         body='<div class="nv-moments-cover"><div class="nv-cover-title">生活碎片 <small>分享给好友</small></div>'+
-          '<div class="nv-cover-owner">'+esc(name)+'　'+avatar(name)+'</div></div><div class="nv-moments-feed">'+arr(s.moments).map(function(m,i){
-            return tap('moment',i,avatar(name)+
+          '<div class="nv-cover-owner">'+esc(name)+'　'+avatar(name,'',o.roleAvatar)+'</div></div><div class="nv-moments-feed">'+arr(s.moments).map(function(m,i){
+            return tap('moment',i,avatar(name,'',o.roleAvatar)+
               '<span class="nv-feed-main"><strong>'+esc(name)+'</strong><p>'+esc(m.text)+'</p>'+
               '<div class="nv-photo-placeholder small-photo">'+esc(m.image)+'</div><time>'+esc(when(m.time))+' · '+esc(m.visibility||'好友可见')+'</time>'+
               '<div class="nv-preview-comments">'+arr(m.comments).slice(0,2).map(function(x){return '<div><b>'+esc(x.name)+'</b>：'+esc(x.text)+'</div>';}).join('')+'</div></span>','nv-moment-card');
@@ -196,9 +196,9 @@
       }
       if(v&&v.kind==='browser-results'){
         body='<div class="nv-browser-app">'+browserSearch(resultsQuery)+
-          '<div class="nv-web-label">搜索结果 <small>'+(arr(s.aiResults).some(function(x){return x.query===String(resultsQuery).toLowerCase().trim();})?'AI 虚构资料 · 非实时网页':'本地资料 · 非实时网页')+'</small></div>'+
+          '<div class="nv-web-label">搜索结果 <small>'+(arr(s.aiResults).some(function(x){return x.query===String(resultsQuery).toLowerCase().trim();})?'AI 生成 · 离线资料':'离线资料')+'</small></div>'+
           (results.length?results.map(webRow).join(''):
-          '<div class="nv-browser-empty">暂时没有收录与「'+esc(resultsQuery)+'」相关的本地资料。<p>没有连接真实搜索引擎，也不会编造搜索结果。可以试试“送花”“玫瑰”“阅读”或“学习”。</p></div>')+
+          '<div class="nv-browser-empty">暂时没有收录与「'+esc(resultsQuery)+'」相关的本地资料。<p>可换一个关键词试试。</p></div>')+
           '</div>';
       }else if(v&&v.kind==='browser-article'){
         var article=lookup(v.articleId);
@@ -206,7 +206,7 @@
         body='<article class="nv-browser-article"><div class="nv-browser-domain">'+esc(article.domain)+'</div>'+
           '<h1>'+esc(article.title)+'</h1><p class="nv-browser-lead">'+esc(article.snippet)+'</p>'+
           arr(article.paragraphs).map(function(x){return '<p>'+esc(x)+'</p>';}).join('')+
-          '<footer><span>虚构角色手机 · 离线原创资料</span>'+
+          '<footer><span>离线资料</span>'+
           '<button type="button" data-action="browserBookmark">收藏本文</button></footer></article>';
       }else if(v&&v.kind==='browser-visits'){
         body='<div class="nv-browser-app"><div class="nv-web-label">浏览记录</div>'+
@@ -231,7 +231,7 @@
           allHistory.slice(0,20).map(function(x){
             var i=arr(s.searchHistory).indexOf(x);
             return tap('browser-history',i,'<span class="nv-web-history-icon">'+miniIcon('discover')+'</span>'+
-              '<span class="nv-line-copy"><strong>'+esc(x.query)+'</strong><small>'+(x.origin==='user_on_fictional_phone'?'你刚刚搜索 · ':'角色的搜索 · ')+esc(when(x.time))+'</small></span>','nv-row nv-web-history');
+              '<span class="nv-line-copy"><strong>'+esc(x.query)+'</strong><small>'+(x.origin==='user_on_fictional_phone'?'你刚刚搜索 · ':'')+esc(when(x.time))+'</small></span>','nv-row nv-web-history');
           }).join('')+'</div>';
       }
     } else if(app==='wallet'){
@@ -242,7 +242,7 @@
           '<p>交易已完成 · 虚构记录</p></div>'+group('交易详情',
           entry('noop',0,'交易类型',txn.type)+entry('noop',0,'交易时间',when(txn.time))+
           entry('noop',0,'交易说明',txn.memo||'暂无'));
-      } else body='<div class="nv-wallet-home"><small>余额（元）</small><strong>¥'+n(s.balance).toFixed(2)+'</strong><span>零钱 · 账单</span></div>'+
+      } else body='<div class="nv-wallet-home"><small>剧情余额（元）</small><strong>¥'+n(s.balance).toFixed(2)+'</strong><span>零钱 · 账单</span></div>'+
         '<div class="nv-wallet-shortcuts"><span>▧<small>收付款</small></span><span>▣<small>零钱</small></span><span>▤<small>银行卡</small></span></div>'+
         group('账单记录',arr(s.transactions).map(function(x,i){return tap('transaction',i,
           '<span class="nv-bill-icon">'+(n(x.amount)>=0?'↓':'↑')+'</span><span class="nv-line-copy"><strong>'+esc(x.merchant)+'</strong><small>'+esc(when(x.time))+' · '+esc(x.type)+'</small></span><b class="nv-amount">'+cash(x.amount)+'</b>','nv-contact');}).join(''));
@@ -251,7 +251,7 @@
       if(v&&v.kind==='track'){
         var tr=arr(s.recent)[v.index];if(!tr)return null;
         body='<div class="nv-player"><div class="nv-record-art">♪</div><h1>'+esc(tr.title)+'</h1><p>'+esc(tr.artist)+'</p>'+
-          '<div class="nv-player-line"></div><div class="nv-player-controls">◁　　Ⅱ　　▷</div><small>播放记录预览 · 不播放实际音频</small></div>';
+          '<div class="nv-player-line"></div><small>最近播放 · '+esc(when(tr.time))+'</small></div>';
       } else if(v&&v.kind==='playlist'){
         var pl=arr(s.playlists)[v.index];if(!pl)return null;
         body=sheet(pl.name,'收藏的歌单',arr(pl.tracks).map(function(t,i){
@@ -269,27 +269,27 @@
           '<h3>在这里想过的事</h3>'+paper(stop.thought));
       } else body='<div class="nv-map-art"><div class="nv-road road-a"></div><div class="nv-road road-b"></div>'+
         '<div class="nv-map-pin one">1</div><div class="nv-map-pin two">2</div><div class="nv-map-pin three">3</div><div class="nv-map-dot">●</div></div>'+
-        '<div class="nv-map-summary"><strong>最近的足迹</strong><small>'+n(s.steps)+' 步 · '+n(s.distanceKm)+' 公里 · 虚构路线</small></div>'+
+        '<div class="nv-map-summary"><strong>最近的足迹</strong><small>'+n(s.steps)+' 步 · '+n(s.distanceKm)+' 公里 · 路线示意</small></div>'+
         group('最近停留',arr(s.stops).map(function(x,i){return entry('stop',i,x.place,when(x.arrival)+' · '+n(x.durationMinutes)+'分钟');}).join(''));
     } else if(app==='album'){
       title='照片';
       var images=arr(s.photos),hidden=arr(s.hidden).slice(0,o.revealCount||0);
       if(v&&(v.kind==='photo'||v.kind==='hidden-photo')){
         var photo=(v.kind==='photo'?images:hidden)[v.index];if(!photo)return null;
-        body='<div class="nv-photo-full"><div class="nv-photo-scene scene-'+(v.index%5)+'"><span>'+esc(photo.description)+'</span></div>'+
+        body='<div class="nv-photo-full"><div class="nv-photo-scene nv-photo-description"><span>'+esc(photo.description)+'</span></div>'+
           '<div class="nv-photo-caption"><strong>'+esc(photo.type||'隐藏照片')+'</strong><small>'+esc(when(photo.time))+'</small>'+
           '<p>'+esc(photo.description)+'</p></div></div>';
       } else body='<div class="nv-gallery"><header><h1>照片</h1><span>最近项目</span></header>'+
-        '<div class="nv-gallery-grid">'+images.map(function(x,i){return tap('photo',i,'<span class="nv-photo-thumb scene-'+(i%5)+'"><small>'+esc(x.type||'照片')+'</small></span>','nv-gallery-tile');}).join('')+'</div>'+
+        '<div class="nv-gallery-grid">'+images.map(function(x,i){return tap('photo',i,'<span class="nv-photo-thumb nv-photo-description"><small>'+esc(x.type||'照片')+'</small><span>'+esc(x.description||'')+'</span></span>','nv-gallery-tile');}).join('')+'</div>'+
         '<div class="nv-folder-label">相簿</div>'+
         '<div class="nv-gallery-hidden"><span>▣　已隐藏 <small>'+arr(s.hidden).length+' 项</small></span>'+
         (o.unlockedAlbum?hidden.map(function(x,i){return tap('hidden-photo',i,
           '<span class="nv-photo-thumb tiny scene-'+(i%5)+'"></span><span class="nv-line-copy">'+esc(x.description)+'</span>','nv-row');}).join(''):
           (o.pinView==='album'?o.pinForm():o.button('解锁相簿','albumPin')))+'</div>'+
-        '<p class="nv-hint">文字场景预览，并非真实拍摄照片</p></div>';
+        '<p class="nv-hint">照片记录目前仅有文字描述。</p></div>';
     } else if(app==='device'){
       title='设置';
-      body='<div class="nv-settings-owner">'+avatar(name,'large')+'<span><strong>'+esc(name)+'的手机</strong><small>账户、设备与使用习惯</small></span></div>'+
+      body='<div class="nv-settings-owner">'+avatar(name,'large',o.roleAvatar)+'<span><strong>'+esc(name)+'的手机</strong><small>账户、设备与使用习惯</small></span></div>'+
         group('屏幕使用时间',entry('noop',0,'今日屏幕使用',Math.floor(n(s.screenMinutes)/60)+'小时'+n(s.screenMinutes)%60+'分')+
           '<div class="nv-time-chart">'+arr(s.apps).slice(0,5).map(function(a,i){return '<div style="height:'+Math.min(95,Math.max(8,n(a.minutes)*100/Math.max(1,n(s.screenMinutes))))+'%"></div>';}).join('')+'</div>'+
           arr(s.apps).map(function(a){return '<div class="nv-setting-row"><span>'+esc(a.name)+'</span><strong>'+n(a.minutes)+' 分钟</strong></div>';}).join(''))+

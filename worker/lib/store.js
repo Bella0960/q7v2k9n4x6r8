@@ -1230,7 +1230,7 @@ class CloudStore {
    * per-message delivery is missing or due for retry. Message bodies are never
    * selected here; the notification itself is intentionally content-free.
    */
-  listOutboundPushCandidates({ now, limit = 50, qaMockScope = null }) {
+  listOutboundPushCandidates({ now, limit = 50, qaMockScope = null, qaAiScope = null }) {
     const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
     const timestamp = Number(now);
     if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
@@ -1273,6 +1273,9 @@ class CloudStore {
                  AND u.enabled=1 AND u.updated_at=json_extract(q.payload_json,'$.globalRevision')
                  AND c.enabled=1 AND c.updated_at=json_extract(q.payload_json,'$.roleRevision')))
          ))
+         AND (substr(o.server_message_id,1,12) <> 'qa_ai_trial_' OR (
+           target_device.user_id=? AND source_device.id=? AND target_device.id=? AND o.character_id=?
+           AND o.server_message_id=?))
          AND NOT EXISTS (
            SELECT 1 FROM activity_queue staged
            WHERE staged.status = 'completed'
@@ -1297,6 +1300,8 @@ class CloudStore {
       qaMockScope?.userId || '',qaMockScope?.deviceId || '',qaMockScope?.deviceId || '',
       qaMockScope?.characterId || '',qaMockScope?.runId || '',
       timestamp,
+      qaAiScope?.userId || '',qaAiScope?.deviceId || '',qaAiScope?.deviceId || '',qaAiScope?.characterId || '',
+      qaAiScope ? 'qa_ai_trial_'+qaAiScope.runId : '',
       timestamp,
       timestamp,
       safeLimit
@@ -1316,6 +1321,7 @@ class CloudStore {
         AND requesting_device.revoked_at IS NULL
        WHERE o.server_message_id = ? AND o.character_id = ?
          AND source_device.user_id = ?
+         AND (substr(o.server_message_id,1,12) <> 'qa_ai_trial_' OR source_device.id=requesting_device.id)
          AND NOT EXISTS (
            SELECT 1 FROM activity_queue staged
            WHERE staged.status = 'completed'
@@ -1372,6 +1378,7 @@ class CloudStore {
         AND r.device_id = requesting_device.id
        WHERE source_device.user_id = ? AND o.character_id = ?
          AND r.local_saved_at IS NULL
+         AND (substr(o.server_message_id,1,12) <> 'qa_ai_trial_' OR source_device.id=requesting_device.id)
          AND NOT EXISTS (
            SELECT 1 FROM activity_queue staged
            WHERE staged.status = 'completed'
@@ -1647,7 +1654,7 @@ class CloudStore {
               d.revoked_at AS source_device_revoked_at
        FROM activity_queue q
        LEFT JOIN devices d ON d.id = q.device_id
-       WHERE d.user_id = ? AND q.character_id = ? AND q.kind <> 'qa_mock_contact'
+       WHERE d.user_id = ? AND q.character_id = ? AND q.kind NOT IN ('qa_mock_contact','qa_ai_trial')
          AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NULL ELSE 0 END
          AND (
            (q.status IN ('waiting', 'retry')
@@ -1967,7 +1974,7 @@ class CloudStore {
               d.revoked_at AS source_device_revoked_at
        FROM activity_queue q
        LEFT JOIN devices d ON d.id = q.device_id
-       WHERE q.kind <> 'qa_mock_contact' AND (?=0 OR (q.kind='contact' AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NOT NULL ELSE 0 END)) AND ((
+       WHERE q.kind NOT IN ('qa_mock_contact','qa_ai_trial') AND (?=0 OR (q.kind='contact' AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision') IS NOT NULL ELSE 0 END)) AND ((
          q.status IN ('waiting', 'retry')
          AND COALESCE(q.next_attempt_at, q.scheduled_at) <= ?
          AND (q.locked_until IS NULL OR q.locked_until <= ?)

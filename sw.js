@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v322';
+const CACHE_NAME = 'phone-app-pwa-v323';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -60,9 +60,9 @@ const APP_SHELL = [
   './shared/js/phone/inspect_interaction_bridge.js?v=1218v6',
   './inspect-phone/inspect-persona-web.js?v=20261112v3',
   './inspect-phone/inspect-life-clock.js?v=20261112v1',
-  './inspect-phone/inspect-native-view.js?v=20261121v7',
-  './inspect-phone/inspect-feature.js?v=1218inc18',
-  './inspect-phone/inspect-native.css?v=20261121v7',
+  './inspect-phone/inspect-native-view.js?v=1225white1',
+  './inspect-phone/inspect-feature.js?v=1225white1',
+  './inspect-phone/inspect-native.css?v=1225white1',
   './inspect-phone/life/index.js?v=20261218life3',
   './tutorial/tutorial.js?v=20261213-inc16',
   './beauty/beauty.html',

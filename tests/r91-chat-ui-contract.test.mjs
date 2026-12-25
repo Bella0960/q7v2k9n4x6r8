@@ -165,7 +165,11 @@ test('slow tab navigation never hides the whole document', () => {
 
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
-  assert.match(serviceWorker, /phone-app-pwa-v322/);
+  // R91 entered the app-shell cache at generation 322. Later releases must
+  // advance (never roll back) that generation while retaining both assets.
+  const declared = serviceWorker.match(/^const CACHE_NAME = 'phone-app-pwa-v(\d+)';$/m);
+  assert.ok(declared, 'source declares an explicit app-shell cache generation');
+  assert.ok(Number(declared[1]) >= 322, 'R91 cache generation never rolls back below 322');
   assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });

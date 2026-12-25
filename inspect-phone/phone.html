@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-inspect-look="white">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -11,11 +11,11 @@
 <script src="../shared/js/phone/inspect_interaction_bridge.js?v=1218v6"></script>
 <script src="./inspect-persona-web.js?v=20261112v3"></script>
 <script src="./inspect-life-clock.js?v=20261112v1"></script>
-<script src="./inspect-native-view.js?v=20261121v7"></script>
-<script src="./inspect-feature.js?v=1218inc18"></script>
+<script src="./inspect-native-view.js?v=1225white1"></script>
+<script src="./inspect-feature.js?v=1225white1"></script>
 <script src="../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
 <script type="module" src="./life/index.js?v=20261218life3"></script>
-<link rel="stylesheet" href="./inspect-native.css?v=20261121v7">
+<link rel="stylesheet" href="./inspect-native.css?v=1225white1">
 <style>
 :root{color-scheme:light;--ink:#222226;--muted:#8d8d95;--line:#e5e5ea;--bg:#f7f7f9;--card:#fff;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -193,18 +193,339 @@ html[data-maomao-statusbar-hidden] #phone{grid-template-rows:minmax(0,1fr)}
   }
 }
 </style>
+<style id="inspect-visual-preview">
+/* Isolated candidate: monochrome hierarchy, real date and permission state, no borrowed assets. */
+:root{--paper:#f9fafa;--white:#fff;--quiet:#767b7f;--soft-line:#e7eaeb;--ink:#202426;--bg:var(--paper);--muted:#707579;--line:var(--soft-line)}
+*{-webkit-tap-highlight-color:transparent}
+body,.wallpaper,.lock{background:#f9fafa}
+.phone{grid-template-rows:minmax(0,1fr)!important}
+.phone>.statusbar{display:none!important}
+.phone>.main{grid-row:1;min-height:0;height:100%}
+.lock{transition:opacity .23s ease,transform .23s ease}
+.lock-top{top:15%;padding:0 22px}
+.lock-owner{font-size:13px;letter-spacing:.12em;color:#686e71;margin:0 0 28px}
+.lock-time{font-family:Georgia,'Noto Serif CJK SC',serif;font-size:76px;letter-spacing:-.06em;font-weight:400;color:#23282a}
+.lock-date{font-size:13px;letter-spacing:.08em;color:#666d70;margin-top:14px}
+.lock-hint{bottom:39px;font-size:13px;color:#555d61;letter-spacing:.08em}
+.lock-hint:after{content:"";display:block;width:36px;height:2px;margin:18px auto 0;background:#9a9fa2;border-radius:2px}
+.home{padding:clamp(21px,4vh,36px) clamp(22px,6vw,34px) 20px;overflow-y:auto;gap:30px;max-width:520px;margin:0 auto;scrollbar-width:none}
+.home::-webkit-scrollbar{display:none}
+.home-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex:none}
+.home-role{min-width:0;display:grid;gap:8px}
+.home-role>span{font-size:11px;letter-spacing:.1em;color:#6d7476}
+.home-role h1{font:400 31px/1.15 'Songti SC',SimSun,'Noto Serif CJK SC',Georgia,serif;letter-spacing:.015em;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-switch{display:flex;align-items:center;min-height:44px;flex:none;color:#535b5d;font-size:12px;text-decoration:none;border-bottom:1px solid #cbd1d3;padding:2px 0}
+.home-widgets{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:13px;flex:none}
+.widget{min-height:158px;min-width:0;border-radius:21px;display:flex;flex-direction:column;justify-content:space-between;padding:15px 13px}
+.calendar-widget{background:#252a2c;color:#fff}
+.widget-kicker{font-size:10.5px;line-height:1.5;letter-spacing:.06em}
+.calendar-widget .widget-kicker{color:#c5cbcd}
+.calendar-date{display:flex;align-items:baseline;gap:7px;margin:6px 0 10px}
+.calendar-date strong{font:400 52px/.99 Georgia,serif;letter-spacing:-.045em}
+.calendar-date>span{font-size:11px;color:#dbdfe0;white-space:nowrap}
+.calendar-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;gap:1px;font-size:9px;color:#b9c0c2;text-align:center}
+.calendar-week span{height:19px;display:grid;place-items:center}
+.calendar-week .today{border-radius:50%;background:#f9fafa;color:#252a2c;font-weight:600}
+.memo-widget{background:#eef1f1;color:#283033;border:0;padding:15px 14px;text-align:left;cursor:pointer;justify-content:flex-start;gap:8px;overflow:hidden;font:inherit}
+.memo-widget .widget-kicker{color:#586366;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;flex:none}
+.memo-widget .widget-kicker svg{flex:none;color:#657173}
+.memo-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:400 17px/1.35 'Songti SC',SimSun,'Noto Serif CJK SC',Georgia,serif;word-break:break-word;margin-top:2px}
+.memo-copy{font-size:11px;line-height:1.55;color:#505b5e;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;word-break:break-word}
+.memo-caption{font-size:10px;color:#687477;line-height:1.4;margin-top:auto}
+.memo-widget:active{background:#e6ebeb}
+.grid{flex:1 0 auto;min-height:180px;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 5px;align-content:space-evenly}
+.app{gap:8px;min-width:0;min-height:72px;touch-action:manipulation}
+.icon{width:58px;height:58px;background:#fff;border-radius:18px;border:1px solid #e5e8e8;color:#3e4648;box-shadow:0 2px 4px #303a3c08}
+.icon svg{width:25px;height:25px;stroke-width:1.5}
+.app[data-app="notes"] .icon,.app[data-app="browser"] .icon{background:#e8ebec;border-color:#e8ebec}
+.app[data-app="chat"] .icon,.app[data-app="wallet"] .icon{background:#252a2c;border-color:#252a2c;color:#fff}
+.app[data-app="moments"] .icon,.app[data-app="device"] .icon{background:#f2f4f4;border-color:#e1e5e6}
+.label{font-size:11px;line-height:1.25;color:#4d5558;text-align:center;white-space:nowrap}
+.dock{margin:0;width:100%;min-height:91px;justify-content:space-evenly;gap:0;padding:11px 22px 9px;background:#edf0f0;border:0;border-radius:24px;flex:none}
+.dock .app{flex:0 0 72px}
+.dock .icon{box-shadow:none}
+.app-layer{background:#fff;transition:transform .2s ease,opacity .2s ease}
+.app-bar{height:54px;min-height:54px;grid-template-columns:48px minmax(0,1fr) 48px;background:#fff;border-bottom:1px solid #edf0f0}
+.app-title{font-size:14px!important;font-weight:500!important;color:#333a3c}
+.app-bar .back,.inspect-reload{width:44px;height:44px;margin:0}
+.app-body{background:#fff}
+.app-body:not(.native-surface){padding:20px 22px!important;overscroll-behavior:contain}
+.inspect-intro{padding:5px 0 16px}
+.inspect-intro b{font:400 29px/1.4 'Songti SC',SimSun,'Noto Serif CJK SC',Georgia,serif}
+.inspect-intro p,.inspect-muted{color:#60696c;font-size:13px;line-height:1.75}
+.inspect-label{background:#f4f6f6;border:0;border-radius:12px;color:#3e484b;padding:12px}
+.inspect-choices{gap:6px 8px}
+.inspect-choose{background:transparent;border:0;border-radius:0;border-bottom:1px solid #eee;min-height:70px;padding:11px 3px}
+.inspect-choose strong{font-size:14px}.inspect-choose small{color:#737d7e;font-size:11px}
+.inspect-button{min-height:42px;border-radius:11px;border-color:#e0e5e5;font-size:13px}.inspect-button.primary{background:#252a2c}
+.inspect-actions{gap:12px;margin:18px 0}
+.nv-notes-index{padding:9px 0 0}
+.nv-notes-heading{padding:13px 22px 8px}
+.nv-notes-heading h1{font:400 30px/1.35 'Songti SC',SimSun,'Noto Serif CJK SC',Georgia,serif;letter-spacing:0}
+.nv-notes-heading button{border:0;background:#f0f3f3;min-height:40px;padding:10px 17px;border-radius:20px;color:#354043}
+.nv-notes-index .nv-search{display:flex;align-items:center;gap:10px;min-height:44px;margin:8px 22px 4px;background:#f3f5f5;border-radius:12px;text-align:left;padding:8px 12px}
+.nv-notes-index .nv-search input{min-width:0;width:100%;border:0;outline:0;background:transparent;color:#273031;font-size:13px}
+.nv-note-count{color:#768083;font-size:11px;padding:14px 24px 3px}
+.nv-note-row{display:flex;align-items:baseline;padding:15px 0;margin:0 24px;width:calc(100% - 48px);min-height:70px;border-bottom:1px solid #eef0f0;gap:9px}
+.nv-note-row[hidden]{display:none!important}
+.nv-note-copy{flex:1;min-width:0}
+.nv-note-copy strong{font-size:15px;font-weight:500;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-note-copy small{font-size:12px;line-height:1.5;margin:4px 0;color:#616b6e}
+.nv-note-time{flex:none;color:#777f82;font-size:10px;white-space:nowrap}
+.nv-folder-label{font-size:11px;letter-spacing:.06em;background:transparent;margin:16px 24px 3px;padding:0;color:#6b7476}
+.nv-locked{margin:0 22px;padding:12px 0 20px;gap:9px}
+.nv-locked .inspect-button{background:#f6f8f8;border:0;padding:10px 14px;color:#364043}
+.nv-note-editor{padding:24px 25px 60px;min-height:auto}
+.nv-note-editor h1{font:400 28px/1.5 'Songti SC',SimSun,'Noto Serif CJK SC',Georgia,serif}
+.nv-note-date{text-align:left;color:#6a7376}
+.nv-paper-body{line-height:1.9}
+.nv-browser-app{padding:16px 0 34px}
+.nv-browser-hero{background:none;margin:0;padding:4px 22px 7px;text-align:left}
+.nv-browser-hero small,.nv-browser-hero p{display:none}
+.nv-browser-hero h1{font:400 30px/1.4 'Songti SC',SimSun,'Noto Serif CJK SC',Georgia,serif;margin:6px 0 4px}
+.nv-web-search{margin:9px 22px 10px;border:0;background:#f2f5f5;min-height:44px}
+.nv-web-search button{background:#252a2c;font-size:12px;min-height:34px}
+.nv-web-shortcuts{padding:4px 22px 5px;gap:9px}
+.nv-web-shortcuts button{background:#f0f3f3;border:0;border-radius:12px;min-height:44px}
+.nv-web-label{margin:23px 24px 5px;font-size:13px}
+.nv-web-history{background:#fff;width:calc(100% - 48px);margin:0 24px;padding:14px 0;border-bottom:1px solid #eef0f0;gap:12px}
+.nv-web-history-icon{background:#f1f3f3;border-radius:13px;width:33px;height:33px}
+.nv-web-history .nv-line-copy strong{font-size:14px}
+.nv-web-history .nv-line-copy small{color:#757e81}
+.nv-forum-row .nv-forum-card{border:0;border-radius:0;border-bottom:1px solid #e9eded;background:#fff;padding:17px 7px}
+.nv-forum-home,.nv-forum-feed{background:#fff}
+.nv-options-overlay{justify-content:center;align-items:center;padding:20px;background:#17202355}
+.nv-options-card{width:min(100%,340px);border-radius:22px;padding:18px;background:#fbfcfc;box-shadow:0 8px 36px #1620231a}
+.nv-options-card button{background:transparent;border-bottom:1px solid #e9ecec;border-radius:0;font-weight:400}
+.nv-options-card button:last-child{border:0;border-radius:12px;background:#edf0f0;margin:7px 0 0}
+@media(max-width:768px){
+  body{align-items:stretch;justify-content:stretch;background:#f9fafa!important;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important}
+  .device{width:calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))!important;height:calc(var(--mao-viewport-height,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important}
+}
+@media(max-width:360px){.home{padding-left:17px;padding-right:17px}.home-widgets{gap:10px}.icon{width:49px;height:49px;border-radius:15px}}
+@media(max-height:710px){.home{padding-top:19px;padding-bottom:14px;gap:19px}.widget{min-height:127px;padding-top:12px;padding-bottom:12px}.calendar-date strong{font-size:44px}.grid{gap:14px 5px}.dock{min-height:78px;padding:7px 18px}}
+@media(prefers-reduced-motion:reduce){.lock,.phone,.app-layer,.icon{transition:none}}
+</style>
+
+<style id="inspect-home-editorial-v3">
+/* Realistic app launcher treatment without a simulated system status bar.
+   All app buttons remain the original functional entries. */
+:root{--nativefont:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif}
+.wallpaper,.lock{background:
+ radial-gradient(ellipse at 9% 2%,#ffffff 0%,#ffffff00 46%),
+ radial-gradient(ellipse at 101% 24%,#d9e6ed 0%,#d9e6ed00 62%),
+ radial-gradient(ellipse at 2% 97%,#b8c9da 0%,#b8c9da00 65%),
+ linear-gradient(155deg,#e7e9ee,#dce3e8 60%,#c9d5de)}
+.home{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:38px repeat(4,minmax(85px,auto)) 1fr 78px;gap:12px 10px;align-items:stretch;align-content:start;padding:clamp(18px,3.4dvh,32px) clamp(16px,5.5vw,30px) max(16px,env(safe-area-inset-bottom));max-width:480px;margin:auto;overflow-y:auto; overflow-x:hidden; font-family:var(--nativefont)}
+.home-heading{grid-row:1;grid-column:1/-1;align-items:center;display:flex;justify-content:space-between}
+.home-role{font-size:14px;font-weight:600;color:#344752;letter-spacing:.01em}
+.home-switch{display:grid;place-items:center;width:36px;height:36px;min-height:36px;border:0;border-radius:50%;background:#ffffff9a;color:#405362;padding:0;text-decoration:none}
+.home-switch svg{width:18px;height:18px}
+.home-widgets,.grid{display:contents}
+.widget{min-height:0;width:100%;height:100%;aspect-ratio:auto;box-sizing:border-box;border-radius:22px;overflow:hidden;padding:15px;box-shadow:0 2px 9px #3143580d}
+.calendar-widget{grid-row:2/4;grid-column:1/3;background:#fff;color:#1f2934;display:flex;justify-content:flex-start;gap:4px}
+.calendar-widget .widget-kicker{color:#a04b4e;font-weight:650;font-size:12px;letter-spacing:0}
+.calendar-date{margin:0;gap:7px;display:flex;align-items:baseline}
+.calendar-date strong{font-family:var(--nativefont);font-weight:600;font-size:34px;letter-spacing:-.055em;line-height:1.12}
+.calendar-date>span{color:#667077;font-size:10px}
+.calendar-week-labels,.calendar-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;text-align:center;color:#65717a;font-size:9px}
+.calendar-week-labels{color:#9c9da1;margin-top:2px}
+.calendar-week{flex:1;align-content:space-between}
+.calendar-week span{height:13px;min-width:0;line-height:1;display:grid;place-items:center}
+.calendar-week .outside{color:#c5c9ca}
+.calendar-week .today{border-radius:50%;background:#d45b58;color:white;font-weight:600}
+.memo-widget{grid-row:4/6;grid-column:3/5;background:linear-gradient(#fff 0 23%,#fffdf6 23%);box-shadow:0 2px 9px #31435810;padding:15px;gap:9px;align-items:stretch;color:#272b34}
+.memo-widget .widget-kicker{font-size:12px;font-weight:620;color:#9a6f26;letter-spacing:0}
+.memo-widget .widget-kicker svg{color:#ac8748}
+.memo-title{font-family:var(--nativefont);font-size:18px;font-weight:650;line-height:1.35;letter-spacing:-.02em}
+.memo-copy{font-size:13px;line-height:1.6;color:#5f5c56;-webkit-line-clamp:3}
+.memo-caption{font-size:10.5px;color:#8d8980;margin-top:auto}
+.home-clock{grid-row:5;grid-column:1/3;align-self:center;color:#263740;display:flex;flex-direction:column;gap:5px;padding-left:8px;text-align:center;pointer-events:none}
+.home-clock>span{font-weight:500;font-size:clamp(27px,7.7vw,39px);letter-spacing:-.065em;font-variant-numeric:tabular-nums;line-height:1}
+.home-clock>small{font-size:11px;color:#59676e}
+.grid .app{align-self:center;justify-self:stretch;gap:7px;min-height:0}
+.grid .app:nth-child(1){grid-row:2;grid-column:3}.grid .app:nth-child(2){grid-row:2;grid-column:4}
+.grid .app:nth-child(3){grid-row:3;grid-column:3}.grid .app:nth-child(4){grid-row:3;grid-column:4}
+.grid .app:nth-child(5){grid-row:4;grid-column:1}.grid .app:nth-child(6){grid-row:4;grid-column:2}
+.home .icon{width:clamp(48px,15.4vw,62px);height:clamp(48px,15.4vw,62px);border-radius:24%;border:0;box-shadow:0 2px 6px #34425715;display:grid;place-items:center}
+.home .icon svg{width:30px;height:30px;stroke-width:1.65}
+.home .label{color:#33414c;font-size:11.5px;font-weight:500;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.home .app[data-app=notes] .icon{background:linear-gradient(#f6d265 0 25%,#fff 25%);color:#705d30}
+.home .app[data-app=moments] .icon{background:linear-gradient(140deg,#e3c2de,#bca9dd);color:white}
+.home .app[data-app=wallet] .icon{background:linear-gradient(145deg,#435061,#252f3e);color:#fff}
+.home .app[data-app=music] .icon{background:linear-gradient(150deg,#f7a1a7,#e86283);color:#fff}
+.home .app[data-app=map] .icon{background:linear-gradient(130deg,#e4f1df,#c4dfd1);color:#39785f}
+.home .app[data-app=device] .icon{background:linear-gradient(135deg,#f8f8f9,#d0d6dc);color:#686e78}
+.home .app[data-app=chat] .icon{background:linear-gradient(135deg,#67d887,#31b361);color:white}
+.home .app[data-app=browser] .icon{background:#fff;color:#468ac5}
+.home .app[data-app=album] .icon{background:#fff;color:#9b6c96}
+.home .app[data-app=forum] .icon{background:linear-gradient(135deg,#f6dfaf,#eac37b);color:#704d1e}
+.home .dock{grid-column:1/-1;grid-row:7;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-height:0;height:78px;padding:8px 9px;align-items:center;justify-items:center;gap:0;background:#ffffff80;border-radius:24px;width:100%;box-shadow:0 2px 8px #5661710c;margin:0}
+.dock .app{min-height:0;gap:0;display:grid;align-items:center;justify-items:center;width:100%;height:100%}
+.dock .label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.lock-top{top:15%}.lock-owner{font-family:var(--nativefont);font-size:13px;letter-spacing:0}.lock-time{font-family:var(--nativefont);font-weight:500;letter-spacing:-.065em;color:#344451}.lock-date{font-size:16px;letter-spacing:-.02em;color:#455764}
+.app-layer,.app-body{font-family:var(--nativefont)}
+.nv-notes-heading h1,.nv-note-editor h1,.nv-browser-hero h1,.nv-forum-intro h1{font-family:var(--nativefont);font-weight:650;font-size:30px;letter-spacing:-.045em}
+.nv-notes-heading button{color:#9e761f;background:#fff6d9}
+.nv-note-row{border-bottom-color:#f1f1f2;min-height:68px}
+.nv-note-copy strong{font-size:16px;font-weight:620}
+.nv-browser-hero h1{font-weight:650}
+.nv-web-search button{background:#447db5}
+.nv-web-history-icon{border-radius:50%;background:#edf3f9;color:#477aad}
+.nv-tabbar .active .nv-tab-icon,.native-surface .nv-tabbar button.active{color:#21864c}
+.owner .nv-bubble{background:#d6edbf;border-color:#d6edbf}
+.nv-moments-cover{background:linear-gradient(135deg,#e9e7e0,#ccd3d4);height:175px}
+.nv-photo-placeholder,.nv-photo-placeholder.small-photo{display:block;min-height:0;max-width:100%;width:auto;background:#f4f3f0;padding:12px 14px;border-radius:12px;text-align:left;color:#5c6268;font-size:13px;line-height:1.55}
+.nv-photo-placeholder::before{content:"照片描述";display:block;color:#8c8a86;font-size:10px;margin-bottom:5px}
+.inspect-intro b{font-family:var(--nativefont);font-weight:650;font-size:28px}
+.nv-app .nv-forum-intro>span{font-size:11px;letter-spacing:0}
+
+
+
+
+
+
+
+
+
+
+
+
+
+@media(max-height:750px){.home{grid-template-rows:32px repeat(4,72px) 1fr 68px;gap:9px 8px}.home .icon{width:50px;height:50px}.home .dock{height:68px}.widget{padding:11px}.calendar-date strong{font-size:28px}.calendar-week span{height:11px}.memo-title{font-size:16px}.memo-copy{font-size:12px}.home-clock>span{font-size:30px}}
+@media(min-width:500px){.home{max-width:480px;grid-template-rows:42px repeat(4,102px) 1fr 90px;gap:14px 12px}.home .icon{width:66px;height:66px}.home .dock{height:90px}.widget{padding:18px}.calendar-week span{height:16px}}
+</style>
+
+<style>
+/* Expanded home composition and wallpaper art; not a false system chrome. */
+.home{grid-template-rows:38px repeat(4,minmax(98px,13.1dvh)) minmax(26px,1fr) 78px;row-gap:9px}
+.home .label{font-size:12px;font-weight:500}
+.home .icon{width:clamp(50px,15.8vw,63px);height:clamp(50px,15.8vw,63px)}
+.home-clock{align-self:center}
+.wallpaper,.lock{background:
+ radial-gradient(ellipse at 1% -4%,#f9fbfe 0%,#f9fbfe00 60%),
+ radial-gradient(ellipse 137% 84% at 110% 96%,#e7eef1 0 49%,#d2dce400 49.5%),
+ radial-gradient(ellipse 103% 74% at -19% 89%,#b6c7d4 0 57%,#bacbd700 57.6%),
+ linear-gradient(148deg,#e9ecf0,#dce5eb 57%,#c8d6df)}
+
+
+@media(max-height:750px){.home{grid-template-rows:32px repeat(4,75px) minmax(14px,1fr) 68px;gap:8px}.home .icon{width:51px;height:51px}}
+@media(min-width:500px){.home{max-width:490px;grid-template-rows:42px repeat(4,113px) 1fr 90px;gap:14px}.home .icon{width:66px;height:66px}}
+</style>
+
+<style id="inspect-refined-photographic-home">
+/* Approved home-screen proportions, pure white default. No bundled wallpaper or sample photography. */
+html[data-inspect-look=white] .wallpaper{
+ background:#fff;
+}
+html[data-inspect-look=white] .lock{background:#fff}
+html[data-inspect-look=white] .lock-time{font-weight:600;color:#32383c;letter-spacing:-.055em}
+html[data-inspect-look=white] .home{
+ grid-template-rows:24px repeat(6,minmax(72px,9.8dvh)) minmax(30px,1fr) 78px;gap:10px 12px;
+ padding:16px 22px 18px;max-width:470px;align-content:start
+}
+html[data-inspect-look=white] .home-heading{grid-column:1/-1;grid-row:1;justify-content:flex-end;align-items:start;min-height:24px}
+html[data-inspect-look=white] .home-role{font-size:11px;font-weight:400;color:#777a7d;order:2;align-self:center}
+html[data-inspect-look=white] .home-switch{order:3;width:27px;height:27px;min-height:27px;margin-left:5px;background:#ffffffaa;color:#636970}
+html[data-inspect-look=white] .home-switch svg{width:14px;height:14px}
+html[data-inspect-look=white] .widget{border-radius:24px;box-shadow:0 2px 12px #18232a0c}
+html[data-inspect-look=white] .calendar-widget{
+ grid-row:2/4;grid-column:1/-1;
+ display:grid;grid-template-columns:1fr 1.1fr;grid-template-rows:22px 1fr;
+ column-gap:24px;row-gap:5px;align-items:center;padding:17px 20px;
+ background:#fffffff0;color:#202830
+}
+html[data-inspect-look=white] .calendar-widget .widget-kicker{grid-column:1;grid-row:1;color:#696e72;font-weight:600;font-size:12px;letter-spacing:.01em}
+html[data-inspect-look=white] .calendar-date{grid-column:1;grid-row:2;align-self:start;display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:5px 0 0}
+html[data-inspect-look=white] .calendar-date strong{font-size:54px;font-weight:550;color:#1d2429;letter-spacing:-.06em;line-height:1}
+html[data-inspect-look=white] .calendar-date>span{font-size:13px;font-weight:400;color:#62676b}
+html[data-inspect-look=white] .calendar-week-labels{grid-column:2;grid-row:1;align-self:end;margin:0;color:#a5a6a7;font-size:10px}
+html[data-inspect-look=white] .calendar-week{grid-column:2;grid-row:2;align-self:stretch;align-content:space-evenly;font-size:10.5px;color:#555c62;gap:1px}
+html[data-inspect-look=white] .calendar-week span{height:15px}
+html[data-inspect-look=white] .calendar-week .today{color:white;background:#3a3c3f}
+html[data-inspect-look=white] .calendar-week .outside{color:#c3c5c5}
+html[data-inspect-look=white] .memo-widget{grid-row:4/6;grid-column:1/3;padding:16px;gap:8px;background:#fffffff1}
+html[data-inspect-look=white] .memo-widget .widget-kicker{color:#797b75;font-size:11px;font-weight:500}
+html[data-inspect-look=white] .memo-widget .widget-kicker svg{color:#8a8d82}
+html[data-inspect-look=white] .memo-widget .memo-title{color:#282b2e;font-size:16px;font-weight:600;line-height:1.35;margin-top:5px}
+html[data-inspect-look=white] .memo-widget .memo-copy{color:#575b60;font-size:12px;line-height:1.55;-webkit-line-clamp:3}
+html[data-inspect-look=white] .memo-widget .memo-caption{font-size:10px;color:#909599}
+html[data-inspect-look=white] .home-clock{
+ grid-row:6/8;grid-column:3/5;align-self:stretch;width:100%;height:100%;border-radius:24px;
+ background:#fff;
+ color:#fff;display:flex;align-items:flex-start;justify-content:flex-end;text-align:left;padding:15px 16px;gap:4px;overflow:hidden;box-shadow:0 2px 12px #18232a12
+}
+html[data-inspect-look=white] .home-clock>span{font-size:36px;color:#fff;letter-spacing:-.05em;font-weight:500}
+html[data-inspect-look=white] .home-clock>small{font-size:11px;color:#fff;font-weight:400}
+html[data-inspect-look=white] .grid .app:nth-child(1){grid-row:4;grid-column:3}
+html[data-inspect-look=white] .grid .app:nth-child(2){grid-row:4;grid-column:4}
+html[data-inspect-look=white] .grid .app:nth-child(3){grid-row:5;grid-column:3}
+html[data-inspect-look=white] .grid .app:nth-child(4){grid-row:5;grid-column:4}
+html[data-inspect-look=white] .grid .app:nth-child(5){grid-row:6;grid-column:1}
+html[data-inspect-look=white] .grid .app:nth-child(6){grid-row:6;grid-column:2}
+html[data-inspect-look=white] .home .app .icon{width:59px;height:59px;border-radius:24%;box-shadow:0 3px 8px #1d2b3511;background:#ffffffed;color:#555b60}
+html[data-inspect-look=white] .home .app[data-app=wallet] .icon{background:#3b4147;color:#fff}
+html[data-inspect-look=white] .home .app[data-app=music] .icon{background:#f0f2f3;color:#555e65}
+html[data-inspect-look=white] .home .app[data-app=chat] .icon{background:#4ebd71;color:white}
+html[data-inspect-look=white] .home .app[data-app=notes] .icon{background:linear-gradient(#ebce79 0 26%,#fff 26%);color:#816c3c}
+html[data-inspect-look=white] .home .app[data-app=moments] .icon{background:#e2e6e7;color:#6a7277}
+html[data-inspect-look=white] .home .app[data-app=map] .icon{background:#eaf0ec;color:#4c7660}
+html[data-inspect-look=white] .home .app[data-app=device] .icon{background:#e6e8ea;color:#646a70}
+html[data-inspect-look=white] .home .app .label{font-size:11px;font-weight:500;color:#444b51;text-shadow:0 1px 2px #fffc}
+html[data-inspect-look=white] .home .dock{grid-column:1/-1;grid-row:9;border-radius:27px;background:#ffffffcb;box-shadow:0 2px 10px #24303c0a;height:78px}
+html[data-inspect-look=white] .home .dock .app .icon{width:57px;height:57px}
+@media(max-width:375px){html[data-inspect-look=white] .home{padding-left:17px;padding-right:17px;gap:9px}html[data-inspect-look=white] .home .app .icon{width:51px;height:51px}}
+@media(max-height:760px){html[data-inspect-look=white] .home{grid-template-rows:22px repeat(6,minmax(60px,9.4dvh)) minmax(16px,1fr) 68px;gap:8px;padding-top:12px;padding-bottom:10px}html[data-inspect-look=white] .home .app .icon{width:45px;height:45px}html[data-inspect-look=white] .home .dock{height:68px}html[data-inspect-look=white] .home .dock .app .icon{width:46px;height:46px}html[data-inspect-look=white] .calendar-widget{padding:12px 17px}html[data-inspect-look=white] .calendar-date strong{font-size:43px}html[data-inspect-look=white] .calendar-week span{height:12px}html[data-inspect-look=white] .memo-widget{padding:12px}html[data-inspect-look=white] .memo-widget .memo-copy{font-size:11px}}
+@media(min-width:500px){html[data-inspect-look=white] .home{max-width:480px;grid-template-rows:28px repeat(6,88px) minmax(30px,1fr) 88px;gap:13px 14px}html[data-inspect-look=white] .home .app .icon{width:67px;height:67px}html[data-inspect-look=white] .home .dock{height:88px}}
+</style>
+
+<style id="inspect-pure-white-default">
+html[data-inspect-look=white] body,html[data-inspect-look=white] .device,html[data-inspect-look=white] .wallpaper,html[data-inspect-look=white] .lock{background:#fff!important}
+html[data-inspect-look=white] .home-switch{background:#fff;color:#4b5054;box-shadow:0 1px 7px #00000009}
+html[data-inspect-look=white] .widget,html[data-inspect-look=white] .calendar-widget,html[data-inspect-look=white] .memo-widget,html[data-inspect-look=white] .home-clock{background:#fff;box-shadow:0 2px 15px #232a3110,0 0 2px #3039420f}
+html[data-inspect-look=white] .home-clock{align-items:center;justify-content:center;text-align:center;gap:5px;padding:10px 12px;color:#30363a}
+html[data-inspect-look=white] .home-clock-face{width:70px;height:70px;flex:none;margin-bottom:2px}
+html[data-inspect-look=white] .home-clock>span{font-size:26px;color:#30363a;font-weight:500;letter-spacing:-.045em}
+html[data-inspect-look=white] .home-clock>small{color:#757a7e;font-size:10px}
+html[data-inspect-look=white] .home .app .icon,html[data-inspect-look=white] .home .app[data-app] .icon{background:#fff;color:#45494d;box-shadow:0 2px 10px #232a3110,0 0 2px #3039420e}
+html[data-inspect-look=white] .home .icon svg{filter:grayscale(1)}
+html[data-inspect-look=white] .home .app[data-app=chat] .icon svg circle{fill:#fff}
+html[data-inspect-look=white] .home .dock{background:#fff;max-width:none;width:100%;box-shadow:0 2px 16px #222b3210,0 0 2px #3039420f}
+html[data-inspect-look=white] .home .dock .app .icon{box-shadow:0 1px 6px #232a310c}
+html[data-inspect-look=white] .lock-time{color:#272b2f}
+html[data-inspect-look=white] .lock-date{color:#62686d}
+@media(max-height:760px){html[data-inspect-look=white] .home-clock-face{width:53px;height:53px}html[data-inspect-look=white] .home-clock>span{font-size:22px}}
+</style>
+
+<style>
+/* Reflow within the actual PWA visual height, including browser toolbars.
+   Preserve the four-column geometry and keep the dock reachable without
+   hiding rows or scaling down the entire phone. */
+html[data-inspect-look=white] .home{
+ --inspect-row:clamp(56px,calc((var(--mao-viewport-height,100dvh) - 263px)/7),88px);
+ grid-template-rows:24px repeat(6,var(--inspect-row)) minmax(12px,1fr) 78px;
+}
+html[data-inspect-look=white] .home .grid .app{gap:5px}
+html[data-inspect-look=white] .home .grid .app[data-app] .icon{width:clamp(39px,calc(var(--inspect-row) - 20px),59px);height:clamp(39px,calc(var(--inspect-row) - 20px),59px)}
+html[data-inspect-look=white] .home .grid .app .icon svg{width:clamp(23px,calc(var(--inspect-row) - 33px),30px);height:clamp(23px,calc(var(--inspect-row) - 33px),30px)}
+html[data-inspect-look=white] .calendar-week span{height:clamp(10px,calc(var(--inspect-row)/5.4),15px)}
+html[data-inspect-look=white] .calendar-date strong{font-size:clamp(35px,calc(var(--inspect-row) - 29px),54px)}
+html[data-inspect-look=white] .home-clock-face{width:clamp(42px,calc(var(--inspect-row) - 13px),70px);height:clamp(42px,calc(var(--inspect-row) - 13px),70px)}
+html[data-inspect-look=white] .memo-widget .memo-copy{-webkit-line-clamp:2}
+@media(max-height:760px){html[data-inspect-look=white] .home{grid-template-rows:22px repeat(6,var(--inspect-row)) minmax(10px,1fr) 68px}}
+@media(min-width:500px){html[data-inspect-look=white] .home{grid-template-rows:28px repeat(6,var(--inspect-row)) minmax(18px,1fr) 88px}}
+</style>
 </head>
 <body>
 <main class="device">
   <section class="screen">
     <div class="lock" id="lock">
-      <div class="lock-top">
+      <div class="lock-top"><p class="lock-owner" id="lockOwner"></p>
         <div class="lock-time" id="lockTime">--:--</div>
         <div class="lock-date" id="lockDate"></div>
       </div>
       <div class="lock-hint">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>
-        <span>上滑解锁</span>
+        <span>轻触或上滑解锁</span>
       </div>
     </div>
     <section class="phone" id="phone">
@@ -219,6 +540,24 @@ html[data-maomao-statusbar-hidden] #phone{grid-template-rows:minmax(0,1fr)}
       <div class="main">
         <div class="wallpaper"></div>
         <section class="home">
+          <div class="home-heading">
+            <div class="home-role" id="homeOwner"></div>
+            <a class="home-switch" href="select.html" aria-label="切换角色" title="切换角色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/></svg></a>
+          </div>
+          <div class="home-widgets">
+            <section class="widget calendar-widget" aria-label="本地日期">
+              <div class="widget-kicker" id="widgetMonth"></div>
+              <div class="calendar-date"><strong id="widgetDay"></strong><span id="widgetWeekday"></span></div>
+              <div class="calendar-week-labels" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div class="calendar-week" id="widgetWeek" aria-label="本月日历"></div>
+            </section>
+            <button class="widget memo-widget" id="memoWidget" type="button" aria-label="打开备忘录">
+              <span class="widget-kicker">备忘录 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span>
+              <span class="memo-title" id="memoWidgetTitle"> — </span>
+              <span class="memo-copy" id="memoWidgetCopy"></span>
+              <span class="memo-caption" id="memoWidgetCaption">查看记录</span>
+            </button>
+          </div>
+          <div class="home-clock" aria-label="当前时间"><svg class="home-clock-face" viewBox="0 0 80 80" fill="none" aria-hidden="true"><circle cx="40" cy="40" r="36" stroke="#e8e8e8"/><g stroke="#72777a" stroke-width="1.5" stroke-linecap="round"><path d="M40 7v5M40 68v5M7 40h5M68 40h5M23 11l2.5 4.3M57 11l-2.5 4.3M11 23l4.3 2.5M69 23l-4.3 2.5M11 57l4.3-2.5M69 57l-4.3-2.5M23 69l2.5-4.3M57 69l-2.5-4.3"/></g><path id="desktopHourHand" d="M40 40V20" stroke="#333" stroke-width="3" stroke-linecap="round"/><path id="desktopMinuteHand" d="M40 40V12" stroke="#333" stroke-width="1.8" stroke-linecap="round"/><circle cx="40" cy="40" r="2.2" fill="#333"/></svg><span id="desktopClock">--:--</span><small id="desktopDate"></small></div>
           <div class="grid">
             <button class="app" type="button" data-app="album">
               <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l4.5-4.5 3.5 3.5L16 11l4 4.5"/></svg></span>
@@ -296,6 +635,8 @@ html[data-maomao-statusbar-hidden] #phone{grid-template-rows:minmax(0,1fr)}
     try{ if(lock)lock.classList.remove('hide'); }catch(_){}
     return;
   }
+  document.getElementById('homeOwner').textContent=role.name;
+  document.getElementById('lockOwner').textContent=role.name+'的手机';
   var currentApp='';
   var chatOpen=false;
   var forumOpen=false;
@@ -309,7 +650,25 @@ html[data-maomao-statusbar-hidden] #phone{grid-template-rows:minmax(0,1fr)}
     var week=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][now.getDay()];
     document.getElementById('lockTime').textContent=time;
     document.getElementById('lockDate').textContent=(now.getMonth()+1)+'月'+now.getDate()+'日 '+week;
-    document.getElementById('clock').textContent=time;
+    document.getElementById('clock').textContent=time;document.getElementById('desktopClock').textContent=time;document.getElementById('desktopDate').textContent=week+' · '+(now.getMonth()+1)+'月'+now.getDate()+'日';
+    document.getElementById('desktopHourHand').setAttribute('transform','rotate('+((now.getHours()%12)*30+now.getMinutes()*.5)+' 40 40)');
+    document.getElementById('desktopMinuteHand').setAttribute('transform','rotate('+(now.getMinutes()*6)+' 40 40)');
+    var stamp=now.getFullYear()+'-'+now.getMonth()+'-'+now.getDate();
+    if(document.getElementById('widgetDay').dataset.stamp!==stamp){
+      var dayBox=document.getElementById('widgetDay');dayBox.dataset.stamp=stamp;dayBox.textContent=now.getDate();
+      document.getElementById('widgetMonth').textContent=now.getFullYear()+'年 '+(now.getMonth()+1)+'月';
+      document.getElementById('widgetWeekday').textContent=week;
+      var firstMonth=new Date(now.getFullYear(),now.getMonth(),1);var offset=(firstMonth.getDay()+6)%7;var first=new Date(now.getFullYear(),now.getMonth(),1-offset);
+      var fragment=document.createDocumentFragment();
+      for(var i=0;i<42;i++){
+        var date=new Date(first.getFullYear(),first.getMonth(),first.getDate()+i),cell=document.createElement('span');
+        cell.textContent=date.getDate();
+        cell.setAttribute('aria-label',['星期一','星期二','星期三','星期四','星期五','星期六','星期日'][i%7]+' '+date.getDate()+'日');if(date.getMonth()!==now.getMonth())cell.className='outside';
+        if(date.toDateString()===now.toDateString()){cell.className='today';cell.setAttribute('aria-current','date');}
+        fragment.appendChild(cell);
+      }
+      document.getElementById('widgetWeek').replaceChildren(fragment);
+    }
   }
   // 时间更新——独立 try/catch，因为 DOM 查询已在前面校验过
   try{

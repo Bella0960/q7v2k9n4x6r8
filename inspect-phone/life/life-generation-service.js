@@ -161,6 +161,8 @@ export class LifeGenerationService {
       statePatch,
       stateReason: options.trigger ? `ai_life_${options.trigger}` : 'ai_life_generated',
       beforeCommit: (root, commitResult) => {
+        this.assertScope?.();
+        if (options.isActive && !options.isActive()) throw new LifeError('SCOPE_CHANGED','查看许可已变更');
         if (root.generationKeys[key]) {
           throw new LifeError('GENERATION_DUPLICATE', '同一生成结果已提交，禁止重复写入');
         }
@@ -197,10 +199,14 @@ export class LifeGenerationService {
   }
 
   async generateAndCommit(options = {}) {
+    this.assertScope?.();
+    if(options.isActive&&!options.isActive())throw new LifeError('SCOPE_CHANGED','查看许可已变更');
     const { plan, context } = await this.plan(options);
+    this.assertScope?.();
+    if(options.isActive&&!options.isActive())throw new LifeError('SCOPE_CHANGED','查看许可已变更');
     const result = await this.commitPlan(plan, {
       trigger: options.trigger || 'manual',
-      idempotencyKey: options.idempotencyKey
+      idempotencyKey: options.idempotencyKey, isActive: options.isActive
     });
     return { ...result, warnings: context.warnings };
   }
@@ -243,22 +249,20 @@ export class LifeGenerationService {
   }
 
   async generateDailyIfDue(options = {}) {
-    const now = nowTs(this.clock);
-    const key = this.dailyKey(now);
-    if (!this.isDailyDue(now)) {
-      const root = this.repository.read();
-      return {
-        skipped: true,
-        reason: 'already-generated-day',
-        idempotencyKey: key,
-        lastGeneratedAt: root?.state?.cursor?.lastGeneratedAt || null
-      };
-    }
-    return this.generateAndCommit({
-      ...options,
-      trigger: 'daily',
-      idempotencyKey: key
-    });
+    const run=async()=>{
+      this.assertScope?.();
+      if(options.isActive&&!options.isActive())return {skipped:true,reason:'inactive'};
+      const now = nowTs(this.clock),key = this.dailyKey(now);
+      if (!this.isDailyDue(now)) {
+        const root = this.repository.read();
+        return {skipped:true,reason:'already-generated-day',idempotencyKey:key,lastGeneratedAt:root?.state?.cursor?.lastGeneratedAt||null};
+      }
+      return this.generateAndCommit({...options,trigger:'daily',idempotencyKey:key});
+    };
+    const locks=globalThis.navigator?.locks;
+    if(locks?.request)return locks.request('mao-life-daily:'+this.repository.key,run);
+    if(!this.pendingDaily)this.pendingDaily=run().finally(()=>{this.pendingDaily=null;});
+    return this.pendingDaily;
   }
 }
 
