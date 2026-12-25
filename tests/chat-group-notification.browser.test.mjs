@@ -31,13 +31,13 @@ test('group notification settings control actual message feedback and persist th
    async function openChat(){
     await page.goto(server.origin+'/chat/v21/r21.html?id='+GID+'&type=group',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.MaoV21Chat&&window.MaoGroupNotificationPrefs&&window.SoundSystem&&typeof window.go==='function');
-    await page.evaluate(gid=>{window.MaoV21Chat.open({id:gid,name:'通知测试群',type:'group'});window.MaoV21Chat.refresh();if(!document.querySelector('#p-chat.active'))window.go('chat');window.__observedSound=[];window.SoundSystem.play=(event,id,options)=>window.__observedSound.push({event,id,key:options?.soundKey||''});},GID);
+    await page.evaluate(gid=>{window.MaoV21Chat.open({id:gid,name:'通知测试群',type:'group'});window.MaoV21Chat.refresh();window.openChat('通知测试群','group',gid);if(!document.querySelector('#p-chat.active'))window.go('chat');window.__observedSound=[];window.SoundSystem.play=(event,id,options)=>window.__observedSound.push({event,id,key:options?.soundKey||''});},GID);
    }
    async function noticeRow(label){
-    if(!await page.locator('#p-groupSettings.active').count())await page.locator('#p-chat.active').getByRole('button',{name:'[ MENU ]',exact:true}).click();
+    if(!await page.locator('#p-groupSettings.active').count())await page.locator('#p-chat.active .chat-head > button:last-child').click();
     const panel=page.locator('#p-groupSettings.active');await panel.waitFor();
     const head=panel.locator('.folder-head').filter({hasText:'通知'});
-    if(await head.getAttribute('aria-expanded')!=='true')await head.click();
+    if(!await head.evaluate(e=>e.parentElement.classList.contains('open')))await head.click();
     const row=panel.locator('.setting-row').filter({hasText:label});await row.waitFor();return row;
    }
    async function sendCheck(text,expected){
