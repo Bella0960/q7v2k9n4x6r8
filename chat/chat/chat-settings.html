@@ -2233,6 +2233,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   </div>
 
 <script src="../../shared/js/chat-time-settings.js"></script>
+<script src="../../shared/js/chat-group-notification-prefs.js"></script>
 <script src="../../shared/js/sound-system.js"></script>
 <script>
   // ================= 基础数据（与 chat-detail.html 同一套 localStorage 约定） =================
@@ -2749,7 +2750,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     }
     function refreshGroupDnd() {
       var on = false;
-      try { on = localStorage.getItem(GP_DND_KEY) === '1'; } catch (e) {}
+      try { var prefs=window.MaoGroupNotificationPrefs&&window.MaoGroupNotificationPrefs.read(roleId);on=prefs?prefs.muted:localStorage.getItem(GP_DND_KEY)==='1'; } catch (e) {}
       if (gpDndToggle) gpDndToggle.checked = on;
       var sub = document.getElementById('gpDndSub');
       if (sub) sub.textContent = on ? '已开启 · 群消息不提醒' : '关闭后仍接收消息但不提醒';
@@ -2758,12 +2759,11 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       refreshGroupDnd();
       gpDndToggle.addEventListener('change', function () {
         try {
-          localStorage.setItem(GP_DND_KEY, gpDndToggle.checked ? '1' : '0');
-          if (localStorage.getItem(GP_DND_KEY) !== (gpDndToggle.checked ? '1' : '0')) throw new Error('readback');
+          if(!window.MaoGroupNotificationPrefs||!window.MaoGroupNotificationPrefs.save(roleId,{muted:gpDndToggle.checked}))throw Error('readback');
           refreshGroupDnd();
-        } catch (e) { showToast('免打扰设置未能保存，请检查浏览器存储空间'); }
+        } catch (e) { refreshGroupDnd();showToast('免打扰设置未能保存，请检查浏览器存储空间'); }
       });
-      window.addEventListener('storage', function (e) { if (!e.key || e.key === GP_DND_KEY) refreshGroupDnd(); });
+      window.addEventListener('storage', function (e) { if (!e.key || e.key === GP_DND_KEY || e.key==='phone_groups' || e.key==='v21_group_settings_'+roleId) refreshGroupDnd(); });
       window.addEventListener('pageshow', refreshGroupDnd);
     }
     var gpQrBtn = document.getElementById('actionGroupQr');
