@@ -9,7 +9,7 @@ const clientSource = readFileSync(new URL('../shared/js/cloud-push-client.js', i
 const base64url = bytes => Buffer.from(bytes).toString('base64url');
 const key = base64url(Uint8Array.from([4, ...Array(64).fill(7)]));
 
-function harness({ storageFails = false, permission = 'default', unavailablePush=false, revokeFails=false } = {}) {
+function harness({ storageFails = false, permission = 'default', unavailablePush=false, revokeFails=false, userAgent='MAOMAO Android Chrome test', standalone=false, maxTouchPoints=0 } = {}) {
   const events = [];
   const saved = new Map();
   const notification = {
@@ -49,7 +49,7 @@ function harness({ storageFails = false, permission = 'default', unavailablePush
     }
   };
   const navigator = {
-    userAgent: 'MAOMAO Android Chrome test',
+    userAgent, standalone, maxTouchPoints,
     serviceWorker: {
       async register(path, options) {
         events.push('register-sw');
@@ -113,6 +113,7 @@ function harness({ storageFails = false, permission = 'default', unavailablePush
   const window = {
     location: { hostname: 'preview.mao520.com' },
     crypto: webcrypto,
+    matchMedia: q => ({matches:q==='(display-mode: standalone)' && standalone}),
     isSecureContext: true,
     navigator:unavailablePush?{}:navigator,
     PushManager: class PushManager {},
@@ -193,12 +194,41 @@ test('local notification API is gesture-first, no server requests, explicit diag
   const h=harness();
   const r=await h.api.showLocalTestNotification();
   assert.equal(r.registered,true);
+  assert.match(r.message,/浏览器可能显示网站来源/);
   assert.deepEqual(h.events,['permission','register-sw','show-local']);
   assert.equal(h.notices.length,1);
   assert.equal(h.notices[0].options.data.kind,'test');
+  assert.equal(h.notices[0].title,'MAO · 本机通知自检');
+  assert.equal(h.notices[0].options.icon,'/assets/mao-launcher-cat-192.png');
+  assert.equal(h.notices[0].options.badge,'/assets/icon-192.png');
   assert.match(h.notices[0].options.tag,/^maomao-local-\d{13}$/);
   assert.equal(h.saved.size,0);
   const denied=harness({permission:'denied'});
   await assert.rejects(denied.api.showLocalTestNotification(),/拒绝/);
   assert.deepEqual(denied.events,[]);
+});
+
+test('phone notification diagnostics omit hostname and distinguish installed iOS/iPadOS from tabs without changing Android support',async()=>{
+  const android=harness({userAgent:'Android 15 Chrome'});
+  assert.equal((await android.api.getStatus()).supported,true);
+  for(const value of ['denied','default']){
+    const text=android.api._internal.notificationPermissionMessage(value);
+    assert.match(text,/MAO/);
+    assert.doesNotMatch(text,/https?:\/\/|preview\.|mao520\.com/);
+  }
+  const iphone=harness({userAgent:'iPhone Safari'});
+  const iphoneStatus=await iphone.api.getStatus();
+  assert.equal(iphoneStatus.supported,false);
+  assert.match(iphoneStatus.message,/主屏幕/);
+  await assert.rejects(iphone.api.enablePush(),/主屏幕/);
+  await assert.rejects(iphone.api.showLocalTestNotification(),/主屏幕/);
+  assert.ok(!iphone.events.includes('permission')&&!iphone.events.includes('/api/devices/register'));
+  const iosApp=harness({userAgent:'iPhone Safari',standalone:true});
+  assert.equal((await iosApp.api.getStatus()).supported,true);
+  assert.match((await iosApp.api.showLocalTestNotification()).message,/系统展示仍以实际设备为准/);
+  assert.equal(iosApp.notices[0].title,'MAO · 本机通知自检');
+  const ipad=harness({userAgent:'Macintosh Safari',maxTouchPoints:5});
+  assert.equal((await ipad.api.getStatus()).supported,false);
+  const ipadApp=harness({userAgent:'Macintosh Safari',maxTouchPoints:5,standalone:true});
+  assert.equal((await ipadApp.api.getStatus()).supported,true);
 });

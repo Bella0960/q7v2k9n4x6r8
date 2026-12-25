@@ -8,10 +8,11 @@ try {
  await ctx.route('**/*',async r=>{
   const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();
   if(u.pathname.endsWith('/cloud-push-client.js'))return r.fulfill({contentType:'application/javascript',body:`
-   window.fixture={reads:[],writes:[],a:false,b:true,hold:false,release:null};
+   window.fixture={reads:[],writes:[],localTests:0,a:false,b:true,hold:false,release:null};
    const f=window.fixture;
    window.MaomaoCloud={
     getStatus:async()=>({deviceRegistered:true,serverReachable:true,permission:'denied'}),
+    showLocalTestNotification:async()=>{f.localTests++;return {registered:true,message:'浏览器已登记本机系统通知。请在通知栏核实 MAO 来源，系统展示仍以实际设备为准。'};},
     getGlobalAutonomy:async()=>({enabled:true}),
     getAutonomyReadiness:async()=>({globalAutonomyEnabled:true,qaPilotUsed:true}),
     getCharacterAutonomy:async id=>({enabled:f[id]}),
@@ -30,7 +31,12 @@ try {
  await el('#r3CloudRolePanel').waitFor();
  assert.deepEqual(await p.evaluate(()=>fixture.reads),[]);
  assert.equal(await el('#r3CloudRolePanel').getAttribute('open'),null);
+ assert.match(await el('#rolePreviewSwitch04').evaluate(button=>button.closest('.row').textContent),/不附网址/);
+ await el('#testNotify').tap();
+ await p.waitForFunction(()=>fixture.localTests===1&&document.querySelector('[data-v9-page="04"]').shadowRoot.getElementById('notifyHint').textContent.includes('LOCAL REGISTERED'));
+ assert.equal(await p.evaluate(()=>fixture.localTests),1);
  await el('#r3CloudRolePanel summary').tap();
+ assert.match(await el('#r3CloudRolePanel').textContent(),/非快捷方式.*主屏幕 Web App.*系统来源由浏览器管理/s);
  assert.equal(await el('#r3CloudRoleSelect option').count(),3);
  await p.evaluate(()=>fixture.hold=true);
  await el('#r3CloudRoleSelect').selectOption('a');
