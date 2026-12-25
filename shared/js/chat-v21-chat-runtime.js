@@ -1133,10 +1133,14 @@
     if (message.type === 'text' && message.role === 'assistant' &&
         message.inviteId && message.text === '[通话邀请]') return null;
     if (message.type === 'recalled') {
-      return {
-        type: 'sys',
-        text: message.role === 'user' ? '你撤回了一条消息' : (message.name || fallbackName || '对方') + ' 撤回了一条消息'
-      };
+      var recallName=message.name||fallbackName||'对方';
+      if(message.role!=='user'&&renderIdentity&&renderIdentity.group){
+        var recallGroup=renderIdentity.group;
+        var recallSender=findGroupMember(recallGroup,message.memberId||message.senderId||message.name||'');
+        if(!recallSender)recallName='群成员';
+        else if(isGroupMemberSecret(recallGroup,recallSender,resolveGroupSettings(recallGroup).secretIdentity===true))recallName=groupMemberAlias(recallGroup,recallSender);
+      }
+      return {type:'sys',text:message.role==='user'?'你撤回了一条消息':recallName+' 撤回了一条消息'};
     }
     if (message.type === 'date') return { type: 'date', text: message.text || '' };
     if (message.type === 'poke') return { type:'sys',mid:message.mid,poke:true,text:pokeText(message,message.groupId?findGroup(message.groupId):null) };
@@ -3138,7 +3142,7 @@
     return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
   }
 
-  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment', 'poke', 'set_poke_suffix'];
+  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment', 'poke', 'set_poke_suffix', 'chat_typo', 'chat_recall'];
 
   function actionJournal(conversationId, entry) {
     try {
@@ -3413,8 +3417,9 @@
       if (ACTION_WIRE_TYPES.indexOf(hint) < 0) return false;
       // Simulated voice accepts only strict JSON on a standalone line, never quoted examples.
       var obj;
-      if ((hint === 'poke' || hint === 'set_poke_suffix') && !isBarePoke(start, end)) return false;
-      if (hint === 'voice' || hint === 'poke' || hint === 'set_poke_suffix') {
+      var humanDetail = hint === 'chat_typo' || hint === 'chat_recall';
+      if ((hint === 'poke' || hint === 'set_poke_suffix' || humanDetail) && !isBarePoke(start, end)) return false;
+      if (hint === 'voice' || hint === 'poke' || hint === 'set_poke_suffix' || humanDetail) {
         var before = source.slice(source.lastIndexOf('\n', start - 1) + 1, start);
         var nextLine = source.indexOf('\n', end);
         var after = source.slice(end, nextLine < 0 ? source.length : nextLine);
@@ -3465,6 +3470,47 @@
     });
     prose = prose.replace(/```(?:json|javascript|js)?\s*```/gi, '').replace(/\n{3,}/g, '\n\n').trim();
     return { text: prose, actions: wires };
+  }
+
+  // Human details are opt-in by this particular role's model response; no random
+  // errors, hidden extra requests, or capability to edit someone else's history.
+  function validateHumanChatDetail(wire) {
+    if(!wire||typeof wire!=='object'||Array.isArray(wire))return null;
+    var kind=wire.type;
+    if(kind!=='chat_typo'&&kind!=='chat_recall')return null;
+    var keys=kind==='chat_typo'?['type','text','correction']:['type','text'];
+    if(Object.keys(wire).length!==keys.length||Object.keys(wire).some(function(key){return keys.indexOf(key)<0;}))return null;
+    function shortText(value){
+      if(typeof value!=='string')return '';
+      var trimmed=value.trim();
+      return trimmed&&Array.from(trimmed).length<=80&&!/[\r\n\u0000-\u001f]/.test(trimmed)?trimmed:'';
+    }
+    var text=shortText(wire.text), correction=kind==='chat_typo'?shortText(wire.correction):'';
+    if(!text||(kind==='chat_typo'&&(!correction||correction===text)))return null;
+    return {kind:kind,text:text,correction:correction};
+  }
+  NS.validateHumanChatDetail=validateHumanChatDetail;
+  function humanDetailWire(item){
+    var type=String(item&&item.wire&&item.wire.type||'').toLowerCase();
+    return type==='chat_typo'||type==='chat_recall';
+  }
+  function humanRecallPreview(conversation,account,text,speakerName){
+    if(!generationOwnerActive(conversation,account)||!viewingConversation(conversation.id)||
+       global.document&&global.document.hidden)return Promise.resolve();
+    // Reuse the existing transient streaming bubble. The original recall text
+    // never enters durable history, memory, search, favorites or an API payload.
+    paint(conversation,account,text,speakerName);
+    return new Promise(function(resolve){
+      var timer=0,done=false;
+      function finish(){if(done)return;done=true;if(timer)global.clearTimeout(timer);
+        if(global.document)global.document.removeEventListener('visibilitychange',finish);
+        if(global.removeEventListener)global.removeEventListener('pagehide',finish);
+        resolve();
+      }
+      timer=global.setTimeout(finish,680);
+      if(global.document)global.document.addEventListener('visibilitychange',finish,{once:true});
+      if(global.addEventListener)global.addEventListener('pagehide',finish,{once:true});
+    });
   }
 
   function validateActionWire(wire) {
@@ -3683,7 +3729,7 @@
     var shownText = function (message, role) {
       return !!message && message.role === role && (message.type === 'text' || (role === 'assistant' && message.type == null)) &&
         typeof message.text === 'string' && !!message.text.trim() && !message.hidden &&
-        !message.hiddenInV21 && !message.deleted && !message.recalled &&
+        !message.hiddenInV21 && !message.deleted && !message.recalled && !message.roleTypingSlip &&
         (!message.mode || message.mode === 'chat') && !message.privateRoleId &&
         !message.error && !message.synthetic && !message.actionId &&
         !['private','role_only','hidden'].includes(message.visibility) &&
@@ -4031,6 +4077,15 @@
         }
       }
       if (explicitPlan) receiptTarget = null;
+      var mayHumanDetail=!regenTarget&&!options.autoChat&&!options.groupFollowup&&!options.retryMid&&
+        !avatarPlan&&!couplePlan&&!explicitPlan&&!receiptTarget;
+      if(mayHumanDetail){
+        context.system+='\n\n[真实聊天细节 · 仅按当前发言角色自己的人设与当前语境决定]\n'+
+          '平常正常聊天，不必打错字或撤回；认真严谨的角色可以完全不用，急切、犹豫等情境下也只有你本人认为自然才使用。'+
+          '如你自己真的打错了一小段，允许先独立一行输出严格JSON {"type":"chat_typo","text":"刚发错的短句","correction":"纠正的短句"}。'+
+          '如你本人想发出又撤回一条短文字，则先独立一行输出 {"type":"chat_recall","text":"你自己刚要撤回的短句"}；可以在下一行自然补发，也可以不再说。'+
+          '每轮最多一个这种细节，不与其他应用动作合用，不要复述已写入JSON的文字，不得撤回旧消息、用户或其他群成员的消息，不造错字来凑数，不输出解释。';
+      }
       if (receiptTarget) {
         context.system += '\n\n[本轮唯一可处理的虚拟收款卡]' +
           '\n这是用户发给你本人、尚未领取的应用内' + (receiptTarget.type === 'packet' ? '红包' : '转账') +
@@ -4181,6 +4236,10 @@
         return null;
       }
       var extraction = extractActionWires(rawFullText);
+      var humanWires=extraction.actions.filter(humanDetailWire);
+      extraction.actions=extraction.actions.filter(function(item){return !humanDetailWire(item);});
+      var humanPlan=streamResult.ok&&mayHumanDetail&&humanWires.length===1&&extraction.actions.length===0
+        ? validateHumanChatDetail(humanWires[0].wire):null;
       if (avatarPlan && extraction.actions.length) avatarDecision.decision = 'none';
       if(couplePlan&&extraction.actions.length) coupleDecision.decision='none';
       function isRoleReceiptWire(item) {
@@ -4256,6 +4315,7 @@
         });
       }
       var fullText = String(extraction.text || '');
+      if(humanPlan&&humanPlan.kind==='chat_typo'&&fullText.trim()===humanPlan.correction)fullText='';
       var legacyInviteRequested = !avatarPlan && allowInvite && /\[发起语音通话\]\s*$/.test(fullText) &&
         !actionSelections.some(function (sel) { return sel.ok && sel.action && sel.action.kind === 'call'; });
       if (legacyInviteRequested) {
@@ -4304,7 +4364,7 @@
           (streamError.kind || 'EMPTY_REPLY');
         throw new Error(failureCode);
       }
-      if (!fullText && !actionSelections.length) throw new Error('EMPTY_REPLY');
+      if (!fullText && !actionSelections.length && !humanPlan) throw new Error('EMPTY_REPLY');
 
       var ownerStillActive = generationOwnerActive(conversation, generationAccountId);
       // 群自动接话时模型可用 [群聊结束] 收尾：控制标记不作为可见消息落库。
@@ -4315,11 +4375,12 @@
       }
       if (global.ChatRegexPolicy && fullText) {
         fullText=global.ChatRegexPolicy.applySaved(fullText,global.localStorage).trim();
-        if (!fullText && !actionSelections.length) throw Error('EMPTY_REPLY');
+        if (!fullText && !actionSelections.length && !humanPlan) throw Error('EMPTY_REPLY');
       }
       var groupDirective = null;
       if (conversation.type === 'group' && group && fullText) {
         groupDirective = parseGroupReplyDirectives(fullText, group, speaker);
+        if(groupDirective.privateMessage||groupDirective.actions.length)humanPlan=null;
         fullText = groupDirective.text;
         if (!fullText && !actionSelections.length) {
           if (groupDirective.privateMessage) {
@@ -4347,7 +4408,8 @@
         });
         parsedRoleSticker = global.RoleStickerLibrary.parseReply(fullText, stillAssigned, 1);
         fullText = parsedRoleSticker.text;
-        if (!fullText && !(parsedRoleSticker.stickers || []).length) throw Error('EMPTY_REPLY');
+        if(parsedRoleSticker.stickers.length)humanPlan=null;
+        if (!fullText && !(parsedRoleSticker.stickers || []).length && !humanPlan) throw Error('EMPTY_REPLY');
       }
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
       var replyMeta = {
@@ -4576,6 +4638,28 @@
           }).join('').trim();
         } else if (successClaim.test(fullText)) fullText = '';
       }
+      if(humanPlan&&actionSelections.length===0&&!(groupDirective&&(groupDirective.privateMessage||groupDirective.actions.length))){
+        function ownText(text,extra){
+          return Object.assign({mid:uid('mid_'),turnId:turnId,role:'assistant',type:'text',text:text,time:Date.now(),
+            name:speakerName,memberId:group?String(speaker.id):undefined},extra||{});
+        }
+        if(humanPlan.kind==='chat_typo'){
+          replies.push(ownText(humanPlan.text,{roleTypingSlip:true}));
+          replies.push(ownText(humanPlan.correction));
+        }else{
+          var recallPreviewName=speakerName;
+          if(group){
+            var recallMember=findGroupMember(group,speaker.id);
+            if(!recallMember)recallPreviewName='群成员';
+            else if(isGroupMemberSecret(group,recallMember,resolveGroupSettings(group).secretIdentity===true))recallPreviewName=groupMemberAlias(group,recallMember);
+          }
+          await humanRecallPreview(conversation,generationAccountId,humanPlan.text,recallPreviewName);
+          if(accountIdNow()!==generationAccountId){var staleHuman=Error('ACCOUNT_CHANGED');staleHuman.ownershipStale=true;throw staleHuman;}
+          // Only the newly authored role message is recalled. Neither its
+          // original text nor any target ID is stored or made searchable.
+          replies.push(ownText('',{type:'recalled',content:'',recalled:true,recalledAt:Date.now(),heartCleared:true}));
+        }
+      }
       if (fullText && !group && parsedRoleSticker.stickers.length && !regenTarget) {
         if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
           replies = replies.concat(global.ChatMessagePolicy.buildReplyMessages(fullText, bubbleMode, replyMeta));
@@ -4596,7 +4680,7 @@
         }
       } else if (!transactional && parsedRoleSticker.stickers.length && !regenTarget) {
         replies = [];
-      } else if (!transactional) {
+      } else if (!transactional && !replies.length) {
         throw Error('EMPTY_REPLY');
       }
       if (parsedHeartMarkers.hearts.length) {
@@ -4709,7 +4793,7 @@
       // The explicit avatar decision has already consumed this turn's user intent.
       if (avatarPlan) actionSource=null;
       if (!couplePlan && !regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === 'role' && !group && !transactional && actionSource && !explicitPlan) {
-        scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);
+        scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies.filter(function(reply){return reply.type!=='recalled'&&!reply.roleTypingSlip;}));
       }
       if (groupDirective) {
         if (groupDirective.privateMessage) {
