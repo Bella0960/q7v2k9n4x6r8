@@ -516,7 +516,7 @@
     <div class="title">高级气泡参数</div>
     <a class="header-store-link" href="../theme-store/theme-store.html" aria-label="打开主题商城">主题商城</a>
     <div class="header-actions">
-      <button class="h-act h-act-sub" id="btnLeft" type="button" onclick="leftAction()">恢复默认</button>
+      <button class="h-act h-act-sub" id="btnLeft" type="button" onclick="leftAction()">恢复初始</button>
       <button class="h-act" id="btnPreset" type="button" style="font-size:11px;border-bottom:1px solid #999;padding-bottom:2px">预设</button>
       <button class="h-act h-act-main" id="btnRight" type="button" onclick="rightAction()">保存配置</button>
     </div>
@@ -750,7 +750,7 @@
           </div>
           <div class="vb-advanced-grid">
             <label class="vb-advanced-field"><span>描边样式</span>
-              <select id="vbSideBorderStyle"><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option></select>
+              <select id="vbSideBorderStyle"><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option><option value="double">双线</option></select>
             </label>
             <div class="vb-advanced-control">
               <div class="vb-advanced-control-head"><label for="vbSideLineHeight">文字行高</label><output id="vbSideLineHeightVal">1.4</output></div>
@@ -1419,7 +1419,7 @@ window.addEventListener('pageshow',renderList);
     group('layout','排列与间距','气泡宽度 · 左右与上下间距',['vbBubbleGap','vbBubbleGapX','vbBubbleMaxWidth','vbBubblePadding','vbLayoutGroupMode','vbLayoutGroupGap','vbLayoutPreview','vbLayoutCode']);
     var colors=group('colors','双方气泡配色','底色 · 字色 · 明暗 · 透明度',['vbSideOpacity','vbSideFillHue','vbSideBorderHue']);
     colors.insertBefore(oldColors,colors.firstChild);
-    group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle','vbLayoutEdgeMode','vbLayoutMaterial','vbLayoutPadHorizontal','vbLayoutPadVertical']);
+    group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle','vbLayoutEdgeMode','vbLayoutMaterial','vbLayoutContourMode','vbLayoutContourOuterColor','vbLayoutContourOuterWidth','vbLayoutContourInnerColor','vbLayoutContourInnerWidth','vbLayoutContourGap','vbLayoutPadHorizontal','vbLayoutPadVertical']);
     group('text','文字细节','字号 · 字体 · 行高 · 对齐',['vbSideFontSize','vbSideFontFamily','vbSideLineHeight','vbSideTextAlign','vbBothAlignLeft','vbLayoutTextWeight','vbLayoutTextTracking']);
     group('tail','气泡尾巴','大小 · 形状 · 颜色 · 位置',['vbSideTailSize','vbSideTailShape','vbSideTailX','vbSideTailY','vbSideTailColor','vbLayoutTailDisplay']);
     group('shadow','阴影','开关 · 颜色 · 偏移与扩散',['vbSideShadowVisible','vbSideShadowColor','vbSideShadowX','vbSideShadowY','vbSideShadowBlur','vbSideShadowSpread']);
@@ -2676,15 +2676,11 @@ window.addEventListener('pageshow',renderList);
   }
 
   function resetVisualScope() {
-    if (currentScope === 'global' && !confirm('确定恢复默认外观？当前的全局配置会被清除。')) return;
-    var scope = currentScope;
-    if(!window.MaoBubbleStyle?.clear(scope==='global'?'global':'role',scope==='global'?'':scope)){showToast('恢复失败，请检查存储权限');return;}
-    ChatBeauty.reset(scope);
-    if (wallpaperStore && typeof wallpaperStore.removeByKey === 'function') {
-      wallpaperStore.removeByKey(visualBgKey(scope)).catch(function () {});
-    }
+    var scope = currentScope, globalScope=scope==='global';
+    if(!confirm(globalScope?'恢复当前全局气泡初始样式？已保存预设、壁纸、其他组件和素材均保留。':'恢复当前角色初始气泡（跟随全局）？已保存预设不删除。'))return;
+    if(!window.MaoBubbleStyle?.restoreInitial(globalScope?'global':'role',globalScope?'':scope)){showToast('恢复失败，请检查存储权限');return;}
     loadVisualScope(scope);
-    showToast(scope === 'global' ? '已恢复默认外观' : '已清除单独配置，恢复跟随全局');
+    showToast(globalScope?'已恢复初始气泡，已保存预设保留':'已恢复跟随全局，预设保留');
   }
 
   // ---- Tab 切换（联动底部按钮含义） ----
@@ -2710,12 +2706,12 @@ window.addEventListener('pageshow',renderList);
     if (headerActions) headerActions.style.display = tab === 'theme' ? 'none' : '';
     // The original CSS New/Cancel action is otherwise permanently hidden by .h-act-sub.
     // Keep the visual tab's approved layout and its existing preset action unchanged.
-    document.getElementById('btnLeft').style.display = tab === 'css' ? 'inline-block' : '';
+    document.getElementById('btnLeft').style.display = tab === 'css' || tab === 'visual' ? 'inline-block' : 'none';
     if (pageTitle) pageTitle.textContent = tab === 'theme' ? '主题美化' : tab === 'css' ? '深度 CSS' : '高级气泡参数';
     document.body.dataset.beautyPanel=tab;
     document.getElementById('btnPreset').textContent=tab==='css'?'气泡预设':'预设';
     if (tab === 'visual') {
-      document.getElementById('btnLeft').textContent = '恢复默认';
+      document.getElementById('btnLeft').textContent = '恢复初始';
       document.getElementById('btnRight').textContent = '保存配置';
       loadVisualScope(currentScope);
     } else if (tab === 'css') {
