@@ -1366,7 +1366,17 @@
 
     /* ---------- Group settings / manage / notices ---------- */
 /* ---------- 第四轮：群聊对话设置完整恢复（R21 原稿 01—04 + b3 挂载世界书） ---------- */
-    function r4GroupRaw(id) { var s = readJSON('v21_group_settings_' + String(id), {}); return s && typeof s === 'object' ? s : {}; }
+    function r4GroupRaw(id) {
+      var s = readJSON('v21_group_settings_' + String(id), {});
+      s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+      // The chat home and standalone group settings already use this formal key.
+      // Explicit true AND false take precedence over the older group drawer value.
+      try {
+        var pin = localStorage.getItem('chat_pin_' + String(id));
+        if (pin !== null) s.pinned = pin === 'true';
+      } catch (_) {}
+      return s;
+    }
     var R4_CANONICAL_GROUP_KEYS = {
       scheduleEnabled: true, memorySharing: true, spectatorMode: true, allowRoleActions: true,
       allowRoleInvitations: true, allowPrivateMessages: true, autoTalkEnabled: true,
@@ -1407,6 +1417,24 @@
       }
     }
     function r4GroupToggle(id, key, def) {
+      if (key === 'pinned') {
+        var active = activeGroup();
+        if (!active || groupId(active) !== String(id)) return;
+        var pinned = r4GroupRaw(id).pinned === true;
+        try {
+          localStorage.setItem('chat_pin_' + String(id), pinned ? 'false' : 'true');
+        } catch (_) { toast('置顶设置保存失败'); return; }
+        // Pinning is a conversation list preference, not a history mutation.
+        // The list reads this key on entry; do not rebuild a hidden chat stream.
+        var row = Array.from(document.querySelectorAll('#p-groupSettings .setting-row')).find(function (item) {
+          return item.firstElementChild && item.firstElementChild.textContent === '置顶聊天';
+        });
+        if (row && row.querySelector('.value')) {
+          row.querySelector('.value').textContent = pinned ? '[ OFF ]' : '[ ON ]';
+          row.setAttribute('aria-pressed', String(!pinned));
+        } else window.v21RenderGroupSettings();
+        return;
+      }
       if (key === 'textSnow') {
         var owner = activeGroup();
         if (!owner || groupId(owner) !== String(id)) return;
