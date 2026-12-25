@@ -37,7 +37,7 @@ test('server claims a consented role task once and refuses generation after sess
       AI: { async run(_model, payload) {
         calls++;
         assert.equal(payload.messages[1].content, 'Fictional guide');
-        return { response: 'Good morning!' };
+        return { object:'chat.completion', choices:[{index:0,message:{role:'assistant',content:'Good morning!',refusal:null,tool_calls:null},finish_reason:'stop'}] };
       } }
     }
   });

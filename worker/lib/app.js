@@ -1,5 +1,5 @@
 import { FOREIGN_VOICE_LICENSE_VERSION, FOREIGN_VOICE_LICENSE_STATUS } from './foreign-voice-license.js';
-import { trialScope, trialDispatchIdentity, trialAuthorized, trialPreparationAllowed, TRIAL_PREFIX } from './qa-ai-trial.js';
+import { trialScope, trialDispatchIdentity, trialAuthorized, trialPreparationAllowed, TRIAL_PREFIX, TRIAL_PERSONA } from './qa-ai-trial.js';
 import { createAccountAuth } from './account-auth.js';
 import { createMaoSocial } from './mao-social.js';
 import { createMaoSocialPush } from './mao-social-push.js';
@@ -15,7 +15,7 @@ import {
 import '../../shared/js/phone/character-schedule-policy.js';
 import { planTask, nextRetryAt } from './scheduler-policy.js';
 import { createSchedulerGate } from './scheduler-gate.js';
-import { cloudRoleExecutorConfigured } from './cloud-role-executor.js';
+import { cloudRolePilotConfigured, cloudRolePilotAccount, cloudRolePilotUsed, cloudRoleGenerationForAccount } from './cloud-role-executor.js';
 import { createAdminCloud, createAdminGuard } from './admin-cloud/index.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 import { qaMockAllowed, qaMockLocallyAuthorized, verifyQaMockAuthorization } from './qa-mock-scope.js';
@@ -1244,7 +1244,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const contextVersionSummary = await store.getCharacterContextVersionSummary(userId);
     const contextVersionReady = contextVersionSummary.roleCount > 0;
     const activityExecutorConfigured = readActivityExecutionConfig(env) !== null;
-    const cloudRoleGenerationConfigured = activityExecutorConfigured && Boolean(presenceConfig) && cloudRoleExecutorConfigured(env);
+    const cloudRoleGenerationConfigured = activityExecutorConfigured && Boolean(presenceConfig) && cloudRoleGenerationForAccount(store,env,userId);
+    const qaPilot = cloudRolePilotAccount(store,env,userId);
     const activityQueue = await store.getActivityQueueSummary({ userId });
     const timestamp = now();
     const recentSchedulerReasons = await store.getRecentAutonomyReasonSummary({
@@ -1281,7 +1282,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       contextVersionLatestUpdatedAt: contextVersionSummary.latestUpdatedAt,
       activityExecutorAvailable: activityExecutorConfigured,
       cloudRoleGenerationConfigured,
-      serverModelConfigured: cloudRoleExecutorConfigured(env),
+      serverModelConfigured: cloudRoleGenerationConfigured,
+      ...(qaPilot ? {qaPilot:true,qaPilotUsed:cloudRolePilotUsed(store),qaPilotDescription:TRIAL_PERSONA} : {}),
       deviceLocalModelRequired: !cloudRoleGenerationConfigured,
       autonomousMessageGenerationReady: false,
       autonomyExecutionBlockers: [
@@ -1358,7 +1360,9 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const body = method === 'PUT' ? await readJsonBody(request) : null;
     const positiveContext=method==='PUT'&&typeof body?.description==='string'&&Boolean(body.description.trim());
     const preparation=()=>trialPreparationAllowed(store,env,{userId:device.user_id,deviceId:device.id,characterId,sessionId:session.session_id,body},now());
-    const normalConfigured=()=>cloudRoleExecutorConfigured(env)&&Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env));
+    const normalConfigured=()=>cloudRoleGenerationForAccount(store,env,device.user_id)&&Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env));
+    if (positiveContext && cloudRolePilotConfigured(env) && body?.autoDaily===true) throw new ApiError(403,'QA_PILOT_DAILY_DISABLED','单次 QA 试验不允许每日自动消息');
+    if (positiveContext && cloudRolePilotAccount(store,env,device.user_id) && body.description.trim()!==TRIAL_PERSONA) throw new ApiError(403,'QA_PILOT_SYNTHETIC_ONLY','单次 QA 试验只允许固定合成简介');
     const maySetContext=()=>normalConfigured()||(env.MAO_QA_AI_TRIAL==='true'?Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env))&&preparation():body?.autoDaily!==true);
     if(positiveContext&&!maySetContext()){
       throw new ApiError(503,'CLOUD_ROLE_EXECUTOR_UNAVAILABLE','独立云端模型或后台调度尚未配置，未开启每日问候；可仅保存简介');
@@ -1379,7 +1383,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       const daily=store.exec('SELECT * FROM cloud_role_daily_policy WHERE account_id=? AND character_id=? AND consent_revision=?',device.user_id,characterId,revision)[0];
       if(method==='GET'){
         const owned=Boolean(row&&row.device_id===device.id&&row.session_id===session.session_id);
-        const generationConfigured=cloudRoleExecutorConfigured(env)&&Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env));
+        const generationConfigured=cloudRoleGenerationForAccount(store,env,device.user_id)&&Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env));
         const pendingCloudContact=Boolean(row?.role_description&&store.exec(`SELECT 1 FROM activity_queue q JOIN devices d ON d.id=q.device_id WHERE d.user_id=? AND q.character_id=? AND q.status IN('waiting','retry','running') AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision')=? ELSE 0 END LIMIT 1`,device.user_id,characterId,revision)[0]);
         return ok({revision,enabled:Boolean(row?.role_description),contextVersion:row?.context_version??0,ownedByCurrentSession:owned,generationConfigured,pendingCloudContact,autoDaily:Boolean(daily),nextDailyAt:daily?.next_due_at??null,...(owned&&row.role_description&&new URL(request.url).searchParams.get('statusOnly')!=='1'?{description:row.role_description}:{})});
       }
@@ -1669,8 +1673,9 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     }
     const timestamp = now();
     let cloudContextRevision;
+    const qaPilot=cloudOnly&&cloudRolePilotConfigured(env);
     if (cloudOnly) {
-      if (!cloudRoleExecutorConfigured(env) || !readPresenceConfig(env)) {
+      if (!cloudRoleGenerationForAccount(store,env,userId) || !readPresenceConfig(env)) {
         throw new ApiError(503, 'CLOUD_ROLE_EXECUTOR_UNAVAILABLE', '尚未配置独立云端模型或后台调度，未安排问候');
       }
       const session=await accountAuth.getAuthenticatedAccount(request);
@@ -1679,10 +1684,12 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           !await verifyBackgroundAccountDeviceSession({store,env,accountId:userId,deviceId:device.id,sessionId:session.session_id,now})) {
         throw new ApiError(409, 'CLOUD_CONTEXT_UNAVAILABLE', '请先确认该角色云端简介及当前会话');
       }
+      if (qaPilot && (!vapidSummary(env).configured || !store.listSubscriptions(device.id).length)) throw new ApiError(409,'QA_PILOT_PUSH_REQUIRED','请先开启本设备真实系统通知，再安排单次测试问候');
+      if (qaPilot && row.role_description!==TRIAL_PERSONA) throw new ApiError(403,'QA_PILOT_SYNTHETIC_ONLY','请使用专用测试简介，不上传真实角色简介');
       cloudContextRevision=row.revision;
       const latest=store.exec('SELECT revision,context_version,session_id,role_description FROM cloud_role_context WHERE account_id=? AND character_id=? AND device_id=?',userId,characterId,device.id)[0];
       const versionNow=store.getCharacterContextVersion(userId,characterId);
-      if(store.getUserAutonomy(userId)?.enabled!==1||store.getCharacterAutonomy(userId,characterId)?.enabled!==1||!latest?.role_description||latest.revision!==cloudContextRevision||latest.context_version!==contextVersion||latest.session_id!==session.session_id||versionNow?.version!==contextVersion||versionNow.updated_by_device_id!==device.id||!store.isActiveAccountDeviceSession(userId,device.id,session.session_id,now())){
+      if((qaPilot && (latest?.role_description!==TRIAL_PERSONA || !cloudRoleGenerationForAccount(store,env,userId)))||store.getUserAutonomy(userId)?.enabled!==1||store.getCharacterAutonomy(userId,characterId)?.enabled!==1||!latest?.role_description||latest.revision!==cloudContextRevision||latest.context_version!==contextVersion||latest.session_id!==session.session_id||versionNow?.version!==contextVersion||versionNow.updated_by_device_id!==device.id||!store.isActiveAccountDeviceSession(userId,device.id,session.session_id,now())){
         throw new ApiError(409,'AUTHORIZATION_CHANGED','授权或角色上下文已变化，未安排问候');
       }
     }
@@ -1700,6 +1707,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         scheduledAt: Number(existing.scheduled_at)
       });
     }
+    if(qaPilot&&store.exec(`SELECT 1 FROM activity_queue WHERE status IN('waiting','retry','running') AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.qaPilot')=1 ELSE 0 END LIMIT 1`)[0]) throw new ApiError(409,'QA_PILOT_ALREADY_PENDING','已有一条测试问候待处理，不重复安排');
     if (store.countPendingActivitiesForCharacter(userId, characterId) >= 5) {
       throw new ApiError(429, 'ACTIVITY_QUEUE_FULL', '该角色已有过多待处理活动');
     }
@@ -1711,7 +1719,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       kind: 'contact',
       scheduledAt: timestamp,
       maxAttempts: cloudOnly ? 1 : config.maxAttempts,
-      payload: { contextVersion, sourceDeviceId: device.id, ...(cloudOnly ? {cloudContextRevision} : {}) },
+      payload: { contextVersion, sourceDeviceId: device.id, ...(cloudOnly ? {cloudContextRevision} : {}), ...(qaPilot?{qaPilot:true}:{}) },
       dedupeKey,
       now: timestamp,
       userId,

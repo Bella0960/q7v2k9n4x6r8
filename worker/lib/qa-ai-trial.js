@@ -1,3 +1,4 @@
+import { parseCloudRoleOutput } from './cloud-role-output.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 import { validateConfig } from './scheduler-policy.js';
 
@@ -120,7 +121,7 @@ export async function executeQaAiTrial({store,env,now=Date.now,config,policy}) {
     result.claimed=1;
     // Deliberately no await between successful reservation and AI.run.
     const output=await env.AI.run(TRIAL_MODEL,{messages:[{role:'system',content:'Write one short neutral fictional greeting. No links, personal requests, or pressure to reply.'},{role:'user',content:TRIAL_PERSONA}],max_tokens:100});
-    const message=typeof output?.response==='string'?output.response.trim():'';
+    const message = parseCloudRoleOutput(output);
     if(message.length<2||Array.from(message).length>220||/[<>\u0000-\u001F]|https?:\/\//i.test(message))throw Error('trial_result_rejected');
     if(!(await trialAuthorized(store,env,scope,now)))throw Error('trial_consent_changed');
     const completed=store.transaction(()=>{

@@ -6,7 +6,7 @@ export class TestCloud extends CloudDatabase {
     super(ctx, { ...env, AI: { run: async () => {
       ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS fixture_model_calls (id INTEGER PRIMARY KEY)');
       ctx.storage.sql.exec('INSERT INTO fixture_model_calls DEFAULT VALUES');
-      return { response: 'Synthetic cloud greeting' };
+      return env.FIXTURE_PILOT==='true'?{object:'chat.completion',choices:[{index:0,message:{role:'assistant',content:'Synthetic cloud greeting',refusal:null},finish_reason:'stop'}]}:{ response: 'Synthetic cloud greeting' };
     } } });
   }
 
@@ -34,7 +34,7 @@ export class TestCloud extends CloudDatabase {
     const id = 'MAO-CLOUDROLE0001';
     this.exec(`INSERT INTO mao_accounts
       (id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at)
-      VALUES(?,'cloud-test','cloud-test','salt','hash','user','active',?,?,?)`, id, now, now, now);
+      VALUES(?,'cloud-test','cloud-test','salt','hash',?,'active',?,?,?)`, id, this.env.FIXTURE_PILOT==='true'?'super_admin':'user', now, now, now);
     this.exec(`INSERT INTO mao_account_sessions (id,account_id,token_hash,created_at,expires_at,last_used_at)
       VALUES('session',?,?,?,?,?)`, id, await sha256Hex('x'.repeat(48)), now, now+300000, now);
     const peer = 'MAO-CLOUDROLE0002';

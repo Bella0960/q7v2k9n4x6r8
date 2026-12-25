@@ -11,14 +11,16 @@ export class TrialCloud extends CloudDatabase {
       if(env.TRIAL_FIXTURE_CASE==='lease')await new Promise(r=>setTimeout(r,450));
       if(env.TRIAL_FIXTURE_CASE==='revoked')ctx.storage.sql.exec('UPDATE mao_account_sessions SET revoked_at=? WHERE id=?',Date.now(),session);
       if(env.TRIAL_FIXTURE_CASE==='failure')throw Error('synthetic fixture failure');
-      return {response:'Synthetic one-time greeting.'};
+      if(env.TRIAL_FIXTURE_CASE==='legacy')return {response:'Synthetic one-time greeting.'};
+      if(env.TRIAL_FIXTURE_CASE==='refusal')return {choices:[{index:0,message:{role:'assistant',content:'Synthetic one-time greeting.',refusal:'refused'},finish_reason:'stop'}]};
+      return {object:'chat.completion',choices:[{index:0,message:{role:'assistant',content:'Synthetic one-time greeting.',refusal:null,tool_calls:null},finish_reason:'stop'}]};
     }}});
   }
   async fetch(req){
     const path=new URL(req.url).pathname;
     if(path==='/fixture-seed'){
       const stamp=Number(this.env.TRIAL_FIXTURE_REVISION);
-      this.exec("INSERT INTO mao_accounts(id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at) VALUES(?,?,?,?,?,'user','active',?,?,?)",account,name,name,'fixture','fixture',stamp,stamp,stamp);
+      this.exec("INSERT INTO mao_accounts(id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at) VALUES(?,?,?,?,?,?,'active',?,?,?)",account,name,name,'fixture','fixture',this.env.TRIAL_FIXTURE_CASE==='pilot'?'super_admin':'user',stamp,stamp,stamp);
       this.exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)',session,account,'a'.repeat(64),stamp,stamp+300000,stamp);
       if(this.env.MAO_IDENTITY_MODE==='delegated_preview'){
         for(const id of [device,'other-fixture-device']){
@@ -30,6 +32,7 @@ export class TrialCloud extends CloudDatabase {
         this.store.setCharacterSchedule(account,role,'UTC',{active:[{start:'00:00',end:'24:00'}]},stamp,device);
         this.exec('INSERT INTO character_context_versions(user_id,character_id,version,updated_at,updated_by_device_id) VALUES(?,?,?,?,?)',account,role,2,stamp,device);
         this.exec('INSERT INTO cloud_role_context VALUES(?,?,?,?,?,?,?)',account,role,1,2,device,session,TRIAL_PERSONA);
+        if(this.env.TRIAL_FIXTURE_CASE==='pilot')this.store.enqueueActivity({id:'fixture-pilot-one',deviceId:device,userId:account,characterId:role,kind:'contact',scheduledAt:stamp,now:stamp,maxAttempts:1,payload:{contextVersion:2,sourceDeviceId:device,cloudContextRevision:1,qaPilot:true},dedupeKey:'fixture-pilot-one',requireActiveDevice:true});
       }
       return new Response(null,{status:204});
     }

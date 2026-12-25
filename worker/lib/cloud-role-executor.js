@@ -1,12 +1,38 @@
-import { executeQaAiTrial, TRIAL_MODEL } from './qa-ai-trial.js';
+import { parseCloudRoleOutput } from './cloud-role-output.js';
+import { executeQaAiTrial, TRIAL_MODEL, TRIAL_PERSONA, TRIAL_SLOT, TRIAL_KIND } from './qa-ai-trial.js';
 import { runTick } from './scheduler.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 
+// Founder-only QA pilot uses the same normal message path, but it cannot
+// activate ordinary generation or daily policy. The verified founder ID is
+// the existing private QA authority binding; no ID is stored in source code.
+export function cloudRolePilotConfigured(env = {}) {
+  return env.MAO_CLOUD_ROLE_QA_PILOT === 'true' &&
+    env.MAO_CLOUD_ROLE_EXECUTOR !== 'true' && env.MAO_QA_AI_TRIAL !== 'true' &&
+    env.MAO_IDENTITY_MODE === 'delegated_preview' && env.MAO_IDENTITY_AUTHORITY_MODE === 'existing_worker' &&
+    env.MAO_QA_AUTHORITY_WORKER === 'maomao-identity-core' &&
+    env.MAO_QA_ISOLATED_IDENTITY_CORE !== 'true' && env.MAO_IDENTITY_CANONICAL_ADMIN_REQUIRED === 'true' &&
+    /^MAO-[A-Z0-9]{12,24}$/.test(String(env.MAO_EXPECTED_FOUNDER_ID || '')) &&
+    env.MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED === 'true' && backgroundIdentityConfigured(env) &&
+    typeof env.AI?.run === 'function' && env.MAO_CLOUD_ROLE_MODEL === TRIAL_MODEL;
+}
+export function cloudRolePilotAccount(store, env, accountId) {
+  return cloudRolePilotConfigured(env) && accountId === env.MAO_EXPECTED_FOUNDER_ID &&
+    Boolean(store.exec("SELECT 1 FROM mao_accounts WHERE id=? AND status='active' AND role='super_admin'",accountId)[0]);
+}
+export function cloudRolePilotUsed(store) {
+  return Boolean(store.exec('SELECT 1 FROM execution_log WHERE id=?',TRIAL_SLOT)[0]);
+}
 export function cloudRoleExecutorConfigured(env = {}) {
+  if (env.MAO_CLOUD_ROLE_QA_PILOT === 'true') return cloudRolePilotConfigured(env);
   return env.MAO_QA_AI_TRIAL !== 'true' && env.MAO_CLOUD_ROLE_EXECUTOR === 'true' && env.MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED === 'true' &&
     backgroundIdentityConfigured(env) &&
     typeof env.AI?.run === 'function' && typeof env.MAO_CLOUD_ROLE_MODEL === 'string' &&
     env.MAO_CLOUD_ROLE_MODEL === TRIAL_MODEL;
+}
+export function cloudRoleGenerationForAccount(store,env,accountId) {
+  return cloudRoleExecutorConfigured(env) && (env.MAO_CLOUD_ROLE_QA_PILOT !== 'true' ||
+    (cloudRolePilotAccount(store,env,accountId) && !cloudRolePilotUsed(store)));
 }
 
 const DAY=86400000;
@@ -54,8 +80,9 @@ function queueDailyContacts(store, timestamp, limit) {
 export async function executeCloudTick({ store, env, now = Date.now, config, policy }) {
   if (env.MAO_QA_AI_TRIAL === 'true') return executeQaAiTrial({store,env,now,config,policy});
   const enabled = cloudRoleExecutorConfigured(env);
+  const pilot = cloudRolePilotConfigured(env);
   const owner = 'cloud:' + crypto.randomUUID();
-  if(enabled&&Number.isSafeInteger(config?.tickLimit)&&config.tickLimit>0&&config.tickLimit<=50)queueDailyContacts(store,now(),config.tickLimit);
+  if(enabled&&!pilot&&Number.isSafeInteger(config?.tickLimit)&&config.tickLimit>0&&config.tickLimit<=50)queueDailyContacts(store,now(),config.tickLimit);
   function context(task) {
     if (!enabled || task.kind !== 'contact') return null;
     const row = store.exec(`SELECT * FROM cloud_role_context
@@ -65,6 +92,8 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
     let payload;
     try { payload = JSON.parse(task.payload_json); } catch { return null; }
     // Only explicit, revision-bound cloud jobs may consume the cloud model.
+    if ((payload?.qaPilot === true) !== pilot) return null;
+    if (pilot && (!cloudRolePilotAccount(store,env,task.user_id) || row.role_description!==TRIAL_PERSONA || payload.cloudDaily===true || !store.listSubscriptions(task.device_id).length)) return null;
     if(payload?.cloudDaily===true&&!store.exec('SELECT 1 FROM cloud_role_daily_policy WHERE account_id=? AND character_id=? AND consent_revision=?',row.account_id,row.character_id,row.revision)[0])return null;
     return row.context_version === payload?.contextVersion && row.revision === payload?.cloudContextRevision ? row : null;
   }
@@ -74,6 +103,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
     accountId, now() - 15 * 60_000).length > 0;
   }
   const gate = task => {
+    if (pilot && cloudRolePilotUsed(store)) return { autonomyAllowed:false, reasonCode:'cloud_pilot_used' };
     if (enabled && recentlyGenerated(task.user_id)) {
       return { autonomyAllowed: false, reasonCode: 'cloud_frequency_limit' };
     }
@@ -122,6 +152,12 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
           ON CONFLICT(id) DO NOTHING RETURNING id`,
           'cloud-model-attempt-v1:'+task.id,task.device_id,JSON.stringify({accountId:task.user_id,roleId:task.character_id}),stamp,stamp-DAY,stamp-DAY,task.user_id,stamp-DAY,task.user_id,task.character_id)[0];
         if(!row)return false;
+        if (pilot) {
+          const one = store.exec(`INSERT INTO execution_log(id,device_id,kind,status,reason_code,detail_json,created_at)
+            VALUES(?,?,?,'reserved','founder_pilot_single_use',?,?) ON CONFLICT(id) DO NOTHING RETURNING id`,
+            TRIAL_SLOT,task.device_id,TRIAL_KIND,JSON.stringify({accountId:task.user_id,roleId:task.character_id}),stamp)[0];
+          if (!one) throw Error('cloud_pilot_used');
+        }
         if(taskPayload.cloudDaily===true){
           const marked=store.exec(`UPDATE cloud_role_daily_policy SET last_attempt_at=?,next_due_at=MAX(next_due_at,?) WHERE account_id=? AND character_id=? AND consent_revision=? AND (last_attempt_at IS NULL OR last_attempt_at<=?) RETURNING consent_revision`,stamp,stamp+DAY,snapshot.account_id,snapshot.character_id,snapshot.revision,stamp-DAY)[0];
           if(!marked)throw Error('daily_consent_changed');
@@ -136,7 +172,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
         ],
         max_tokens: 100
       });
-      const message = typeof output?.response === 'string' ? output.response.trim() : '';
+      const message = parseCloudRoleOutput(output);
       if (!(await authorized())) { denied = true; throw new Error('authorization_changed'); }
       if (message.length < 2 || Array.from(message).length > 220 ||
           /[<>\u0000-\u001F]|https?:\/\//i.test(message)) throw new Error('result_rejected');

@@ -62,12 +62,17 @@ const consentState=document.querySelector('#cloudConsentState');
 const descriptionField=document.querySelector('[name=description]');
 const dailyField=document.querySelector('[name=autoDaily]');
 let draftTouched=false,dailyTouched=false;
+let qaPilotDescription='';
 descriptionField?.addEventListener('input',()=>{draftTouched=true;});dailyField?.addEventListener('change',()=>{dailyTouched=true;});
 async function refreshConsentState(){
   if(!knownRole()||!cloud._internal.readDevice()){consentState.textContent='尚未连接该角色的云端授权。';return;}
   try{
     const [readiness,consent]=await Promise.all([api('/api/autonomy/readiness'),api(role+'/cloud-context')]);
     consentState.textContent=(consent.enabled?(consent.ownedByCurrentSession?'该角色已授权有限简介。':'该角色有旧设备或会话授权，必须重新确认。'):'该角色尚未授权云端简介。')+(readiness.cloudRoleGenerationConfigured?' 独立云端模型配置已接入，仍需实际送达验收。':' 云端生成尚未启用；可仅保存简介或使用免费通知测试。');
+    qaPilotDescription=readiness.qaPilot===true&&typeof readiness.qaPilotDescription==='string'?readiness.qaPilotDescription:'';
+    document.querySelector('#copyPersona').textContent=qaPilotDescription?'填入单次测试简介':'带入本机人设草稿';
+    dailyField.disabled=Boolean(qaPilotDescription);
+    if(qaPilotDescription){dailyField.checked=false;dailyTouched=true;consentState.textContent+=readiness.qaPilotUsed?' 单次试验额度已使用。':' 当前仅本人可使用一次测试问候；请先新建测试角色，点击填入测试简介后再安排。';}
     if(!draftTouched&&consent.ownedByCurrentSession&&typeof consent.description==='string')descriptionField.value=consent.description;
     if(!dailyTouched)dailyField.checked=consent.ownedByCurrentSession&&consent.autoDaily===true;
     if(consent.autoDaily&&consent.ownedByCurrentSession)consentState.textContent+=' 每日问候已开启。';
@@ -119,7 +124,7 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
   for (const button of buttons) button.disabled = true;
 } else {
   document.querySelector('#back').href = '../v21/r21.html?chat=' + encodeURIComponent(roleId)+'&type=role';
-  document.querySelector('#copyPersona').onclick=()=>{const role=currentRole();const text=String(role?.persona||role?.prompt||role?.description||'').trim();if(!text){status.textContent='该角色暂无可带入的本机人设。';return;}descriptionField.value=text.slice(0,1000);draftTouched=true;status.textContent='已带入本机草稿（未上传）。请检查并删去隐私后再确认。';};
+  document.querySelector('#copyPersona').onclick=()=>{if(qaPilotDescription){descriptionField.value=qaPilotDescription;draftTouched=true;status.textContent='已填入合成测试简介，尚未上传。';return;}const role=currentRole();const text=String(role?.persona||role?.prompt||role?.description||'').trim();if(!text){status.textContent='该角色暂无可带入的本机人设。';return;}descriptionField.value=text.slice(0,1000);draftTouched=true;status.textContent='已带入本机草稿（未上传）。请检查并删去隐私后再确认。';};
   document.querySelector('#consent').addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -130,6 +135,8 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
       if (!description || description.length>1000 || data.get('start') === data.get('end')) throw new Error('请填写简介和有效时段');
       await enroll();
       const readiness=await api('/api/autonomy/readiness');
+      if(readiness.qaPilot===true&&queueNow&&(description!==readiness.qaPilotDescription||data.get('autoDaily')==='on'))throw new Error('单次测试请使用填入测试简介，不上传真实角色资料，也不开启每日问候。');
+      if(readiness.qaPilot===true&&queueNow&&!readiness.testPushReady)throw new Error('请先点击开启通知，真实系统通知成功后再安排测试。');
       if ((queueNow||data.get('autoDaily')==='on')&&!readiness.cloudRoleGenerationConfigured) throw new Error('云端免费模型尚未启用；如仅保存简介，请取消每日问候并选择仅保存授权。');
       if (!readiness.globalAutonomyEnabled) throw new Error('请先在设置的云端推送中开启全局主动联系授权；本次未上传简介。');
       const rolePermission=await api(autonomy);
@@ -162,7 +169,7 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
   document.querySelector('#subscribe').onclick = () => {
     if(busy)return;
     const action=cloud.enablePush();
-    perform(async()=>{await action;status.textContent='已开启该设备的通知。';});
+    perform(async()=>{await action;status.textContent='已开启该设备的通知。';await refreshConsentState();});
   };
   document.querySelector('#unsubscribe').onclick = () => perform(async () => {
     await cloud.disablePush();
