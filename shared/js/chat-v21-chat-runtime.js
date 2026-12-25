@@ -2497,7 +2497,14 @@
         var sound = NS.chatSettings(current.id);
         if (sound && (sound.mute || sound.soundMode === '静音')) return;
       }
-      if (global.SoundSystem) global.SoundSystem.play(event,current.type === 'role' ? current.id : '');
+      if(current && current.type==='group' && global.MaoGroupNotificationPrefs){
+        var notice=global.MaoGroupNotificationPrefs.read(current.id);
+        if(notice&&(notice.muted||notice.sound==='静音'))return;
+        if(global.SoundSystem&&notice&&notice.sound==='CHIME'&&event==='receive'){
+          global.SoundSystem.play(event,'',{soundKey:'ding'});return;
+        }
+      }
+      if (global.SoundSystem && current) global.SoundSystem.play(event,current.type === 'role' ? current.id : '');
     } catch (_) { /* Playback must not invalidate committed messages. */ }
   }
   // 第五轮：单聊对话设置 01–07 正式运行时读取（v21_chat_settings_<roleId> + 既有 legacy 键）。
