@@ -33,8 +33,21 @@
     {trait:'洒脱勇敢',hidden:'对故乡有一份难以割舍的牵挂',quote:'世界这么大，先从今天开始。'},
     {trait:'温和神秘',hidden:'藏着一段未说出口的往事',quote:'我们以前，见过吗？'}
   ];
+  var everydayTraits = [
+    {trait:'踏实可靠',hidden:'下班后喜欢自己做饭',quote:'今天过得怎么样？'},
+    {trait:'活泼健谈',hidden:'习惯记下路上好玩的事',quote:'我刚发现一家好吃的小店。'},
+    {trait:'认真细致',hidden:'喜欢给朋友准备小惊喜',quote:'不着急，慢慢来。'},
+    {trait:'腼腆慢热',hidden:'熟悉以后话意外地多',quote:'你好，第一次见。'},
+    {trait:'随和乐观',hidden:'周末喜欢散步和逛菜市场',quote:'要不要一起出去走走？'},
+    {trait:'独立爽朗',hidden:'也会和朋友分享小烦恼',quote:'今天想做点什么？'},
+    {trait:'平静温厚',hidden:'在生活中寻找一点小确幸',quote:'忙完了，歇一会儿吧。'},
+    {trait:'务实幽默',hidden:'常常忘带自己的伞',quote:'我请你喝杯咖啡吧。'},
+    {trait:'好奇开朗',hidden:'对新鲜事物感兴趣',quote:'这个地方你来过吗？'},
+    {trait:'安静有趣',hidden:'爱收藏平凡生活的照片',quote:'这会儿天气挺好的。'}
+  ];
+  archetypes=archetypes.concat(everydayTraits);
   var worlds = [
-    {era:'现代都市',species:'人类',jobs:['书店店主','建筑设计师','医生','摄影师','花艺师','律师','编辑','音乐制作人','咖啡师','研究员']},
+    {era:'现代都市',species:'人类',jobs:['书店店主','建筑设计师','医生','摄影师','花艺师','律师','编辑','音乐制作人','咖啡师','研究员','便利店店员','行政文员','实习设计师','研究生','护士','小学教师','厨师','烘焙师','宠物美容师','维修技师','程序员','平面设计师','社区志愿者','社工','物流专员','快递员','公交司机','健身教练','面包店店员','宠物店店员','超市理货员','图书管理员','会计助理','客服专员','家装工人','理发师','园艺师','甜品师','餐厅服务员','测试工程师','手工艺人','翻译','独立插画师','电影放映员','社区图书馆员','电子维修员','房产经纪人','活动执行','咖啡店兼职店员','仓储管理员']},
     {era:'架空古代',species:'人类',jobs:['游医','将军','女官','书院先生','画师','镖师','古籍修复师','商行掌柜']},
     {era:'东方幻想',species:'狐族',jobs:['药师','山野旅人','藏书人','灵植师','云游术师']},
     {era:'东方幻想',species:'龙族',jobs:['山海守护者','人间花店店主','古物收藏家','占星师']},
@@ -49,6 +62,8 @@
   var secrets = ['一张从未寄出的明信片','一枚停在凌晨三点的怀表','一本字迹不同的旅行笔记','一把没有标记的旧钥匙','一卷褪色的胶片','一封没有署名的信','一本被反复翻阅的旧书','一枚刻着陌生日期的胸针'];
   var fates = ['曾经离开故乡多年','正在寻找一位失联的故人','曾意外卷入一段时间错位','一直守护某个秘密的约定','在人间隐居多年','刚从漫长的旅程归来','经历过一次重生，保留模糊记忆','偶尔梦见另一个时空'];
   var uncommonFates = ['一直保留着不属于这个时代的记忆碎片','曾立下只允许履行一次的古老约定','偶然发现祖辈留下的第二份人生记录','拥有一幅描绘尚未发生之事的画','一封信改变了原本确定的命运'];
+  var ordinaryObjects=['一张咖啡店收据','一副旧耳机','一本随身笔记本','一只帆布袋','一枚公交卡套','一把折叠伞'];
+  var ordinaryFates=['刚搬到新的街区','正在准备换一份工作','刚结束一段忙碌的生活','打算周末去附近走走','正在学习一项新的爱好','每天通勤经过同一个路口'];
   var styles = ['普通相遇','普通相遇','普通相遇','普通相遇','普通相遇','普通相遇','蒙面档案','以物识人','命运分支','性格盲测'];
   var PREFERENCES_KEY = 'maomao_encounter_preferences_v1';
 
@@ -331,6 +346,7 @@
     return null;
   }
   function chooseWorld(preferences) {
+    if (!preferences.world || preferences.world === '全部') return random(100)<76?worlds[0]:pick(worlds.slice(1));
     var options = worlds.filter(function(w) {
       return !preferences.world || preferences.world === '全部' || w.era === preferences.world;
     });
@@ -357,7 +373,8 @@
     var gender = prefs.gender === '男' || prefs.gender === '女' ? prefs.gender : (random(2) === 0 ? '男' : '女');
     var name = chooseName(w, reserved.value, gender);
     if (!name) return fail('可用姓名不足，稍后再试');
-    var a = pick(archetypes);
+    var everyday=w===worlds[0];
+    var a = everyday&&random(100)<65?pick(everydayTraits):pick(archetypes);
     if (saved.length && prefs.similarity === '多来喜欢的类型' && random(100) < 65) {
       var liked = pick(saved);
       var matched = archetypes.find(function(x) { return x.trait === liked.trait; });
@@ -368,7 +385,7 @@
       var alternatives = archetypes.filter(function(x) { return !traits.has(x.trait); });
       if (alternatives.length) a = pick(alternatives);
     }
-    var age = w.species === '人类' ? 22 + random(21) : (w.species === '仿生人' ? 23 + random(20) : 80 + random(1800));
+    var age = w.species === '人类' ? (random(100)<(everyday?88:65)?21+random(15):36+random(20)) : (w.species === '仿生人' ? 23 + random(20) : 80 + random(1800));
     var type = prefs.type === '普通相遇' ? '普通相遇' : (styles.indexOf(prefs.type) >= 0 ? prefs.type : pick(styles));
     var rarity = random(100) < 8 ? '特别邂逅' : '普通';
     var card = {
@@ -376,7 +393,7 @@
       name:name, gender:gender, age:age, species:w.species, era:w.era, job:pick(w.jobs),
       relationVibe:pick(['年上感','年下感','同龄感','自由发展']),
       trait:a.trait, contrast:a.hidden, quote:a.quote,
-      object:pick(secrets), fate:rarity === '特别邂逅' ? pick(uncommonFates) : pick(fates), type:type, rarity:rarity,
+      object:pick(everyday?ordinaryObjects:secrets), fate:everyday?pick(ordinaryFates):(rarity === '特别邂逅' ? pick(uncommonFates) : pick(fates)), type:type, rarity:rarity, generationProfile:'expanded-v2',
       choices:['留在熟悉的地方','踏上一段未知旅程'],
       selectedChoice:'', createdAt:Date.now(), schemaVersion:1
     };
@@ -554,7 +571,8 @@
         item.jobs.indexOf(card.job) !== -1;
     });
     if (!world) return [];
-    var others = world.jobs.filter(function(job) { return job !== card.job; });
+    var jobs=!card.generationProfile&&world===worlds[0]&&world.jobs.slice(0,10).includes(card.job)?world.jobs.slice(0,10):world.jobs;
+    var others = jobs.filter(function(job) { return job !== card.job; });
     if (others.length < 2) return [];
     var seed = card.id + ':object';
     var hash = 2166136261;
@@ -570,7 +588,8 @@
 
   function getBlindOptions(card) {
     if (!card || typeof card.trait !== 'string' || !card.trait.trim()) return [];
-    var others = archetypes.map(function(item) { return item.trait; })
+    var pool=!card.generationProfile&&archetypes.slice(0,12).some(function(item){return item.trait===card.trait;})?archetypes.slice(0,12):archetypes;
+    var others = pool.map(function(item) { return item.trait; })
       .filter(function(trait) { return trait !== card.trait; });
     if (others.length < 2) return [];
     var seed = String(card.id || '');

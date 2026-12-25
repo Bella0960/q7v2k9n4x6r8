@@ -821,13 +821,16 @@ function renderRoleList() {
 }
 
 let personaDocumentEpoch = 0;
-function showAppView(viewId) {
+let currentLifeEventId = "";
+let lifeDetailScope = null;
+let encounterHistoryFromDeepLink = false;
+function showAppView(viewId, preserveLifeView) {
     personaDocumentEpoch++;
     if (viewId !== 'profileView') {
         avatarPairDraftIds = [];
         avatarPairDraftRoleId = '';
     }
-    const viewIds = ['listView', 'profileView', 'relationshipView', 'npcProfileView', 'npcEditorView', 'lifeView', 'editorView'];
+    const viewIds = ['listView', 'profileView', 'relationshipView', 'npcProfileView', 'npcEditorView', 'lifeView', 'lifeRecordView', 'encounterHistoryView', 'editorView'];
     viewIds.forEach(function (id) {
         const el = document.getElementById(id);
         if (el) el.classList.toggle('hidden', id !== viewId);
@@ -837,7 +840,9 @@ function showAppView(viewId) {
     if (viewId === 'profileView') renderRoleProfile();
     if (viewId === 'relationshipView') renderRelationshipView();
     if (viewId === 'npcProfileView') renderNpcProfile();
-    if (viewId === 'lifeView') renderLifeView();
+    if (viewId === 'lifeView' && !preserveLifeView) renderLifeView();
+    if (viewId === 'lifeRecordView') renderLifeRecordView();
+    if (viewId === 'encounterHistoryView') renderRoleEncounterView();
 }
 
 function getRoleById(roleId) {
@@ -873,7 +878,7 @@ function openRoleProfile(roleId) {
     showAppView('profileView');
 }
 
-function renderRoleEncounterHistory(role) {
+function readRoleEncounterHistory(role) {
     const origin = role && role.encounterOrigin;
     if (!origin || origin.version !== 1 ||
         !/^enc_[a-z0-9_-]{3,80}$/i.test(String(origin.sourceCandidateId || ''))) return '';
@@ -910,6 +915,21 @@ function renderRoleEncounterHistory(role) {
             }
         }
     }
+    return {events, warning, restoreNeeded, confirmedFirst};
+}
+
+function renderRoleEncounterBranch(role) {
+    const history = readRoleEncounterHistory(role);
+    if (!history) return '';
+    return '<button class="profile-branch" type="button" data-profile-action="encounter"><span class="profile-branch-index">06</span><span class="profile-branch-copy"><span class="profile-branch-title">相遇经历</span><span class="profile-branch-desc">初次相识、再次相遇 · ' +
+        (history.warning ? '暂无法核验' : history.events.length + ' 条记录') +
+        '</span></span><span class="profile-branch-arrow">›</span></button>';
+}
+
+function renderRoleEncounterHistory(role) {
+    const history = readRoleEncounterHistory(role);
+    if (!history) return '';
+    const {events, warning, restoreNeeded, confirmedFirst} = history;
     const roleMemory = window.RoleEventMemory;
     const memoryState = roleMemory && typeof roleMemory.getConsent === 'function'
         ? roleMemory.getConsent(String(role.id)) : { ok: false };
@@ -946,12 +966,9 @@ function renderRoleEncounterHistory(role) {
             '</span><span class="eco-record-time">' + escapeHtml(localDate) + '</span>' +
             '<p>' + escapeHtml(event.summary || '') + '</p></li>';
     }).join('');
-    return '<details class="eco-profile-history">' +
-        '<summary class="eco-profile-history-summary">' +
-          '<span class="profile-branch-index">06</span>' +
-          '<span class="profile-branch-copy"><span class="profile-branch-title">相遇经历</span></span>' +
-          '<span class="eco-profile-history-count">' + events.length + ' 条记录</span>' +
-        '</summary>' +
+    return '<section class="subpage-intro"><div class="subpage-kicker">ENCOUNTER / ' + escapeHtml(role.name || '未命名角色') +
+        '</div><h2 class="subpage-heading">相遇经历</h2><p class="subpage-description">仅记录已经确认的初次相识和再次相遇。</p><div class="subpage-count">' +
+        (warning ? '记录待核验' : events.length + ' 条记录') + '</div></section>' +
         '<div class="eco-profile-history-body">' +
           (warning ? '<p class="eco-profile-warning">' + escapeHtml(warning) + '</p>' : '') +
           (rows ? '<ol class="eco-records">' + rows + '</ol>' :
@@ -965,7 +982,95 @@ function renderRoleEncounterHistory(role) {
             '<a href="../../encounter/encounter.html?reunionRole=' + id + '">回到邂逅</a>' +
             '<a href="../../chat/footprint/footprint.html?roleId=' + id + firstDate + '">查看角色足迹</a>' +
           '</div>' +
-        '</div></details>';
+        '</div>';
+}
+
+function renderRoleEncounterView() {
+    const role = getActiveProfileRole();
+    const content = document.getElementById('encounterHistoryContent');
+    if (!role || !content) { showAppView('listView'); return; }
+    const html = renderRoleEncounterHistory(role);
+    if (!html) { showAppView('profileView'); return; }
+    const scope = window.__MAO_ACCOUNT_SCOPE__;
+    content.innerHTML = html;
+    content.onchange = async function (event) {
+        if (window.__MAO_ACCOUNT_SCOPE__ !== scope || String(currentProfileRoleId) !== String(role.id) ||
+            !content.closest('.view-section:not(.hidden)')) return;
+        const toggle = event.target && event.target.closest
+            ? event.target.closest('[data-eco-memory-consent]') : null;
+        if (!toggle || !content.contains(toggle)) return;
+        const savedRoleId = String(role.id);
+        const requested = !!toggle.checked;
+        const note = content.querySelector('[data-eco-memory-status]');
+        const module = window.RoleEventMemory;
+        if (!module || typeof module.setConsent !== 'function') return;
+        toggle.disabled = true;
+        if (note) note.textContent = '正在核对记忆授权…';
+        let result;
+        try { result = await module.setConsent(savedRoleId, requested); }
+        catch (error) { result = { ok: false, error: '保存失败' }; }
+        if (String(currentProfileRoleId) !== savedRoleId || window.__MAO_ACCOUNT_SCOPE__ !== scope || !content.contains(toggle) || !content.closest('.view-section:not(.hidden)')) return;
+        const checked = module.getConsent(savedRoleId);
+        if (checked.ok) toggle.checked = checked.value;
+        else toggle.checked = !requested;
+        toggle.disabled = !checked.ok;
+        if (note) note.textContent = !result || !result.ok || !checked.ok
+            ? '授权状态未能确认，未将事件加入聊天。请检查存储后重试。'
+            : (checked.value ? '已开启，仅使用本角色已确认的事件。' : '已关闭，不再加入聊天上下文。');
+    };
+
+    content.onclick = function (event) {
+        if (window.__MAO_ACCOUNT_SCOPE__ !== scope || String(currentProfileRoleId) !== String(role.id) ||
+            !content.closest('.view-section:not(.hidden)')) return;
+        const restoreButton = event.target.closest ? event.target.closest('[data-eco-restore-first]') : null;
+        if (restoreButton && content.contains(restoreButton)) {
+            const roleIdAtClick = String(currentProfileRoleId);
+            const freshRole = getRoleById(roleIdAtClick);
+            const linked = freshRole && freshRole.encounterOrigin;
+            if (!linked || linked.version !== 1 || !linked.linkedAt ||
+                Number.isNaN(Date.parse(linked.linkedAt)) ||
+                !/^enc_[a-z0-9_-]{3,80}$/i.test(String(linked.sourceCandidateId || ''))) return;
+            const events = window.WorldEvents;
+            if (!events || typeof events.append !== 'function' ||
+                typeof events.listForRole !== 'function') return;
+            const note = content.querySelector('[data-eco-restore-status]');
+            const currentFirst = events.listForRole(roleIdAtClick, {type: 'encounter.first_met', limit: 200});
+            if (!currentFirst || !currentFirst.ok) {
+                if (note) note.textContent = '暂时无法核验初遇记录，未修改数据。';
+                return;
+            }
+            if (currentFirst.value.some(function (item) {
+                return item && item.source && item.source.appId === 'encounter' &&
+                    item.source.recordId === linked.sourceCandidateId;
+            })) {
+                renderRoleEncounterView();
+                return;
+            }
+            restoreButton.disabled = true;
+            const response = events.append({
+                roleId: roleIdAtClick, type: 'encounter.first_met',
+                source: {appId: 'encounter', recordId: linked.sourceCandidateId},
+                occurredAt: linked.linkedAt,
+                summary: ('通过邂逅正式认识了' + String(freshRole.name || '一位角色'))
+                    .replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240),
+                provenance: 'user-confirmed', allowAI: false
+            });
+            Promise.resolve(response).then(function (saved) {
+                if (String(currentProfileRoleId) !== roleIdAtClick || window.__MAO_ACCOUNT_SCOPE__ !== scope || !content.contains(restoreButton) || !content.closest('.view-section:not(.hidden)')) return;
+                if (saved && saved.ok) {
+                    renderRoleEncounterView();
+                } else {
+                    restoreButton.disabled = false;
+                    if (note) note.textContent = '补录尚未成功，原角色和足迹资料保持不变。';
+                }
+            }).catch(function () {
+                if (String(currentProfileRoleId) !== roleIdAtClick || window.__MAO_ACCOUNT_SCOPE__ !== scope || !content.contains(restoreButton) || !content.closest('.view-section:not(.hidden)')) return;
+                restoreButton.disabled = false;
+                if (note) note.textContent = '无法补录初遇，原角色资料未改变。';
+            });
+            return;
+        }
+    };
 }
 
 function renderRoleProfile() {
@@ -1024,83 +1129,11 @@ function renderRoleProfile() {
         '<div class="profile-branch-list">' +
             '<button class="profile-branch" type="button" data-profile-action="relationships"><span class="profile-branch-index">04</span><span class="profile-branch-copy"><span class="profile-branch-title">人物关系网络</span><span class="profile-branch-desc">家人、朋友、同事，以及每个人自己的档案 · ' + count + ' 人</span></span><span class="profile-branch-arrow">›</span></button>' +
             '<button class="profile-branch" type="button" data-profile-action="life"><span class="profile-branch-index">05</span><span class="profile-branch-copy"><span class="profile-branch-title">个人生活线</span><span class="profile-branch-desc">近期计划、日常状态与阶段性事件 · ' + role.lifeEvents.length + ' 条记录</span></span><span class="profile-branch-arrow">›</span></button>' +
+            renderRoleEncounterBranch(role) +
         '</div>' +
-        renderRoleEncounterHistory(role) +
         '<p class="profile-bottom-note">人物关系和生活记录只属于这个主角色。其他主角色不会自动继承这些人物或关系。</p>';
 
-    content.onchange = async function (event) {
-        const toggle = event.target && event.target.closest
-            ? event.target.closest('[data-eco-memory-consent]') : null;
-        if (!toggle || !content.contains(toggle)) return;
-        const savedRoleId = String(role.id);
-        const requested = !!toggle.checked;
-        const note = content.querySelector('[data-eco-memory-status]');
-        const module = window.RoleEventMemory;
-        if (!module || typeof module.setConsent !== 'function') return;
-        toggle.disabled = true;
-        if (note) note.textContent = '正在核对记忆授权…';
-        let result;
-        try { result = await module.setConsent(savedRoleId, requested); }
-        catch (error) { result = { ok: false, error: '保存失败' }; }
-        if (String(currentProfileRoleId) !== savedRoleId || !content.contains(toggle)) return;
-        const checked = module.getConsent(savedRoleId);
-        if (checked.ok) toggle.checked = checked.value;
-        else toggle.checked = !requested;
-        toggle.disabled = !checked.ok;
-        if (note) note.textContent = !result || !result.ok || !checked.ok
-            ? '授权状态未能确认，未将事件加入聊天。请检查存储后重试。'
-            : (checked.value ? '已开启，仅使用本角色已确认的事件。' : '已关闭，不再加入聊天上下文。');
-    };
-
     content.onclick = function (event) {
-        const restoreButton = event.target.closest ? event.target.closest('[data-eco-restore-first]') : null;
-        if (restoreButton && content.contains(restoreButton)) {
-            const roleIdAtClick = String(currentProfileRoleId);
-            const freshRole = getRoleById(roleIdAtClick);
-            const linked = freshRole && freshRole.encounterOrigin;
-            if (!linked || linked.version !== 1 || !linked.linkedAt ||
-                Number.isNaN(Date.parse(linked.linkedAt)) ||
-                !/^enc_[a-z0-9_-]{3,80}$/i.test(String(linked.sourceCandidateId || ''))) return;
-            const events = window.WorldEvents;
-            if (!events || typeof events.append !== 'function' ||
-                typeof events.listForRole !== 'function') return;
-            const note = content.querySelector('[data-eco-restore-status]');
-            const currentFirst = events.listForRole(roleIdAtClick, {type: 'encounter.first_met', limit: 200});
-            if (!currentFirst || !currentFirst.ok) {
-                if (note) note.textContent = '暂时无法核验初遇记录，未修改数据。';
-                return;
-            }
-            if (currentFirst.value.some(function (item) {
-                return item && item.source && item.source.appId === 'encounter' &&
-                    item.source.recordId === linked.sourceCandidateId;
-            })) {
-                renderRoleProfile();
-                return;
-            }
-            restoreButton.disabled = true;
-            const response = events.append({
-                roleId: roleIdAtClick, type: 'encounter.first_met',
-                source: {appId: 'encounter', recordId: linked.sourceCandidateId},
-                occurredAt: linked.linkedAt,
-                summary: ('通过邂逅正式认识了' + String(freshRole.name || '一位角色'))
-                    .replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240),
-                provenance: 'user-confirmed', allowAI: false
-            });
-            Promise.resolve(response).then(function (saved) {
-                if (String(currentProfileRoleId) !== roleIdAtClick || !content.contains(restoreButton)) return;
-                if (saved && saved.ok) {
-                    renderRoleProfile();
-                } else {
-                    restoreButton.disabled = false;
-                    if (note) note.textContent = '补录尚未成功，原角色和足迹资料保持不变。';
-                }
-            }).catch(function () {
-                if (String(currentProfileRoleId) !== roleIdAtClick || !content.contains(restoreButton)) return;
-                restoreButton.disabled = false;
-                if (note) note.textContent = '无法补录初遇，原角色资料未改变。';
-            });
-            return;
-        }
         const pairButton = event.target.closest ? event.target.closest('[data-avatar-pair-action]') : null;
         if (pairButton) {
             event.preventDefault();
@@ -1164,6 +1197,7 @@ function renderRoleProfile() {
         if (action === 'tone') openMainRoleEditor(true);
         if (action === 'relationships') showAppView('relationshipView');
         if (action === 'life') showAppView('lifeView');
+        if (action === 'encounter') { encounterHistoryFromDeepLink = false; showAppView('encounterHistoryView'); }
     };
     content.onkeydown = function (event) {
         const labelInput = event.target && event.target.closest
@@ -1446,16 +1480,28 @@ function renderLifeView() {
         list.innerHTML = '<div class="subpage-empty">还没有生活事件记录。<br>可以把角色正在准备的计划、最近遇到的事情，或和朋友家人的日常写在这里。</div>';
     } else {
         list.innerHTML = events.map(function (item) {
-            return '<article class="life-event"><div class="life-event-top"><h3 class="life-event-title">' + escapeHtml(item.title || '未命名事件') +
-                '</h3><span class="life-event-date">' + escapeHtml(item.date || '未设日期') + '</span></div>' +
-                (item.detail ? '<p class="life-event-detail">' + escapeHtml(item.detail) + '</p>' : '') +
-                ((item.people || item.status) ? '<div class="life-event-meta">' + escapeHtml([item.people, statusLabels[item.status] || ''].filter(Boolean).join(' · ')) + '</div>' : '') +
+            return '<article class="life-event"><button class="life-event-open" type="button" data-life-open="' + escapeHtml(String(item.id)) + '">' +
+                '<span class="life-event-top"><span class="life-event-title">' + escapeHtml(item.title || '未命名事件') +
+                '</span><span class="life-event-date">' + escapeHtml(item.date || '未设日期') + '</span></span>' +
+                (item.detail ? '<span class="life-event-detail life-event-preview">' + escapeHtml(item.detail) + '</span>' : '') +
+                ((item.people || item.status) ? '<span class="life-event-meta">' + escapeHtml([item.people, statusLabels[item.status] || ''].filter(Boolean).join(' · ')) + '</span>' : '') +
+                '<span class="life-event-read">查看详情 <span aria-hidden="true">›</span></span></button>' +
                 '<button class="life-event-delete" type="button" data-life-delete="' + escapeHtml(String(item.id)) + '">删除记录</button></article>';
         }).join('');
     }
+    const roleId = String(role.id);
+    const scope = window.__MAO_ACCOUNT_SCOPE__;
     list.onclick = function (event) {
+        if (String(currentProfileRoleId) !== roleId || window.__MAO_ACCOUNT_SCOPE__ !== scope) return;
+        const read = event.target.closest ? event.target.closest('[data-life-open]') : null;
+        if (read) {
+            currentLifeEventId = read.getAttribute('data-life-open');
+            lifeDetailScope = {roleId, scope, trigger: read};
+            showAppView('lifeRecordView');
+            return;
+        }
         const button = event.target.closest ? event.target.closest('[data-life-delete]') : null;
-        if (!button) return;
+        if (!button || !window.confirm('确定删除这条生活记录？')) return;
         const id = button.getAttribute('data-life-delete');
         const ok = saveActiveRoleMutation(function (target) {
             target.lifeEvents = (target.lifeEvents || []).filter(function (item) { return String(item.id) !== String(id); });
@@ -1463,6 +1509,39 @@ function renderLifeView() {
         if (ok) renderLifeView();
         else document.getElementById('lifeSaveStatus').textContent = '删除失败，请重试。';
     };
+}
+
+function renderLifeRecordView() {
+    const role = getActiveProfileRole();
+    const content = document.getElementById('lifeRecordContent');
+    if (!role || !content || !lifeDetailScope || lifeDetailScope.roleId !== String(role.id) ||
+        lifeDetailScope.scope !== window.__MAO_ACCOUNT_SCOPE__) {
+        showAppView('listView'); return;
+    }
+    ensureRoleSocialData(role);
+    const item = role.lifeEvents.find(function (event) { return String(event.id) === currentLifeEventId; });
+    if (!item) {
+        content.innerHTML = '<div class="subpage-empty">这条生活记录已不存在。</div>';
+        return;
+    }
+    const statusLabels = {planned:'计划中', ongoing:'进行中', done:'已发生'};
+    content.innerHTML = '<section class="subpage-intro"><div class="subpage-kicker">LIFE RECORD / ' +
+        escapeHtml(role.name || '未命名角色') + '</div><h2 class="subpage-heading life-record-heading">' +
+        escapeHtml(item.title || '未命名事件') + '</h2><p class="subpage-description">' +
+        escapeHtml([item.date || '未设日期', statusLabels[item.status] || '', item.people || ''].filter(Boolean).join(' · ')) +
+        '</p></section><section><div class="profile-section-kicker">DETAIL / 事件内容</div><p class="life-record-text">' +
+        escapeHtml(item.detail || '暂无事件内容。') + '</p></section>';
+    content.scrollTop = 0;
+}
+
+function backToLifeView() {
+    const valid = lifeDetailScope && lifeDetailScope.roleId === String(currentProfileRoleId) &&
+        lifeDetailScope.scope === window.__MAO_ACCOUNT_SCOPE__;
+    const trigger = valid && lifeDetailScope.trigger;
+    lifeDetailScope = null;
+    currentLifeEventId = '';
+    showAppView(valid ? 'lifeView' : 'listView', valid);
+    if (trigger && trigger.isConnected) trigger.focus({preventScroll:true});
 }
 
 function saveLifeLine() {
@@ -2252,6 +2331,16 @@ document.getElementById('btnBackNpcProfile').addEventListener('click', function 
 document.getElementById('btnEditNpc').addEventListener('click', function () { openNpcEditor(currentNpcId, 'npcProfileView'); });
 document.getElementById('btnCancelNpcEdit').addEventListener('click', function () { showAppView(npcEditorReturnView || 'relationshipView'); });
 document.getElementById('btnSaveNpc').addEventListener('click', saveNpc);
+document.getElementById('btnBackLifeRecord').addEventListener('click', backToLifeView);
+document.getElementById('btnBackEncounterHistory').addEventListener('click', function () {
+    if (encounterHistoryFromDeepLink && new URLSearchParams(window.location.search).get('from') === 'footprint') {
+        encounterHistoryFromDeepLink = false;
+        document.getElementById('btnBackProfile').click();
+    } else {
+        encounterHistoryFromDeepLink = false;
+        showAppView('profileView');
+    }
+});
 document.getElementById('btnBackLife').addEventListener('click', function () { showAppView('profileView'); });
 document.getElementById('btnSaveLifeLine').addEventListener('click', saveLifeLine);
 document.getElementById('btnAddLifeEvent').addEventListener('click', addLifeEvent);
@@ -2806,8 +2895,8 @@ function openEncounterRoleFromQuery() {
     }
     openRoleProfile(role.id);
     if (params.get('showEncounter') === '1') {
-        const history = document.querySelector('#profileContent details.eco-profile-history');
-        if (history) history.open = true;
+        encounterHistoryFromDeepLink = true;
+        showAppView('encounterHistoryView');
     }
 }
 

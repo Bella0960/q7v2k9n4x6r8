@@ -11,7 +11,7 @@ const desktopSource = fs.readFileSync(new URL('../index.html', import.meta.url),
 const chatListSource = fs.readFileSync(new URL('../chat/chat/chat.html', import.meta.url), 'utf8');
 const backupRegistrySource = fs.readFileSync(new URL('../settings/js/backup-modules.js', import.meta.url), 'utf8');
 
-function harness(seed = {}) {
+function harness(seed = {}, rngSeed = null) {
   const map = new Map(Object.entries(seed));
   const localStorage = {
     get length(){return map.size;},
@@ -21,6 +21,7 @@ function harness(seed = {}) {
     removeItem(key) { map.delete(key); }
   };
   const window = {localStorage, dispatchEvent() {}};
+  if(rngSeed!==null){let state=rngSeed>>>0;window.crypto={getRandomValues(buf){state=(Math.imul(state,1664525)+1013904223)>>>0;buf[0]=state;return buf;}};}
   vm.runInNewContext(engineSource, {window, Math, Set, Uint32Array, Date, JSON, String, Array, Object, Number, CustomEvent: class {}});
   return {api:window.MAOMAOEncounter,map,localStorage};
 }
@@ -844,7 +845,7 @@ test('以物识人提供所属世界的三种职业猜测，真实身份恰好�
     ai_custom_characters:original,
     maomao_encounter_preferences_v1:'{"type":"以物识人","world":"现代都市"}'
   });
-  const known=['书店店主','建筑设计师','医生','摄影师','花艺师','律师','编辑','音乐制作人','咖啡师','研究员'];
+  const known=['书店店主','建筑设计师','医生','摄影师','花艺师','律师','编辑','音乐制作人','咖啡师','研究员','便利店店员','行政文员','实习设计师','研究生','护士','小学教师','厨师','烘焙师','宠物美容师','维修技师','程序员','平面设计师','社区志愿者','社工','物流专员','快递员','公交司机','健身教练','面包店店员','宠物店店员','超市理货员','图书管理员','会计助理','客服专员','家装工人','理发师','园艺师','甜品师','餐厅服务员','测试工程师','手工艺人','翻译','独立插画师','电影放映员','社区图书馆员','电子维修员','房产经纪人','活动执行','咖啡店兼职店员','仓储管理员'];
   const card=h.api.generate().value;
   assert.equal(card.type,'以物识人');
   const before=new Map(h.map);
@@ -983,4 +984,21 @@ test('锁内保存完成但通知前切换账号，旧操作不能在新账号�
   assert.match(result.error,/账号已切换/);
   assert.equal(stores.A.size,1,'A 已成功写入但不得对 B 显示成功');
   assert.equal(stores.B.size,0);
+});
+
+test('默认抽卡丰富年轻成年现代普通人，明确世界偏好不改变',()=>{
+  const h=harness({},12345), cards=[];
+  for(let i=0;i<500;i++){const r=h.api.generate();assert.ok(r.ok,r.error);cards.push(r.value);}
+  const modern=cards.filter(c=>c.era==='现代都市'&&c.species==='人类');
+  assert.ok(modern.length>=330);assert.ok(modern.filter(c=>c.age>=21&&c.age<=35).length>=290);
+  assert.ok(new Set(modern.map(c=>c.job)).size>=35);assert.equal(new Set(cards.map(c=>c.name)).size,500);
+  const w=harness({maomao_encounter_preferences_v1:'{"world":"西方奇幻","gender":"女"}'});
+  for(let i=0;i<50;i++){const c=w.api.generate().value;assert.equal(c.era,'西方奇幻');assert.equal(c.gender,'女');}
+});
+test('保留旧现代人物以物识人与盲测选项池',()=>{
+  const h=harness(), old={id:'enc_legacy_test',type:'以物识人',era:'现代都市',species:'人类',job:'医生',trait:'温柔克制'};
+  const jobs=['书店店主','建筑设计师','医生','摄影师','花艺师','律师','编辑','音乐制作人','咖啡师','研究员'];
+  const traits=['温柔克制','阳光直率','清冷寡言','慵懒随性','理性敏锐','古灵精怪','优雅疏离','毒舌幽默','阴郁慢热','傲娇倔强','洒脱勇敢','温和神秘'];
+  assert.ok(Array.from(h.api.getObjectOptions(old)).every(x=>jobs.includes(x)));
+  assert.ok(Array.from(h.api.getBlindOptions(old)).every(x=>traits.includes(x)));
 });

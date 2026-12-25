@@ -80,9 +80,9 @@ try {
   const avatar = await page.evaluate(() => {
     const top=getComputedStyle(document.querySelector('#hostAvatarTop'));
     const hero=getComputedStyle(document.querySelector('#hostPortrait'));
-    return {size:top.backgroundSize, position:top.backgroundPosition, repeat:top.backgroundRepeat, top:top.backgroundImage, hero:hero.backgroundImage, heroSize:hero.backgroundSize};
+    return {size:top.backgroundSize, position:top.backgroundPosition, repeat:top.backgroundRepeat, top:top.backgroundImage, hero:hero.backgroundImage, heroSize:hero.backgroundSize, heroPosition:hero.backgroundPosition, heroRepeat:hero.backgroundRepeat};
   });
-  check('顶部头像按比例完整显示，中间头像不改', avatar.size==='contain' && avatar.position==='50% 50%' && avatar.repeat==='no-repeat' && avatar.top===avatar.hero && avatar.top!=='none' && avatar.heroSize==='auto', JSON.stringify(avatar));
+  check('顶部与中央头像均使用原图完整居中显示', avatar.size==='contain' && avatar.position==='50% 50%' && avatar.repeat==='no-repeat' && avatar.top===avatar.hero && avatar.top!=='none' && avatar.heroSize==='contain' && avatar.heroPosition==='50% 50%' && avatar.heroRepeat==='no-repeat', JSON.stringify(avatar));
   await page.evaluate(() => { localStorage.removeItem('api_settings');localStorage.removeItem('api_active_profile'); });
   await page.locator('#messageInput').fill('没有配置时的测试');
   await page.locator('#messageInput').press('Enter');

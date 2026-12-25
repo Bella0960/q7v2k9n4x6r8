@@ -22,11 +22,17 @@ const fn=code.slice(start,code.indexOf('  async function runGeneration(',start))
 const memory={type:'relationship',importance:'normal',content:'用户提议下次一起看电影，角色回应愿意同去。双方还没有选好影片或确定见面时间。'};
 const msg={role:'user',type:'text',mid:'u1',text:'下次一起去看电影吗？'};
 const reply={role:'assistant',mid:'r1',text:'好呀，下次一起看！'};
-function fixture(){
+// Pin both VM clocks to the fixture's declared time, not the CI runner's
+// wall clock. Same-day batching and after-midnight tail flushing are distinct.
+function fixture(fixedNow=Date.now()){
+ class FixtureDate extends Date {
+  constructor(...args){super(...(args.length?args:[fixedNow]));}
+  static now(){return fixedNow;}
+ }
  const db=new Map(), jobs=[], calls=[], saved=[];
  let identity='A',raw=JSON.stringify({has_memory:true,memories:[memory]}),history=[msg,reply];
  const scope={ready:true,accountId:'A'};
- const env={NS:{chatSettings:()=>({})},accountIdNow:()=>identity,loadRaw:()=>history,findCharacter:()=>({id:'role'}),
+ const env={Date:FixtureDate,NS:{chatSettings:()=>({})},accountIdNow:()=>identity,loadRaw:()=>history,findCharacter:()=>({id:'role'}),
   readJSON:(k,alt)=>db.has(k)?JSON.parse(db.get(k)):alt,
   global:{__MAO_ACCOUNT_SCOPE__:scope, navigator:{locks:{request:async(n,o,f)=>f({})}},
    localStorage:{getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)},
@@ -37,7 +43,7 @@ function fixture(){
    }},
    setTimeout:f=>jobs.push(f)
   }};
- vm.runInNewContext(fs.readFileSync(new URL('../shared/js/phone/memory_recall.js',import.meta.url),'utf8'),{window:env.global});
+ vm.runInNewContext(fs.readFileSync(new URL('../shared/js/phone/memory_recall.js',import.meta.url),'utf8'),{window:env.global,Date:FixtureDate});
  env.global.PhoneStorage.beginMemorySummary=()=>async(list)=>{saved.splice(0,saved.length,...list);return true};
  const run=vm.runInNewContext(fn+'scheduleTurnMemory',env);
  return {db,calls,saved,run:(u=msg,r=[reply])=>run('role','A',u,r),enable:()=>db.set('chat_turn_memory_optin_v1_role','1'),
@@ -68,7 +74,7 @@ test('strict no-memory and malformed JSON, absent committed reply, and switched 
  const privateOnly=fixture();privateOnly.enable();privateOnly.run({...msg,hiddenInV21:true});await privateOnly.flush();assert.equal(privateOnly.calls.length,0);
 });
 test('separately confirmed daily windows cover 300 fresh messages with <=12 actual calls and no per-turn rows',async()=>{
- const f=fixture(); const now=Date.now(),start=now-500000;f.enableDaily(start);
+ const now=new Date(2026,11,25,12,0,0).getTime(),start=now-500000,f=fixture(now);f.enableDaily(start);
  const old={role:'user',type:'text',mid:'old',text:'pre-consent actual history must never leave device',time:start-100};
  const rows=[old];let counter=0;
  f.setRaw(()=>{
@@ -96,7 +102,7 @@ test('separately confirmed daily windows cover 300 fresh messages with <=12 actu
  const before=f.calls.length; f.run(rows.at(-2),[rows.at(-1)]);await f.flush();assert.equal(f.calls.length,before);
 });
 test('daily failures leave no successful coverage and never recur in a hidden page',async()=>{
- const f=fixture();const start=Date.now()-1000;
+ const now=new Date(2026,11,25,12,0,0).getTime(),f=fixture(now);const start=now-1000;
  const a={...msg,time:start+1},b={...reply,time:start+2};f.setHistory([a,b]);f.enableDaily(start);
  f.setRaw(()=>JSON.stringify({has_memory:true,memories:[{...memory,evidence:[{n:9,quote:'wrong'}]}]}));
  f.run(a,[b]);await f.flush();assert.equal(f.calls.length,1);assert.equal(f.saved.length,0);
@@ -104,7 +110,7 @@ test('daily failures leave no successful coverage and never recur in a hidden pa
  f.setHidden();f.run({...a,mid:'new'},[{...b,mid:'new-reply'}]);await f.flush();assert.equal(f.calls.length,1);
 });
 test('a new foreground turn after midnight flushes the previous day tail separately from current day',async()=>{
- const f=fixture(),today=new Date();today.setHours(0,0,0,0);
+ const today=new Date(2026,11,25,0,0,0),f=fixture(today.getTime()+600000);
  const midnight=today.getTime(),oldTime=midnight-3000,newTime=midnight+1;
  const oldUser={...msg,mid:'old-u',text:'昨天发生了独立的重要事情',time:oldTime};
  const oldReply={...reply,mid:'old-r',time:oldTime+1};
@@ -122,4 +128,32 @@ test('a new foreground turn after midnight flushes the previous day tail separat
  f.setHistory([oldUser,oldReply,user,response,u2,r2]);f.run(u2,[r2]);await f.flush();
  assert.equal(f.saved.length,2);assert.notEqual(f.saved[0].episodeDay,f.saved[1].episodeDay);
  assert.equal(f.calls.length,2);assert.ok(JSON.parse(f.calls[0].user).messages.every(x=>!x.text.includes('今天')));
+});
+
+test('after midnight an existing previous-day backlog is covered in bounded windows without mixing days',async()=>{
+ const midnight=new Date(2026,11,25,0,0,0).getTime();
+ const f=fixture(midnight+600000),start=midnight-500000;
+ const rows=[];f.enableDaily(start);
+ for(let i=0;i<150;i++){
+  rows.push({role:'user',type:'text',mid:'old-u'+i,text:'昨日需要记住的具体事项 '+i,time:start+i*100+1});
+  rows.push({role:'assistant',mid:'old-r'+i,text:'昨日角色对事项的回应 '+i,time:start+i*100+2});
+ }
+ const currentStart=midnight+1000;
+ let calls=0;
+ f.setRaw(()=>{
+  const p=JSON.parse(f.calls.at(-1).user);
+  assert.ok(p.messages.length<=30);
+  return JSON.stringify({has_memory:true,memories:[{...memory,content:'聊天双方讨论了一个有长远意义的约定，具体的后续安排尚未确认，下一次交流需要继续核对。'+(++calls),evidence:[{n:1,quote:p.messages[0].text}]}]});
+ });
+ for(let i=0;i<15;i++){
+  const u={role:'user',type:'text',mid:'today-u'+i,text:'今日用户事项 '+i,time:currentStart+i*100+1};
+  const r={role:'assistant',mid:'today-r'+i,text:'今日角色答复 '+i,time:currentStart+i*100+2};
+  rows.push(u,r);f.setHistory(rows);f.run(u,[r]);await f.flush();
+ }
+ const journal=JSON.parse(f.db.get('chat_turn_memory_done_v1_role'));
+ const oldCovered=new Set(journal.flatMap(x=>x.covered||[]).map(x=>x.id).filter(id=>id.startsWith('old-')));
+ assert.equal(oldCovered.size,300);
+ assert.ok(f.calls.length>=10&&f.calls.length<=12);
+ assert.ok(f.calls.every(c=>{const m=JSON.parse(c.user).messages;return m.every(x=>x.text.startsWith('昨日'))||m.every(x=>x.text.startsWith('今日'));}));
+ assert.equal(f.saved.length,2);
 });

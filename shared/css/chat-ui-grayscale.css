@@ -21,19 +21,34 @@
   filter: grayscale(1);
 }
 
-/* Off restores ordinary media and both avatars inside chat. Keep the
-   separate outside-chat avatar preference and all source images untouched. */
-#phone[data-mao-chat-gray-active="0"] #p-chat .photo,
-#phone[data-mao-chat-gray-active="0"] #p-chat .sticker-image,
-#phone[data-mao-chat-gray-active="0"] #overlayContent .chat-sticker-grid img,
-#phone[data-mao-chat-gray-active="0"] #overlayContent .b1-sticker-preview,
-#phone[data-mao-chat-gray-active="0"] #overlayContent .fullphoto,
-#phone[data-mao-chat-gray-active="0"] #p-home .photo,
-#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] :is(.photo, .drawer-avatar, .ap-av, .m-av, .m-photo, .ep-av),
-#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .dw-photo,
-#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .cover-opt {
-  filter: none;
+/* The same account preference also covers media on chat-owned archive,
+   settings, drawer, preview, group, Moments and avatar routes. Do not
+   filter the entire route wrapper: the fixed composer and dialogs keep
+   their original containing blocks. Explicitly beat legacy per-image
+   grayscale and hover rules, including accepted couple cards. */
+#phone { --mao-chat-wallpaper-wash: .24; }
+#phone[data-mao-chat-gray-media="0"] :is(img, video, .photo, .fullphoto,
+  .sticker-image, .b1-sticker-preview, .drawer-avatar, .ap-av, .dw-photo,
+  .m-av, .m-photo, .cover-opt, .ep-av, .pair-img, .gallery-item,
+  .avatar-current, .record-portrait, .record-cover, .top-avatar, .mao-couple-ai-card .img) {
+  filter: none !important;
 }
+#phone[data-mao-chat-gray-media="1"] :is(img, video, .photo, .fullphoto,
+  .sticker-image, .b1-sticker-preview, .drawer-avatar, .ap-av, .dw-photo,
+  .m-av, .m-photo, .cover-opt, .ep-av, .pair-img, .gallery-item,
+  .avatar-current, .record-portrait, .record-cover, .top-avatar, .mao-couple-ai-card .img) {
+  filter: grayscale(1) !important;
+}
+/* Keep the signed call/diary scene's light and blur effects; only switch
+   its grayscale channel where that scene is mounted inside the chat app. */
+#phone[data-mao-chat-gray-media="0"] .call-bg {filter:brightness(.85)}
+#phone[data-mao-chat-gray-media="0"] .call-screen.video.typing .call-bg {filter:brightness(.6) blur(2px)}
+#phone[data-mao-chat-gray-media="1"] .call-bg {filter:grayscale(1) brightness(.85)}
+#phone[data-mao-chat-gray-media="1"] .call-screen.video.typing .call-bg {filter:grayscale(1) brightness(.6) blur(2px)}
+#phone[data-mao-chat-gray-media="0"] .diary-bg {filter:contrast(1.1) brightness(1.2)}
+#phone[data-mao-chat-gray-media="1"] .diary-bg {filter:grayscale(1) contrast(1.1) brightness(1.2)}
+#phone[data-mao-chat-gray-media="0"] #p-offline .scene-bg {filter:contrast(1.1) opacity(.08)}
+#phone[data-mao-chat-gray-media="1"] #p-offline .scene-bg {filter:grayscale(1) contrast(1.1) opacity(.08)}
 
 /* Only Personal Functions: reproduce the existing 22px index column, right
    alignment, borders and height; place digits on the same real text baseline. */

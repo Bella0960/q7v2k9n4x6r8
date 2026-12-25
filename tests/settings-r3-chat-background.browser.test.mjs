@@ -1,11 +1,11 @@
-import {chromium} from 'playwright';
+import {chromium, webkit} from 'playwright';
 import assert from 'node:assert/strict';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 
 // R3 设置 05「外观与显示」中的聊天背景 / 单聊背景必须在 r21 真实生效，
 // 且 p0 背景选择器的 preload / renderRoute 空值清理不得覆盖设置侧写入的背景。
 const server = await startPwaBuiltServer();
-const browser = await chromium.launch();
+const browser = process.env.ENGINE==='webkit' ? await webkit.launch() : await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 const errors = [];
 let checks = 0;
 function check(condition, label) {
@@ -31,7 +31,7 @@ try {
       ctx.fillStyle = color; ctx.fillRect(0, 0, 24, 24);
       return canvas.toDataURL('image/png');
     };
-    localStorage.beauty_chat_global_v1 = JSON.stringify({vars: {chatBg: 'idb-image:beauty_chat_bg_global'}});
+    localStorage.beauty_chat_global_v1 = JSON.stringify({vars: {chatBg: 'idb-image:beauty_chat_bg_global',chatBgDim:.35}});
     await MAOMAOWallpaperStore.saveByKey('beauty_chat_bg_global', make('#d0d0d0'));
   });
   const globalImage = await p.evaluate(() => MAOMAOWallpaperStore.getByKey('beauty_chat_bg_global'));
@@ -45,6 +45,7 @@ try {
   await p.waitForTimeout(900);
   bg = await p.locator('#p-chat').evaluate(el => el.style.backgroundImage);
   check(bg.includes(globalImage), 'R3 global chat background survives p0 preload');
+  check(/rgba\(0,\s*0,\s*0,\s*0\.35\)/.test(bg), 'explicit workbench dim retained instead of default white overlay');
   check(await p.locator('#p-chat').evaluate(el => el.classList.contains('r3-wallpaper-active')), 'wallpaper class kept');
 
   // 2) 单聊单独设置的背景优先于全局背景，且刷新后仍保持。
@@ -68,6 +69,8 @@ try {
   bg = await p.locator('#p-chat').evaluate(el => el.style.backgroundImage);
   check(bg.includes(perChatImage), 'per-chat background wins over global in r21');
   check(!bg.includes(globalImage), 'global background does not overwrite per-chat pick');
+  const actual=await p.locator('#p-chat').evaluate(el=>getComputedStyle(el).backgroundImage);
+  check(/rgba\(247,\s*247,\s*247,\s*0\.24\)/.test(actual),'custom conversation background has 24% default white wash');
   check(await p.locator('#p-chat').evaluate(el => el.dataset.r4ChatBgApplied === '1'), 'per-chat pick is marked as owned by picker');
 
   check(errors.length === 0, 'no page errors: ' + errors.join(' | '));

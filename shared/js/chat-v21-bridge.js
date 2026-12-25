@@ -959,14 +959,19 @@
       try {
         var own = readJSON('beauty_chat_' + active.id, null);
         var common = readJSON('beauty_chat_global_v1', null);
-        var image = own?.vars?.chatBg || localStorage.getItem('chat_bg_' + active.id) || common?.vars?.chatBg;
+        var legacy = localStorage.getItem('chat_bg_' + active.id);
+        var beauty = own?.vars?.chatBg ? own.vars : !legacy && common?.vars?.chatBg ? common.vars : null;
+        var image = beauty ? beauty.chatBg : legacy;
         if (image === 'idb-image:beauty_chat_bg_global' || image === 'idb-image:beauty_chat_bg_' + active.id || image === 'idb-image:beauty_chat_bg_role_' + active.id) {
           image = await window.MAOMAOWallpaperStore.getByKey(image.slice(10));
         }
         if (revision !== backgroundRead || runtime.current() !== active || page.style.backgroundImage) return;
         if (!/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(image)) return;
         page.classList.add('r3-wallpaper-active');
-        page.style.backgroundImage = 'linear-gradient(rgba(247,247,247,.79),rgba(247,247,247,.79)),url("'+image+'")';
+        var dim = beauty ? Math.max(0, Math.min(.85, Number(beauty.chatBgDim) || 0)) : 0;
+        var overlay = beauty ? (dim ? 'linear-gradient(rgba(0,0,0,'+dim+'),rgba(0,0,0,'+dim+')),' : '') :
+          'linear-gradient(rgba(247,247,247,var(--mao-chat-wallpaper-wash,.24)),rgba(247,247,247,var(--mao-chat-wallpaper-wash,.24))),';
+        page.style.backgroundImage = overlay + 'url("'+image+'")';
       } catch (_) { /* Unavailable media leaves the signed default intact. */ }
     }
     window.__maoV21ApplySettingsBg = applySettingsBackground;

@@ -269,28 +269,16 @@ test('role profile encounter history is numbered 06 and matches the existing edi
   const profilePage = read('worldbook/characters/characters.html');
   const roleManager = read('worldbook/characters/js/characters-manager.js');
   const branchRule = profilePage.match(/\.profile-branch\s*\{([^}]*)\}/);
-  const rootRule = profilePage.match(/\.eco-profile-history\s*\{([^}]*)\}/);
-  assert.ok(branchRule && rootRule, 'profile and encounter row styles must exist');
-  assert.match(rootRule[1], /background:\s*transparent/);
-  assert.match(rootRule[1], /border-radius:\s*0/);
-  assert.doesNotMatch(rootRule[1], /background:\s*#F7F7F8/i);
-
-  const summaryRule = profilePage.match(/\.eco-profile-history summary\s*\{([^}]*)\}/);
-  assert.ok(summaryRule, 'encounter history disclosure row style must exist');
+  assert.ok(branchRule);
   assert.match(branchRule[1], /min-height:\s*74px/);
   assert.match(branchRule[1], /grid-template-columns:\s*34px minmax\(0,1fr\) 18px/);
-  assert.match(summaryRule[1], /display:\s*grid/);
-  assert.match(summaryRule[1], /grid-template-columns:\s*34px minmax\(0,1fr\) auto/);
-  assert.match(summaryRule[1], /gap:\s*12px/);
-  assert.match(summaryRule[1], /min-height:\s*74px/);
-  assert.match(summaryRule[1], /padding:\s*12px 0/);
-  assert.match(summaryRule[1], /border-bottom:\s*1px solid #E7E7E2/);
-  assert.match(summaryRule[1], /font:\s*inherit/);
+  assert.match(roleManager, /class="profile-branch" type="button" data-profile-action="encounter"/);
   assert.match(roleManager, /profile-branch-index">06<\/span>/);
   assert.match(roleManager, /profile-branch-title">相遇经历<\/span>/);
-  assert.match(roleManager, /eco-profile-history-count/);
-  assert.doesNotMatch(profilePage, /eco-profile-history summary::before|eco-profile-history\[open\] summary::before/);
-  assert.match(profilePage, /\.eco-profile-history-body\s*\{\s*padding:\s*10px 0 14px 46px/);
+  assert.match(roleManager, /profile-branch-arrow">›/);
+  assert.match(profilePage, /id="encounterHistoryView"/);
+  assert.doesNotMatch(profilePage, /eco-profile-history summary/);
+  assert.match(profilePage, /\.eco-profile-history-body\s*\{\s*padding:\s*0 0 14px/);
 });
 
 test('active tutorial has searchable preset steps with a direct path to AI settings', () => {

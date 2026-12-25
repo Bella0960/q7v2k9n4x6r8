@@ -603,7 +603,7 @@
     };
 
     // 聊天页加载入口：resolve 出最终参数并应用。
-    // 美化未配置背景时，回落旧单聊背景 chat_bg_<id>（72% 白遮罩，沿用原 applyChatBackground 观感）。
+    // 美化未配置背景时，回落旧单聊背景 chat_bg_<id>（与正式聊天一致的轻白遮罩）。
     NS.apply = function (contactId, rootEl) {
         if (!rootEl) return null;
         var roleVars = contactId != null && contactId !== '' ? readScope(String(contactId)) : {};
@@ -643,9 +643,9 @@
         function applyLegacyWallpaper(legacyBg) {
             if (!hasRoleSpecificBeautyBg) {
                 if (legacyBg) {
-                    // iMessage 直接显示原图；默认主题延续旧版 72% 白色遮罩效果。
+                    // iMessage 直接显示原图；默认主题使用与正式聊天一致的轻白遮罩。
                     var legacyOverlay = v.themePreset === 'imessage' ? '' :
-                        'linear-gradient(rgba(255,255,255,0.72), rgba(255,255,255,0.72)),';
+                        'linear-gradient(rgba(247,247,247,var(--mao-chat-wallpaper-wash,.24)), rgba(247,247,247,var(--mao-chat-wallpaper-wash,.24))),';
                     rootEl.style.setProperty('--chat-bg-image', legacyOverlay + 'url("' + legacyBg + '")');
                 } else {
                     rootEl.style.removeProperty('--chat-bg-image');

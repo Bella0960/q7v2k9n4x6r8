@@ -5,7 +5,7 @@
  * identity/session, SW and real phones require separate public-QA validation.
  * Never connects to paid AI APIs or real user accounts.
  */
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFile, stat, mkdir, writeFile } from 'node:fs/promises';
@@ -14,6 +14,7 @@ import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
+const browserName=process.env.ROLE_BROWSER==='webkit'?'WebKit':'Chromium';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const dist=resolve(root,'dist');
 const artifacts=resolve(root,'test-results');
@@ -62,14 +63,15 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
 const report={schemaVersion:1,branch:execFileSync('git',['rev-parse','--abbrev-ref','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
   gitHead:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
-  scope:'synthetic-browser-account-metadata (not real Worker login)',
+  scope:'synthetic-browser-account-metadata (not real Worker login)',browser:browserName,
   viewports:[],timings:{},errors:[],checked:{}};
 let browser;
 try{
   await mkdir(artifacts,{recursive:true});
   try{
-    browser=await chromium.launch({headless:true});
+    browser=await (process.env.ROLE_BROWSER==='webkit'?webkit:chromium).launch({headless:true});
   }catch(original){
+    if (browserName === 'WebKit') throw original;
     const candidates=[process.env.PLAYWRIGHT_CHROMIUM_PATH,
       '/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/google-chrome'].filter(Boolean);
     let error=original;
@@ -80,7 +82,7 @@ try{
     }
     if(!browser) throw error;
   }
-  for(const width of [375,390,430]){
+  for(const width of [320,360,375,390,430,480,768,1024]){
     console.log('SEALED_BROWSER_CHECKPOINT:'+width);
     const context=await browser.newContext({viewport:{width,height:width===430?932:width===390?844:812},
       isMobile:true,hasTouch:true,deviceScaleFactor:2,timezoneId:'Asia/Shanghai',
@@ -96,17 +98,64 @@ try{
       const role={id:roleId,name:'测试角色七',persona:'独立角色，不改变原始人设',
         tone:'简短自然',encounterOrigin:{version:1,sourceCandidateId:'enc_qa777',
           linkedAt:'2026-11-21T08:30:00.000Z',createdAt:originDate}};
-      const saved=window.PhoneStorage.result.saveCharacters([role]);
+      const saved=window.PhoneStorage.result.saveCharacters([role,{id:'role_other',name:'另一个角色',persona:'隔离'}]);
       const stored=window.PhoneStorage.result.getCharacters();
       return saved.ok===true&&stored.ok===true&&Array.isArray(stored.value)&&stored.value.some(item=>String(item.id)===roleId);
     },{roleId,originDate});
     assert.equal(seedCheck,true,'same-origin synthetic role seed must persist');
+    await page.reload({waitUntil:'load'});
+    await page.locator('.role-slim-bar[data-id="'+roleId+'"]').click();
+    const branches=page.locator('#profileContent [data-profile-action="life"],#profileContent [data-profile-action="encounter"]');
+    const boxes=await branches.evaluateAll(nodes=>nodes.map(n=>{
+      const r=n.getBoundingClientRect(), css=getComputedStyle(n);
+      return {x:r.x,w:r.width,h:r.height,grid:css.gridTemplateColumns,gap:css.gap};
+    }));
+    assert.deepEqual(boxes[0],boxes[1],'05/06 same geometry');
+    assert.equal(await page.locator('#profileContent .eco-profile-history-body').count(),0);
+    await page.locator('[data-profile-action="life"]').click();
+    const detail='第一段完整记录\n第二段 <script>安全文本</script> '+ '长内容'.repeat(120);
+    await page.locator('#lifeEventTitle').fill('生活记录验证');
+    await page.locator('#lifeEventDate').fill('2026-12-02');
+    await page.locator('#lifeEventPeople').fill('朋友');
+    await page.locator('#lifeEventStatus').selectOption('done');
+    await page.locator('#lifeEventDetail').fill(detail);
+    await page.locator('#btnAddLifeEvent').click();
+    await page.locator('#roleLifeLine').fill('未保存的草稿');
+    await page.locator('[data-life-open]').click();
+    assert.equal(await page.locator('.life-record-text').textContent(),detail);
+    assert.match(await page.locator('#lifeRecordContent').innerText(),/已发生 · 朋友/);
+    await page.locator('#btnBackLifeRecord').click();
+    assert.equal(await page.locator('#roleLifeLine').inputValue(),'未保存的草稿');
+    page.once('dialog',d=>d.dismiss());
+    await page.locator('[data-life-delete]').click();
+    assert.equal(await page.locator('[data-life-open]').count(),1);
+    await page.locator('#btnBackLife').click();
+    await page.locator('[data-profile-action="encounter"]').click();
+    assert.ok(await page.locator('#encounterHistoryView').isVisible());
+    await page.locator('#btnBackEncounterHistory').click();
+    assert.ok(await page.locator('#profileView').isVisible());
+    await page.locator('#btnBackProfile').click();
+    await page.locator('.role-slim-bar[data-id="role_other"]').click();
+    assert.equal(await page.locator('[data-profile-action="encounter"]').count(),0);
+    await page.locator('[data-profile-action="life"]').click();
+    assert.equal(await page.locator('[data-life-open]').count(),0);
+    await page.locator('#btnBackLife').click();
+    await page.locator('#btnBackProfile').click();
+    await page.locator('.role-slim-bar[data-id="'+roleId+'"]').click();
+    await page.locator('[data-profile-action="life"]').click();
+    await page.locator('[data-life-open]').click();
+    assert.equal(await page.locator('.life-record-text').textContent(),detail);
+    await page.locator('#btnBackLifeRecord').click();
+    page.once('dialog',d=>d.accept());
+    await page.locator('[data-life-delete]').click();
+    assert.equal(await page.locator('[data-life-open]').count(),0);
+    report.checked['lifeDetailAndMenu'+width]=true;
     const path='/worldbook/characters/characters.html?from=footprint&encounterRole='+
       encodeURIComponent(roleId)+'&showEncounter=1&returnDate='+firstDate;
     await page.goto(base+path,{waitUntil:'load'});
-    const details=page.locator('#profileContent details.eco-profile-history');
+    const details=page.locator('#encounterHistoryView');
     await details.waitFor({state:'visible'});
-    assert.equal(await details.getAttribute('open'),'','direct link should expand existing history');
+    assert.ok(await details.isVisible(),'direct link should open encounter details');
     await page.locator('[data-eco-restore-first]').waitFor();
     assert.equal(await page.locator('[data-eco-restore-first]').count(),1,
       'a verified saved role without an event needs a manual recovery entry');
@@ -128,7 +177,7 @@ try{
     await page.reload({waitUntil:'load'});
     assert.equal(await page.locator('[data-eco-restore-first]').count(),0,
       'an existing first-meet event must not show a duplicate repair button');
-    await page.locator('#btnBackProfile').click();
+    await page.locator('#btnBackEncounterHistory').click();
     await page.waitForURL(url=>url.pathname.endsWith('/chat/footprint/footprint.html'));
     assert.equal(new URL(page.url()).searchParams.get('roleId'),roleId);
     assert.equal(new URL(page.url()).searchParams.get('date'),firstDate);
@@ -136,8 +185,8 @@ try{
     assert.match(await page.locator('.t-eco-item').first().innerText(),/初次相识/);
     await page.locator('.t-eco-item').first().click();
     await page.waitForURL(url=>url.pathname.endsWith('/worldbook/characters/characters.html'));
-    assert.equal(await page.locator('details.eco-profile-history[open]').count(),1);
-    await page.locator('#btnBackProfile').click();
+    assert.ok(await page.locator('#encounterHistoryView').isVisible());
+    await page.locator('#btnBackEncounterHistory').click();
     await page.waitForURL(url=>url.pathname.endsWith('/chat/footprint/footprint.html'));
     assert.equal(new URL(page.url()).searchParams.get('date'),firstDate);
     report.checked['firstMeetAndRoute'+width]=true;
@@ -254,9 +303,9 @@ try{
   report.over200Ms=Object.entries(report.timings)
     .filter(([key,value])=>key.startsWith('singleChatMemoryQueryMs')&&value>200)
     .map(([key,value])=>({key,value,action:'investigate localStorage event scan; record technical debt'}));
-  await writeFile(resolve(artifacts,'eco-unified-browser-receipt.json'),
+  await writeFile(resolve(artifacts,'eco-unified-browser-receipt'+(browserName==='WebKit'?'-webkit':'')+'.json'),
     JSON.stringify({...report,finishedAt:new Date().toISOString()},null,2)+'\n','utf8');
-  console.log('PASS ECO-LINK Chromium; viewports='+report.viewports.join(',')+
+  console.log('PASS ECO-LINK '+browserName+'; viewports='+report.viewports.join(',')+
     '; timing='+JSON.stringify(report.timings)+
     '; >200ms='+report.over200Ms.length);
 }finally{
