@@ -64,3 +64,21 @@
 #p-chat #chatStream .msg[data-ml][style*="--ml-pad-x"]>.msg-body[data-mao-text-bubble],#vbPreview .vbp-row[data-ml][style*="--ml-pad-x"] .vbp-bubble{padding-right:var(--ml-pad-x)!important}
 #p-chat #chatStream .msg[data-ml][style*="--ml-pad-y"]>.msg-body[data-mao-text-bubble],#vbPreview .vbp-row[data-ml][style*="--ml-pad-y"] .vbp-bubble{padding-top:var(--ml-pad-y)!important}
 #p-chat #chatStream .msg[data-ml][style*="--ml-pad-y"]>.msg-body[data-mao-text-bubble],#vbPreview .vbp-row[data-ml][style*="--ml-pad-y"] .vbp-bubble{padding-bottom:var(--ml-pad-y)!important}
+
+/* New optional unified outline only; original bubble and gesture targets stay unchanged. */
+:is(#p-chat,#vbPreview,.mao-market-contour-preview) [data-ml-contour]{
+  position:relative!important;isolation:isolate;overflow:visible!important;
+  width:fit-content;max-width:100%;min-width:0;
+  background-color:transparent!important;border-color:transparent!important;
+}
+:is(#p-chat,#vbPreview,.mao-market-contour-preview) [data-ml-contour]::before{display:none!important}
+:is(#p-chat,#vbPreview,.mao-market-contour-preview) [data-ml-contour]>.ml-contour-svg{
+  position:absolute;display:block;overflow:visible;max-width:none;max-height:none;
+  z-index:-1;pointer-events:none!important;user-select:none;
+}
+
+/* Asynchronously loaded decorative layers keep their own fill and art. */
+[data-ml-contour][data-mao-layer-active]>.ml-contour-svg>path[data-ml-contour-fill]{fill-opacity:0!important}
+
+/* The transparent reflection replaces the legacy rectangular inset highlight. */
+#p-chat .msg[data-ml-material="glass"]>.msg-body[data-ml-glass],#vbPreview .vbp-row[data-ml-material="glass"] .vbp-bubble[data-ml-glass]{box-shadow:none!important}
