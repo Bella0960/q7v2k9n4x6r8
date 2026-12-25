@@ -35,7 +35,7 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    async function open(id,type){
     await page.goto(server.origin+'/chat/v21/r21.html?id='+id+'&type='+type,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.MaoV21Chat&&typeof window.go==='function');
-    await page.evaluate(({id,type})=>{window.MaoV21Chat.open({id,type,name:type==='group'?'测试群':'严谨的测试角色'});window.MaoV21Chat.refresh();if(!document.querySelector('#p-chat.active'))window.go('chat');},{id,type});
+    await page.evaluate(({id,type})=>{window.MaoV21Chat.open({id,type,name:type==='group'?'测试群':'严谨的测试角色'});window.MaoV21Chat.refresh();window.openChat(type==='group'?'测试群':'严谨的测试角色',type,id);if(!document.querySelector('#p-chat.active'))window.go('chat');},{id,type});
    }
    const history=id=>page.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]'),id);
    async function send(id,user,response,expected){
@@ -59,7 +59,7 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    assert.equal(await page.locator('#chatStream .mao-role-thought').count(),0);
    assert.ok(normal[0].innerVoice.includes('今天我很平静'));
    const setThought=async(want)=>{
-    await page.locator('#p-chat header button').filter({hasText:'[ MENU ]'}).click();
+    await page.locator('#p-chat.active .chat-head > button:last-child').click();
     const header=page.locator('#p-chatSettings .folder-head').filter({hasText:'消息偏好'});
     const control=page.locator('#p-chatSettings .setting-row').filter({hasText:'角色思考'});
     if(!await header.evaluate(el=>el.parentElement.classList.contains('open')))await header.click();
