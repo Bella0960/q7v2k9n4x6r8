@@ -19,9 +19,10 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await log.waitFor({state:'visible'});
       const titles=await log.locator('.acc-title').allTextContents();
       const dated=titles.map(t=>t.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/)?.[0]).filter(Boolean);
-      assert.equal(dated.length,41);
+      assert.equal(dated.length,42);
       assert.deepEqual(dated,[...dated].sort().reverse());
-      assert.ok(titles.slice(0,3).every(t=>t.startsWith('2026-12-25 19:59')));
+      assert.ok(titles[0].startsWith('2026-12-26 00:33'));
+      assert.ok(titles.slice(1,4).every(t=>t.startsWith('2026-12-25 19:59')));
       assert.ok(titles.some(t=>t.startsWith('历史记录')));
       const btn=log.getByRole('button',{name:/2026-12-25 19:59.*记忆空间/});
       await btn.click();
@@ -49,6 +50,10 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await guide.locator('.step-text').waitFor({state:'visible'});
       assert.match(await guide.locator('.step-text').textContent(),/SAVE WHISPER/);
       assert.match(await guide.locator('.step-text').textContent(),/不会发到聊天/);
+      await page.goto(url+'?topic=beta-reader-paper-local-font-1223');
+      await guide.locator('.step-text').waitFor({state:'visible'});
+      assert.match(await guide.locator('.step-text').textContent(),/TTF、OTF 或 WOFF2/);
+      assert.match(await guide.locator('.step-text').textContent(),/实体书默认关闭/);
       for(const width of [360,375,390,393,412,430,600,768]){
         await page.setViewportSize({width,height:width>=600?960:844});
         const bounds=await page.evaluate(()=>{const p=document.querySelector('.phone'),v=document.querySelector('.page-view.active'),r=p.getBoundingClientRect();return {vw:innerWidth,doc:document.documentElement.scrollWidth,view:v.clientWidth,scroll:v.scrollWidth,left:r.left,right:r.right}});

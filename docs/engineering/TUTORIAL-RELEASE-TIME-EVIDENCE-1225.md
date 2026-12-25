@@ -48,3 +48,7 @@ Times are Beijing time (UTC+8), rounded down to the actual minute. They identify
 | beta-launcher-cat-1225 | 2026-12-25 19:59 | c4f25b7f328cbb747f0540d262a5742095794314 | 51778123758 | passed, independent online exact source |
 
 The final three entries correspond to verified changes in the candidate source (not a prior tutorial snapshot), deployed 11:59:02 UTC with 100% rollout and successful controller origin checks. The tutorial build that presents these notices is a later candidate, not the release described by the notices.
+
+| beta-reader-paper-local-font-1223 | 2026-12-26 00:33 | 55ed346714375a88877b700923fb81163ba01d52 | 51811812421 | passed 51/51; independent exact origin; 100% Worker rollout |
+
+Reader actual deployment: 2026-12-25 16:33:54 UTC; release controller origin checks passed at 16:33:56 UTC, and independent browser receipt confirmed exact source. The guide date is Beijing time, not the development date.
