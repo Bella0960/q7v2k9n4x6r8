@@ -44,6 +44,8 @@
     .intro p{max-width:320px;margin-top:9px;color:#85858b;font-size:11px;line-height:1.7}
     .category-nav{display:flex;gap:21px;padding:8px 22px 15px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
     .category-nav::-webkit-scrollbar{display:none}
+    .creator-market-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#333;font-size:13px;font-weight:600;text-decoration:none;min-height:40px;margin-top:10px;border-bottom:1px solid rgba(0,0,0,.08)}
+    .creator-market-entry span{font-size:11px;color:#777;font-weight:400}
     .category-tab{position:relative;flex:0 0 auto;border:0;background:none;color:#999;font-size:12px;padding:7px 0;cursor:pointer}
     .category-tab small{font:9px Georgia,serif;color:#aaa;margin-left:3px}
     .category-tab.active{color:#111;font-weight:600}
@@ -657,6 +659,7 @@
       else if(currentCategory==='wallpapers')content.innerHTML=market?market.renderWallpapers():'';
       else if(currentCategory==='fonts')content.innerHTML=renderFonts();
       else content.innerHTML='<p class="sf-empty">这个分类暂不可用，请返回上一页。</p>';
+      if(currentCategory==='discover'||currentCategory==='categories'){var sharedEntry=document.createElement('a'), sharedHint=document.createElement('span');sharedEntry.className='creator-market-entry';sharedEntry.href='creator-market.html';sharedEntry.textContent='创作者资源库';sharedHint.textContent='内测共享作品';sharedEntry.append(sharedHint);content.prepend(sharedEntry);}
       if(market&&(currentCategory==='wallpapers'||currentCategory==='discover'||currentCategory==='mine'))
         market.loadWallpaper(function(){if(['wallpapers','discover','mine'].indexOf(currentCategory)>=0)render();});
       if(currentCategory==='bubbles')fillScope();

@@ -1,6 +1,7 @@
 import { FOREIGN_VOICE_LICENSE_VERSION, FOREIGN_VOICE_LICENSE_STATUS } from './foreign-voice-license.js';
 import { trialScope, trialDispatchIdentity, trialAuthorized, trialPreparationAllowed, TRIAL_PREFIX, TRIAL_PERSONA } from './qa-ai-trial.js';
 import { createAccountAuth } from './account-auth.js';
+import { createCreatorMarket } from './creator-market.js';
 import { createMaoSocial } from './mao-social.js';
 import { createMaoSocialPush } from './mao-social-push.js';
 import {
@@ -565,6 +566,7 @@ export async function dispatchPendingOutboundPushes({
 export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl = fetch }) {
   const accountAuth = createAccountAuth({ store, env, now });
   const maoSocial = createMaoSocial({ store, accountAuth, env, now });
+  const creatorMarket = createCreatorMarket({ store, accountAuth, env, now });
   // Read-only cloud diagnostics; retain the unified super_admin session guard.
   const adminCloud = createAdminCloud({ store, env, now, requireAdmin: createAdminGuard(accountAuth) });
 
@@ -2312,6 +2314,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       if (adminCloudResponse) return adminCloudResponse;
       const accountResponse = await accountAuth.handle(request, path, method);
       if (accountResponse) return accountResponse;
+      const creatorMarketResponse = await creatorMarket.handle(request, path, method);
+      if (creatorMarketResponse) return creatorMarketResponse;
       const socialResponse = await maoSocial.handle(request, path, method);
       if (socialResponse) return socialResponse;
 
