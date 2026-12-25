@@ -108,6 +108,8 @@
       var group = current.group;
       if (key === 'pinned') {
         if (!write('chat_pin_' + gid, String(value))) { render(); return; }
+      } else if(key==='muted') {
+        if(!root.MaoGroupNotificationPrefs||!root.MaoGroupNotificationPrefs.save(gid,{muted:value})){render();report('保存失败，请检查本地存储空间。');return;}
       } else {
         group.preferences = Object.assign({}, group.preferences, {[key]: value});
         if (!current.save()) { render(); report('保存失败，请检查本地存储空间。'); return; }
@@ -141,7 +143,9 @@
       if (field === 'pinned' && pin === null) {
         try { oldPinned = JSON.parse(read('v21_group_settings_' + gid, '{}'))?.pinned === true; } catch (_) {}
       }
+      var notice=field==='muted'&&root.MaoGroupNotificationPrefs?root.MaoGroupNotificationPrefs.read(gid):null;
       var on = field === 'pinned' ? (pin === null ? oldPinned : pin === 'true') :
+        field==='muted'&&notice ? notice.muted :
         field === 'showMemberNicknames' ? prefs[field] !== false : prefs[field] === true;
       var item = button('', 'preference', field);
       item.className = 'group-home-toggle' + (field === 'showMemberNicknames' ? ' group-home-row' : '');
