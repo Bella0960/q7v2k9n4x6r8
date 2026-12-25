@@ -35,9 +35,10 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('diary
   await diary.reload();await diary.waitForFunction(()=>document.querySelector('#p-diary .diary-bg')?.classList.contains('d-custom-wallpaper'));assert.equal(await opacity(home),0);
   await goTools();await slider.fill('100');assert.equal(await opacity(home),1);
   assert.doesNotMatch(await filter('#p-diaryRead .diary-bg'),/grayscale\(1\)/);
-  await chat.goto(server.origin+'/chat/v21/r21.html');
+  await diary.evaluate(()=>{localStorage.setItem('myProfile',JSON.stringify({nickname:'测试用户'}));localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'diary_gray_role',name:'测试角色',persona:'测试'}]));localStorage.setItem('chat_history_diary_gray_role','[]');});
+  await chat.goto(server.origin+'/chat/v21/r21.html?id=diary_gray_role&type=role');
   await chat.waitForFunction(()=>typeof window.go==='function'&&document.querySelector('#p-me [aria-label="灰度滤镜"]'));
-  await chat.evaluate(()=>window.go('me'));await chat.locator('#p-me .folder-head').filter({hasText:'个人功能'}).click();
+  await chat.evaluate(()=>window.go('me'));await chat.locator('#p-me.active').waitFor();await chat.locator('#p-me .folder-head').filter({hasText:'个人功能'}).click();
   const chatToggle=chat.getByRole('switch',{name:'灰度滤镜'});await chatToggle.click();
   assert.equal(await chat.evaluate(k=>localStorage.getItem(k),chatKey),'1');
   assert.equal(await local.getAttribute('aria-checked'),'false');assert.doesNotMatch(await filter(home),/grayscale\(1\)/);
