@@ -210,7 +210,12 @@
       if (hidden) return;
 
       var history = lastHistoryMessage(id);
-      var pinned = localStorage.getItem('chat_pin_' + id) === 'true';
+      var pinValue = localStorage.getItem('chat_pin_' + id);
+      var pinned = pinValue === 'true';
+      if (pinValue === null && type === 'group') {
+        var legacyGroupPin = readJSON('v21_group_settings_' + id, {});
+        pinned = !!(legacyGroupPin && legacyGroupPin.pinned === true);
+      }
       var explicitUnread = localStorage.getItem('r91_unread_' + id);
       var unread = explicitUnread == null ? false : explicitUnread === '1';
       var avatar = avatarOf(item);
