@@ -911,7 +911,12 @@
         try { if (typeof window.syncDrawer === 'function') window.syncDrawer(folder); } catch (_) {}
       });
     }
-    function r4SettingsRaw(id) { var s = readJSON(settingStorageKey(id), {}); return s && typeof s === 'object' ? s : {}; }
+    function r4SettingsRaw(id) {
+      var s = readJSON(settingStorageKey(id), {});
+      s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+      if (window.MaoChatTimeSettings) s.timeAwareness = window.MaoChatTimeSettings.read(id).label;
+      return s;
+    }
     function r4Bool(raw, key, def) { return raw[key] === undefined ? !!def : !!raw[key]; }
     var R4_DISPLAY = {
       contextCount: function (v) { return String(v).replace(' 条', ''); },
@@ -995,7 +1000,49 @@
       html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
       showOverlay(html);
     };
+    function currentRoleSettingOwner(id) {
+      var active=activeConversation();
+      return active && active.type==='role' && String(active.id)===String(id);
+    }
+    function saveTimeChoice(id,mode,text) {
+      if (!currentRoleSettingOwner(id)) { closeOverlay(); return; }
+      var time=window.MaoChatTimeSettings;
+      if (!time || !time.save(id,mode,text)) { toast('时间感知设置保存失败，请检查输入'); return; }
+      closeOverlay();
+      // Only the next AI request uses this setting; leave the existing chat DOM untouched.
+      var row=Array.from(document.querySelectorAll('#p-chatSettings .setting-row')).find(function (item) {
+        return item.firstElementChild && item.firstElementChild.textContent==='时间感知';
+      });
+      if (row && row.querySelector('.value')) {
+        row.querySelector('.value').textContent=r4Choice({timeAwareness:time.read(id).label},'timeAwareness','真实时间');
+      } else rerenderChatSettings();
+      window.dispatchEvent(new CustomEvent('mao:chat-setting-change',{detail:{id:String(id),key:'timeAwareness',value:time.read(id).label}}));
+    }
+    function openVirtualTime(id) {
+      if (!currentRoleSettingOwner(id) || !window.MaoChatTimeSettings) return;
+      var value=window.MaoChatTimeSettings.read(id).virtualTimeStr;
+      showOverlay('<div class="sysheader"><span>CHAT SETTING</span><span>TIME</span></div>'+
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">虚拟时间</p>'+
+        '<label class="archive-field">时间与场景<textarea id="r21VirtualTime" rows="3" maxlength="60" placeholder="例如：深秋的傍晚，下着小雨">'+esc(value)+'</textarea></label>'+
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>'+
+        '<button type="button" class="primary" id="r21VirtualTimeSave">[ SAVE ]</button></div>',true);
+      var save=document.getElementById('r21VirtualTimeSave');
+      if(save) save.addEventListener('click',function(){
+        var input=document.getElementById('r21VirtualTime');
+        var value=input?input.value.trim():'';
+        if(!value||value.length>60){toast('请填写60字以内的虚拟时间描述');return;}
+        saveTimeChoice(id,'virtual',value);
+      });
+    }
     window.v21R4Set = function (id, key, value) {
+      if(key==='timeAwareness'){
+        if(!currentRoleSettingOwner(id) || !window.MaoChatTimeSettings) return;
+        var config=window.MaoChatTimeSettings.read(id);
+        var mode=window.MaoChatTimeSettings.modeFor(value);
+        if(mode==='virtual') return openVirtualTime(id);
+        if(mode) return saveTimeChoice(id,mode,config.virtualTimeStr);
+        return;
+      }
       var saved = r4SettingsRaw(id);
       saved[key] = value;
       writeJSON(settingStorageKey(id), saved);
