@@ -1463,7 +1463,24 @@
         window.groupPlay(window.__r4GroupPlayType);
       }
     }
+    function updateGroupNoticePreference(id,patch,label,value) {
+      var group=activeGroup(),prefs=window.MaoGroupNotificationPrefs;
+      if(!group||groupId(group)!==String(id)||!prefs)return false;
+      if(!prefs.save(id,patch)){toast('群聊设置保存失败');return false;}
+      var active=activeConversation();if(active)active.entity=groupById(id)||active.entity;
+      var row=Array.from(document.querySelectorAll('#p-groupSettings .setting-row')).find(function(item){return item.firstElementChild&&item.firstElementChild.textContent===label;});
+      if(row&&row.querySelector('.value')){
+        row.querySelector('.value').textContent=value;
+        if(typeof patch.muted==='boolean')row.setAttribute('aria-pressed',String(patch.muted));
+      }else window.v21RenderGroupSettings();
+      return true;
+    }
     function r4GroupToggle(id, key, def) {
+      if(key==='mute'){
+        var current=window.MaoGroupNotificationPrefs&&window.MaoGroupNotificationPrefs.read(id);
+        if(current)updateGroupNoticePreference(id,{muted:!current.muted},'消息免打扰',current.muted?'[ OFF ]':'[ ON ]');
+        return;
+      }
       if (key === 'pinned') {
         var active = activeGroup();
         if (!active || groupId(active) !== String(id)) return;
@@ -1519,6 +1536,7 @@
       var group = groupById(id);
       var settings = r4CanonicalSettings(group);
       var current = saved[key];
+      if(key==='sound'&&window.MaoGroupNotificationPrefs){var notice=window.MaoGroupNotificationPrefs.read(id);if(notice)current=notice.sound;}
       if (key === 'chatMode') current = settings.chatMode === 'offline' ? '线下' : '线上';
       else if (key === 'maxAutoTurns') {
         var total = Number(settings.autoTalkTotalRounds);
@@ -1537,6 +1555,10 @@
       showOverlay(html);
     }
     window.v21R4GroupSet = function (id, key, value) {
+      if(key==='sound'){
+        if(updateGroupNoticePreference(id,{sound:value},'消息提示音','[ '+value+' ]'))closeOverlay();
+        return;
+      }
       if (R4_CANONICAL_GROUP_KEYS[key]) {
         var updated = r4ApplyGroupSetting(id, key, value);
         if (!updated) { toast('群聊设置保存失败'); return; }
@@ -1916,6 +1938,8 @@
       var cover = group.cover && /^(snow|forest|ridge)$/.test(group.cover) ? group.cover : 'snow';
       var saved = r4GroupRaw(id);
       saved.textSnow = r4CanonicalSettings(group).textSnow;
+      var noticePrefs=window.MaoGroupNotificationPrefs&&window.MaoGroupNotificationPrefs.read(id);
+      if(noticePrefs){saved.mute=noticePrefs.muted;saved.sound=noticePrefs.sound;}
       var myNick = String((group.preferences && group.preferences.myNickname) || saved.myNickname || '').trim();
       var handle = String(group.handle || group.wechatId || '').trim();
       var memberHtml = members.length ? members.map(function (member, i) {
