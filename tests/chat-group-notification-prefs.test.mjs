@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+test('group notification preferences reconcile legacy values and preserve other group state',()=>{
+ const map=new Map(),storage={getItem:k=>map.has(k)?map.get(k):null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)};
+ const window={localStorage:storage};vm.runInNewContext(readFileSync(new URL('../shared/js/chat-group-notification-prefs.js',import.meta.url),'utf8'),{window});
+ const x=window.MaoGroupNotificationPrefs;
+ map.set('phone_groups',JSON.stringify([{id:'g',members:[{id:'a'}],settings:{secretIdentity:true},preferences:{showMemberNicknames:false}},{id:'other',members:[],preferences:{muted:true}}]));
+ map.set('v21_group_settings_g',JSON.stringify({mute:true,sound:'静音',other:'keep'}));
+ assert.equal(x.read('g').muted,true);assert.equal(x.read('g').sound,'静音');
+ map.set('chat_group_dnd_g','0');assert.equal(x.read('g').muted,false);
+ assert.ok(x.save('g',{muted:true,sound:'CHIME'}));assert.equal(x.read('g').muted,true);assert.equal(x.read('g').sound,'CHIME');
+ const g=JSON.parse(map.get('phone_groups'))[0];
+ assert.equal(g.settings.secretIdentity,true);assert.equal(g.preferences.showMemberNicknames,false);
+ assert.equal(map.get('chat_group_dnd_g'),'1');assert.equal(JSON.parse(map.get('v21_group_settings_g')).other,'keep');
+ assert.equal(x.read('other').muted,true);assert.equal(x.read('missing'),null);assert.equal(x.save('missing',{muted:true}),false);assert.equal(x.save('g',{sound:'bad'}),false);
+ const before=map.get('phone_groups'),set=storage.setItem;storage.setItem=(k,v)=>{if(k==='v21_group_settings_g')throw Error('quota');set(k,v);};
+ assert.equal(x.save('g',{muted:false}),false);assert.equal(map.get('phone_groups'),before);
+});
