@@ -1,0 +1,47 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium,webkit,devices} from 'playwright';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const ROLE='date_pending_role',OTHER='date_other_role';
+for (const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('date: no fictional arrival before the user starts a meeting, verified arrival only - '+name,{timeout:110000},async()=>{
+ const server=await startPwaBuiltServer();let browser;
+ try{
+   browser=await engine.launch(name==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
+   const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+   await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin!==server.origin?r.abort():u.pathname.startsWith('/api/')?r.fulfill({json:{ok:false}}):r.continue()});
+   await ctx.addInitScript(({role,other})=>{if(localStorage.getItem('date-pending-fixture'))return;
+     localStorage.setItem('date-pending-fixture','1');localStorage.setItem('ai_custom_characters',JSON.stringify([{id:role,name:'测试角色',persona:'日常自然'},{id:other,name:'另一角色'}]));
+     localStorage.setItem('chat_history_'+role,JSON.stringify([{role:'user',text:'我们改天约咖啡馆',time:1},{role:'assistant',text:'好呀，改天见',time:2}]));
+     localStorage.setItem('chat_history_'+other,JSON.stringify([{role:'user',text:'另一角色的过去',time:3,mode:'date',scene:'书店'}]));
+   },{role:ROLE,other:OTHER});
+   const page=await ctx.newPage();page.setDefaultTimeout(12000);
+   const url=server.origin+'/chat/date/date.html?id='+ROLE;
+   const story=page.locator('#story'),input=page.locator('#dateInput');
+   const raw=()=>page.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)),ROLE);
+   const state=()=>page.evaluate(id=>JSON.parse(localStorage.getItem('chat_journey_state_'+id)||'null'),ROLE);
+   const open=async(suffix,phase)=>{await page.goto(url+suffix);await page.waitForFunction(p=>document.documentElement.dataset.dateVisitPhase===p,phase)};
+   const original=await (async()=>{await open('','not-started');return raw()})();
+   assert.equal(await input.inputValue(),'');assert.match(await story.locator('.story-hint').innerText(),/还未赴约/);
+   assert.match(await page.locator('#byMeta').innerText(),/NOT STARTED|未赴约/);
+   await open('&scene='+encodeURIComponent('咖啡馆'),'not-started');
+   assert.equal(await input.inputValue(),'');assert.match(await story.locator('.story-hint').innerText(),/还未赴约/);
+   assert.deepEqual(await raw(),original);assert.ok(!await input.evaluate(e=>e===document.activeElement));
+   const start=Date.now();
+   await page.evaluate(({id,start})=>localStorage.setItem('chat_journey_state_'+id,JSON.stringify({status:'travelling',startedAt:start,scene:'咖啡馆'})),{id:ROLE,start});
+   await open('&scene='+encodeURIComponent('咖啡馆')+'&arrived=1&journey='+start,'travelling');
+   assert.match(await story.locator('.story-hint').innerText(),/赴约途中/);assert.equal(await input.inputValue(),'');assert.deepEqual(await raw(),original);assert.equal((await state()).status,'travelling');
+   await page.evaluate(({id,start})=>localStorage.setItem('chat_journey_state_'+id,JSON.stringify({status:'arrived',startedAt:start,scene:'咖啡馆'})),{id:ROLE,start});
+   await open('&scene='+encodeURIComponent('咖啡馆')+'&arrived=1&journey='+String(start+1),'not-started');
+   assert.deepEqual(await raw(),original);assert.equal((await state()).startedAt,start);
+   await open('&scene='+encodeURIComponent('咖啡馆')+'&arrived=1&journey='+start,'story');
+   await page.waitForFunction(id=>JSON.parse(localStorage.getItem('chat_history_'+id)).some(m=>m.arrivalStart===true),ROLE);
+   const now=await raw();assert.equal(now.filter(m=>m.arrivalStart===true).length,1);
+   assert.equal(now.find(m=>m.arrivalStart===true).arrivalJourneyId,String(start));
+   assert.equal(await state(),null);
+   await open('&scene='+encodeURIComponent('咖啡馆')+'&arrived=1&journey='+start,'story');
+   assert.equal((await raw()).filter(m=>m.arrivalStart===true).length,1);
+   assert.equal((await raw()).filter(m=>m.mode!=='date').length,2);
+   assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)).length,OTHER),1);
+   await ctx.close();
+ }finally{if(browser)await browser.close();await server.close()}
+});
