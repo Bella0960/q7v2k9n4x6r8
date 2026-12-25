@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {chromium,webkit,devices} from 'playwright';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const key='mao_chat_ui_grayscale', bg='mao-diary-v19-preview-wallpaper';
+for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('diary original color and grayscale share Personal Functions switch: '+name,{timeout:100000},async()=>{
+ const server=await startPwaBuiltServer();let browser;
+ try{
+  browser=await engine.launch(name==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
+  const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+  await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===server.origin?(u.pathname.startsWith('/api/')?r.fulfill({json:{ok:false}}):r.continue()):r.abort()});
+  const diary=await ctx.newPage(),chat=await ctx.newPage(),url=server.origin+'/diary/diary-v19-hidden-functions-v4.html';
+  await diary.goto(url);await diary.locator('#p-diary').waitFor({state:'visible'});
+  await diary.waitForFunction(()=>document.querySelector('#phone').dataset.maoChatGrayMedia==='0');
+  const filter=(selector)=>diary.locator(selector).evaluate(el=>getComputedStyle(el).filter);
+  const goTools=async()=>{await diary.locator('#p-diary .quote .sub').click();await diary.locator('#d-tools').click();await diary.locator('#d-bg').click();await diary.locator('#d-bg-mono').waitFor({state:'visible'})};
+  assert.doesNotMatch(await filter('#p-diary .diary-bg'),/grayscale\(1\)/);
+  const original=await diary.evaluate(bg=>{const c=document.createElement('canvas');c.width=8;c.height=8;const g=c.getContext('2d');g.fillStyle='#dd2233';g.fillRect(0,0,4,8);g.fillStyle='#11aa55';g.fillRect(4,0,4,8);const value={image:c.toDataURL('image/jpeg'),opacity:.12,position:'top',zoom:1.1,mono:true};localStorage.setItem(bg,JSON.stringify(value));return JSON.stringify(value)},bg);
+  await diary.reload();await diary.waitForFunction(()=>document.querySelector('#p-diary .diary-bg')?.classList.contains('d-custom-wallpaper'));
+  assert.doesNotMatch(await filter('#p-diary .diary-bg'),/grayscale\(1\)|saturate\(/);
+  await chat.goto(server.origin+'/chat/v21/r21.html');
+  await chat.waitForFunction(()=>typeof window.go==='function'&&document.querySelector('#p-me [aria-label="灰度滤镜"]'));
+  await chat.evaluate(()=>window.go('me'));
+  await chat.locator('#p-me .folder-head').filter({hasText:'个人功能'}).click();
+  const toggle=chat.getByRole('switch',{name:'灰度滤镜'});await toggle.click();
+  await diary.waitForFunction(()=>document.querySelector('#phone').dataset.maoChatGrayMedia==='1');
+  for(const id of ['#p-diary','#p-diaryRead','#p-diaryCompose'])assert.match(await filter(id+' .diary-bg'),/grayscale\(1\)/);
+  assert.equal(await diary.evaluate(bg=>localStorage.getItem(bg),bg),original);
+  await goTools();
+  const local=diary.locator('#d-bg-mono');assert.equal(await local.getAttribute('aria-checked'),'true');assert.match(await filter('.d-wallpaper-sample i'),/grayscale\(1\)/);
+  await local.click();await chat.waitForFunction(()=>localStorage.getItem('mao_chat_ui_grayscale')==='0'&&document.querySelector('#p-me [aria-label="灰度滤镜"]').getAttribute('aria-checked')==='false');
+  assert.doesNotMatch(await filter('.d-wallpaper-sample i'),/grayscale\(1\)|saturate\(/);
+  assert.equal(await diary.evaluate(bg=>localStorage.getItem(bg),bg),original);
+  await diary.locator('#d-bg-reset').click();assert.equal(await local.getAttribute('aria-checked'),'false');
+  await local.click();assert.match(await filter('.d-wallpaper-sample i'),/grayscale\(1\)/);
+  await diary.reload();await diary.waitForFunction(()=>document.querySelector('#phone').dataset.maoChatGrayMedia==='1');assert.match(await filter('#p-diary .diary-bg'),/grayscale\(1\)/);
+  const other=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  await other.route('**/*',r=>r.request().url().startsWith(server.origin+'/')?r.continue():r.abort());
+  const iso=await other.newPage();await iso.goto(url);await iso.waitForFunction(()=>document.querySelector('#phone').dataset.maoChatGrayMedia==='0');assert.equal(await iso.evaluate(k=>localStorage.getItem(k),key),null);
+  await other.close();await ctx.close();
+ }finally{if(browser)await browser.close();await server.close()}
+});
