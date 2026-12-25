@@ -31,14 +31,33 @@
       })();
     </script>
     <script>
-      // Limit the viewport lock to the iPhone/iPad desktop document.
+      // Scope viewport lock to the desktop document only.
+      document.documentElement.setAttribute('data-mao-desktop-home', '');
       if (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
           (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
         document.documentElement.setAttribute('data-mao-apple-home', '');
       }
     </script>
     <style>
-      @media (max-width: 480px) {
+      @media (max-width: 480px), (min-width: 600px) and (max-width: 1024px), (min-width: 1025px) and (max-width: 1366px) and (pointer: coarse) {
+        /* A measured shell alone isn't enough: the parent stage used to keep
+           its 100dvh/min-height and let the document slide behind the dock.
+           Match the desktop root and stage to the same unobstructed height.
+           Independent apps retain their own document-scrolling rules. */
+        html[data-mao-desktop-home],
+        html[data-mao-desktop-home] > body.maomao-home {
+          height: var(--mao-viewport-height, 100vh) !important;
+          min-height: 0 !important;
+          overflow: hidden !important;
+          overscroll-behavior-y: none;
+        }
+        body.maomao-home > .simulator-stage,
+        body.maomao-home > .simulator-stage > .phone {
+          height: var(--mao-viewport-height, 100vh) !important;
+          min-height: 0 !important;
+        }
+      }
+      @media (max-width: 480px), (min-width: 600px) and (max-width: 1024px), (min-width: 1025px) and (max-width: 1366px) and (pointer: coarse) {
         /* Anchor the desktop and dock to the viewport, not to the document's
            100vh minimum. Keep the horizontal pager and real inner scrolling. */
         html[data-mao-apple-home],

@@ -958,7 +958,7 @@
     if(!event || current!==owner || accountIdNow()!==account || global.__MAO_ACCOUNT_SCOPE__!==scope)return {ok:false,code:'POKE_TARGET_UNAVAILABLE'};
     try {
       await appendMessages(owner.id,[event],true);
-      if(current===owner&&accountIdNow()===account&&global.__MAO_ACCOUNT_SCOPE__===scope)NS.refresh();
+      if(current===owner&&accountIdNow()===account&&global.__MAO_ACCOUNT_SCOPE__===scope)NS.refresh({ append: true, follow: true });
       return {ok:true,message:event};
     } catch(e) {return {ok:false,code:e.message||'HISTORY_WRITE_FAILED'};}
   };
@@ -3016,7 +3016,7 @@
       visibility: 'private'
     };
     try {
-      await appendMessages(String(pending.roleId), [privateMessage]);
+      await appendMessages(String(pending.roleId), [privateMessage], true);
     } catch (_) {
       toast('群私聊消息没有保存成功，未显示已发送状态');
       return false;
@@ -3035,7 +3035,7 @@
       time: time
     };
     try {
-      await appendMessages(String(latest.id), [pointer]);
+      await appendMessages(String(latest.id), [pointer], true);
     } catch (_) {
       toast('私聊已保存，但群聊中的私聊入口没有保存成功');
       return false;
@@ -4766,7 +4766,7 @@
         if (transactional) {
           var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
-        } else await appendMessages(generationCid, replies);
+        } else await appendMessages(generationCid, replies, true);
       }
       if(coupleIntent){try{if(await couplePolicy.finish(couplePlan,coupleIntent))renderedChatTail=null}catch(_){}}
       if(pendingPokeSuffix){
@@ -4856,7 +4856,7 @@
         }, function (kind) {
           return appendMessages(generationCid, [{ mid: uid('mid_'), role: 'assistant', type: 'call', time: Date.now(),
             callId: 'invite_' + String(inviteJob.actionId || ''), inviteId: String(inviteJob.actionId || ''),
-            call: { type: kind, connected: false, duration: 0, text: '已拒绝' } }]).then(function () {
+            call: { type: kind, connected: false, duration: 0, text: '已拒绝' } }], true).then(function () {
             if (current === conversation) NS.refresh();
           });
         }, { explicit: inviteJob.explicit === true });
@@ -5521,8 +5521,8 @@
       }
     }
     try {
-      await appendMessages(owner.id, [message]);
-      if (current === owner && accountIdNow() === account) NS.refresh();
+      await appendMessages(owner.id, [message], true);
+      if (current === owner && accountIdNow() === account) NS.refresh({ append: true, follow: true });
       return { ok: true, message: message };
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
@@ -5783,7 +5783,7 @@
     });
     if (result && result.ok) {
       try {
-        await appendMessages(owner.id, [{ mid: uid('mid_'), role: 'system', type: 'sys', text: '我领取了' + name + '的' + kind, time: Date.now() }]);
+        await appendMessages(owner.id, [{ mid: uid('mid_'), role: 'system', type: 'sys', text: '我领取了' + name + '的' + kind, time: Date.now() }], true);
         NS.refresh();
       } catch (_) {}
     }
@@ -5988,7 +5988,7 @@
       });
     }
     try {
-      await appendMessages(targetId, [copy]);
+      await appendMessages(targetId, [copy], true);
       return { ok: true, targetId: targetId, message: copy };
     } catch (error) {
       return { ok: false, code: error.message || 'FORWARD_WRITE_FAILED' };
