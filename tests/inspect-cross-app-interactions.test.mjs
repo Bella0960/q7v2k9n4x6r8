@@ -35,6 +35,9 @@ function setup(roleId='test-note-owner',store=new Map()) {
   vm.runInNewContext(nativeSource,context);
   vm.runInNewContext(featureSource,context);
   const role={id:roleId,name:'林禾',occupation:'图书编辑',relationship:'朋友',affection:83};
+  const accountId='MAO-INSPECTTEST0001';
+  window.InspectPhoneAccountGuard={state:()=>({mode:'authenticated',accountId}),storyKey:id=>'inspect_story_v1_'+encodeURIComponent(String(id)),canRead:x=>!x.ownerAccountId||x.ownerAccountId===accountId,stamp:x=>{x.ownerAccountId=accountId;return true;}};
+  window.MaoInspectLife={getDefault:()=>({roleId,accountId,context:{build:async()=>({ok:true,roleId,accountId,warnings:[],userPrompt:'合成角色生活上下文',data:{recentChat:[]}})}})};
   const mount=()=>window.InspectPhoneFeature.mount({
     role,requestedId:roleId,appBody,appLayer,appTitle
   });
@@ -133,7 +136,7 @@ test('刷新前保留用户笔记和朋友圈评论，不得变成假 AI 回复'
   assert.ok(d.interactions.every(e=>e.origin==='user_on_fictional_phone'));
   assert.doesNotMatch(JSON.stringify(d.sections.chat),/不能被删掉/);
   assert.match(bridge.buildPrompt('regeneration-role',u.window.localStorage),/不能被删掉/);
-  assert.match(featureSource,/preserveUserEntries\(id,oldSection,result\.data\)/);
+  assert.match(featureSource,/preserveUserEntries\(id,oldSection,generated,oldSource==='ai'\)/);
   assert.match(featureSource,/origin==='user_on_fictional_phone'/);
 });
 
@@ -163,7 +166,7 @@ test('AI刷新不能删除用户亲手写的备忘录和朋友圈评论',async()
   generatedNotes.notes[0].title='AI 新剧情更新';
   u.setApiResponse(async()=>({ok:true,data:generatedNotes}));
   u.action('refresh');
-  for(let i=0;i<7;i++)await Promise.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
   assert.ok(u.read().sections.notes.notes.some(n=>n.title==='我写的不能丢'));
   assert.ok(u.read().sections.notes.notes.some(n=>n.title==='AI 新剧情更新'));
   u.window.PhoneStorage.getApiConfig=()=>({});
@@ -174,7 +177,7 @@ test('AI刷新不能删除用户亲手写的备忘录和朋友圈评论',async()
   generated.moments[0].text+='（新内容）';
   u.setApiResponse(async()=>({ok:true,data:generated}));
   u.action('refresh');
-  for(let i=0;i<7;i++)await Promise.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
   const saved=u.read().sections.moments.moments;
   assert.ok(saved.some(m=>m.comments.some(c=>c.text==='这句话是我写给角色的评论')));
   assert.ok(saved.some(m=>m.text.includes('新内容')));

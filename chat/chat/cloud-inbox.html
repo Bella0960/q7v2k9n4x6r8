@@ -32,7 +32,7 @@ button:active{opacity:.6}button:disabled{opacity:.45;cursor:default}
 <form id="consent">
 <label>允许上传的角色简介<textarea name="description" maxlength="1000" required></textarea></label>
 <button id="copyPersona" type="button">带入本机人设草稿</button>
-<p>仅上传你填写的角色简介，不读取聊天记录或本机 API Key。请勿填写密码、真实隐私。独立云端模型已配置、且已开启全局主动联系授权时，才可关闭网页后生成一条问候（可能使用服务端模型额度）。</p>
+<p>仅上传你填写的角色简介，不读取聊天记录或本机 API Key。请勿填写密码、真实隐私。仅保存简介不会调用模型。实际确认云端免费硬限，且全局与本角色均单独开启主动联系授权后，才可关闭网页自动生成问候；不使用本机 API Key。</p>
 <label>允许时段 <span class="cloud-time-range"><input name="start" type="time" value="09:00" aria-label="开始时间" required><span>至</span><input name="end" type="time" value="21:00" aria-label="结束时间" required></span></label>
 <label><input type="checkbox" name="autoDaily"> 允许后台每天最多一条角色问候</label>
 <p>默认关闭。每天同一账号最多安排三条后台问候；自动问候失败不重试模型，遵守角色作息、前台租约及授权状态。关闭授权后不再安排。</p>

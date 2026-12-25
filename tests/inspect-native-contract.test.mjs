@@ -59,8 +59,8 @@ function boot(role={id:'native-1',name:'小叶',description:'在校大学生',re
 }
 
 test('真手机壳内载入新的应用模块与样式，保持上滑解锁',()=>{
-  assert.match(phone,/inspect-native-view\.js\?v=20261121v7/);
-  assert.match(phone,/inspect-native\.css\?v=20261121v7/);
+  assert.match(phone,/inspect-native-view\.js\?v=1225white1/);
+  assert.match(phone,/inspect-native\.css\?v=1225white1/);
   assert.match(phone,/id="appReload"/);
   assert.match(phone,/SWIPE_UP_THRESHOLD_PX = 36/);
   assert.match(skin,/\.nv-chat-detail/);
@@ -81,37 +81,24 @@ test('微信有会话列表、可返回的聊天详情、通讯录、发现和�
   u.detail('switch-moments');assert.equal(u.title.textContent,'朋友圈');
 });
 
-test('备忘录点进完整原文，离线刷新后新日记保留并能点开',()=>{
+test('备忘录点进完整原文，离线刷新保留真实旧记录不制造新样例',()=>{
   const u=boot();u.unlockAll();u.app('notes');
   assert.match(u.body.innerHTML,/nv-notes-index/);
-  u.detail('note',0);
-  assert.match(u.body.innerHTML,/nv-note-editor/);
-  assert.match(u.body.innerHTML,/nv-paper-body/);
-  assert.match(u.body.innerHTML,/午饭|出门/);
+  u.detail('note',0);assert.match(u.body.innerHTML,/nv-note-editor/);assert.match(u.body.innerHTML,/nv-paper-body/);
   assert.ok(u.body.innerHTML.length>450);
-  u.reload();
-  assert.equal(u.read().sections.notes.notes[0].title,'今天记录的几件小事');
-  assert.match(u.body.innerHTML,/已切换到下一段预置的虚构剧情/);
-  assert.match(u.body.innerHTML,/nv-note-editor/);
-  u.back();
-  assert.match(u.body.innerHTML,/今天记录的几件小事/);
-  for(let i=0;i<5;i++)u.reload();
-  assert.ok(u.read().sections.notes.archive.length>0);
-  u.detail('archived-note',0);
-  assert.match(u.body.innerHTML,/nv-note-editor/);
+  const before=u.read().sections.notes;
+  for(let i=0;i<6;i++)u.reload();
+  assert.deepEqual(u.read().sections.notes,before);
+  assert.match(u.body.innerHTML,/原记录保留/);
+  u.back();u.detail('note',0);assert.match(u.body.innerHTML,/nv-note-editor/);
 });
-
-test('论坛必须进入完整帖子正文与评论，刷新旧帖子不会消失',()=>{
-  const u=boot();u.unlockAll();u.app('forum');
-  assert.match(u.body.innerHTML,/nv-forum-card/);
-  u.detail('post',0);
-  assert.match(u.body.innerHTML,/nv-forum-article/);
-  assert.match(u.body.innerHTML,/nv-comment/);
-  u.back();
+test('论坛进入完整帖子及评论，离线刷新不生成假帖也不删除历史',()=>{
+  const u=boot();u.unlockAll();u.app('forum');assert.match(u.body.innerHTML,/nv-forum-card/);
+  u.detail('post',0);assert.match(u.body.innerHTML,/nv-forum-article/);assert.match(u.body.innerHTML,/nv-comment/);
+  u.back();const before=u.read().sections.forum;
   for(let i=0;i<3;i++)u.reload();
-  assert.ok(u.read().sections.forum.archive.length>0);
-  u.detail('archived-post',0);
-  assert.match(u.body.innerHTML,/nv-forum-article/);
+  assert.deepEqual(u.read().sections.forum,before);
+  u.detail('post',0);assert.match(u.body.innerHTML,/nv-forum-article/);
 });
 
 test('钱包、相册、音乐、地图、浏览器各自具备可进入的详情页',()=>{

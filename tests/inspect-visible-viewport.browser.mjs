@@ -3,7 +3,7 @@ import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 import {installLifeFixture} from './life-browser-scope.mjs';
 const apple=process.env.ENGINE==='webkit';
-const browser=await(apple?webkit:chromium).launch(apple?{}:{executablePath:process.env.CHROMIUM_PATH||undefined});
+const browser=await(apple?webkit:chromium).launch(apple?{executablePath:process.env.WEBKIT_PATH||undefined}:{executablePath:process.env.CHROMIUM_PATH||undefined});
 const server=await startPwaBuiltServer({root:process.env.DIST||'dist'});
 try{
  const context=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
@@ -34,16 +34,27 @@ try{
  const check=async(sel,label)=>{
   const g=await page.evaluate(sel=>{
    const out=[...document.querySelectorAll(sel)].map(el=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,hit:hit===el||el.contains(hit)};});
-   return {v:visualViewport.height,w:visualViewport.width,device:document.querySelector('.device').getBoundingClientRect().bottom,over:document.documentElement.scrollWidth>innerWidth,buttons:out};
+   const dock=document.querySelector('.dock'),db=dock.getBoundingClientRect(),r=[...dock.querySelectorAll('.app')].map(e=>e.getBoundingClientRect());const outer=(r[0].left+r[r.length-1].right)/2,center=(db.left+db.right)/2,home=document.querySelector('.home').getBoundingClientRect();
+   return {v:visualViewport.height,w:visualViewport.width,device:document.querySelector('.device').getBoundingClientRect().bottom,over:document.documentElement.scrollWidth>innerWidth,buttons:out,dockCentered:Math.abs(outer-center)<1&&Math.abs(center-(home.left+home.right)/2)<1&&db.width>=home.width-84};
   },sel);
-  assert.equal(g.over,false,label);assert.ok(g.device<=g.v+1,label+JSON.stringify(g));assert.ok(g.buttons.length&&g.buttons.every(r=>r.top>=0&&r.bottom<=g.v+1&&r.left>=-1&&r.right<=g.w+1&&r.hit),label+JSON.stringify(g));console.log(label,JSON.stringify(g));return g;
+  assert.equal(g.over,false,label);assert.ok(g.device<=g.v+1,label+JSON.stringify(g));if(sel.includes('.dock')||sel==='.home .app')assert.ok(g.dockCentered,label+' dock geometry '+JSON.stringify(g));assert.ok(g.buttons.length&&g.buttons.every(r=>r.top>=0&&r.bottom<=g.v+1&&r.left>=-1&&r.right<=g.w+1&&r.hit),label+JSON.stringify(g));console.log(label,JSON.stringify(g));return g;
  };
  await page.goto(server.origin+'/index.html');assert.equal(await page.locator('[data-drag=app_inspect]').getAttribute('data-href'),'inspect-phone/select.html');
  await unlock('role-a',true);
+ const white=await page.evaluate(()=>{
+  const bg=e=>{const cs=getComputedStyle(e);return [cs.backgroundColor,cs.backgroundImage]};
+  const home=document.querySelector('.home'),apps=[...home.querySelectorAll('.app[data-app]')];
+  return {skin:document.documentElement.dataset.inspectLook,wallpaper:bg(document.querySelector('.wallpaper')),lock:bg(document.querySelector('.lock')),surfaces:[...home.querySelectorAll('.icon,.widget,.home-clock,.dock')].map(bg),apps:apps.map(a=>a.dataset.app),dock:home.querySelectorAll('.dock .app').length,clock:document.getElementById('desktopHourHand').getAttribute('transform')};
+ });
+ assert.equal(white.skin,'white');
+ assert.deepEqual(white.wallpaper,['rgb(255, 255, 255)','none']);assert.deepEqual(white.lock,['rgb(255, 255, 255)','none']);
+ assert.ok(white.surfaces.every(x=>x[0]==='rgb(255, 255, 255)'&&x[1]==='none'),'default surfaces must be pure white without images');
+ assert.equal(white.dock,4);assert.deepEqual(white.apps.sort(),['album','browser','chat','device','forum','map','moments','music','notes','wallet']);assert.match(white.clock,/^rotate\(/);
+ await check('.home .app','all ten app buttons');
  for(const width of [360,390,430,600]){
   await page.setViewportSize({width,height:844});
   for(const ratio of [1,.84,.91]){
-   await page.evaluate(r=>window.__inspectVisible(r),ratio);await page.waitForTimeout(160);await check('.dock .app','dock '+width+' '+ratio);
+   await page.evaluate(r=>window.__inspectVisible(r),ratio);await page.waitForTimeout(160);await check('.dock .app','dock '+width+' '+ratio);await check('.home .app','all app buttons '+width+' '+ratio);
   }
  }
  let old=await check('.dock .app','keyboard before');await page.evaluate(()=>window.__inspectVisible(.5));await page.waitForTimeout(120);assert.ok(Math.abs(await page.locator('.device').evaluate(el=>el.getBoundingClientRect().bottom)-old.device)<2);

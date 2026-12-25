@@ -125,6 +125,9 @@ function setupInteractive(role={id:'interactive-role',name:'测试',relationship
     PhoneStorage:{getApiConfig(){return apiKey?{apiKey:'test-only'}:{};}},
     PhoneAPI:{completeJSON:async()=>({ok:false}),complete:async()=>''}
   };
+  const accountId='MAO-INSPECTTEST0001';
+  window.InspectPhoneAccountGuard={state:()=>({mode:'authenticated',accountId}),storyKey:id=>'inspect_story_v1_'+encodeURIComponent(String(id)),canRead:x=>!x.ownerAccountId||x.ownerAccountId===accountId,stamp:x=>{x.ownerAccountId=accountId;return true;}};
+  window.MaoInspectLife={getDefault:()=>({roleId:String(role.id),accountId,context:{build:async()=>({ok:true,roleId:String(role.id),accountId,warnings:[],userPrompt:'真实角色生活上下文：图书馆约定',data:{recentChat:[{role:'用户',text:'真实用户历史',time:Date.now()-1000},{role:'角色',text:'真实角色历史',time:Date.now()-500}]}})}})};
   vm.runInNewContext(src,{window,localStorage:storage,document,Date,Math,JSON,Number,String,Array,Object,console});
   const mount=()=>window.InspectPhoneFeature.mount({
     role,requestedId:String(role.id),appBody,appLayer,appTitle
@@ -302,7 +305,9 @@ test('刷新微信保留玩家已发送的消息和真实生成的虚构联系�
   const after=ui.read().sections.chat.contacts[0];
   assert.ok(after.messages.some(m=>m.text==='这条是我在虚构角色手机里刚发的'));
   assert.ok(after.messages.some(m=>m.text==='收到，你路上小心。'));
-  assert.ok(after.messages.some(m=>m.text==='一条新的AI生成开场白'));
+  assert.ok(after.messages.some(m=>m.text==='真实用户历史'&&m.side==='ai'));
+  assert.ok(after.messages.some(m=>m.text==='真实角色历史'&&m.side==='me'));
+  assert.ok(!after.messages.some(m=>m.text==='一条新的AI生成开场白'));
 });
 
 
@@ -354,8 +359,10 @@ test('微信刷新使用最新激活方案并接受少量可用消息，保留�
   assert.equal(captured.apiConfig.model,'new-model');
   assert.equal(captured.apiConfig.baseUrl,'https://example.test/v1');
   assert.match(captured.system,/contacts\[0\].*id 为 user/);
+  assert.match(captured.user,/真实角色生活上下文：图书馆约定/);
   const contacts=ui.read().sections.chat.contacts;
-  assert.deepEqual(contacts.map(c=>c.id),['user','contact-1']);
+  assert.deepEqual(contacts.slice(0,2).map(c=>c.id),['user','contact-1']);
+  assert.ok(contacts.some(c=>c.id==='c2'),'旧联系人与历史保留，不能被单次生成覆盖');
   assert.equal(contacts[0].name,'我');
   assert.equal(contacts[1].messages[0].time,Date.parse(iso));
   assert.equal(contacts[1].messages[0].text,'稍后见。');
@@ -366,4 +373,11 @@ test('微信有效单聊无需群聊、撤回状态或八条消息',()=>{
   assert.equal(window.InspectPhoneFeature.valid('chat',{contacts:[
     {id:'user',name:'我',messages:[{side:'ai',text:'你回来了。',time:'18:30'}]}
   ]},Date.now()),true);
+});
+
+test('角色安静的一天允许少量社交记录，不强制刷屏、深夜搜索或秘密日记',()=>{
+  const {window}=setup();const api=window.InspectPhoneFeature,now=Date.now();
+  assert.ok(api.valid('moments',{moments:[{text:'今天去图书馆',time:now,image:'一本书',comments:[]}]},now));
+  assert.ok(api.valid('browser',{searchHistory:[{query:'图书馆开放时间',time:now}],bookmarks:[]},now));
+  assert.ok(api.valid('notes',{notes:[{title:'读书计划',text:'明日继续',createdAt:now,updatedAt:now}],locked:[]},now));
 });

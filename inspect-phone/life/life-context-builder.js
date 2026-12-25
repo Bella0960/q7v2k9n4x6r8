@@ -66,17 +66,42 @@ function callReader(storage, name, args = []) {
   }
 }
 
+function scopeVisible(item, roleId, accountId) {
+  return !!item && !item.hidden && !item.hiddenInV21 && !item.deleted && !item.recalled &&
+    !item.privateRoleId && !['private','role_only','hidden'].includes(item.visibility) &&
+    [item.accountId,item.ownerAccountId].every(v=>v==null||String(v)===String(accountId)) &&
+    [item.roleId,item.characterId,item.sourceRoleId].every(v=>v==null||String(v)===String(roleId));
+}
 function messageText(message) {
   if (!message || typeof message !== 'object') return '';
-  if (message.type === 'recalled' || message.isError || message.sendFailed) return '';
-  return clip(message.text || message.content || message.desc || '', 500);
+  if (['recalled','group_private','group_game_private','system','sys','date'].includes(message.type) || message.mode === 'date' || message.isError || message.sendFailed || message.error || message.synthetic || message.status==='failed') return '';
+  return clip(message.text || message.content || message.message || message.desc || '', 500);
 }
 
 function roleLabel(message) {
-  const role = String(message.role || message.side || message.sender || '').toLowerCase();
-  if (['user', 'sent', 'me', 'player'].includes(role)) return '用户';
-  if (['assistant', 'ai', 'role', 'received'].includes(role)) return '角色';
-  return message.name ? clip(message.name, 30) : '消息';
+  function known(value) {
+    const role = String(value || '').trim().toLowerCase();
+    if (['user', 'sent', 'me', 'player'].includes(role)) return '用户';
+    if (['assistant', 'ai', 'role', 'received', 'them'].includes(role)) return '角色';
+    return null;
+  }
+  // The R21 history bootstrap explicitly supports role, sender, from, and
+  // isSelf (chat-v21-bridge.js). Preserve recognizable old formats without
+  // its display-only fallback that paints every unknown speaker as "them".
+  // Canonical role/side wins; an explicit system/group label is never guessed.
+  if (message.role || message.side) return known(message.role || message.side);
+  return known(message.from) || known(message.sender) || (message.isSelf === true ? '用户' : null);
+}
+
+function messageTime(message) {
+  // The R21 renderer accepts time/timestamp/createdAt/date, including seconds
+  // and ISO timestamps. Never invent a timestamp for undated legacy messages.
+  const raw = message.time || message.timestamp || message.createdAt || message.date;
+  let value = typeof raw === 'number' ? raw
+    : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw)
+    : typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw.trim()) ? Date.parse(raw) : NaN;
+  if (value >= 1e9 && value < 1e12) value *= 1000;
+  return Number.isFinite(value) && value > 0 && value <= 8640000000000000 ? value : null;
 }
 
 export class LifeContextBuilder {
@@ -135,7 +160,7 @@ export class LifeContextBuilder {
     if (typeof custom === 'function') {
       try {
         const value = custom(this.roleId);
-        return { items: asArray(value), warning: null };
+        return { items: asArray(value).filter(item=>typeof item==='string'||scopeVisible(item,this.roleId,this.accountId)&&!['pending','rejected'].includes(item.status)), warning: null };
       } catch (error) {
         return { items: [], warning: { source: kind, code: error?.code || 'READ_FAILED' } };
       }
@@ -143,8 +168,7 @@ export class LifeContextBuilder {
     if (kind === 'longTerm') {
       const result = callReader(this.storage, 'getMemories', [this.roleId]);
       if (result.ok) return { items: asArray(result.value).filter(item =>
-        (!item?.ownerAccountId || item.ownerAccountId === this.accountId) &&
-        (!item?.roleId || String(item.roleId) === this.roleId)), warning: null };
+        scopeVisible(item,this.roleId,this.accountId)&&!['pending','rejected'].includes(item.status)), warning: null };
       if (result.error?.code === 'NOT_FOUND') return { items: [], warning: null };
       return { items: [], warning: { source: 'longTermMemory', code: result.error?.code || 'READ_FAILED' } };
     }
@@ -162,13 +186,14 @@ export class LifeContextBuilder {
       return { items: [], warning: { source: 'recentChat', code: result.error?.code || 'READ_FAILED' } };
     }
     const messages = asArray(result.value)
+      .filter(message=>scopeVisible(message,this.roleId,this.accountId))
       .slice(-this.limits.chatMessages)
       .map(message => ({
         role: roleLabel(message),
         text: messageText(message),
-        time: Number(message.time || message.timestamp) || null
+        time: messageTime(message)
       }))
-      .filter(message => message.text);
+      .filter(message => message.role && message.text);
     return { items: messages, warning: null };
   }
 
