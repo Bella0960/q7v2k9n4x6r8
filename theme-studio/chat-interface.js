@@ -1,4 +1,4 @@
-(function(){'use strict';var api=window.MaoChatInterfaceSkin,$=id=>document.getElementById(id),draft=null,scope='global',account=null,uploadLease=null,fieldMap={},drafts=new Map(),code=null;
+(function(){'use strict';var api=window.MaoChatInterfaceSkin,$=id=>document.getElementById(id),draft=null,scope='global',account=null,uploadLease=null,fieldMap={},surfaceMap={},drafts=new Map(),code=null;
 function ready(){return window.__MAO_ACCOUNT_SCOPE__?.ready===true&&window.__MAO_ACCOUNT_SCOPE__.accountId===account;}
 function notice(v){$('skinState').textContent=v;}
 function codeNotice(v){$('skinCodeState').textContent=v;}
@@ -32,11 +32,34 @@ function makeSlot(slot,parent){
  upload.addEventListener('click',()=>pick(slot));remove.addEventListener('click',()=>{var c=draft.controls[slot];c.image='';if(c.mode==='icon')c.mode='preset';syncSlot(slot);changed();});
 }
 function syncSlot(k){var c=draft.controls[k],f=fieldMap[k];f.mode.value=c.mode;f.text.value=c.text;f.size.value=c.size;f.ts.value=c.textSize;f.color.value=c.color||'#333333';f.text.hidden=f.textLabel.hidden=c.mode!=='text';f.size.hidden=f.sizeLabel.hidden=c.mode!=='icon';f.ts.hidden=f.tsLabel.hidden=c.mode!=='text';f.color.hidden=f.colorLabel.hidden=f.resetColor.hidden=c.mode!=='text';f.upload.textContent=c.image?'更换图标':'上传图标';f.remove.disabled=!c.image;}
-function sync(){for(var k of api.slots)syncSlot(k);$('skinPlaceholderMode').value=draft.placeholderMode;$('skinPlaceholder').value=draft.placeholder;$('skinPlaceholder').disabled=draft.placeholderMode!=='text';$('skinOrnaments').value=draft.ornaments;$('skinSeparator').value=draft.separator;$('skinSeparator').disabled=draft.ornaments!=='custom';$('skinInherit').hidden=scope==='global';paint();}
-function load(){draft=drafts.get(scopeKey())||currentDraft();draft=JSON.parse(JSON.stringify(draft));sync();code.show('',true);codeNotice('复制给 AI 或直接粘贴当前界面样式。');notice('当前为独立草稿，选择应用才生效。');}
+function setView(mode){if(mode==='list'&&scope!=='global')mode='detail';$('skinPreview').dataset.previewMode=mode;document.querySelectorAll('[data-skin-view]').forEach(function(btn){btn.hidden=btn.dataset.skinView==='list'&&scope!=='global';btn.setAttribute('aria-pressed',String(btn.dataset.skinView===mode));});}
+function initialSurface(f){return f[1]==='paint'?{color:f[3],opacity:f[4]}:f[3];}
+function makeSurfaceFields(){var groups={list:$('skinSurfaceListFields'),chat:$('skinSurfaceChatFields'),meta:$('skinSurfaceMetaFields'),menu:$('skinSurfaceMenuFields')};
+ Object.entries(api.fields).forEach(function(entry){var k=entry[0],f=entry[1],group=f[0],type=f[1],host=groups[group],row=create('div','skin-surface-row'),name=create('label','skin-surface-enable'),toggle=create('input'),values=create('div','skin-surface-values'),control,opacity=null;
+  toggle.type='checkbox';toggle.id='skin-surface-enable-'+k;name.htmlFor=toggle.id;name.append(toggle,create('span','',f[2]));row.append(name,values);host.append(row);
+  if(type==='choice'){control=create('select');addOptions(control,f[4].map(function(v){return [v,{left:'靠左',right:'靠右','400':'常规','500':'中等','600':'半粗','700':'粗体'}[v]||v];}));}
+  else if(type==='number'){control=create('input');control.type='number';control.min=f[4];control.max=f[5];control.step=1;control.inputMode='numeric';}
+  else{control=create('input');control.type='color';}
+  control.id='skin-surface-'+k;control.setAttribute('aria-label',f[2]);values.append(control);
+  if(type==='paint'){var opacityBox=create('label','skin-opacity-field'),caption=create('span','','浓度 %');opacity=create('input');opacity.type='number';opacity.min=0;opacity.max=100;opacity.step=1;opacity.inputMode='numeric';opacity.id='skin-surface-opacity-'+k;opacity.setAttribute('aria-label',f[2]+'不透明度');opacityBox.append(caption,opacity);values.append(opacityBox);}
+  surfaceMap[k]={toggle,values,control,opacity,spec:f};
+  function update(){if(!ready()||!toggle.checked)return;var next=type==='paint'?{color:control.value,opacity:Number(opacity.value)}:type==='number'?Number(control.value):control.value;
+   if(type==='number'&&control.value===''||type==='paint'&&opacity.value==='')return;
+   var probe=JSON.parse(JSON.stringify(draft));probe.surface[k]=next;var c=api.clean(probe);if(!c)return;draft.surface[k]=c.surface[k];setView(group==='list'?'list':group==='menu'?'menu':'detail');changed();}
+  toggle.addEventListener('change',function(){if(!ready())return;if(toggle.checked)draft.surface[k]=initialSurface(f);else delete draft.surface[k];syncSurfaces();setView(group==='list'?'list':group==='menu'?'menu':'detail');changed();});
+  control.addEventListener('input',update);control.addEventListener('change',update);if(opacity){opacity.addEventListener('input',update);opacity.addEventListener('change',update);}
+ });
+}
+function syncSurfaces(){Object.keys(surfaceMap).forEach(function(k){var field=surfaceMap[k],v=draft.surface[k],on=Object.prototype.hasOwnProperty.call(draft.surface,k);field.toggle.checked=on;field.values.hidden=!on;v=on?v:initialSurface(field.spec);field.control.value=field.spec[1]==='paint'?v.color:v;if(field.opacity)field.opacity.value=v.opacity;});$('skinSurfaceList').hidden=scope!=='global';if(scope!=='global'&&$('skinSurfaceList').open)$('skinSurfaceList').open=false;setView($('skinPreview').dataset.previewMode||'detail');}
+document.querySelectorAll('[data-skin-view]').forEach(function(btn){btn.addEventListener('click',()=>setView(btn.dataset.skinView));});
+['skinTop','skinBottom','skinInput','skinPresetSection'].forEach(function(id){$(id).addEventListener('toggle',function(){if(this.open)setView('detail');});});
+document.querySelectorAll('[data-surface-preview]').forEach(function(el){el.addEventListener('toggle',function(){if(el.open)setView(el.dataset.surfacePreview);});});
+function sync(){syncSurfaces();for(var k of api.slots)syncSlot(k);$('skinPlaceholderMode').value=draft.placeholderMode;$('skinPlaceholder').value=draft.placeholder;$('skinPlaceholder').disabled=draft.placeholderMode!=='text';$('skinOrnaments').value=draft.ornaments;$('skinSeparator').value=draft.separator;$('skinSeparator').disabled=draft.ornaments!=='custom';$('skinInherit').hidden=scope==='global';paint();}
+function load(){draft=drafts.get(scopeKey())||currentDraft();draft=api.clean(draft)||api.defaults();sync();code.show('',true);codeNotice('复制给 AI 或直接粘贴当前界面样式。');notice('当前为独立草稿，选择应用才生效。');}
 function pick(slot){if(!ready())return;uploadLease={scope:scopeKey(),account:account,slot};$('skinImageFile').click();}
 $('skinImageFile').addEventListener('change',async function(){var file=this.files&&this.files[0],lease=uploadLease;this.value='';uploadLease=null;if(!file||!lease||!ready())return;notice('正在本机缩放图标…');try{var id=await api.upload(file,lease.slot);if(!ready()||lease.scope!==scopeKey()||lease.account!==account)return;var c=draft.controls[lease.slot];c.image=id;c.mode='icon';syncSlot(lease.slot);changed();}catch(e){if(ready()&&lease.scope===scopeKey())notice(e.message||'图标上传失败，原草稿保留。');}});
 $('skinScope').addEventListener('change',function(){if(!ready())return;code.flush();drafts.set(scopeKey(),draft);scope=this.value;load();});
+$('skinPalette').addEventListener('click',()=>{if(!ready())return;var c=api.palette(draft,parseScope().type);if(c){draft=c;sync();setView(scope==='global'?'list':'detail');notice('整体配色草稿已生成，可继续逐项修改，确认后应用。');}});
 $('skinFollowPreset').addEventListener('click',()=>{if(!ready())return;api.slots.forEach(k=>{draft.controls[k].mode='preset';});draft.placeholderMode='preset';draft.ornaments='preset';sync();changed();});
 $('skinPlaceholderMode').addEventListener('change',function(){draft.placeholderMode=this.value;$('skinPlaceholder').disabled=this.value!=='text';changed();});
 $('skinPlaceholder').addEventListener('input',function(){draft.placeholder=this.value;changed();});
@@ -44,18 +67,19 @@ $('skinOrnaments').addEventListener('change',function(){draft.ornaments=this.val
 $('skinSeparator').addEventListener('input',function(){draft.separator=this.value;changed();});
 $('skinPreview').addEventListener('click',function(e){var slot=e.target.closest('[data-preview-slot]')?.dataset.previewSlot;if(!slot)return;var section=slot==='placeholder'?$('skinInput'):['back','menu','status'].includes(slot)?$('skinTop'):$('skinBottom');section.open=true;(slot==='placeholder'?section:$('skin-control-'+slot)).scrollIntoView({block:'start'});});
 function copyText(text){function fallback(){code.show(text,true);$('skinCode').focus();$('skinCode').select();try{if(document.execCommand('copy')){codeNotice('已复制给 AI。');return;}}catch(_){}codeNotice('代码已选中，长按复制即可。');}if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>codeNotice('已复制给 AI。'),fallback);else fallback();}
-function doImport(text){var c=api.decode(text,draft);if(!c){codeNotice('代码不匹配或本地图标缺失；原草稿保留。');return false;}draft=c;sync();codeNotice('预览已更新，确认后应用。');return true;}
+function doImport(text){var isCSS=text.trim()[0]!=='{',c=isCSS?api.decodeCSS(text,draft,parseScope().type):api.decode(text,draft);if(!c){codeNotice('代码不匹配：请检查格式、范围、参数或本地图标；原草稿保留。');return false;}if(!api.allowedScope(c,parseScope().type)){codeNotice('首页分项仅支持全部对话，请切换应用范围；原草稿保留。');return false;}draft=c;$('skinCodeFormat').value=isCSS?'css':'json';sync();codeNotice('预览已更新，确认后应用。');return true;}
 code=window.MaoWorkbenchCodeInput.attach({field:$('skinCode'),paste:$('skinPaste'),ready:()=>ready()&&!!draft,lease:()=>scopeKey()+'|'+account,status:codeNotice,parse:doImport});
-$('skinCopy').addEventListener('click',()=>{var t=api.portable(draft);if(t)copyText(t);});
-$('skinRead').addEventListener('click',()=>{var t=api.portable(draft);if(t){code.show(t,true);codeNotice('当前样式代码。');}});
+function currentCode(){return $('skinCodeFormat').value==='css'?api.portableCSS(draft,parseScope().type):api.portable(draft);}
+$('skinCopy').addEventListener('click',()=>{var t=currentCode();if(t)copyText(t);});
+$('skinRead').addEventListener('click',()=>{var t=currentCode();if(t){code.show(t,true);codeNotice('当前样式代码。');}});
 $('skinImport').addEventListener('click',()=>{$('skinCodeFile').click();});
 $('skinCodeFile').addEventListener('change',async function(){var f=this.files&&this.files[0],k=scopeKey();this.value='';if(!f||!ready())return;if(f.size>16384){codeNotice('文件需小于16 KiB。');return;}try{var text=await f.text();if(!ready()||k!==scopeKey())return;code.show(text,false);code.flush();}catch(_){codeNotice('文件无法读取。');}});
-$('skinExport').addEventListener('click',()=>{var t=api.portable(draft);if(!t)return;var url=URL.createObjectURL(new Blob([t],{type:'application/json'}));var a=create('a');a.href=url;a.download='mao-chat-interface.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);codeNotice('已导出样式文件。');});
+$('skinExport').addEventListener('click',()=>{var t=currentCode(),css=$('skinCodeFormat').value==='css';if(!t)return;var url=URL.createObjectURL(new Blob([t],{type:css?'text/css':'application/json'}));var a=create('a');a.href=url;a.download='mao-chat-interface.'+(css?'css':'json');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);codeNotice('已导出样式文件。');});
 $('skinRestore').addEventListener('click',()=>{if(!ready())return;drafts.delete(scopeKey());load();notice('已恢复保存的草稿。');});
 $('skinApply').addEventListener('click',()=>{if(!ready()||!code.flush())return;var t=parseScope(),c=validDraft();if(c&&api.save(t.type,t.id,c))notice('已应用到选定的聊天范围。');else notice('无法保存，请检查参数和本机存储。');});
 $('skinDisable').addEventListener('click',()=>{if(!ready())return;var t=parseScope();if(api.disable(t.type,t.id,validDraft()||api.defaults())){api.clear($('skinPreview'));notice('已停用，聊天恢复原配置。');}else notice('无法停用。');});
 $('skinInherit').addEventListener('click',()=>{if(!ready())return;var t=parseScope();if(api.inherit(t.type,t.id)){drafts.delete(scopeKey());load();notice('已恢复跟随全局。');}});
-function init(){if(!window.__MAO_ACCOUNT_SCOPE__?.ready)return false;account=window.__MAO_ACCOUNT_SCOPE__.accountId;loadScopes();renderPresets();for(var k of api.slots)makeSlot(k,['back','menu','status'].includes(k)?$('skinTopFields'):$('skinBottomFields'));load();window.MaoWorkbenchPreview?.install({preview:'#skinPreview',controls:'#skinPreviewControls'});return true;}
+function init(){if(!window.__MAO_ACCOUNT_SCOPE__?.ready)return false;account=window.__MAO_ACCOUNT_SCOPE__.accountId;loadScopes();renderPresets();for(var k of api.slots)makeSlot(k,['back','menu','status'].includes(k)?$('skinTopFields'):$('skinBottomFields'));makeSurfaceFields();load();window.MaoWorkbenchPreview?.install({preview:'#skinPreview',controls:'#skinPreviewControls'});return true;}
 if(!init()){var count=0,timer=setInterval(()=>{if(init()||++count>=20){clearInterval(timer);if(!account)notice('账号未就绪，请重新进入工作台。');}},150);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)api.clear($('skinPreview'));else if(draft&&ready())paint();});window.addEventListener('pagehide',()=>api.clear($('skinPreview')));
 })();

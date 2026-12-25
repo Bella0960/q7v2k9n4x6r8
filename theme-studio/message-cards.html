@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../shared/css/message-card-style.css">
 <link rel="stylesheet" href="./message-cards.css">
 <script defer src="../shared/js/message-card-style.js"></script>
+<script defer src="../shared/js/chat-bubble-optin.js"></script>
 <script defer src="../shared/js/message-card-exchange.js"></script>
 <script defer src="../shared/js/workbench-preview-window.js"></script>
 <script defer src="../shared/js/workbench-safe-slider.js"></script>
@@ -30,7 +31,7 @@
 <div class="code-primary"><button type="button" id="cardCodeCopy">复制给 AI</button><button type="button" id="cardCodeLoad">粘贴代码</button></div>
 <textarea id="cardCode" aria-label="粘贴 AI 返回的组件代码" rows="4" maxlength="16384" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="把 AI 返回的样式代码粘贴到这里…&#10;自动预览，确认后应用。"></textarea>
 <p class="card-note" role="status" aria-live="polite" id="cardCodeStatus"></p>
-<div class="card-exchange-actions"><button type="button" id="cardCodeRead">查看当前代码</button><button type="button" id="cardCodeImport">导入文件</button><button type="button" id="cardCodeExport">导出文件</button></div>
+<div class="card-exchange-actions"><button type="button" id="cardCodeRead">查看当前代码</button><button type="button" id="cardCodeImport">导入文件</button><button type="button" id="cardCodeExport">导出文件</button><button type="button" id="cardCodeReadCSS" hidden>查看图层 CSS</button><button type="button" id="cardCodeCopyCSS" hidden>复制 CSS</button><button type="button" id="cardCodeExportCSS" hidden>导出 CSS</button></div>
 <input type="file" id="cardCodeFile" accept=".json,.txt,application/json,text/plain" hidden>
 </div></details>
 <details class="card-section" id="cardBasicSection"><summary><span>01</span>基础样式</summary><div id="cardBasic" class="card-fields"></div></details>

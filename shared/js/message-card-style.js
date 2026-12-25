@@ -48,6 +48,53 @@ Object.keys(decorations).forEach(function(k){
  }};
  if(frame)Object.assign(types[k].fields,{avatarShape:['choice','original',['original','circle','square','rounded'],'头像形状'],avatarScale:['number',100,60,150,'头像本体缩放'],holeMode:['choice','none',['none','circle','square'],'透明中心'],holeSize:['number',72,20,90,'透明孔大小'],frameColor:['color','#FFFFFF','描边颜色'],frameWidth:['number',0,0,5,'描边粗细']});
 });
+// Independent local-asset layers. Each slot is a normal scoped typed component,
+// so old records remain valid and package/backup paths preserve exact binaries.
+var layerSlots=[];
+['my','partner'].forEach(function(side){
+ ['Bubble','Voice'].forEach(function(surface){
+  var label=(side==='my'?'我的':'对方')+(surface==='Voice'?'语音':'文字气泡');
+  var selector='.msg.'+(side==='my'?'me':'them')+' > '+(surface==='Voice'?'.voice-note':'.msg-body[data-mao-text-bubble]');
+  for(var i=1;i<=2;i++){
+   var k=side+surface+'Sticker'+i;decorations[k]=label+'贴纸 '+i;layerSlots.push(k);
+   types[k]={label:decorations[k],selector:selector,fields:{
+    image:['asset','','本地贴纸'],imageOpacity:['number',100,0,100,'贴纸浓度'],
+    anchor:['choice',side==='my'?'top-left':'bottom-right',['top-left','top-right','bottom-left','bottom-right','top-center','bottom-center'],'固定锚点'],
+    sizePx:['number',28,8,72,'固定大小'],offsetX:['number',0,-28,28,'水平偏移'],offsetY:['number',0,-28,28,'垂直偏移']
+   }};
+  }
+  var edge=side+surface+'Slice';decorations[edge]=label+'九宫格边框';layerSlots.push(edge);
+  types[edge]={label:decorations[edge],selector:selector,fields:{
+   image:['asset','','九宫格原图'],imageOpacity:['number',100,0,100,'边框浓度'],
+   slicePct:['number',25,10,45,'原图四边切片 %'],edgePx:['number',14,4,32,'固定边角宽度'],outsidePx:['number',0,0,16,'边框向外延伸'],
+   fillMode:['choice','outline',['outline','fill'],'中心图案'],
+   baseMode:['choice','original',['original','fitted'],'气泡底色填充方式'],
+   baseColor:['color','#F7F7F7','完整填底颜色'],baseOpacity:['number',100,0,100,'完整填底浓度'],
+   baseRadius:['number',12,0,36,'完整填底圆角']
+  }};
+ });
+});
+function isLayer(kind){return layerSlots.includes(kind);}
+function isSlice(kind){return isLayer(kind)&&kind.endsWith('Slice');}
+function visibleDecoration(kind,v){return !!(v?.image&&(v.imageOpacity>0||isSlice(kind)&&v.baseMode==='fitted'&&v.baseOpacity>0));}
+function relatedLayers(kind){if(!isLayer(kind))return [];var base=kind.replace(/(?:Sticker[12]|Slice)$/,'');return layerSlots.filter(function(k){return k.startsWith(base);});}
+// Only trusted numeric/enum fields become CSS. The caller creates a blob URL
+// from the validated account-owned asset, never an author-supplied URL.
+function createLayer(kind,values,url){var v=clean(kind,values);if(!v||!isLayer(kind)||typeof url!=='string'||!/^blob:[^"'\\<>\s]+$/.test(url)||!doc)return null;
+ var slice=isSlice(kind),node=doc.createElement(slice?'span':'img');node.className='mao-chat-decoration '+(slice?'mao-slice-frame':'mao-bubble-sticker');node.dataset.maoLayerKind=kind;node.setAttribute('aria-hidden','true');node.style.opacity=String(v.imageOpacity/100);
+ if(slice){node.style.setProperty('--mao-layer-edge',v.edgePx+'px');node.style.setProperty('--mao-layer-outside',v.outsidePx+'px');node.style.setProperty('--mao-layer-slice',v.slicePct+'%'+(v.fillMode==='fill'?' fill':''));node.style.borderImageSource='url("'+url+'")';node.dataset.sliceFill=v.fillMode;
+  // Fill the backing on the same geometric span as border-image, rather than
+  // duplicating a semi-transparent color over the mismatched host. The image
+  // center option stays independent (transparent pixels are never invented).
+  node.dataset.sliceBase=v.baseMode;if(v.baseMode==='fitted'){
+   node.style.opacity='1';node.style.borderImageSource='none';
+   node.style.setProperty('--mao-layer-base',rgba(v.baseColor,v.baseOpacity));node.style.setProperty('--mao-layer-base-radius',v.baseRadius+'px');
+   var art=doc.createElement('span');art.className='mao-slice-art';art.setAttribute('aria-hidden','true');art.style.opacity=String(v.imageOpacity/100);art.style.borderImageSource='url("'+url+'")';node.append(art);
+  }
+ }
+ else{node.alt='';node.draggable=false;node.dataset.anchor=v.anchor;node.style.setProperty('--mao-layer-size',v.sizePx+'px');node.style.setProperty('--mao-layer-x',v.offsetX+'px');node.style.setProperty('--mao-layer-y',v.offsetY+'px');}
+ return node;
+}
 // Strict bounded image container validation; no metadata URLs or arbitrary SVG.
 // The decoder is separately checked at import/upload. APNG is intentionally unsupported.
 function decorationInfo(b,mime,options){
@@ -156,7 +203,7 @@ function legacy(kind,type,id){if(!ready()||!validType(kind)||!['redpacket','tran
 var cssNames={avatarShape:'avatar-shape',avatarScale:'avatar-scale',holeMode:'hole-mode',holeSize:'hole-size',frameColor:'frame-color',frameWidth:'frame-width',imageScale:'image-scale',background:'background',opacity:'opacity',color:'color',fontSize:'font-size',width:'width',radius:'radius',borderColor:'border-color',borderWidth:'border-width',padding:'padding',borderStyle:'border-style',titleColor:'title-color',amountColor:'amount-color',statusColor:'status-color',amountSize:'amount-size',transcriptColor:'transcript-color',transcriptSize:'transcript-size',entryColor:'entry-color',entrySize:'entry-size',imageOpacity:'image-opacity',imageX:'image-x',imageY:'image-y'};
 function rgba(hex,opacity){return 'rgba('+[1,3,5].map(function(i){return parseInt(hex.slice(i,i+2),16);}).join(', ')+', '+opacity/100+')';}
 function criticalColor(hex,bg,alpha){function rgb(h){return [1,3,5].map(function(i){return parseInt(h.slice(i,i+2),16)/255;});}function lum(a){return a.reduce(function(sum,v,i){return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));},0);}var b=lum(rgb(bg).map(function(v){return v*alpha+(1-alpha)*.97;})),c=lum(rgb(hex));function ratio(a,z){return (Math.max(a,z)+.05)/(Math.min(a,z)+.05);}return ratio(b,c)>=4.5?hex:ratio(b,0)>ratio(b,1)?'#111111':'#FFFFFF';}
-function variables(kind,values){var cleanValues=clean(kind,values);if(!cleanValues)return {};var out={};['statusColor','amountColor'].forEach(function(k){if(cleanValues[k]&&cleanValues.background)cleanValues[k]=criticalColor(cleanValues[k],cleanValues.background,cleanValues.image?1:(cleanValues.opacity||100)/100);});Object.keys(cleanValues).forEach(function(k){var f=types[kind].fields[k],v=cleanValues[k];if(f[0]==='asset')return;if(decoration(kind)){if(k==='imageOpacity'||k==='avatarScale')v=String(v/100);else if(k==='holeSize'){out['--mao-card-'+kind+'-hole-half']=(v/2)+'%';out['--mao-card-'+kind+'-hole-edge']=((100-v)/2)+'%';v=v+'%';}else if(k==='imageScale'||k==='imageX'||k==='imageY')v=v+'%';else if(f[0]==='number')v=v+'px';}else if(k==='background')v=rgba(v,cleanValues.opacity||100);else if(k==='opacity'||k==='imageOpacity')v=String(v/100);else if(k==='imageX'||k==='imageY')v=v+'%';else if(f[0]==='number')v=v+'px';out['--mao-card-'+kind+'-'+cssNames[k]]=String(v);});if(cleanValues.background){out['--mao-card-'+kind+'-solid-background']=cleanValues.background;if(cleanValues.imageOpacity!=null)out['--mao-card-'+kind+'-image-veil']=rgba(cleanValues.background,100-cleanValues.imageOpacity);}return out;}
+function variables(kind,values){if(isLayer(kind))return {};var cleanValues=clean(kind,values);if(!cleanValues)return {};var out={};['statusColor','amountColor'].forEach(function(k){if(cleanValues[k]&&cleanValues.background)cleanValues[k]=criticalColor(cleanValues[k],cleanValues.background,cleanValues.image?1:(cleanValues.opacity||100)/100);});Object.keys(cleanValues).forEach(function(k){var f=types[kind].fields[k],v=cleanValues[k];if(f[0]==='asset')return;if(decoration(kind)){if(k==='imageOpacity'||k==='avatarScale')v=String(v/100);else if(k==='holeSize'){out['--mao-card-'+kind+'-hole-half']=(v/2)+'%';out['--mao-card-'+kind+'-hole-edge']=((100-v)/2)+'%';v=v+'%';}else if(k==='imageScale'||k==='imageX'||k==='imageY')v=v+'%';else if(f[0]==='number')v=v+'px';}else if(k==='background')v=rgba(v,cleanValues.opacity||100);else if(k==='opacity'||k==='imageOpacity')v=String(v/100);else if(k==='imageX'||k==='imageY')v=v+'%';else if(f[0]==='number')v=v+'px';out['--mao-card-'+kind+'-'+cssNames[k]]=String(v);});if(cleanValues.background){out['--mao-card-'+kind+'-solid-background']=cleanValues.background;if(cleanValues.imageOpacity!=null)out['--mao-card-'+kind+'-image-veil']=rgba(cleanValues.background,100-cleanValues.imageOpacity);}return out;}
 // Only look at the actual visible portion of the loaded stream when an opted-in
 // user has chosen a card image. No full-message scans or permanent polling.
 var doc=g.document,scriptUrl=doc&&doc.currentScript&&doc.currentScript.src?new URL(doc.currentScript.src,g.location.href):null,assetLoader=null;
@@ -207,10 +254,16 @@ function paint(root,active){if(!root||!root.style)return;var data=read(),t=activ
 var decorConfig={},decorSig='',decorEpoch=0,decorStream=null,decorRoute=null,decorObserver=null,decorChanges=null,decorRouteObserver=null,decorRAF=0,decorAway=false,decorListening=false,decorJobs=0,decorTargets=new Map(),decorResources=new Map(),decorFailed=new Set(),motion=doc&&g.matchMedia?g.matchMedia('(prefers-reduced-motion: reduce)'):null;
 var maxDecor=24;
 function decorVisible(){return !!(doc&&!doc.hidden&&!decorAway&&ready()&&decorRoute&&decorRoute.classList.contains('active')&&decorRoute.getAttribute('aria-hidden')!=='true'&&!doc.querySelector('#overlay.active,#matrix.active,.maomao-call-layer:not([hidden])'));}
-function decorRelease(el){var job=decorTargets.get(el);if(!job)return;decorTargets.delete(el);decorObserver?.unobserve(el);if(job.cancel)job.cancel();if(job.img){job.img.removeAttribute('src');job.img.remove();}if(job.asset)job.asset.revoke();el.removeAttribute('data-mao-decoration-active');}
+function activeKinds(el){var jobs=decorTargets.get(el);if(!jobs||!jobs.size)return [];return Array.from(jobs.values()).filter(function(j){return j.node&&el.contains(j.node);}).map(function(j){return j.kind;}).sort();}
+function refreshActive(el){var kinds=activeKinds(el);if(kinds.length)el.setAttribute('data-mao-decoration-active',kinds.join(' '));else el.removeAttribute('data-mao-decoration-active');if(kinds.some(isLayer))el.setAttribute('data-mao-layer-active','1');else el.removeAttribute('data-mao-layer-active');if(Array.from(decorTargets.get(el)?.values()||[]).some(j=>isSlice(j.kind)&&j.node&&el.contains(j.node)&&j.node.dataset.sliceBase==='fitted'))el.setAttribute('data-mao-fitted-fill','1');else el.removeAttribute('data-mao-fitted-fill');}
+function decorRelease(el,kind){var jobs=decorTargets.get(el);if(!jobs)return;if(kind===undefined){Array.from(jobs.keys()).forEach(function(k){decorRelease(el,k);});return;}
+ var job=jobs.get(kind);if(!job)return;jobs.delete(kind);if(!jobs.size){decorTargets.delete(el);decorObserver?.unobserve(el);}
+ if(job.cancel)job.cancel();if(job.decoder){job.decoder.removeAttribute('src');job.decoder=null;}if(job.node){if(job.node.tagName==='IMG')job.node.removeAttribute('src');job.node.remove();}if(job.asset)job.asset.revoke();refreshActive(el);
+}
+function decorJob(el,kind){return decorTargets.get(el)?.get(kind);}
 function decorResourceDispose(id,r){if(r.url){g.URL.revokeObjectURL(r.url);r.url=null;}r.blob=null;if(decorResources.get(id)===r)decorResources.delete(id);}
 function decorResourceCheck(id,r){if(!r.refs&&!r.waiters)decorResourceDispose(id,r);}
-function decorClear(){decorEpoch++;if(decorRAF){g.cancelAnimationFrame(decorRAF);decorRAF=0;}if(decorObserver)decorObserver.disconnect();decorObserver=null;Array.from(decorTargets.keys()).forEach(decorRelease);decorResources.forEach(function(r,id){decorResourceDispose(id,r);});decorFailed.clear();}
+function decorClear(){decorEpoch++;if(decorRAF){g.cancelAnimationFrame(decorRAF);decorRAF=0;}if(decorObserver)decorObserver.disconnect();decorObserver=null;Array.from(decorTargets.keys()).forEach(function(el){decorRelease(el);});decorResources.forEach(function(r,id){decorResourceDispose(id,r);});decorFailed.clear();}
 function decorDetach(){decorClear();if(decorChanges)decorChanges.disconnect();decorChanges=null;if(decorRouteObserver)decorRouteObserver.disconnect();decorRouteObserver=null;if(decorStream)decorStream.removeEventListener('scroll',decorQueue);decorStream=decorRoute=null;}
 function decorQueue(){if(decorVisible()&&!decorRAF)decorRAF=g.requestAnimationFrame(function(){decorRAF=0;decorWindow();});}
 function decorSync(){if(!doc||doc.hidden||decorAway||!ready()||!Object.keys(decorConfig).length){decorDetach();return;}
@@ -218,46 +271,53 @@ function decorSync(){if(!doc||doc.hidden||decorAway||!ready()||!Object.keys(deco
  if(decorRoute!==route||decorStream!==stream){decorDetach();decorRoute=route;decorStream=stream;if(g.MutationObserver){decorRouteObserver=new g.MutationObserver(decorSync);decorRouteObserver.observe(route,{attributes:true,attributeFilter:['class','aria-hidden']});['overlay','matrix'].forEach(function(id){var node=doc.getElementById(id);if(node)decorRouteObserver.observe(node,{attributes:true,attributeFilter:['class','aria-hidden']});});var host=doc.querySelector('.phone');if(host)decorRouteObserver.observe(host,{childList:true});if(doc.body&&host!==doc.body)decorRouteObserver.observe(doc.body,{childList:true});}}
  if(decorRouteObserver){var call=doc.querySelector('.maomao-call-layer');if(call)decorRouteObserver.observe(call,{attributes:true,attributeFilter:['hidden','class']});}
  if(!decorVisible()){decorClear();if(decorChanges)decorChanges.disconnect();decorChanges=null;stream.removeEventListener('scroll',decorQueue);return;}
- stream.addEventListener('scroll',decorQueue,{passive:true});if(!decorChanges&&g.MutationObserver){decorChanges=new g.MutationObserver(decorQueue);decorChanges.observe(stream,{childList:true});}decorQueue();
+ stream.addEventListener('scroll',decorQueue,{passive:true});if(!decorChanges&&g.MutationObserver){decorChanges=new g.MutationObserver(function(records){if(records.some(function(r){return r.target===stream||r.target.nodeType===1&&r.target.matches('.msg-body[data-mao-text-bubble],.voice-note')&&Array.from(r.removedNodes).some(function(n){return n.nodeType!==1||!n.classList.contains('mao-chat-decoration');});}))decorQueue();});decorChanges.observe(stream,{childList:true,subtree:true});}decorQueue();
 }
 function decorWindow(){if(!decorVisible()||!decorStream){decorClear();return;}
- var box=decorStream.getBoundingClientRect(),rows=decorStream.children,lo=0,hi=rows.length,visible=new Map();
+ var box=decorStream.getBoundingClientRect(),rows=decorStream.children,lo=0,hi=rows.length,visible=new Map(),count=0;
+ // Old-only layouts retain the exact 24-image bound. Layered layouts share
+ // a bounded 48-instance pool (and the same two concurrent decoders).
+ var limit=Object.keys(decorConfig).some(isLayer)?48:maxDecor;
  while(lo<hi){var mid=(lo+hi)>>1;if(rows[mid].getBoundingClientRect().bottom<=box.top)lo=mid+1;else hi=mid;}
- for(var i=lo;i<rows.length&&visible.size<maxDecor;i++){
+ for(var i=lo;i<rows.length&&count<limit;i++){
   var r=rows[i],rect=r.getBoundingClientRect();if(rect.top>=box.bottom)break;if(rect.height<=0)continue;
-  Object.keys(decorConfig).forEach(function(k){if(visible.size>=maxDecor||!decorConfig[k].image||decorConfig[k].imageOpacity===0||!r.matches(k.startsWith('my')?'.msg.me':'.msg.them'))return;var el=r.querySelector(k.endsWith('Frame')?':scope > .chat-avatar-mini':':scope > .msg-body[data-mao-text-bubble]');if(!el)return;var b=el.getBoundingClientRect();if(b.width>0&&b.height>0&&b.top<box.bottom&&b.bottom>box.top)visible.set(el,k);});
+  Object.keys(decorConfig).forEach(function(k){if(count>=limit||!visibleDecoration(k,decorConfig[k])||!r.matches(k.startsWith('my')?'.msg.me':'.msg.them'))return;
+   var el=r.querySelector(k.endsWith('AvatarFrame')?':scope > .chat-avatar-mini':isLayer(k)&&k.indexOf('Voice')>=0?':scope > .voice-note':':scope > .msg-body[data-mao-text-bubble]');if(!el)return;
+   var b=el.getBoundingClientRect();if(b.width>0&&b.height>0&&b.top<box.bottom&&b.bottom>box.top){if(!visible.has(el))visible.set(el,new Set());visible.get(el).add(k);count++;}
+  });
  }
- Array.from(decorTargets.keys()).forEach(function(el){if(!visible.has(el)||!el.isConnected)decorRelease(el);});
+ Array.from(decorTargets.entries()).forEach(function(pair){var el=pair[0],jobs=pair[1];Array.from(jobs.entries()).forEach(function(entry){var k=entry[0],job=entry[1];if(!visible.get(el)?.has(k)||!el.isConnected||job.node&&!el.contains(job.node))decorRelease(el,k);});});
  if(!decorObserver&&g.IntersectionObserver)decorObserver=new g.IntersectionObserver(function(entries){entries.forEach(function(e){if(!e.isIntersecting){decorObserver?.unobserve(e.target);decorRelease(e.target);}});decorQueue();},{root:decorStream});
- visible.forEach(function(k,el){if(!decorTargets.has(el)){decorTargets.set(el,{kind:k,id:decorConfig[k].image,started:false,asset:null,img:null});decorObserver?.observe(el);}});decorPump();
+ visible.forEach(function(kinds,el){if(!decorTargets.has(el)){decorTargets.set(el,new Map());decorObserver?.observe(el);}var jobs=decorTargets.get(el);kinds.forEach(function(k){if(!jobs.has(k))jobs.set(k,{kind:k,id:decorConfig[k].image,started:false,asset:null,node:null,decoder:null});});});decorPump();
 }
 function decorPump(){if(!decorVisible())return;
- for(var pair of decorTargets){if(decorJobs>=2)break;var el=pair[0],job=pair[1];if(job.started||decorFailed.has(job.id))continue;job.started=true;decorJobs++;decorLoad(el,job,decorEpoch);}
+ for(var pair of decorTargets){if(decorJobs>=2)break;var el=pair[0];for(var job of pair[1].values()){if(decorJobs>=2)break;if(job.started||decorFailed.has(job.id))continue;job.started=true;decorJobs++;decorLoad(el,job,decorEpoch);}}
 }
 async function decorLoad(el,job,epoch){var account=g.__MAO_ACCOUNT_SCOPE__,res=null;
- function live(){return epoch===decorEpoch&&decorVisible()&&g.__MAO_ACCOUNT_SCOPE__===account&&decorTargets.get(el)===job&&el.isConnected&&function(){var a=el.getBoundingClientRect(),b=decorStream.getBoundingClientRect();return a.top<b.bottom&&a.bottom>b.top&&a.width>0&&a.height>0;}();}
+ function live(){return epoch===decorEpoch&&decorVisible()&&g.__MAO_ACCOUNT_SCOPE__===account&&decorJob(el,job.kind)===job&&el.isConnected&&function(){var a=el.getBoundingClientRect(),b=decorStream.getBoundingClientRect();return a.top<b.bottom&&a.bottom>b.top&&a.width>0&&a.height>0;}();}
  try{if(!live())return;var api=await ensureAssets();if(!api||!live())return;
-  // Read and validate raw bytes before creating any animated decoder.
-  res=decorResources.get(job.id);
-  if(!res){res={promise:api.decorativeBlob(job.id),refs:0,waiters:0,url:null,blob:null};decorResources.set(job.id,res);}
-  res.waiters++;
+  res=decorResources.get(job.id);if(!res){res={promise:api.decorativeBlob(job.id),refs:0,waiters:0,url:null,blob:null};decorResources.set(job.id,res);}res.waiters++;
   var candidate=await res.promise;if(!candidate||!live()||decorResources.get(job.id)!==res){if(!candidate&&live())decorFailed.add(job.id);return;}
   if(candidate.info.animated&&motion&&motion.matches)return;
-  // The same validated binary/URL is shared by all visible instances of this
-  // decoration. Revoke immediately when the last visible target leaves.
+  // Nine-slice is static only: animated frames must use the independent stickers.
+  if(isSlice(job.kind)&&(candidate.info.animated||!['image/png','image/webp'].includes(candidate.blob.type)))return;
   if(!res.url)res.url=g.URL.createObjectURL(candidate.blob);
-  var url=res.url,img=doc.createElement('img');res.refs++;job.asset={revoke:function(){res.refs--;decorResourceCheck(job.id,res);}};job.img=img;
-  img.className='mao-chat-decoration '+(job.kind.endsWith('Frame')?'mao-avatar-frame':'mao-bubble-motion');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;
-  // The target must still be visible immediately before attaching src.
-  if(!live())return;el.setAttribute('data-mao-decoration-active',job.kind);el.appendChild(img);
-  await new Promise(function(resolve){var timer,done=false;function finish(){if(done)return;done=true;g.clearTimeout(timer);img.onload=img.onerror=null;job.cancel=null;resolve();}job.cancel=finish;img.onload=finish;img.onerror=function(){if(live())decorFailed.add(job.id);decorRelease(el);finish();};timer=g.setTimeout(function(){if(live())decorFailed.add(job.id);decorRelease(el);finish();},6000);img.src=url;});
- }catch(_){if(live()){decorFailed.add(job.id);decorRelease(el);}}
- finally{if(res){res.waiters--;decorResourceCheck(job.id,res);}if(!live()&&decorTargets.get(el)===job)decorRelease(el);decorJobs--;decorPump();}
+  var url=res.url,img=isLayer(job.kind)&&!isSlice(job.kind)?createLayer(job.kind,decorConfig[job.kind],url):doc.createElement('img');if(!img)return;
+  res.refs++;job.asset={revoke:function(){res.refs--;decorResourceCheck(job.id,res);}};job.decoder=img;
+  if(!isLayer(job.kind)){img.className='mao-chat-decoration '+(job.kind.endsWith('Frame')?'mao-avatar-frame':'mao-bubble-motion');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;}
+  if(!live())return;
+  if(!isSlice(job.kind)){job.node=img;el.appendChild(img);refreshActive(el);}
+  await new Promise(function(resolve){var timer,done=false;function finish(ok){if(done)return;done=true;g.clearTimeout(timer);img.onload=img.onerror=null;job.cancel=null;
+   if(ok&&isSlice(job.kind)&&live()){var node=createLayer(job.kind,decorConfig[job.kind],url);if(node){job.node=node;el.appendChild(node);refreshActive(el);}img.removeAttribute('src');job.decoder=null;}resolve();}
+   job.cancel=function(){finish(false);};img.onload=function(){finish(true);};img.onerror=function(){if(live())decorFailed.add(job.id);decorRelease(el,job.kind);finish(false);};timer=g.setTimeout(function(){if(live())decorFailed.add(job.id);decorRelease(el,job.kind);finish(false);},6000);img.src=url;
+  });
+ }catch(_){if(live()){decorFailed.add(job.id);decorRelease(el,job.kind);}}
+ finally{if(res){res.waiters--;decorResourceCheck(job.id,res);}if(!live()&&decorJob(el,job.kind)===job)decorRelease(el,job.kind);decorJobs--;decorPump();}
 }
 function setDecorations(next,t){if(!doc)return;var sig=JSON.stringify([ready()&&g.__MAO_ACCOUNT_SCOPE__.accountId,t,next]);if(sig===decorSig)return;decorSig=sig;decorConfig=next;decorDetach();
- if(Object.keys(next).some(function(k){return !!next[k].image&&next[k].imageOpacity>0;})){
+ if(Object.keys(next).some(function(k){return visibleDecoration(k,next[k]);})){
  if(!decorListening){decorListening=true;doc.addEventListener('visibilitychange',decorSync);g.addEventListener('pagehide',function(){decorAway=true;decorDetach();});g.addEventListener('pageshow',function(){decorAway=false;decorSync();});g.addEventListener('resize',decorQueue,{passive:true});if(motion)motion.addEventListener?.('change',function(){decorDetach();decorSync();});}
  decorSync();}
 }
-g.MaoMessageCardStyle=Object.freeze({KEY:KEY,types:types,defaults:defaults,clean:clean,entry:entry,resolve:resolve,save:save,inherit:inherit,legacy:legacy,hasSaved:hasSaved,variables:variables,avatarShapes:avatarShapes,paint:paint,ensureAssets:ensureAssets,decoration:decoration,decorationInfo:decorationInfo});
+g.MaoMessageCardStyle=Object.freeze({KEY:KEY,types:types,defaults:defaults,clean:clean,entry:entry,resolve:resolve,save:save,inherit:inherit,legacy:legacy,hasSaved:hasSaved,variables:variables,avatarShapes:avatarShapes,paint:paint,ensureAssets:ensureAssets,decoration:decoration,decorationInfo:decorationInfo,isLayer:isLayer,isSlice:isSlice,layerSlots:Object.freeze(layerSlots.slice()),relatedLayers:relatedLayers,createLayer:createLayer});
 })(window);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
-const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer(),browser=await(apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
+const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer(),browser=await(apple?webkit.launch({executablePath:process.env.WEBKIT_PATH}):chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
 const fixture={id:'advanced-test-role',name:'用于真实预览的长角色名称'};
 try{
  const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width:411,height:818},reducedMotion:'reduce',serviceWorkers:'block'});
@@ -19,7 +19,7 @@ try{
  // Compare complete original control inventory, including compatibility forms.
  const controls=()=>p.evaluate(()=>[...document.querySelectorAll('#tabVisual input[id],#tabVisual select[id],#tabVisual button[id]')].map(e=>e.id).sort());
  const modernIds=await controls();
- await p.evaluate(f=>{localStorage.setItem('ai_custom_characters',JSON.stringify([f]));localStorage.setItem('chat_history_'+f.id,JSON.stringify([{mid:'a',role:'assistant',type:'text',text:'用真实消息检查美化。',time:1700000000000},{mid:'b',role:'user',type:'text',text:'测试回复。',time:1700000005000}]))},fixture);
+ await p.evaluate(f=>{localStorage.setItem('ai_custom_characters',JSON.stringify([f]));localStorage.setItem('chat_history_'+f.id,JSON.stringify([{mid:'a',role:'assistant',type:'text',text:'用真实消息检查美化。这里是一段需要自然换行的长句，左右气泡的位置不能因为文字对齐而变化。',meta:'09:34:00',time:1700000000000},{mid:'b',role:'user',type:'text',text:'测试回复。这是一段足够长的文字，需要从同一个左侧起点自然换行，而不是每行右端对齐。',meta:'09:34:05',time:1700000005000}]));localStorage.setItem('v21_chat_settings_'+f.id,JSON.stringify({chatAvatar:true,chatPortraits:{role:true,self:true}}))},fixture);
  await p.goto(server.origin+'/beauty/beauty.html');
  await p.waitForFunction(()=>document.body.dataset.beautyPanel==='visual');
  assert.deepEqual(await controls(),modernIds,'all actual original form IDs remain intact, including archived transaction styles');
@@ -66,15 +66,40 @@ try{
  const readPixel=el=>{const can=document.createElement('canvas');can.width=can.height=1;const c=can.getContext('2d');c.fillStyle=getComputedStyle(el).backgroundColor;c.fillRect(0,0,1,1);return Array.from(c.getImageData(0,0,1,1).data)};
  const color=await p.locator('#vbPreview .vbp-row.me .vbp-bubble').evaluate(readPixel);
  assert.ok(color[3]>165&&color[3]<180);
+ await close('colors');await open('text');await p.locator('#vbSideTextAlign').selectOption('right');
+ await p.locator('#vbBothAlignLeft').tap();
+ await p.evaluate(()=>document.querySelector('.content').scrollTop=0);
+ await p.waitForFunction(()=>[...document.querySelectorAll('#vbPreview .vbp-bubble')].every(e=>getComputedStyle(e).textAlign==='left'));
+ await close('text');await open('tail');await p.locator('#vbSideTailShape').selectOption('curve');
+ const tail=p.locator('#vbSideTailSize');await tail.fill('12');await tail.dispatchEvent('input');
+ await p.locator('#vbSideTailX').fill('-7');await p.locator('#vbSideTailX').dispatchEvent('input');
+ await p.locator('#vbEditSide').selectOption('partner');await p.locator('#vbSideTailShape').selectOption('curve');
+ await p.locator('#vbSideTailSize').fill('12');await p.locator('#vbSideTailSize').dispatchEvent('input');
+ await p.locator('#vbSideTailX').fill('-7');await p.locator('#vbSideTailX').dispatchEvent('input');
+ await p.locator('#vbEditSide').selectOption('my');
+ await close('tail');await open('avatar');await p.locator('#vbMyAvatarPos').selectOption('top');await p.locator('#vbPartnerAvatarPos').selectOption('top');
+ await close('avatar');await open('time');await p.locator('#vbTimeVisible').check();await p.locator('#vbTimePosition').selectOption('above');
  await p.locator('#btnRight').tap();
  await p.waitForFunction(id=>window.MaoBubbleStyle.resolve('role',id)?.myBubbleOpacity===67,fixture.id);
  assert.equal(await p.evaluate(()=>MaoBubbleStyle.resolve('global','')),null,'role-only saved');
+ const extras=await p.evaluate(id=>MaoBubbleStyle.entry('role',id).extras,fixture.id);
+ assert.equal(extras.myBubbleTextAlign,'left');assert.equal(extras.partnerBubbleTextAlign,'left');
+ assert.equal(extras.myBubbleTailSize,12);assert.equal(extras.myBubbleTailShape,'curve');assert.equal(extras.myBubbleTailX,-7);
+ assert.equal(extras.myBubbleAvatarPosition,'top');assert.equal(extras.partnerBubbleAvatarPosition,'top');assert.equal(extras.messageTimePosition,'above');
  await p.reload();await p.waitForFunction(()=>document.getElementById('vbSideOpacity').value==='67');
  assert.equal(await p.locator('#tabVisual details[open]').count(),0);
  // Route to actual R21, not only the specimen.
  await p.goto(server.origin+'/chat/v21/r21.html?chat='+fixture.id);
  await p.waitForFunction(id=>window.MaoV21Chat?.current()?.id===id&&document.querySelector('#chatStream .msg.me > [data-mao-text-bubble]'),fixture.id);
  assert.deepEqual(await p.locator('#chatStream .msg.me > [data-mao-text-bubble]').evaluate(readPixel),color);
+ const layout=await p.evaluate(()=>[...document.querySelectorAll('#chatStream .msg > [data-mao-text-bubble]')].map(b=>{const row=b.parentElement,rect=b.getBoundingClientRect(),av=row.querySelector('.chat-avatar-mini'),meta=row.querySelector('.msg-meta:last-child'),tail=getComputedStyle(b,'::before');return {mine:row.classList.contains('me'),align:getComputedStyle(b).textAlign,left:rect.left,right:rect.right,top:rect.top,height:rect.height,line:parseFloat(getComputedStyle(b).lineHeight),avatarBottom:av?.getBoundingClientRect().bottom,metaBottom:meta?.getBoundingClientRect().bottom,metaHeight:meta?.getBoundingClientRect().height,metaLeft:meta?.getBoundingClientRect().left,metaRight:meta?.getBoundingClientRect().right,avatarLeft:av?.getBoundingClientRect().left,avatarRight:av?.getBoundingClientRect().right,tail:tail.width,clip:tail.clipPath,edge:tail.right,pe:tail.pointerEvents};}));
+ console.log('actual long-message alignment, portrait headers, tail',JSON.stringify(layout));
+ assert.equal(layout.length,2);assert.ok(layout.every(x=>x.align==='left'&&x.height>x.line*1.5));
+ const m=layout.find(x=>x.mine),o=layout.find(x=>!x.mine);assert.ok(m.left>o.left&&m.right>o.right);
+ assert.ok(layout.every(x=>x.avatarBottom<=x.top+1));assert.ok(layout.every(x=>x.metaHeight>0&&x.metaBottom<=x.top+1&&Math.abs(x.metaBottom-x.avatarBottom)<30&&(x.mine?x.avatarLeft-x.metaRight>=0&&x.avatarLeft-x.metaRight<=12:x.metaLeft-x.avatarRight>=0&&x.metaLeft-x.avatarRight<=12)));
+ assert.deepEqual(await p.locator('#chatStream time.mao-opt-in-time').evaluateAll(es=>es.map(e=>e.getAttribute('datetime'))),['2023-11-14T22:13:20.000Z','2023-11-14T22:13:25.000Z']);
+ assert.equal(m.tail,'12px');assert.equal(m.edge,'-7px');assert.equal(m.pe,'none');assert.match(m.clip,/polygon/);assert.equal(o.tail,'12px');assert.match(o.clip,/polygon/);assert.notEqual(m.clip,o.clip);
+ if(process.env.WB_ADV_CHAT_SCREENSHOT)await p.screenshot({path:process.env.WB_ADV_CHAT_SCREENSHOT});
  await p.goto(server.origin+'/beauty/beauty.html?workbench=1&panel=visual&roleId='+fixture.id);
  assert.ok((await p.locator('.vb-workbench-component a').getAttribute('href')).includes('roleId='+fixture.id));
  await p.locator('[data-preview-mode="redpacket"]').tap();await p.waitForURL('**/message-cards.html?**');
