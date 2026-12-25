@@ -297,11 +297,47 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
-  'beta-cloud-inbox-link-1225': '2026-12-25 14:37',
-  'beta-workbench-chat-layout-1225': '2026-12-25 14:37'
+  "beta-beauty-workbench-1223": "2026-12-25 02:15",
+  "beta-beauty-chat-components-1223": "2026-12-25 12:37",
+  "beta-beauty-desktop-1223": "2026-12-25 02:15",
+  "beta-local-role-speech-1223": "2026-12-25 04:07",
+  "beta-chat-interface-skin-1225": "2026-12-25 03:12",
+  "QA-MOBILE-SMALL-REPAIRS": "2026-12-25 04:07",
+  "QA-WALLET-TOP-SPACE": "2026-12-25 04:07",
+  "QA-AI-FORUM-SWITCH": "2026-12-25 04:07",
+  "beta-family-card-chat-wallet": "2026-12-25 04:07",
+  "beta-novel-archive-plan": "2026-12-25 04:37",
+  "beta-desktop-icon-shapes-1223": "2026-12-25 04:37",
+  "beta-theme-store-bottom-clearance": "2026-12-25 04:37",
+  "beta-desktop-return-page-1223": "2026-12-25 04:37",
+  "beta-api-rename-viewport": "2026-12-25 04:37",
+  "beta-novel-no-mock": "2026-12-25 04:37",
+  "beta-reading-window-1223": "2026-12-25 04:37",
+  "beta-reading-safe-1223": "2026-12-25 04:37",
+  "beta-moments-nine-1223": "2026-12-25 04:37",
+  "beta-chat-live-photo": "2026-12-25 04:37",
+  "beta-moments-live-photo": "2026-12-25 04:37",
+  "beta-android-motion-photo": "2026-12-25 04:37",
+  "beta-live-core-1223": "2026-12-25 09:24",
+  "beta-turn-memory-optin": "2026-12-25 04:37",
+  "beta-group-call-identities": "2026-12-25 04:37",
+  "beta-couple-unbound-portrait": "2026-12-25 04:37",
+  "beta-memory-episodes": "2026-12-25 04:37",
+  "beta-encounter-role-life-1225": "2026-12-25 09:24",
+  "beta-chat-gray-all-media": "2026-12-25 09:24",
+  "cloud-role-safe-1225": "2026-12-25 13:20",
+  "inspect-life-context-1225": "2026-12-25 12:08",
+  "inspect-white-home-1225": "2026-12-25 12:08",
+  "beta-workbench-bubble-layer-1225": "2026-12-25 12:37",
+  "beta-market-pink-star-1225": "2026-12-25 12:37",
+  "beta-workbench-global-skin-1225": "2026-12-25 12:37",
+  "beta-beauty-css-1223": "2026-12-25 12:37",
+  "beta-workbench-footer-frame-1225": "2026-12-25 13:55",
+  "beta-cloud-inbox-link-1225": "2026-12-25 14:37",
+  "beta-workbench-chat-layout-1225": "2026-12-25 14:37"
 };
 const logSection = sections.find(s=>s[0]==='log');
-logSection[4] = '内测更新公告。时间以实际 QA 上线（北京时间）为准；旧记录缺少准确回执时不猜测。玩法请查看对应分类。';
+logSection[4] = '内测更新公告。时间是本条内容最近一次核实的 QA 部署（北京时间），不是功能首次发布；旧记录缺少准确回执时不猜测。玩法请查看对应分类。';
 const historicalEntries = logSection[5].slice();
 const guideTargets = new Map();
 for (const [group, ids] of Object.entries(guideAssignments)) {
@@ -320,7 +356,7 @@ logSection[5] = historicalEntries
     const pending = id==='beta-open-ios-motion-speed';
     const heading = pending ? '待核对 · ' : time ? time+' · ' : '历史记录 · ';
     const status = pending ? '尚未确认上线，不计入正式发布。' :
-      time ? 'QA 上线：'+time+'（北京时间）' : '上线时间待核实。';
+      time ? ('本条更新 QA 部署：'+time+'（北京时间）'+(time==='2026-12-25 04:37'?'；当时最终回执异常，后续 09:24 的正式核验版本保留此项。':'')) : '上线时间待核实。';
     const guide = guideTargets.get(id);
     return [heading+title,
       status+'\n'+(guideReleaseSummaries[id] || (guide ? '此项操作和注意事项请查看「'+guide+'」中的同名教程。' : body)),
