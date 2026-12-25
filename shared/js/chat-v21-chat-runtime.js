@@ -2609,7 +2609,9 @@
     // Balanced level four retains the existing 12-record limit. Never widen authorization.
     var limit=depth ? Number(depth.depth)*({compact:1,balanced:3,deep:4}[depth.mode]||3) : 12;
     var roleChatSettings = current.type === 'role' ? NS.chatSettings(current.id) : null;
-    if (roleChatSettings && roleChatSettings.summaryLimit) limit = roleChatSettings.summaryLimit;
+    if (roleChatSettings && roleChatSettings.summaryLimit) {
+      limit = depth ? Math.min(limit, roleChatSettings.summaryLimit) : roleChatSettings.summaryLimit;
+    }
     var groupCfg = current.type === 'group' && options.group ? resolveGroupSettings(options.group) : null;
     var allowPrivateMemory = !groupCfg || groupCfg.memorySharing === true;
     var memories = (!allowPrivateMemory || (depth && !depth.sources.includes('memory'))) ? '' : memoryText(speaker.id,limit,options.text||'');
