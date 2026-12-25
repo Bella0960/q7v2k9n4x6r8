@@ -157,3 +157,11 @@ html[data-workbench-v2] #vbSettingsScroll .vb-copy-side:after,html[data-workbenc
    but present a single editable number. */
 html[data-workbench-v2] #vbSettingsScroll .vb-range-mirror{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 html[data-workbench-v2] #vbSettingsScroll .vb-range-unit{font:10px/1.5 var(--be-mono);color:#7a7a7a;white-space:nowrap}
+
+/* True visible viewport, not the layout viewport or 100dvh alone.
+   The fixed shell holds its own scroll area; the existing native/app return line remains operable. */
+@media(max-width:768px),(pointer:coarse){
+html[data-workbench-v2]{--mao-home-bar-bottom:calc(var(--wb-visible-gap,0px) + 3px + env(safe-area-inset-bottom,0px));--mao-home-bar-hit-bottom:calc(var(--wb-visible-gap,0px) + 16px + env(safe-area-inset-bottom,0px))}
+html[data-workbench-v2] body>.phone{position:fixed;inset:0;bottom:auto;height:var(--wb-visible-height,100vh)!important;min-height:0!important;max-height:none!important;margin:0 auto!important}
+html[data-workbench-v2] .vb-workbench-dock{flex:0 0 auto;padding-bottom:max(32px,calc(12px + env(safe-area-inset-bottom,0px)),calc(var(--maomao-home-indicator-comment-bottom,24px) + 8px))}
+}

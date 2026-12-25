@@ -6,12 +6,14 @@
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <link rel="stylesheet" href="../shared/css/message-card-style.css">
 <link rel="stylesheet" href="./message-cards.css">
+<script defer src="../theme-studio/editor-visible-viewport.js"></script>
 <script defer src="../shared/js/message-card-style.js"></script>
 <script defer src="../shared/js/chat-bubble-optin.js"></script>
 <script defer src="../shared/js/message-card-exchange.js"></script>
 <script defer src="../shared/js/workbench-preview-window.js"></script>
 <script defer src="../shared/js/workbench-safe-slider.js"></script>
 <script defer src="../shared/js/workbench-code-input.js"></script>
+<script defer src="./frame-presets.js"></script>
 <script defer src="./message-cards.js"></script>
 <link rel="stylesheet" href="inner-motion.css">
 <script defer src="inner-motion.js"></script>
@@ -25,6 +27,7 @@
 <div class="card-switch"><label for="cardScope">应用范围</label><select id="cardScope"><option value="global">全部对话</option></select></div>
 <div class="card-caption" id="cardPreviewControls"><span>SPECIMEN / <span id="cardSpecimenName">红包</span></span><small id="cardPreviewHint">仅样式示例</small></div>
 <div class="card-preview" id="mao-card-preview" aria-label="组件实时样式预览"><div id="cardSample"></div></div>
+<div id="framePresetGallery" class="frame-preset-gallery" hidden></div>
 <div class="card-state"><span id="cardState">原稿 / 未应用</span><button type="button" id="cardLegacy" hidden>读取已保存配置</button></div>
 <details class="card-section card-exchange" id="cardExchange"><summary><span>00</span>AI 样式代码</summary>
 <div class="card-exchange-body">

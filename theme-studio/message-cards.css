@@ -138,3 +138,18 @@ html[data-card-layer] #cardSample{overflow:visible;padding:12px 34px}
 .card-exchange-actions button[hidden]{display:none!important}
 
 .card-field[hidden]{display:none!important}
+
+/* True visible viewport, not the layout viewport or 100dvh alone.
+   The fixed shell holds its own scroll area; the existing native/app return line remains operable. */
+@media(max-width:768px),(pointer:coarse){
+html[data-card-workbench]{--mao-home-bar-bottom:calc(var(--wb-visible-gap,0px) + 3px + env(safe-area-inset-bottom,0px));--mao-home-bar-hit-bottom:calc(var(--wb-visible-gap,0px) + 16px + env(safe-area-inset-bottom,0px))}
+html[data-card-workbench] body>.card-studio{position:fixed;inset:0;bottom:auto;height:var(--wb-visible-height,100vh)!important;min-height:0!important;max-height:none!important;margin:0 auto!important}
+html[data-card-workbench] .card-actions{flex:0 0 auto;padding-bottom:max(32px,calc(12px + env(safe-area-inset-bottom,0px)),calc(var(--maomao-home-indicator-comment-bottom,24px) + 8px))}
+}
+
+/* Only avatar frame route, original vectors previewed at actual thumbnail scale. */
+.frame-preset-gallery[hidden]{display:none!important}
+.frame-preset-gallery{margin:12px 0 3px}.frame-gallery-title{font:13px/1.5 var(--serif);color:#333;margin:0 0 8px}
+.frame-gallery-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.frame-gallery-option{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:4px 2px 7px;font:11px/1.5 var(--serif);color:#555}
+.frame-gallery-thumb{position:relative;display:grid;place-items:center;width:62px;height:62px}.frame-gallery-avatar{width:44px;height:44px;border-radius:50%;background:#dedede}.frame-gallery-thumb img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.frame-preset-gallery .card-note{margin:3px 0 0;font-size:10px;line-height:1.5}
