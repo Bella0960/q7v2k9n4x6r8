@@ -2515,6 +2515,7 @@
     var bubbleMap = { '单条': 'single', '连续多条': 'multi', '自动': 'auto' };
     var bubbleMode = raw.bubbleMode != null ? (bubbleMap[String(raw.bubbleMode)] || null) : null;
     if (raw.multiBubble === false) bubbleMode = 'single';
+    var timeConfig = global.MaoChatTimeSettings ? global.MaoChatTimeSettings.read(id) : null;
     return {
       raw: raw,
       contextCount: contextCount,
@@ -2522,7 +2523,8 @@
       summaryLimit: summaryLimit,
       bubbleMode: bubbleMode,
       multiBubble: raw.multiBubble === undefined ? true : !!raw.multiBubble,
-      timeAwareness: String(raw.timeAwareness || '真实时间'),
+      timeAwareness: timeConfig ? timeConfig.label : String(raw.timeAwareness || '真实时间'),
+      virtualTimeText: timeConfig ? timeConfig.virtualTimeStr : String(raw.virtualTimeText || ''),
       virtualDate: String(raw.virtualDate || ''),
       virtualTime: String(raw.virtualTime || ''),
       virtualScene: String(raw.virtualScene || ''),
@@ -2619,8 +2621,8 @@
     }
     if (roleChatSettings && roleChatSettings.timeAwareness !== '关闭') {
       var timeText = '';
-      if (roleChatSettings.timeAwareness === '虚拟时间' && (roleChatSettings.virtualDate || roleChatSettings.virtualTime)) {
-        timeText = [roleChatSettings.virtualDate, roleChatSettings.virtualTime, roleChatSettings.virtualScene].filter(Boolean).join(' ');
+      if (roleChatSettings.timeAwareness === '虚拟时间') {
+        timeText = roleChatSettings.virtualTimeText || [roleChatSettings.virtualDate, roleChatSettings.virtualTime, roleChatSettings.virtualScene].filter(Boolean).join(' ');
       } else {
         try { timeText = new Date().toLocaleString('zh-CN', { hour12: false }); } catch (_) { timeText = new Date().toString(); }
       }
