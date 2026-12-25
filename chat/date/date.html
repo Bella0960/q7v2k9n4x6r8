@@ -3516,13 +3516,13 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     if (!isPreview && roleId) {
         try {
             localStorage.setItem('chat_mode_' + roleId, 'offline-long');
-            if (arrived && journeyId) localStorage.removeItem('chat_journey_state_' + roleId);
+            // Do not clear a journey on page entry. Only a verified, saved arrival may consume it.
         } catch (e) {}
     }
 
     /* ---------- 顶栏 / 标题 / 元信息 / 返回 ---------- */
     if (byName) byName.textContent = charName;
-    if (byMeta) byMeta.textContent = sceneName ? sceneName : '面对面';
+    if (byMeta && !isPreview) byMeta.textContent = '未赴约';
 
     var portrait = document.getElementById('characterPortrait');
     var portraitInitial = document.getElementById('characterInitial');
@@ -3637,6 +3637,36 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         return out.join('\n\n');
     }
     var newArrivalStarted=false;
+    function dateJourneyState(){
+        if(isPreview||!roleId)return null;
+        try{var j=JSON.parse(localStorage.getItem('chat_journey_state_'+roleId)||'null');return j&&typeof j==='object'&&!Array.isArray(j)?j:null;}catch(_){return null;}
+    }
+    function dateArrivalRecorded(list){
+        return !!journeyId&&Array.isArray(list)&&list.some(function(m){return m&&m.mode==='date'&&m.role==='user'&&m.arrivalStart===true&&String(m.arrivalJourneyId||'')===journeyId&&String(m.scene||'')===sceneName&&dateHistoryLine(m);});
+    }
+    function dateArrivalStateMatches(j){
+        return !!j&&j.status==='arrived'&&!!sceneName&&!!journeyId&&String(j.startedAt||'')===journeyId&&String(j.scene||'')===sceneName;
+    }
+    function confirmDateArrival(list){
+        if(!arrived||isPreview)return;
+        // The route parameters alone cannot prove the role's journey has arrived.
+        if(!dateArrivalRecorded(list)&&!dateArrivalStateMatches(dateJourneyState())){arrived=false;journeyId='';}
+    }
+    function clearConsumedJourney(){
+        try{if(dateArrivalStateMatches(dateJourneyState()))localStorage.removeItem('chat_journey_state_'+roleId);}catch(_){}
+    }
+    function dateVisitPhase(){
+        if(isPreview)return 'story';
+        var list=Array.isArray(history)?history:[];
+        if(list.some(function(m){return m&&m.mode==='date'&&dateHistoryLine(m)&&(!sceneName||String(m.scene||'')===sceneName);} ))return 'story';
+        var j=dateJourneyState();
+        if(j&&j.status==='travelling'&&(!sceneName||String(j.scene||'')===sceneName))return 'travelling';
+        return 'not-started';
+    }
+    function syncDateVisitPhase(){
+        var next=dateVisitPhase(),root=document.documentElement;
+        if(root.dataset.dateVisitPhase!==next){root.dataset.dateVisitPhase=next;window.dispatchEvent(new Event('mao:date-visit-phase'));}
+    }
     async function initScene() {
         if (isPreview) {
             // 预览模式：固定 3 条示例（TA 开场 → 我的叙述+台词 → TA 大篇幅回复）
@@ -3658,9 +3688,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         if (arrived && !isPreview) {
             var arrivalKey = journeyId;
             if (!arrivalKey) { toast('未确认本次赴约行程，请手动写下到达动作'); return; }
-            var alreadyRecordedArrival = history.some(function (m) {
-                return m && m.mode === 'date' && String(m.arrivalJourneyId || '') === String(arrivalKey);
-            });
+            var alreadyRecordedArrival = dateArrivalRecorded(history);
             if (!alreadyRecordedArrival) {
                 var previousHistory = history.slice();
                 history.push({
@@ -3676,6 +3704,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 if (!await saveHistory(history, previousHistory)) return;
                 newArrivalStarted=true;
             }
+            clearConsumedJourney();
             return;
         }
 
@@ -3761,6 +3790,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     // Render only: keep the original message, id, and generated text unchanged in storage.
     // This is the signed V10 story block layout. Actual speech/narration replaces preview examples.
     function appendMessageBlock(text, idx, isMe) {
+        syncDateVisitPhase();
+        if(document.documentElement.dataset.dateVisitPhase==='story')storyEl.querySelector('.story-hint')?.remove();
         var block = document.createElement('div');
         block.className = 'msg-block ' + (isMe ? 'p-you' : 'p-ai');
         if (idx != null) block.setAttribute('data-idx', idx);
@@ -3904,11 +3935,12 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     function dateRecordOmitted(prefix){storyEl.dataset.dateOmitted=String(prefix.rows);}
     function renderAll(verifiedHistory,startAt){
         storyEl.innerHTML='';var list=history=verifiedHistory||loadHistory();
+        syncDateVisitPhase();
         dateRenderedStart=Number.isSafeInteger(startAt)?Math.min(Math.max(startAt,0),list.length):datePageStart(list,list.length);
         var prefix=datePrefix(list,dateRenderedStart);setDatePrefix(prefix);dateRecordOmitted(prefix);
         for(var i=dateRenderedStart;i<list.length;i++)if(list[i]&&list[i].mode==='date')appendMessage(list[i],i);
         if(!list.some(dateRenderable)){
-            var hint=document.createElement('p');hint.className='story-hint';hint.textContent=sceneName?'故事从这里开始。写下你抵达「'+sceneName+'」的第一幕。':'故事从这里开始。写下你们见面的第一幕。';storyEl.appendChild(hint);
+            var hint=document.createElement('p');hint.className='story-hint';var phase=dateVisitPhase();hint.textContent=phase==='travelling'?'还在赴约途中，见面后才开始记录线下故事。':sceneName?'你们还未赴约。准备好后，从「'+sceneName+'」写下你想开始的第一幕。':'你们还未赴约。准备好时，再写下你们故事的第一幕。';storyEl.appendChild(hint);
         }
         storyEl.scrollTop=storyEl.scrollHeight;
     }
@@ -4571,6 +4603,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     }
 
     var history = loadHistory();
+    confirmDateArrival(history);syncDateVisitPhase();
     var historyReady = false;
     var historyMutationPending = false;
     var replyOptionsBtn = document.getElementById('replyOptionsBtn');
@@ -5187,11 +5220,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         await initScene();   // 补全演示内容（已有真实对话时不做任何改动）
         historyReady = true;
         renderAll();
-        if (sceneName && !arrived && !history.some(function(m){return m && m.mode==='date' && m.scene===sceneName;})) {
-            // 普通长线下入口携带场景时，预填一条可编辑的行动；短线下到达后直接自动开始剧情。
-            input.value = '来到了' + sceneName + '，远远就看到了' + charName + '的身影……';
-            setTimeout(function () { try { input.focus(); } catch (e) {} }, 300);
-        }
+        // Selecting a place is not a meeting and must not prefill fictional arrival or steal focus.
         if (arrived && !isPreview && journeyId && newArrivalStarted) {
             var dateMessagesAfterArrival = history.filter(function (m) { return m && m.mode === 'date'; });
             var lastArrivalMessage = dateMessagesAfterArrival[dateMessagesAfterArrival.length - 1];
@@ -5252,15 +5281,20 @@ window.__dateRoleSnow = (function(){
   }
   function renderMeta() {
     var bm = $('byMeta'), wd = $('weatherDisplay'), mb = $('writingBtn');
-    if (bm) bm.textContent = S.metaZh ? ('[ ' + S.placeZh + ' ]') : S.placeEn;
-    if (wd) wd.textContent = S.metaZh ? ('[ ' + S.weatherZh + ' ]') : S.weatherEn;
+    var phase=document.documentElement.dataset.dateVisitPhase;
+    var previsit=phase==='not-started'||phase==='travelling';
+    var place=previsit?(phase==='travelling'?(S.metaZh?'赴约途中':'ON THE WAY'):(S.metaZh?'未赴约':'NOT STARTED')):(S.metaZh?S.placeZh:S.placeEn);
+    var weather=previsit?(S.metaZh?'尚未见面':'NOT MET'):(S.metaZh?S.weatherZh:S.weatherEn);
+    if (bm) bm.textContent = S.metaZh ? ('[ ' + place + ' ]') : place;
+    if (wd) wd.textContent = S.metaZh ? ('[ ' + weather + ' ]') : weather;
     if (mb) mb.textContent = S.codeZh ? (mb.dataset.zh || '[ 离线 ]') : (mb.dataset.en || 'OFFLINE');
     var sm = $('sceneMeta'); if (sm) {
       sm.setAttribute('aria-pressed', String(!!S.metaZh));
-      sm.setAttribute('aria-label', '切换地点与天气语言：' + (S.metaZh ? S.placeZh + '；' + S.weatherZh : S.placeEn + '; ' + S.weatherEn));
+      sm.setAttribute('aria-label', '切换地点与天气语言：' + place + '；' + weather);
     }
     if (mb) mb.setAttribute('aria-pressed', String(!!S.codeZh));
   }
+  window.addEventListener('mao:date-visit-phase',renderMeta);
   function paintSnowToggle() {
     var b=$('snowToggle'),on=window.__dateRoleSnow.get(S.snow);
     if(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'[ ON ]':'[ OFF ]'}
