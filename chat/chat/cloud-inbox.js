@@ -68,7 +68,7 @@ async function refreshConsentState(){
   if(!knownRole()||!cloud._internal.readDevice()){consentState.textContent='尚未连接该角色的云端授权。';return;}
   try{
     const [readiness,consent]=await Promise.all([api('/api/autonomy/readiness'),api(role+'/cloud-context')]);
-    consentState.textContent=(consent.enabled?(consent.ownedByCurrentSession?'该角色已授权有限简介。':'该角色有旧设备或会话授权，必须重新确认。'):'该角色尚未授权云端简介。')+(readiness.cloudRoleGenerationConfigured?' 独立云端模型配置已接入，仍需实际送达验收。':' 云端生成尚未启用；可仅保存简介或使用免费通知测试。');
+    consentState.textContent=(consent.enabled?(consent.ownedByCurrentSession?'该角色已授权有限简介。':'该角色有旧设备或会话授权，必须重新确认。'):'该角色尚未授权云端简介。')+(consent.pendingCloudContact?' 真实问候已排队，请关闭网页等待。':readiness.qaPilotUsed?' 单次真实试验已执行，常规模式尚未开放。':readiness.cloudRoleGenerationConfigured?' 独立云端模型配置已接入，可安排真实测试。':' 云端生成尚未启用；可仅保存简介或使用免费通知测试。');
     qaPilotDescription=readiness.qaPilot===true&&typeof readiness.qaPilotDescription==='string'?readiness.qaPilotDescription:'';
     document.querySelector('#copyPersona').textContent=qaPilotDescription?'填入单次测试简介':'带入本机人设草稿';
     dailyField.disabled=Boolean(qaPilotDescription);
@@ -76,6 +76,7 @@ async function refreshConsentState(){
     if(!draftTouched&&consent.ownedByCurrentSession&&typeof consent.description==='string')descriptionField.value=consent.description;
     if(!dailyTouched)dailyField.checked=consent.ownedByCurrentSession&&consent.autoDaily===true;
     if(consent.autoDaily&&consent.ownedByCurrentSession)consentState.textContent+=' 每日问候已开启。';
+    const recent=history().slice().reverse().find(x=>x?.source==='cloud_autonomous'&&serverMessagePattern.test(String(x.serverMessageId||'')));if(recent){consentState.textContent+=' 本机已有云端消息。';try{const life=await cloud.getCharacterOutboundLifecycle(roleId,recent.serverMessageId);if(live()&&life?.localSavedAt)consentState.textContent+=' 服务端确认已入库。';else if(live()&&life?.deviceReceivedAt)consentState.textContent+=' 服务端确认设备接收。';}catch(_){}}
   }catch(_){consentState.textContent='暂时无法确认云端授权状态。';}
 }
 let receiver;
@@ -123,7 +124,7 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
   status.textContent = '请登录后从角色聊天进入。';
   for (const button of buttons) button.disabled = true;
 } else {
-  document.querySelector('#back').href = '../v21/r21.html?chat=' + encodeURIComponent(roleId)+'&type=role';
+  document.querySelector('#back').href = new URLSearchParams(location.search).get('from')==='settings04'?'../../settings/settings.html':'../v21/r21.html?chat=' + encodeURIComponent(roleId)+'&type=role';
   document.querySelector('#copyPersona').onclick=()=>{if(qaPilotDescription){descriptionField.value=qaPilotDescription;draftTouched=true;status.textContent='已填入合成测试简介，尚未上传。';return;}const role=currentRole();const text=String(role?.persona||role?.prompt||role?.description||'').trim();if(!text){status.textContent='该角色暂无可带入的本机人设。';return;}descriptionField.value=text.slice(0,1000);draftTouched=true;status.textContent='已带入本机草稿（未上传）。请检查并删去隐私后再确认。';};
   document.querySelector('#consent').addEventListener('submit', event => {
     event.preventDefault();

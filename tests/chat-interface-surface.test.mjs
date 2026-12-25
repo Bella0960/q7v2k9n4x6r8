@@ -47,9 +47,9 @@ test('one explicit palette action coordinates global surfaces without altering c
  c.surface={inputSize:18};const role=api.palette(c,'role');assert.equal(role.surface.listRowBg,undefined);assert.equal(role.surface.menuText,'#F2F4F6');assert.equal(role.surface.inputSize,18);assert.equal(api.allowedScope(role,'role'),true);
  const original=api.defaults();original.surface={dateSize:10,headBg:{color:'#AABBCC',opacity:25}};const restore=api.palette(original,'global');assert.deepEqual(plain(restore.surface),{dateSize:10});
 });
-test('typed CSS covers all 37 surface fields and round trips independently of local icons',()=>{
- const {api,g}=fixture();let c=api.defaults();for(const [k,f] of Object.entries(api.fields))c.surface[k]=f[1]==='paint'?{color:'#A1B2C3',opacity:37}:f[1]==='choice'?f[4][0]:f[3];
- assert.equal(Object.keys(c.surface).length,37);const base=api.defaults();base.controls.send.image='as_'+'B'.repeat(32);base.controls.send.mode='icon';const css=api.portableCSS(c,'global'),r=api.decodeCSS(css,base,'global');
+test('typed CSS covers all 42 non-asset surface fields and round trips independently of local icons',()=>{
+ const {api,g}=fixture();let c=api.defaults();for(const [k,f] of Object.entries(api.fields))if(f[1]!=='asset')c.surface[k]=f[1]==='paint'?{color:'#A1B2C3',opacity:37}:f[1]==='choice'?f[4][0]:f[3];
+ assert.equal(Object.keys(c.surface).length,42);const base=api.defaults();base.controls.send.image='as_'+'B'.repeat(32);base.controls.send.mode='icon';const css=api.portableCSS(c,'global'),r=api.decodeCSS(css,base,'global');
  assert.deepEqual(plain(r.surface),plain(c.surface));assert.equal(r.controls.send.image,base.controls.send.image);assert.equal(g.localStorage.getItem(api.KEY),null);
  const partial=api.decodeCSS('.mao-chat-interface { --mao-ui-surface-head-bg: initial; --mao-ui-surface-date-size: 13px; }',r,'global');assert.equal(partial.surface.headBg,undefined);assert.equal(partial.surface.dateSize,13);assert.equal(partial.surface.listAvatarSide,r.surface.listAvatarSide);
 });
@@ -59,3 +59,5 @@ test('CSS rejects unknown selectors, executable declarations, duplicates, unsafe
  assert.equal(api.decodeCSS('.mao-chat-interface { --mao-ui-surface-list-avatar-side: left; }',c,'role'),null);
  const roleCSS=api.portableCSS(c,'role');assert.doesNotMatch(roleCSS,/--mao-ui-surface-list-/);assert.ok(api.decodeCSS(roleCSS,c,'role'));assert.deepEqual(plain(c.surface),{});
 });
+
+test('local artwork slots are typed, independently portable through packages and excluded from text code',()=>{const {api}=fixture(),c=api.defaults(),id='as_'+'B'.repeat(32);c.surface={headArt:id,composerArt:id,inputArt:id,headArtFit:'contain',composerArtOpacity:70};assert.ok(api.clean(c));assert.deepEqual(plain(api.packageAssets(c)).map(x=>x.slot),['chat-interface.headArt','chat-interface.composerArt','chat-interface.inputArt']);assert.doesNotMatch(api.portable(c),new RegExp(id));assert.doesNotMatch(api.portableCSS(c,'global'),/--mao-ui-surface-head-art:/);assert.equal(api.decodeCSS('.mao-chat-interface { --mao-ui-surface-head-art: url(x); }',c,'global'),null);assert.equal(api.decodeCSS('.mao-chat-interface { --mao-ui-surface-composer-art-opacity: 101%; }',c,'global'),null);assert.equal(api.decodeCSS(api.portableCSS(c,'global'),c,'global').surface.composerArtOpacity,70);assert.equal(api.clean({...c,surface:{headArt:'https://x.invalid'}}),null);});

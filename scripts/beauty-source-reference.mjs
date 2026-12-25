@@ -7,7 +7,7 @@ const SOURCES = [
   {file:'chat/v21/home.html',title:'聊天首页 / R34'},
   {file:'chat/v21/r21.html',title:'聊天详情 / R21'}
 ];
-const LINKED = {'../../shared/css/chat-ui-grayscale.css':'shared/css/chat-ui-grayscale.css','../../shared/css/theme-studio-live.css':'shared/css/theme-studio-live.css','../../shared/css/message-card-style.css':'shared/css/message-card-style.css','../../shared/css/chat-interface-skin.css':'shared/css/chat-interface-skin.css'};
+const LINKED = {'../../shared/css/chat-ui-grayscale.css':'shared/css/chat-ui-grayscale.css','../../shared/css/theme-studio-live.css':'shared/css/theme-studio-live.css','../../shared/css/message-card-style.css':'shared/css/message-card-style.css','../../shared/css/chat-interface-skin.css':'shared/css/chat-interface-skin.css','../../shared/css/chat-layout-details.css':'shared/css/chat-layout-details.css'};
 function attr(tag,name){
   const m=tag.match(new RegExp('\\b'+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))",'i'));
   return m ? (m[1]??m[2]??m[3]) : '';

@@ -9,6 +9,7 @@
 <script src="../shared/js/wallpaper-store.js?v=20261026v2"></script>
 <script src="../shared/js/chat-beauty.js?v=20261102v3"></script>
 <script src="../shared/js/chat-bubble-optin.js"></script>
+<script src="../shared/js/chat-layout-details.js"></script>
 <script src="../shared/js/beauty-css-live.js"></script>
 <script src="../shared/js/workbench-preview-window.js"></script>
 <script src="../shared/js/workbench-safe-slider.js"></script>
@@ -500,6 +501,7 @@
   .header-actions{margin-left:12px}
 </style>
 <link rel="stylesheet" href="beauty-editorial.css">
+<link rel="stylesheet" href="../shared/css/chat-layout-details.css">
 <script defer src="../theme-studio/editor-visible-viewport.js"></script>
 </head>
 <body>
@@ -808,11 +810,15 @@
               <select id="vbMyAvatarPos"><option value="side">气泡旁</option><option value="top">气泡上</option><option value="bottom">气泡下</option></select>
             </label>
             <label class="vb-advanced-field vb-control-span"><span>对方头像旁小标签（留空不显示）</span>
-              <input type="text" id="vbPartnerBadge" placeholder="例：在线中">
+              <input type="text" id="vbPartnerBadge" maxlength="80" placeholder="装饰文字，例如：冬日来信">
             </label>
             <label class="vb-advanced-field vb-control-span"><span>我的头像旁小标签（留空不显示）</span>
-              <input type="text" id="vbMyBadge" placeholder="例：在输入…">
+              <input type="text" id="vbMyBadge" maxlength="80" placeholder="装饰文字，例如：午后">
             </label>
+            <label class="vb-advanced-field"><span>对方装饰字锚点</span><select id="vbPartnerBadgeAnchor"><option value="avatar">头像旁</option><option value="bubble-tl">气泡左上</option><option value="bubble-tr">气泡右上</option><option value="bubble-bl">气泡左下</option><option value="bubble-br">气泡右下</option></select></label>
+            <label class="vb-advanced-field"><span>我的装饰字锚点</span><select id="vbMyBadgeAnchor"><option value="avatar">头像旁</option><option value="bubble-tl">气泡左上</option><option value="bubble-tr">气泡右上</option><option value="bubble-bl">气泡左下</option><option value="bubble-br">气泡右下</option></select></label>
+            <label class="vb-advanced-field"><span>对方装饰字颜色</span><input type="color" id="vbPartnerBadgeColor" value="#999999"></label>
+            <label class="vb-advanced-field"><span>我的装饰字颜色</span><input type="color" id="vbMyBadgeColor" value="#999999"></label>
             <div class="vb-advanced-control">
               <div class="vb-advanced-control-head"><label for="vbPartnerBadgeX">对方标签 左右位置</label><output id="vbPartnerBadgeXVal">6px</output></div>
               <input type="range" id="vbPartnerBadgeX" min="-30" max="60" step="1" value="6">
@@ -1357,6 +1363,15 @@ window.addEventListener('pageshow',renderList);
   var currentScope = 'global';
   var draft = null, nativeUntouched = null;
   var modern = document.documentElement.dataset.workbenchV2==='1';
+  var layoutSpecs=window.MaoChatLayoutDetails?.spec||{},layoutFields=Object.keys(layoutSpecs);
+  ['myBubble','partnerBubble'].forEach(function(side){layoutFields.forEach(function(k){VISUAL_FIELDS.push(side+k);});});
+  var layoutGrid=document.querySelector('#vbSettingsScroll .vb-advanced-card .vb-advanced-grid');
+  function createLayoutField(key,label,choices,spec){var wrap=document.createElement('label');wrap.className='vb-advanced-field';var title=document.createElement('span');title.textContent=label;var el=document.createElement(choices?'select':'input');el.id='vbLayout'+key;if(choices)Object.keys(choices).forEach(function(k){var opt=document.createElement('option');opt.value=k;opt.textContent=choices[k];el.append(opt);});else if(spec.color){el.type='color';el.value=spec.fallback;}else{el.type='number';el.min=spec.range[0];el.max=spec.range[1];el.step=1;el.value=spec.fallback;}wrap.append(title,el);layoutGrid.append(wrap);return el;}
+  layoutFields.forEach(function(k){var spec=layoutSpecs[k],el=createLayoutField(k,spec.label,spec.choices,spec);el.addEventListener('change',function(){if(!draft)return;var v=spec.range?Number(el.value):el.value;if(spec.range&&(!Number.isInteger(v)||v<spec.range[0]||v>spec.range[1])){loadLayoutFields();return;}draft[getSidePrefix()+k]=v;applyPreviewDraft();});});
+  var previewChoice=createLayoutField('Preview','预览句型',{normal:'原始示例',short:'短句',long:'长句',group:'连续分段'},{});previewChoice.addEventListener('change',applyPreviewDraft);
+  var layoutCodeBox=document.createElement('div');layoutCodeBox.className='vb-advanced-field vb-layout-code';var codeDetails=document.createElement('details'),codeSummary=document.createElement('summary');codeSummary.textContent='排版代码 · 复制 / 粘贴';var codeArea=document.createElement('textarea');codeArea.id='vbLayoutCode';codeArea.setAttribute('aria-label','排版安全 CSS 代码');codeArea.placeholder='复制给 AI，直接粘贴返回的 --mao-layout-* 代码';codeArea.maxLength=8192;codeArea.rows=5;var codeActions=document.createElement('div');codeActions.className='vb-layout-code-actions';var copy=document.createElement('button'),paste=document.createElement('button');copy.type=paste.type='button';copy.id='vbLayoutCopy';paste.id='vbLayoutPaste';copy.textContent='复制当前排版';paste.textContent='预览粘贴代码';copy.addEventListener('click',async function(){codeArea.value=MaoChatLayoutDetails.exportCode(draft);try{await navigator.clipboard.writeText(codeArea.value);showToast('排版代码已复制');}catch(_){codeArea.focus();codeArea.select();showToast('已选中当前排版代码');}});paste.addEventListener('click',function(){var v=MaoChatLayoutDetails.importCode(codeArea.value);if(!v){showToast('仅支持安全排版变量，草稿未改变');return;}Object.assign(draft,v);loadLayoutFields();applyPreviewDraft();showToast('已预览排版草稿，保存配置后生效');});var importButton=document.createElement('button'),exportButton=document.createElement('button'),codeFile=document.createElement('input');importButton.type=exportButton.type='button';importButton.id='vbLayoutImport';exportButton.id='vbLayoutExport';importButton.textContent='导入 CSS 文件';exportButton.textContent='导出 CSS 文件';codeFile.type='file';codeFile.accept='.css,.txt,text/css,text/plain';codeFile.hidden=true;codeFile.id='vbLayoutFile';importButton.addEventListener('click',()=>codeFile.click());codeFile.addEventListener('change',async function(){var f=this.files?.[0],scope=currentScope,target=draft,account=window.__MAO_ACCOUNT_SCOPE__?.accountId;this.value='';if(!f)return;if(!/\.(css|txt)$/i.test(f.name)||f.size>8192){showToast('请选择 8 KiB 内 CSS/TXT');return;}try{var t=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());if(draft!==target||currentScope!==scope||window.__MAO_ACCOUNT_SCOPE__?.accountId!==account)return;var v=MaoChatLayoutDetails.importCode(t);if(!v){showToast('排版代码不匹配，原草稿保留');return;}codeArea.value=t;Object.assign(draft,v);loadLayoutFields();applyPreviewDraft();showToast('已导入排版草稿，保存才生效');}catch(_){showToast('无法读取 CSS 文件');}});exportButton.addEventListener('click',function(){if(!draft)return;var url=URL.createObjectURL(new Blob([MaoChatLayoutDetails.exportCode(draft)],{type:'text/css'})),a=document.createElement('a');a.href=url;a.download='mao-chat-layout.css';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});codeActions.append(copy,paste,importButton,exportButton);codeDetails.append(codeSummary,codeArea,codeActions,codeFile);layoutCodeBox.append(codeDetails);layoutGrid.append(layoutCodeBox);
+  function loadLayoutFields(){if(!draft)return;var prefix=getSidePrefix();layoutFields.forEach(function(k){var spec=layoutSpecs[k],el=document.getElementById('vbLayout'+k);if(el)el.value=draft[prefix+k]??(spec.choices?'original':spec.fallback);});}
+  function prepareLayoutPreview(){var mode=previewChoice.value,stage=previewEl.querySelector('.vbp-stage');stage.querySelectorAll('[data-layout-sample]').forEach(e=>e.remove());var existing=Array.from(stage.querySelectorAll('.vbp-row'));existing.forEach(function(row){var bubble=row.querySelector('.vbp-bubble');if(!bubble)return;if(!row.dataset.layoutOriginal)row.dataset.layoutOriginal=bubble.textContent;var text=mode==='short'?(row.classList.contains('me')?'好啊':'来啦'):mode==='long'?(row.classList.contains('me')?'好啊，今天的风很轻。我们慢慢走到那家熟悉的咖啡店去。':'这是一条较长的示例消息，用来检查换行、文字对齐和头像、时间之间的距离。'):row.dataset.layoutOriginal;bubble.textContent=text;});if(mode==='group'){var first=existing[0],middle=existing[1],a=first.cloneNode(true),b=middle.cloneNode(true);a.dataset.layoutSample='1';b.dataset.layoutSample='1';a.querySelector('.vbp-bubble').textContent='再带一本喜欢的书吧。';b.querySelector('.vbp-bubble').textContent='我们四点半见。';first.after(a);middle.after(b);previewEl.dataset.mlPreview='group';}else delete previewEl.dataset.mlPreview;}
   // The modern workbench is a different editor presentation, not a copy of
   // the old screen. Reparent the existing control nodes (never clone or
   // rename them) so the same draft, handlers and compatibility fields remain.
@@ -1401,15 +1416,15 @@ window.addEventListener('pageshow',renderList);
     settings.insertBefore(side,container);
     container.querySelector('.vb-advanced-heading').hidden=true;
 
-    group('layout','排列与间距','气泡宽度 · 左右与上下间距',['vbBubbleGap','vbBubbleGapX','vbBubbleMaxWidth','vbBubblePadding']);
+    group('layout','排列与间距','气泡宽度 · 左右与上下间距',['vbBubbleGap','vbBubbleGapX','vbBubbleMaxWidth','vbBubblePadding','vbLayoutGroupMode','vbLayoutGroupGap','vbLayoutPreview','vbLayoutCode']);
     var colors=group('colors','双方气泡配色','底色 · 字色 · 明暗 · 透明度',['vbSideOpacity','vbSideFillHue','vbSideBorderHue']);
     colors.insertBefore(oldColors,colors.firstChild);
-    group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle']);
-    group('text','文字细节','字号 · 字体 · 行高 · 对齐',['vbSideFontSize','vbSideFontFamily','vbSideLineHeight','vbSideTextAlign','vbBothAlignLeft']);
-    group('tail','气泡尾巴','大小 · 形状 · 颜色 · 位置',['vbSideTailSize','vbSideTailShape','vbSideTailX','vbSideTailY','vbSideTailColor']);
+    group('shape','气泡形状与描边','圆角 · 四角独立 · 边框',['vbSideRadius','vbSidePadding','vbSideRadiusTL','vbSideRadiusTR','vbSideRadiusBR','vbSideRadiusBL','vbSideBorderColor','vbSideBorderWidth','vbSideBorderStyle','vbLayoutEdgeMode','vbLayoutMaterial','vbLayoutPadHorizontal','vbLayoutPadVertical']);
+    group('text','文字细节','字号 · 字体 · 行高 · 对齐',['vbSideFontSize','vbSideFontFamily','vbSideLineHeight','vbSideTextAlign','vbBothAlignLeft','vbLayoutTextWeight','vbLayoutTextTracking']);
+    group('tail','气泡尾巴','大小 · 形状 · 颜色 · 位置',['vbSideTailSize','vbSideTailShape','vbSideTailX','vbSideTailY','vbSideTailColor','vbLayoutTailDisplay']);
     group('shadow','阴影','开关 · 颜色 · 偏移与扩散',['vbSideShadowVisible','vbSideShadowColor','vbSideShadowX','vbSideShadowY','vbSideShadowBlur','vbSideShadowSpread']);
-    group('avatar','头像与标签','大小 · 方圆 · 位置 · 小标签',['vbAvatarSize','vbAvatarRadius','vbAvatarBorderColor','vbAvatarBorderWidth','vbPartnerAvatarPos','vbMyAvatarPos','vbPartnerBadge','vbPartnerBadgeX','vbPartnerBadgeY','vbPartnerBadgeSize','vbMyBadge','vbMyBadgeX','vbMyBadgeY','vbMyBadgeSize']);
-    group('time','时间与已读','显示 · 位置 · 字号 · 日期',['vbTimeColor','vbTimeSize','vbTimeVisible','vbTimePosition','vbShowTime','vbShowDate','vbTimeShowRead','vbReadPosition']);
+    group('avatar','头像与标签','大小 · 方圆 · 位置 · 小标签',['vbAvatarSize','vbAvatarRadius','vbAvatarBorderColor','vbAvatarBorderWidth','vbPartnerAvatarPos','vbMyAvatarPos','vbPartnerBadge','vbPartnerBadgeAnchor','vbPartnerBadgeColor','vbPartnerBadgeX','vbPartnerBadgeY','vbPartnerBadgeSize','vbMyBadge','vbMyBadgeAnchor','vbMyBadgeColor','vbMyBadgeX','vbMyBadgeY','vbMyBadgeSize','vbLayoutAvatarDisplay','vbLayoutAvatarShape','vbLayoutPortraitSize','vbLayoutNamePlacement','vbLayoutNameFrequency','vbLayoutNameAlign','vbLayoutNameSize','vbLayoutNameColor']);
+    group('time','时间与已读','显示 · 位置 · 字号 · 日期',['vbTimeColor','vbTimeSize','vbTimeVisible','vbTimePosition','vbShowTime','vbShowDate','vbTimeShowRead','vbReadPosition','vbLayoutTimePlacement','vbLayoutTimeFrequency','vbLayoutTimeFormat','vbLayoutTimeAlign','vbLayoutTimeFontSize','vbLayoutTimeFontColor']);
     var images=group('image','图片与聊天背景','图片透明度 · 圆角 · 更换背景',['vbImageOpacity','vbImageRadius']);
     images.appendChild(background);
     // Keep the working decoration form and list exactly as they were.
@@ -1815,6 +1830,7 @@ window.addEventListener('pageshow',renderList);
   function applyPreviewDraft() {
     if (!draft || !canShowVisual(previewEl)) return;
     hydrateDraftBackground(currentScope);
+    prepareLayoutPreview();
     try { ChatBeauty.applyVars(draft, previewEl); } catch (e) {}
     ['myBubble','partnerBubble'].forEach(function(side){var choice=draft[side+'TextAlign'];var a=['left','center','right'].includes(choice)?choice:side==='myBubble'?'right':'left';previewEl.querySelectorAll(side==='myBubble'?'.vbp-row.me .vbp-bubble':'.vbp-row.ta .vbp-bubble').forEach(function(el){el.style.textAlign=a;});});
     if(modern){
@@ -1836,6 +1852,7 @@ window.addEventListener('pageshow',renderList);
       nodes.forEach(function(el){el.toggleAttribute('data-mao-preview-tail',parseFloat(spec.size)>0);for(var key of ['size','x','y','clip','color'])el.style.setProperty('--mao-preview-tail-'+key,spec[key]);});
     });
     updatePreviewSamples();
+    window.MaoChatLayoutDetails?.preview(previewEl,draft);
   }
 
   function getSidePrefix() {
@@ -1955,6 +1972,7 @@ window.addEventListener('pageshow',renderList);
   function loadSideControls() {
     if (!draft) return;
     var prefix = getSidePrefix();
+    loadLayoutFields();
     setAdvColor('vbSideBorderColor', draft[prefix + 'BorderColor'], prefix === 'myBubble' ? '#111111' : '#DADAE0');
     syncSideColorSliders();
     setAdvRange('vbSideBorderWidth', draft[prefix + 'BorderWidth'], 'px', prefix === 'myBubble' ? 0 : 1);
@@ -2019,6 +2037,7 @@ window.addEventListener('pageshow',renderList);
     if (paAnchor) paAnchor.value = draft.partnerBubbleBadgeAnchor || 'avatar';
     var maAnchor = document.getElementById('vbMyBadgeAnchor');
     if (maAnchor) maAnchor.value = draft.myBubbleBadgeAnchor || 'avatar';
+    setAdvColor('vbMyBadgeColor',draft.myBubbleBadgeColor,'#999999');setAdvColor('vbPartnerBadgeColor',draft.partnerBubbleBadgeColor,'#999999');
     var timeVis = document.getElementById('vbTimeVisible');
     if (timeVis) timeVis.checked = draft.messageTimeVisible !== false;
     setAdvColor('vbTimeColor', draft.messageTimeColor, '#999999');
@@ -2240,6 +2259,7 @@ window.addEventListener('pageshow',renderList);
     draft.myBubbleBadge = this.value;
     applyPreviewDraft();
   });
+  [['vbPartnerBadgeAnchor','partnerBubbleBadgeAnchor'],['vbMyBadgeAnchor','myBubbleBadgeAnchor'],['vbPartnerBadgeColor','partnerBubbleBadgeColor'],['vbMyBadgeColor','myBubbleBadgeColor']].forEach(function(x){document.getElementById(x[0]).addEventListener('change',function(){draft[x[1]]=this.value;applyPreviewDraft();});});
   [['vbPartnerBadgeX','partnerBubbleBadgeX'],['vbPartnerBadgeY','partnerBubbleBadgeY'],['vbMyBadgeX','myBubbleBadgeX'],['vbMyBadgeY','myBubbleBadgeY'],['vbPartnerBadgeSize','partnerBubbleBadgeSize'],['vbMyBadgeSize','myBubbleBadgeSize']].forEach(function(item){
     bindAdvancedRange(item[0], item[1], 'px');
   });
@@ -2281,7 +2301,7 @@ window.addEventListener('pageshow',renderList);
     var source = getSidePrefix();
     var sourceShort = source === 'myBubble' ? 'my' : 'partner';
     var target = source === 'myBubble' ? 'partnerBubble' : 'myBubble';
-    ['Bg','Color','Radius','BorderColor','BorderWidth','RadiusSize','Padding','FontSize','FontFamily','TailSize','TailX','TailY','Decorations'].forEach(function (suffix) {
+    ['Bg','Color','Radius','BorderColor','BorderWidth','RadiusSize','Padding','FontSize','FontFamily','TailSize','TailX','TailY','Decorations'].concat(layoutFields).forEach(function (suffix) {
       var value = draft[source + suffix];
       try { value = JSON.parse(JSON.stringify(value)); } catch (e) {}
       draft[target + suffix] = value;

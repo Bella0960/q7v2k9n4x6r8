@@ -4345,6 +4345,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     const value=el('span','archive-settings-value','[ OFF ]');open.appendChild(value);
     const panel=el('div','archive-portrait-setting-panel');panel.hidden=true;
     const role=new URLSearchParams(location.search).get('roleId')||'';
+    if(role){const cloud=el('div','settings-card');cloud.dataset.archiveSort='08';const link=el('button','archive-portrait-setting','角色云端消息');link.id='archiveRoleCloudInbox';link.type='button';link.dataset.i='08';link.appendChild(el('span','archive-settings-value','[ VIEW ]'));link.addEventListener('click',()=>{location.href='cloud-inbox.html?id='+encodeURIComponent(role);});cloud.appendChild(link);folders[5].body.appendChild(cloud);}
     function key(){const account=window.__MAO_ACCOUNT_SCOPE__?.accountId||document.querySelector('meta[name="mao-account-id"]')?.content||'';return account&&role?'archive_v19_portraits:'+encodeURIComponent(String(account))+':'+encodeURIComponent(role):'';}
     function read(){try{const k=key();if(!k)return {role:false,self:false};const p=JSON.parse(localStorage.getItem(k)||'{}');return {role:p.role===true,self:p.self===true};}catch(_){return {role:false,self:false};}}
     const buttons=[];

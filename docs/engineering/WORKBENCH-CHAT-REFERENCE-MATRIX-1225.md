@@ -1,0 +1,23 @@
+# 8 conversation references (owner 2026-12-25)
+
+Visual references are user-supplied screenshots for observation only. Do not copy their images, branding, paid themes, fictional system state, or authored text. Existing approved default stays unchanged; new layout is opt-in per side and role/global scope. UI control groups stay folded, no new directory or unrelated redesign.
+
+| Reference | Editor capability to demonstrate (not a fixed theme) | Prior gap |
+|---|---|---|
+| 1 pink room | transparent white small bubbles over actual local background; independent avatar frame; nickname above; inner/outside time; optional small decoration | separate time/name placement |
+| 2 monochrome editorial | grouped message sequence, no portrait, tight within group, corner decoration, timestamp at group end; quote styling | run layout, group frequency; corner-stroke flexibility |
+| 3 thin outline | square portrait at beginning of each group, mirrored tail, group-end time labels, no portrait on my side | first/last visible grouping, side independent |
+| 4 square avatar + username | nickname within bubble, translation beneath, actual time near final line, other side above and actual input status | nickname placement, grouping and clock; no fake status |
+| 5 transparent dining table | portrait above or side, optional name alongside portrait, see-through body, own/partner asymmetric radius and elevation | portrait/name relationship and background/opacity |
+| 6 soft paper | one portrait above group or below last group, different sides, corner star, multiple lines of true metadata | separate side avatar and clock frequency; layout detail |
+| 7 collage | clock directly under photo, custom outline, text wrap, photo background and header/footer artwork | timestamp under avatar, full-surface artwork |
+| 8 pastel underline | bubble can be transparent with stylized underlining / corner sticker, centered inner times, names above, independent header/footer artwork | time on inner edge, bottom-edge art and full-surface artwork |
+
+The separate editor screenshot confirms tiny controls should allow short, long and segmented live specimens, materials, tint, opacity, shadows and palette. Existing color/opacity/independent radius/outline/tail/shadow, safe CSS, two corner stickers + nine-slice outline and local avatar frame cover much of this. A distinct active layout choice will add same-sender groups, per-side first/last avatar/tail/time, nickname above/inside/near portrait/below, real clock position/format, group gap and independent metadata color/size; no fake read status or hidden business message. Use true text and actual R21 rendering in validation, keep original controls and defaults. Additional full-surface header/composer local artwork, safe underline-only strokes and distinct decorative material are separate acceptance slices if not yet completed; don't claim all eight exactly reproducible before visual/interaction verification.
+
+## Implementation and acceptance (2026-12-25)
+- Added actual per-side layout controls and safe CSS variable import/export in the existing folded editor; actual R21 message nodes track real consecutive groups (same speaker, within five minutes), real message dates, independent portrait size/shape/placement, name and timestamp placement, and tail visibility. Existing no-opt-in behavior is unchanged.
+- Added independent locally uploaded header, composer and input artwork (portable package only, no arbitrary external URL), filled underline/top/side treatments, and short/long/consecutive previews. Names, message body, amounts and real controls remain functional.
+- Added actual R3 04 role-specific status panel and existing chat-settings route; opening a fold or reading status does not schedule AI or upload a profile. Updated install labels to MAO without changing manifest ID, icons or current UI. Android browser-generated system source label cannot be altered by the Service Worker; actual URL-free OS notification is a separate physical-device acceptance.
+- Node contracts: 211/211; build/post-build checks: 4/4. Chromium and WebKit actual conversation browser test passes all eight independently configurable patterns, real group identity, CSS import/export, seven screen widths, true timestamps and isolated unmodified default. R3 04 browser test passes actual selected-role status, no automatic role write, stale response suppression, explicit consent, receipt and route in both engines.
+- This is a functional capability matrix, not a claim to reproduce externally authored graphic assets exactly. No external images/styles copied. Alternative layouts beyond the defined anchors, and physical mobile installation/OS notifications, are not verified.

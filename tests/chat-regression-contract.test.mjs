@@ -2164,15 +2164,15 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
 // 2026-12-18: all bundled animal default avatars are removed; the only edit-page preset is plain gray.
 test('MAo uses the cat as its installed app icon and ships no bundled rabbit/cat avatar assets', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.name, 'MAo');
-  assert.equal(manifest.short_name, 'MAo');
+  assert.equal(manifest.name, 'MAO');
+  assert.equal(manifest.short_name, 'MAO');
   assert.ok(manifest.icons.every(icon => !icon.src.includes('mao-bunny')), 'official manifest icons must not reference the retired bunny');
   assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-192.png' && icon.sizes === '192x192' && icon.purpose === 'any'));
   assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-512.png' && icon.sizes === '512x512' && icon.purpose === 'any'));
   assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-maskable-512.png' && icon.sizes === '512x512' && icon.purpose === 'maskable'));
 
   assert.ok(homePage.includes('<title>MAo</title>'));
-  assert.match(homePage, /name="apple-mobile-web-app-title" content="MAo"/);
+  assert.match(homePage, /name="apple-mobile-web-app-title" content="MAO"/);
   assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-cat-192.png'));
 
   for (const asset of ['avatar-bunny.svg', 'avatar-cat.svg', 'avatar-cat-dark.svg', 'mao-bunny-192.png', 'mao-bunny-512.png']) {

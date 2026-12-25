@@ -1671,6 +1671,7 @@
         }
       }
     }
+    var intro=document.getElementById('cloudIntroStatus'),heading=document.getElementById('cloudIntroSummary');if(intro&&heading&&readDevice()){try{var ready=await getAutonomyReadiness();heading.textContent='关于云端推送 · '+(ready.qaPilotUsed?'单次试验已执行':ready.cloudRoleGenerationConfigured?'真实 AI 可测试':'后台 AI 尚未启用');intro.textContent=ready.qaPilotUsed?'单次真实试验已执行；常规后台生成尚未开放，请查看角色云端消息状态。':ready.cloudRoleGenerationConfigured?'真实云端模型可安排问候，设备是否收取以实际状态为准。':'当前云端生成尚未启用；固定通知不是角色 AI 消息。';}catch(_){heading.textContent='关于云端推送 · 后台 AI 状态待检查';intro.textContent='暂未读取实际云端配置，请检查连接。';}}
     setStatusText(status.message || '未连接');
     return status;
   }

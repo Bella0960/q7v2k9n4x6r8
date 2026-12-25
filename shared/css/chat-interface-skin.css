@@ -72,3 +72,14 @@
 #p-home[data-mao-ui-surface~="listFooterBg"] .music-bar,.skin-preview[data-mao-ui-surface~="listFooterBg"] .skin-preview-music{background-color:var(--mao-ui-surface-list-footer-bg)!important}
 #p-home[data-mao-ui-surface~="listFooterText"] :is(.music-bar .mb-name,.music-bar .mb-time,.lyric-float,.r21-desktop-return),.skin-preview[data-mao-ui-surface~="listFooterText"] .skin-preview-music{color:var(--mao-ui-surface-list-footer-text)!important}
 #p-home[data-mao-ui-surface~="listDividerColor"] :is(.conversation-list,.archive-swipe),.skin-preview[data-mao-ui-surface~="listDividerColor"] .skin-list-preview .conversation{border-color:var(--mao-ui-surface-list-divider-color)!important}
+
+/* Independent local artwork; background layers never intercept controls. */
+[data-mao-ui-art-headart] .chat-head,[data-mao-ui-art-composerart] .composer{position:relative;isolation:isolate}
+[data-mao-ui-art-headart] .chat-head::before,[data-mao-ui-art-composerart] .composer::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background-position:center;background-repeat:no-repeat}
+[data-mao-ui-art-headart] .chat-head::before{background-image:var(--mao-ui-art-headart);background-size:var(--mao-ui-surface-head-art-fit,cover);opacity:var(--mao-ui-surface-head-art-opacity,1)}
+[data-mao-ui-art-composerart] .composer::before{background-image:var(--mao-ui-art-composerart);background-size:var(--mao-ui-surface-composer-art-fit,cover);opacity:var(--mao-ui-surface-composer-art-opacity,1)}
+[data-mao-ui-art-inputart] :is(#messageInput,[data-mao-ui-input]){background-image:var(--mao-ui-art-inputart)!important;background-position:center;background-repeat:no-repeat;background-size:var(--mao-ui-surface-input-art-fit,cover)!important}
+[data-mao-ui-art-headart="repeat"] .chat-head::before,[data-mao-ui-art-composerart="repeat"] .composer::before,[data-mao-ui-art-inputart="repeat"] :is(#messageInput,[data-mao-ui-input]){background-repeat:repeat!important}
+/* Explicit preview ID keeps the image independent of the skin's input background shorthand. */
+#p-chat[data-mao-ui-art-inputart] #messageInput,#skinPreview[data-mao-ui-art-inputart] [data-mao-ui-input]{background-image:var(--mao-ui-art-inputart)!important;background-size:var(--mao-ui-surface-input-art-fit,cover)!important;background-position:center!important}
+#p-chat[data-mao-ui-art-inputart="repeat"] #messageInput,#skinPreview[data-mao-ui-art-inputart="repeat"] [data-mao-ui-input]{background-repeat:repeat!important}

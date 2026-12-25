@@ -157,7 +157,7 @@
   function apply(runtime) {
     var panel=document.getElementById('p-chat');if(!panel)return false;
     var scope=global.__MAO_ACCOUNT_SCOPE__,active=runtime&&typeof runtime.current==='function'?runtime.current():null;
-    if(!active||scope&&scope.ready!==true||!global.ChatBeauty||!global.ChatBeauty.getDefaults){lastSignature=null;setPanel(panel,{},false);global.MaoMessageCardStyle?.paint(document.documentElement,null);return false;}
+    if(!active||scope&&scope.ready!==true||!global.ChatBeauty||!global.ChatBeauty.getDefaults){lastSignature=null;setPanel(panel,{},false);global.MaoChatLayoutDetails?.apply(null,null);global.MaoMessageCardStyle?.paint(document.documentElement,null);return false;}
     var roleId=active.type==='role'?String(active.id):'';
     var typed=global.MaoBubbleStyle, globalRaw=readRaw(GLOBAL_KEY), roleRaw=roleId?readRaw(ROLE_PREFIX+roleId):null, typedRaw=typed?readRaw(typed.KEY):null;
     var signature=JSON.stringify([scope&&scope.accountId,active.type,active.id,globalRaw,roleRaw,typedRaw,global.MaoMessageCardStyle?readRaw(global.MaoMessageCardStyle.KEY):null]);
@@ -192,7 +192,7 @@
       ['myBubble','partnerBubble'].forEach(function(side){var position=normal[side+'AvatarPosition'];if(own(normalExplicit,side+'AvatarPosition')&&['top','bottom'].includes(position))values[(side==='myBubble'?'my':'other')+'-avatar-'+position]='1';});
       if(own(normalExplicit,'messageTimePosition')&&normal.messageTimePosition==='above'&&normal.messageTimeVisible!==false)values['time-above']='1';
     }
-    setPanel(panel,values,hasTyped);global.MaoMessageCardStyle?.paint(document.documentElement,active);return true;
+    setPanel(panel,values,hasTyped);global.MaoChatLayoutDetails?.apply(hasTyped?normal:null,active);global.MaoMessageCardStyle?.paint(document.documentElement,active);return true;
   }
   function install(runtime) {
     if(installed)return;installed=true;

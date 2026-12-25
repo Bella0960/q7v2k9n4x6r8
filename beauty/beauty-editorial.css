@@ -165,3 +165,5 @@ html[data-workbench-v2]{--mao-home-bar-bottom:calc(var(--wb-visible-gap,0px) + 3
 html[data-workbench-v2] body>.phone{position:fixed;inset:0;bottom:auto;height:var(--wb-visible-height,100vh)!important;min-height:0!important;max-height:none!important;margin:0 auto!important}
 html[data-workbench-v2] .vb-workbench-dock{flex:0 0 auto;padding-bottom:max(32px,calc(12px + env(safe-area-inset-bottom,0px)),calc(var(--maomao-home-indicator-comment-bottom,24px) + 8px))}
 }
+
+html[data-workbench-v2] .vb-layout-code{grid-column:1/-1;min-width:0}html[data-workbench-v2] .vb-layout-code summary{font:12px/1.5 var(--be-serif);color:#666;padding:8px 0}html[data-workbench-v2] .vb-layout-code textarea{width:100%;max-width:100%;min-height:108px;margin-top:6px;padding:10px;border:0;border-radius:9px;background:#eee;font:11px/1.6 var(--be-mono);resize:vertical;overflow-wrap:anywhere}html[data-workbench-v2] .vb-layout-code-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:7px}html[data-workbench-v2] .vb-layout-code-actions button{border:0;border-radius:8px;min-height:44px;background:#eee;color:#444;font:12px var(--be-serif)}

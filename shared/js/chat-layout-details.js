@@ -1,0 +1,74 @@
+/* Optional message layout choices. Never mutate message history or the signed
+ * original layout. Actual and preview consume the same choice vocabulary. */
+(function(g){'use strict';
+var sizes=(values,unit)=>Object.assign({original:'原样'},Object.fromEntries(values.map(n=>[String(n),String(n)+unit])));
+var spec=Object.freeze({
+ TextWeight:{label:'文字字重',choices:{original:'原样','300':'细','400':'常规','500':'中等','600':'半粗','700':'粗'}},
+ TextTracking:{label:'文字字距',choices:sizes([-1,-0.5,0,0.5,1,1.5,2,3],'px')},
+ PadHorizontal:{label:'气泡左右内边距',choices:sizes([0,2,4,6,8,10,12,14,16,18,20,24,28],'px')},
+ PadVertical:{label:'气泡上下内边距',choices:sizes([0,2,4,6,8,10,12,14,16,18,20,24],'px')},
+ PortraitSize:{label:'单侧头像大小',choices:sizes([20,24,28,32,36,40,44,48,56,64],'px')},
+ NameAlign:{label:'昵称对齐',choices:{original:'原样',left:'靠左',center:'居中',right:'靠右'}},
+ TimeAlign:{label:'时间对齐',choices:{original:'原样',left:'靠左',center:'居中',right:'靠右'}},
+ GroupMode:{label:'连续消息',choices:{original:'原样',group:'同一人连续合组'}},
+ AvatarDisplay:{label:'头像出现频率',choices:{original:'原样',each:'每条',first:'每组首条',last:'每组末条',hide:'不显示'}},
+ AvatarShape:{label:'头像外形',choices:{original:'原样',circle:'圆形',square:'正方形',rounded:'圆角方形'}},
+ EdgeMode:{label:'边框绘制',choices:{original:'完整边框',bottom:'仅下边线',top:'仅上边线',left:'仅左边线',right:'仅右边线',none:'不显示边框'}},
+ Material:{label:'气泡材质',choices:{original:'原样',outline:'透明线框',glass:'轻玻璃高光'}},
+ TailDisplay:{label:'尾巴出现频率',choices:{original:'原样',each:'每条',first:'每组首条',last:'每组末条',hide:'无尾巴'}},
+ NameFrequency:{label:'昵称显示频率',choices:{original:'原样',each:'每条',first:'每组首条',last:'每组末条'}},
+ NamePlacement:{label:'昵称位置',choices:{original:'原样',above:'气泡上方',inside:'气泡内部',avatar:'头像旁',below:'气泡下方',hide:'不显示（单聊）'}},
+ TimePlacement:{label:'时间位置',choices:{original:'原样',above:'气泡上方',below:'气泡下方',inner:'气泡内侧旁',avatar:'头像下方',hide:'不显示'}},
+ TimeFrequency:{label:'时间显示频率',choices:{original:'原样',each:'每条',first:'每组首条',last:'每组末条'}},
+ TimeFormat:{label:'时间格式',choices:{original:'原样',minutes:'14:32',seconds:'14:32:08',date:'10/24 14:32',local12:'下午 2:32'}},
+ GroupGap:{label:'组内间距',range:[0,18],fallback:4},
+ NameSize:{label:'昵称字号',range:[8,18],fallback:11},
+ NameColor:{label:'昵称颜色',color:true,fallback:'#777777'},
+ TimeFontSize:{label:'时间字号',range:[8,16],fallback:9},
+ TimeFontColor:{label:'时间颜色',color:true,fallback:'#999999'}
+});
+var setting=null,ownerKey=null;
+function parseTime(m){if(!m?.beautyTimestamp)return null;var t=new Date(m.beautyTimestamp);return Number.isFinite(t.getTime())?t:null;}
+function plain(m){return m&&(!m.type||m.type==='text')&&!m._streaming&&m.from&&typeof m.text==='string';}
+function speaker(m,group){if(m.from==='me')return 'me';if(!group)return 'them';return m.speakerId?'them:'+m.speakerId:null;}
+function adjacent(a,b,group){if(!plain(a)||!plain(b)||a.quote||b.quote||a.translation||b.translation)return false;var s=speaker(a,group),t=speaker(b,group),d=parseTime(a),e=parseTime(b);return !!s&&s===t&&!!d&&!!e&&e-d>=0&&e-d<=300000;}
+function active(v,p){return (typeof v[p+'Badge']==='string'&&!!v[p+'Badge'].trim())||Object.keys(spec).some(k=>spec[k].choices&&v[p+k]&&v[p+k]!=='original');}
+function read(v,p,k){return v[p+k]??(spec[k].choices?'original':spec[k].fallback);}
+function matches(freq,first,last){return freq==='hide'?false:freq==='first'?first:freq==='last'?last:true;}
+function format(t,mode){var h=t.getHours(),min=String(t.getMinutes()).padStart(2,'0'),hour=String(h).padStart(2,'0');if(mode==='local12')return (h>=12?'下午 ':'上午 ')+(h%12||12)+':'+min;if(mode==='date')return (t.getMonth()+1)+'/'+t.getDate()+' '+hour+':'+min;return hour+':'+min+(mode==='seconds'||mode==='original'?':'+String(t.getSeconds()).padStart(2,'0'):'');}
+function reset(row){if(!row)return;row.querySelectorAll('[data-ml-created]').forEach(n=>n.remove());Array.from(row.attributes).forEach(a=>{if(a.name.startsWith('data-ml-'))row.removeAttribute(a.name)});for(const prop of ['--ml-gap','--ml-name-size','--ml-name-color','--ml-time-size','--ml-time-color','--ml-badge-x','--ml-badge-y','--ml-badge-size','--ml-badge-color','--ml-font-weight','--ml-letter-spacing','--ml-pad-x','--ml-pad-y','--ml-avatar-size'])row.style.removeProperty(prop);}
+function makeLabel(text,cls){var el=document.createElement('span');el.className=cls;el.setAttribute('data-ml-created','');el.textContent=text;return el;}
+function paint(row,m,v,p,{first=true,last=true,group=false,preview=false}={}){
+ reset(row);if(!plain(m)||!active(v,p))return;var bubble=row.querySelector(preview?'.vbp-bubble':':scope > [data-mao-text-bubble]');if(!bubble)return;
+ row.dataset.ml='1';var vars={TextWeight:['--ml-font-weight',''],TextTracking:['--ml-letter-spacing','px'],PadHorizontal:['--ml-pad-x','px'],PadVertical:['--ml-pad-y','px'],PortraitSize:['--ml-avatar-size','px']};for(const k of Object.keys(vars)){var v0=read(v,p,k);if(v0!=='original')row.style.setProperty(vars[k][0],v0+vars[k][1]);}if(!first)row.dataset.mlJoined='1';if(!last)row.dataset.mlContinues='1';
+ if(read(v,p,'GroupMode')==='group'&&!first)row.dataset.mlCompact='1';row.style.setProperty('--ml-gap',read(v,p,'GroupGap')+'px');
+ var shape=read(v,p,'AvatarShape'),edge=read(v,p,'EdgeMode'),material=read(v,p,'Material');if(shape!=='original')row.dataset.mlShape=shape;if(edge!=='original')row.dataset.mlEdge=edge;if(material!=='original')row.dataset.mlMaterial=material;
+ var avatar=read(v,p,'AvatarDisplay');if(!matches(avatar,first,last))row.dataset.mlAvatarHidden='1';if(avatar==='hide')row.dataset.mlAvatarNone='1';
+ if(!matches(read(v,p,'TailDisplay'),first,last))row.dataset.mlTailHidden='1';
+ var nameMode=read(v,p,'NamePlacement'),name=m.senderName||m.name;
+ // A group speaker's real identity remains visible even when no portrait or
+ // custom name is requested. Never use invented metadata.
+ if(group&&nameMode==='hide')nameMode='above';
+ if(nameMode!=='original'&&nameMode!=='hide'&&name&&matches(read(v,p,'NameFrequency'),first,last)){var label=makeLabel(name,'ml-name');var align=read(v,p,'NameAlign');if(align!=='original'){label.style.textAlign=align;label.style.alignSelf=align==='left'?'flex-start':align==='right'?'flex-end':'center';}row.dataset.mlName=nameMode;row.style.setProperty('--ml-name-size',read(v,p,'NameSize')+'px');row.style.setProperty('--ml-name-color',read(v,p,'NameColor'));if(nameMode==='inside'){label.setAttribute('aria-hidden','true');bubble.prepend(label);}else if(preview)bubble.parentNode.insertBefore(label,nameMode==='below'?bubble.nextSibling:bubble);else row.insertBefore(label,nameMode==='below'?bubble.nextSibling:bubble);}
+ else if(nameMode!=='original'&&name)row.dataset.mlName='hide';
+ var badge=v[p+'Badge'];if(!preview&&typeof badge==='string'&&badge.trim()){var a=v[p+'BadgeAnchor']||'avatar',el=makeLabel(badge,'ml-badge');el.setAttribute('aria-label','自定义装饰文字：'+badge);el.dataset.mlBadgeAnchor=a;row.style.setProperty('--ml-badge-x',(v[p+'BadgeX']??6)+'px');row.style.setProperty('--ml-badge-y',(v[p+'BadgeY']??-2)+'px');row.style.setProperty('--ml-badge-size',(v[p+'BadgeSize']??7)+'px');row.style.setProperty('--ml-badge-color',v[p+'BadgeColor']||'#999999');if(a==='avatar'){var av=row.querySelector('.chat-avatar-mini');if(av&&!row.dataset.mlAvatarHidden)av.append(el);else row.insertBefore(el,bubble);}else bubble.append(el);}
+ var timeMode=read(v,p,'TimePlacement'),frequency=read(v,p,'TimeFrequency'),fmt=read(v,p,'TimeFormat');
+ if(timeMode!=='original'||frequency!=='original'||fmt!=='original'){
+  // Keep actual status/failure markers untouched. Only replace the cosmetic
+  // recorded clock, never a transaction or a fabricated read receipt.
+  row.dataset.mlOwnTime='1';var recorded=parseTime(m);if(recorded&&timeMode!=='hide'&&matches(frequency,first,last)){
+   var el=document.createElement('time');el.className='ml-time';el.setAttribute('data-ml-created','');el.dateTime=recorded.toISOString();el.textContent=format(recorded,fmt);var align=read(v,p,'TimeAlign');if(align!=='original'){el.style.textAlign=align;el.style.alignSelf=align==='left'?'flex-start':align==='right'?'flex-end':'center';}row.dataset.mlTime=timeMode==='original'?'below':timeMode;row.style.setProperty('--ml-time-size',read(v,p,'TimeFontSize')+'px');row.style.setProperty('--ml-time-color',read(v,p,'TimeFontColor'));if(preview&&timeMode==='avatar'&&!row.dataset.mlAvatarHidden)row.append(el);else if(preview)bubble.parentNode.insertBefore(el,timeMode==='above'?bubble:bubble.nextSibling);else row.insertBefore(el,timeMode==='above'?bubble:bubble.nextSibling);
+  }
+  if(!preview&&m.meta&&/^\s*(?:\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2})\s*$/.test(m.meta))row.dataset.mlMetaClock='1';
+ }
+}
+function updateRows(rows,list,group){if(!setting)return;var c=g.MaoV21Chat?.current?.();if(c&&ownerKey!==JSON.stringify([c.type,c.id]))return;var selected=new Set();for(const row of rows||[]){if(!row?.matches?.('.msg[data-archive-message]'))continue;selected.add(row);if(row.previousElementSibling?.matches('.msg[data-archive-message]'))selected.add(row.previousElementSibling);if(row.nextElementSibling?.matches('.msg[data-archive-message]'))selected.add(row.nextElementSibling);}
+ for(const row of selected){var i=Number(row.dataset.archiveMessage),m=list[i];if(!m)continue;var p=m.from==='me'?'myBubble':'partnerBubble',enabled=active(setting,p);if(!enabled){if(row.dataset.ml)reset(row);continue;}var prior=row.previousElementSibling,after=row.nextElementSibling,first=!(Number(prior?.dataset.archiveMessage)===i-1&&adjacent(list[i-1],m,group)),last=!(Number(after?.dataset.archiveMessage)===i+1&&adjacent(m,list[i+1],group));paint(row,m,setting,p,{first,last,group});}
+}
+function apply(v,identity){var panel=document.getElementById('p-chat'),stream=document.getElementById('chatStream');if(!panel||!stream)return;var state=g.__MAO_V21_R21_STATE__,list=state?.messages?.[state.contact]||[],group=identity?.type==='group',next=v&&(active(v,'myBubble')||active(v,'partnerBubble'))?v:null;setting=next;ownerKey=identity?JSON.stringify([identity.type,identity.id]):null;if(!next){if(panel.hasAttribute('data-ml-enabled')){stream.querySelectorAll('[data-ml]').forEach(reset);panel.removeAttribute('data-ml-enabled');}return;}panel.dataset.mlEnabled='1';updateRows(stream.children,list,group);}
+function preview(root,v){var rows=Array.from(root.querySelectorAll('.vbp-row'));rows.forEach((row,i)=>{var mine=row.classList.contains('me'),p=mine?'myBubble':'partnerBubble';var before=rows[i-1],after=rows[i+1];var same=x=>x&&x.classList.contains('me')===mine;paint(row,{from:mine?'me':'them',type:'text',name:mine?'我的昵称':'角色昵称',text:row.querySelector('.vbp-bubble').textContent,beautyTimestamp:'2026-10-24T14:32:08'},v,p,{first:!same(before),last:!same(after),preview:true});});}
+function codeName(side,key){return '--mao-layout-'+(side==='myBubble'?'my':'partner')+'-'+key.replace(/[A-Z]/g,(c,i)=>(i?'-':'')+c.toLowerCase());}
+function exportCode(v){var rows=[];for(const side of ['myBubble','partnerBubble'])for(const key of Object.keys(spec))rows.push(codeName(side,key)+': '+read(v,side,key)+';');return ':root {\n  '+rows.join('\n  ')+'\n}';}
+function importCode(source){if(typeof source!=='string'||source.length>8192)return null;var t=source.trim(),outer=/^:root\s*\{([\s\S]*)\}$/.exec(t);if(outer)t=outer[1];if(/[{}]/.test(t))return null;var out={},names={};for(const side of ['myBubble','partnerBubble'])for(const key of Object.keys(spec))names[codeName(side,key)]={side,key};for(const line of t.split(';')){if(!line.trim())continue;var decl=/^\s*(--mao-layout-[a-z-]+)\s*:\s*([^;]+?)\s*$/.exec(line);if(!decl||!names[decl[1]])return null;var {side,key}=names[decl[1]],field=side+key,s=spec[key],v=decl[2];if(Object.hasOwn(out,field))return null;if(s.choices){if(!Object.hasOwn(s.choices,v))return null;}else if(s.range){if(!/^\d{1,2}(?:px)?$/.test(v))return null;v=parseInt(v,10);if(v<s.range[0]||v>s.range[1])return null;}else if(!/^#[0-9a-f]{6}$/i.test(v))return null;out[field]=v;}return Object.keys(out).length?out:null;}
+g.MaoChatLayoutDetails=Object.freeze({spec,adjacent,format,active,apply,updateRows,preview,exportCode,importCode});
+})(typeof window==='undefined'?globalThis:window);
