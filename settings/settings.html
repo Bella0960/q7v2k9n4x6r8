@@ -386,7 +386,9 @@ function openConfirm(title,copy){($('confirmTitle')||{}).textContent=title;($('c
 function startBackup(){const btn=$('backupBtn'),prog=$('backupProgress'),fill=$('backupFill');if(btn.textContent!=='[ BACKUP ]')return;btn.textContent='[ PREPARING... ]';btn.classList.remove('highlight');btn.classList.add('off');prog.classList.add('active');let p=0;const timer=setInterval(()=>{p=Math.min(100,p+Math.random()*18+6);fill.style.width=p+'%';if(p===100){clearInterval(timer);btn.textContent='[ PREVIEW READY ]';btn.classList.remove('off');btn.classList.add('highlight');toast('仅演示备份流程，未导出真实项目数据');setTimeout(()=>{prog.classList.remove('active');fill.style.width='0%';btn.textContent='[ BACKUP ]'},2200)}},280)}
 function openCode(){openModal($('codeOverlay'))}
 function closeCode(){closeModal($('codeOverlay'));toast('CSS 内容保留在预览文件中，未注入项目')}
-setInterval(()=>{if(!opened||currentIdx!==12||document.hidden)return;const cpu=Math.floor(Math.random()*20)+5,ram=Math.floor(Math.random()*50)+130,thr=Math.floor(Math.random()*10)+4;($('cpuVal')||{}).textContent=cpu+'%';($('cpuFill')||{style:{}}).style.width=cpu+'%';($('ramVal')||{}).textContent=ram+'M';($('ramFill')||{style:{}}).style.width=ram/400*100+'%';($('thrVal')||{}).textContent=String(thr).padStart(2,'0');($('thrFill')||{style:{}}).style.width=thr/20*100+'%'},2000);
+// Signed V9 diagnostics render in the shadow page; the retired preview meter has no DOM here.
+// Keep the legacy preview behavior only in a document that actually provides those six controls.
+if(['cpuVal','cpuFill','ramVal','ramFill','thrVal','thrFill'].every(id=>$(id)))setInterval(()=>{if(!opened||currentIdx!==12||document.hidden)return;const cpu=Math.floor(Math.random()*20)+5,ram=Math.floor(Math.random()*50)+130,thr=Math.floor(Math.random()*10)+4;($('cpuVal')||{}).textContent=cpu+'%';($('cpuFill')||{style:{}}).style.width=cpu+'%';($('ramVal')||{}).textContent=ram+'M';($('ramFill')||{style:{}}).style.width=ram/400*100+'%';($('thrVal')||{}).textContent=String(thr).padStart(2,'0');($('thrFill')||{style:{}}).style.width=thr/20*100+'%'},2000);
 const STORAGE_KEY='system-terminal-preview-config-v3';
 function saveConfig(){const settings={};document.querySelectorAll('[data-setting]').forEach(el=>{settings[el.dataset.setting]={text:el.textContent,highlight:el.classList.contains('highlight'),off:el.classList.contains('off')}});const ranges={};document.querySelectorAll('.range-track').forEach(t=>ranges[t.dataset.key]=+t.dataset.value);const provider=$('currentApiName').textContent;apiDrafts[provider]=$('baseUrl').value;try{localStorage.setItem(STORAGE_KEY,JSON.stringify({settings,ranges,provider,apiDrafts,css:$('codeArea').value}));toast('预览设置已保存至本机浏览器')}catch{toast('本机存储不可用，设置未保存')}}
 function restoreConfig(){try{const s=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(!s)return;for(const el of document.querySelectorAll('[data-setting]')){const v=s.settings?.[el.dataset.setting];if(v&&typeof v.text==='string'){el.textContent=v.text;el.classList.toggle('highlight',!!v.highlight);el.classList.toggle('off',!!v.off)}}for(const t of document.querySelectorAll('.range-track'))if(Number.isFinite(s.ranges?.[t.dataset.key]))setRangeValue(t,s.ranges[t.dataset.key]);if(s.provider&&Object.hasOwn(urls,s.provider)){for(const name of Object.keys(urls))if(typeof s.apiDrafts?.[name]==='string')apiDrafts[name]=s.apiDrafts[name];document.querySelectorAll('.holo-item').forEach(i=>i.classList.toggle('active',i.dataset.api===s.provider));($('currentApiName')||{}).textContent=s.provider;($('baseUrl')||{}).value=apiDrafts[s.provider]??urls[s.provider]}if(typeof s.css==='string')($('codeArea')||{}).value=s.css}catch{}}
@@ -677,18 +679,22 @@ function toast(){return undefined;}
   let decorSuspended = false;
   function syncDecor() {
     const active=deck.classList.contains('active')&&!document.hidden&&!decorSuspended;
-    for(const [screen,host] of decorHosts)host.toggleAttribute('data-mao-decor-visible',!!(active&&decorVisible.get(screen)));
+    for(const [screen,host] of decorHosts){
+      // Old engines without IntersectionObserver still pause off-screen
+      // decorations. The existing native-scroll/Apple path keeps its
+      // intersection behavior, including the partially visible swipe slot.
+      const visible=!!(active&&(decorIO?decorVisible.get(screen):screens[currentIdx]===screen&&!screen.inert));
+      if(host.hasAttribute('data-mao-decor-visible')!==visible)host.toggleAttribute('data-mao-decor-visible',visible);
+    }
   }
   const decorIO=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
     for(const entry of entries)decorVisible.set(entry.target,entry.isIntersecting&&entry.intersectionRatio>0);
     syncDecor();
   },{root:deck,threshold:[0,.01]}):null;
-  if(decorIO){
-    new MutationObserver(syncDecor).observe(deck,{attributes:true,attributeFilter:['class']});
-    document.addEventListener('visibilitychange',syncDecor);
-    window.addEventListener('pagehide',()=>{decorSuspended=true;syncDecor()});
-    window.addEventListener('pageshow',()=>{decorSuspended=false;syncDecor()});
-  }
+  if(typeof MutationObserver==='function')new MutationObserver(syncDecor).observe(deck,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('visibilitychange',syncDecor);
+  window.addEventListener('pagehide',()=>{decorSuspended=true;syncDecor()});
+  window.addEventListener('pageshow',()=>{decorSuspended=false;syncDecor()});
   function createPageShell(key, p, host) {
     const root = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
@@ -696,10 +702,10 @@ function toast(){return undefined;}
     // Hide only the background guide in 02 AI & Connection on all browsers.
     // Keep the approved template, input borders and all controls intact.
     if (key === '02') style.textContent += '\n.rail{visibility:hidden}';
-    if(decorIO&&['02','03','04','10','12'].includes(key)){
+    if(['02','03','04','10','12'].includes(key)){
       style.textContent+='\n:host(:not([data-mao-decor-visible])) .snow i,:host(:not([data-mao-decor-visible])) .sound-mark.active i,:host(:not([data-mao-decor-visible])) .routing,:host(:not([data-mao-decor-visible])) .orbit .orbit-dash,:host(:not([data-mao-decor-visible])) .archive-glyph .dash{animation-play-state:paused!important}';
       const screen=host.closest('.screen');
-      if(screen){decorHosts.set(screen,host);decorIO.observe(screen);syncDecor();}
+      if(screen){decorHosts.set(screen,host);if(decorIO)decorIO.observe(screen);syncDecor();}
     }
     root.append(style);
     const wrap = document.createElement('div');
@@ -906,6 +912,7 @@ function toast(){return undefined;}
       orig(idx, animate);
       if (!Number.isInteger(idx) || idx < 0 || idx >= PAGE_COUNT) return;
       mountPage(PAGE_LABELS[idx]);
+      if (!decorIO) syncDecor();
       if (idx !== previous && PAGE_LABELS[idx] === '09') experienceRefresh.get(mounted.get('09'))?.();
       if (idx !== previous && PAGE_LABELS[idx] === '02') window.MAOMAO_V9_BRIDGE?.refreshProfile02?.(mounted.get('02'));
       if (iosDeck) {

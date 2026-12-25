@@ -1035,7 +1035,30 @@
         saveTimeChoice(id,'virtual',value);
       });
     }
+    // These two settings are consumed when building the next model request.
+    // Neither changes the currently rendered history or the active chat layout.
+    // Update the existing setting row and keep its drawer, focus and scroll state.
+    function saveRolePromptLimit(id, key, value) {
+      if (!currentRoleSettingOwner(id)) { closeOverlay(); return; }
+      var choices = key === 'contextCount' ? ['10 条','20 条','30 条','50 条'] :
+        ['最近 30 条记录','最近 100 条记录','全部记录'];
+      if (choices.indexOf(value) === -1) return;
+      var saved = r4SettingsRaw(id);
+      saved[key] = value;
+      if (!writeJSON(settingStorageKey(id), saved)) { toast('设置保存失败'); return; }
+      r4ApplyChatSettingSideEffects(id, key, value);
+      closeOverlay();
+      var label = key === 'contextCount' ? '上下文条数' : '记忆总结';
+      var row = Array.from(document.querySelectorAll('#p-chatSettings .setting-row')).find(function (item) {
+        return item.firstElementChild && item.firstElementChild.textContent === label;
+      });
+      if (row && row.querySelector('.value')) {
+        row.querySelector('.value').textContent = r4Choice(saved, key, choices[0]);
+      } else rerenderChatSettings();
+      try { window.dispatchEvent(new CustomEvent('mao:chat-setting-change', {detail:{id:id,key:key,value:value}})); } catch (_) {}
+    }
     window.v21R4Set = function (id, key, value) {
+      if (key === 'contextCount' || key === 'memorySummary') return saveRolePromptLimit(id, key, value);
       if(key==='timeAwareness'){
         if(!currentRoleSettingOwner(id) || !window.MaoChatTimeSettings) return;
         var config=window.MaoChatTimeSettings.read(id);
