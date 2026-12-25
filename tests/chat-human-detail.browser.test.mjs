@@ -60,9 +60,9 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    assert.ok(normal[0].innerVoice.includes('今天我很平静'));
    const setThought=async(want)=>{
     await page.locator('#p-chat header button').filter({hasText:'[ MENU ]'}).click();
-    const folder=page.locator('#p-chatSettings .folder').filter({has:page.locator('.folder-head').filter({hasText:'消息偏好'})});
+    const header=page.locator('#p-chatSettings .folder-head').filter({hasText:'消息偏好'});
     const control=page.locator('#p-chatSettings .setting-row').filter({hasText:'角色思考'});
-    if(!await control.isVisible())await page.locator('#p-chatSettings .folder-head').filter({hasText:'消息偏好'}).click();
+    if(!await header.evaluate(el=>el.parentElement.classList.contains('open')))await header.click();
     await control.waitFor({state:'visible'});
     const on=(await control.innerText()).includes('[ ON ]');
     if(on!==want)await control.click();
@@ -72,7 +72,7 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    };
    await setThought(true);
    assert.equal(await page.evaluate(()=>window.MaoV21Chat.chatSettings('other_human').roleThoughtDisplay),false);
-   const withThought=await send(ROLE,'想我了吗','当然想你。\\n[心声:我其实一直在等她。]',1);
+   const withThought=await send(ROLE,'想我了吗','当然想你。\n[心声:我其实一直在等她。]',1);
    assert.equal(withThought[0].roleThoughtDisplay,true);
    assert.ok(prompts.at(-1).includes('可折叠的角色内心独白'));
    const thought=page.locator('#chatStream details.mao-role-thought');
