@@ -48,7 +48,8 @@
   archetypes=archetypes.concat(everydayTraits);
   var worlds = [
     {era:'现代都市',species:'人类',jobs:['书店店主','建筑设计师','医生','摄影师','花艺师','律师','编辑','音乐制作人','咖啡师','研究员','便利店店员','行政文员','实习设计师','研究生','护士','小学教师','厨师','烘焙师','宠物美容师','维修技师','程序员','平面设计师','社区志愿者','社工','物流专员','快递员','公交司机','健身教练','面包店店员','宠物店店员','超市理货员','图书管理员','会计助理','客服专员','家装工人','理发师','园艺师','甜品师','餐厅服务员','测试工程师','手工艺人','翻译','独立插画师','电影放映员','社区图书馆员','电子维修员','房产经纪人','活动执行','咖啡店兼职店员','仓储管理员']},
-    {era:'架空古代',species:'人类',jobs:['游医','将军','女官','书院先生','画师','镖师','古籍修复师','商行掌柜']},
+    {era:'架空古代',species:'人类',jobs:['游医','将军','女官','书院先生','画师','镖师','古籍修复师','商行掌柜','书生','状元','翰林','御史','谋士','幕僚','太医','捕快','仵作','侍卫','剑客','江湖侠客','镖局少东家','琴师','制香师','绣坊掌柜','茶楼掌柜','客栈主人','书坊主人','药铺掌柜','酒肆掌柜','织工','匠人','花农','船夫','渔人','驿卒','马商','说书人','乐师','戏班班主','世家子弟','侯府少主','边关守将','军师','县令','寺庙居士','隐士','猎户','长街小贩','点心铺伙计','商队领头人','行脚僧','账房先生']},
+    {era:'修仙仙侠',species:'人类',jobs:['剑修','医修','丹修','符修','阵修','器修','音修','体修','御兽修士','灵植师','散修','宗门弟子','外门执事','内门弟子','亲传弟子','宗门长老','仙门少主','剑宗首席','秘境向导','炼丹师','炼器师','阵法师','符箓师','藏经阁守卷人','仙市掌柜','灵药商人','占卜师','守山人','云游道士','魔修','妖修渡引人','灵兽饲养人','秘境采药人','凡间药师','仙舟船主','灵矿匠人','问道学徒','执法堂弟子','护送灵材的镖师','遗迹拓印师','灵膳师','仙门客卿']},
     {era:'东方幻想',species:'狐族',jobs:['药师','山野旅人','藏书人','灵植师','云游术师']},
     {era:'东方幻想',species:'龙族',jobs:['山海守护者','人间花店店主','古物收藏家','占星师']},
     {era:'西方奇幻',species:'精灵',jobs:['森林引路人','魔法学院教师','星象研究者','游吟诗人']},
@@ -64,6 +65,48 @@
   var uncommonFates = ['一直保留着不属于这个时代的记忆碎片','曾立下只允许履行一次的古老约定','偶然发现祖辈留下的第二份人生记录','拥有一幅描绘尚未发生之事的画','一封信改变了原本确定的命运'];
   var ordinaryObjects=['一张咖啡店收据','一副旧耳机','一本随身笔记本','一只帆布袋','一枚公交卡套','一把折叠伞'];
   var ordinaryFates=['刚搬到新的街区','正在准备换一份工作','刚结束一段忙碌的生活','打算周末去附近走走','正在学习一项新的爱好','每天通勤经过同一个路口'];
+  var ancientTraits = [
+    {trait:'温润有礼',hidden:'案头常留一卷未抄完的诗书',quote:'今日得闲，可愿同饮一盏茶？'},
+    {trait:'沉稳守信',hidden:'从不忘记与故人定下的约期',quote:'既已应下，便不会失约。'},
+    {trait:'清正持重',hidden:'独处时喜欢临帖静心',quote:'不必拘礼，坐下慢慢说。'},
+    {trait:'坦荡洒脱',hidden:'路过旧城总会停下片刻',quote:'山高路远，何妨结伴同行。'},
+    {trait:'清冷寡言',hidden:'悄悄记得他人随口提过的小事',quote:'夜深了，添件衣裳罢。'},
+    {trait:'心思细密',hidden:'收着一叠未曾送出的书信',quote:'这桩事，容我再想想。'},
+    {trait:'快意直爽',hidden:'看见小摊上的新鲜物件便走不动路',quote:'走，我请你吃一碗热汤。'},
+    {trait:'谨慎慢热',hidden:'熟悉之后意外健谈',quote:'初次相逢，还未请教名姓。'},
+    {trait:'从容幽默',hidden:'下棋总会故意留一线生机',quote:'且慢，这一局还未分胜负。'},
+    {trait:'认真执拗',hidden:'愿为一件小事反复琢磨到天明',quote:'既要做，便不妨做好些。'},
+    {trait:'温厚踏实',hidden:'习惯将余钱换作米粮分给邻里',quote:'天色尚早，先用了饭再走。'},
+    {trait:'机敏独立',hidden:'偶尔会对着旧地图想念远方',quote:'今日市集热闹，要不要去看看？'}
+  ];
+  var cultivationTraits = [
+    {trait:'心性澄明',hidden:'修行之外爱在山间听雨',quote:'道途漫长，不必急于一时。'},
+    {trait:'冷静自持',hidden:'每逢雪日仍会去山门看一眼',quote:'雾重，且在此歇片刻。'},
+    {trait:'洒脱不羁',hidden:'在意故友远胜法宝与名声',quote:'山外还有山，可愿同行？'},
+    {trait:'勤勉踏实',hidden:'把练习记录得比宗门课业还仔细',quote:'先将基础练好，余事慢慢来。'},
+    {trait:'温柔谨慎',hidden:'替受伤灵兽留着一处安静的窝',quote:'莫怕，我先看看你的伤。'},
+    {trait:'深藏不露',hidden:'不愿提及自己过去的师门',quote:'此间因果，未到该说的时候。'},
+    {trait:'明快好奇',hidden:'爱收集各地仙市稀奇的小玩意儿',quote:'你瞧，这块灵石纹路真特别。'},
+    {trait:'志向坚定',hidden:'不喜争名，却对一门技艺格外认真',quote:'此道虽难，我尚想再试一次。'},
+    {trait:'外冷内热',hidden:'经常悄悄补上同门缺少的丹药',quote:'这枚丹药你先留着。'},
+    {trait:'率真机灵',hidden:'罚抄门规时喜欢画小小的山水',quote:'今日课业已毕，去坊市逛逛？'},
+    {trait:'孤高清正',hidden:'对凡间的寻常烟火颇有留恋',quote:'修行不必忘却人间。'},
+    {trait:'平和自在',hidden:'比起争斗更爱照料山间灵植',quote:'等这株花开，再启程也不迟。'}
+  ];
+  var ancientObjects=['一枚刻着旧姓的玉佩','半卷未抄完的书册','一支乌木发簪','一方旧砚','一枚青铜令牌','一封封蜡书信','一把折扇','一枚平安香囊','一卷残缺的山水图','一只素笺信封','一串旧钱','一只磨亮的竹笛','一枚棋子','一本药方手札','一卷旧城地图','一只青瓷茶盏'];
+  var ancientFates=['新近受命往一座陌生州城','童年居住的旧宅即将易主','想查明一封家书的真正来处','在一次赶集途中遇见了旧友','受故人之托护送一件遗物','正准备赴京应试或办事','在陌生小城暂住一段时日','得知故乡将举办一场灯会','为兑现旧约踏上旅途','多年来一直守着一间旧铺','旧日师友传来久违的消息','一场偶然邂逅让原本平淡的日子发生变化'];
+  var ancientRareFates=['一封没有署名的旧诏书牵出多年前的家事','友人遗下的半张舆图藏着未赴的约','多年未解的一局棋忽有了新的线索','一桩旧案让不同的人再度相遇'];
+  var cultivationObjects=['一块带有裂纹的玉简','一枚尚未认主的剑穗','一只装着灵种的锦囊','一枚描着云纹的令牌','一张残缺的符箓','一只青玉药瓶','一块温润的灵石','一卷失传的阵图','一支刻字的竹笛','一本旧炼丹札记','一盏未点燃的灵灯','一块封存记忆的玉佩','一册山门旧录','一只灵兽铃铛','一枚秘境通行木牌','一只装着灵茶的瓷盒'];
+  var cultivationFates=['刚结束一次闭关，准备返回山门','在仙市寻找一剂罕见的灵药','受师门之托历练下山','即将参加宗门的入门试炼','打算前往一处新开的秘境','在凡间暂住以体悟人情','为一位故友寻找失散的灵兽','正研习一门迟迟未能入门的术法','离开熟悉的宗门独自云游','想修复一件师友留下的旧法器','来到山脚小镇寻找落脚之处','正在照料一株迟迟不肯开花的灵植'];
+  var cultivationRareFates=['旧玉简指向一处失传的洞府','一次梦境让沉寂多年的师门往事重新浮起','偶然获得一段未能读完的上古传承','旧剑的灵纹与失散故友留下的印记一致'];
+  function historicalTheme(world) {
+    if (world.era === '架空古代') return {traits:ancientTraits,objects:ancientObjects,fates:ancientFates,rare:ancientRareFates,choices:['留在故城','远赴新城']};
+    if (world.era === '修仙仙侠') return {traits:cultivationTraits,objects:cultivationObjects,fates:cultivationFates,rare:cultivationRareFates,choices:['留在山间修习','下山游历']};
+    return null;
+  }
+  function jobsForWorld(world, gender) {
+    return world.era === '架空古代' && gender === '男' ? world.jobs.filter(function(job){return job !== '女官';}) : world.jobs;
+  }
   var styles = ['普通相遇','普通相遇','普通相遇','普通相遇','普通相遇','普通相遇','蒙面档案','以物识人','命运分支','性格盲测'];
   var PREFERENCES_KEY = 'maomao_encounter_preferences_v1';
 
@@ -346,7 +389,13 @@
     return null;
   }
   function chooseWorld(preferences) {
-    if (!preferences.world || preferences.world === '全部') return random(100)<76?worlds[0]:pick(worlds.slice(1));
+    if (!preferences.world || preferences.world === '全部') {
+      var roll=random(100);
+      if (roll<76) return worlds[0];
+      if (roll<84) return worlds.find(function(w){return w.era==='架空古代';});
+      if (roll<92) return worlds.find(function(w){return w.era==='修仙仙侠';});
+      return pick(worlds.filter(function(w){return w!==worlds[0]&&!historicalTheme(w);}));
+    }
     var options = worlds.filter(function(w) {
       return !preferences.world || preferences.world === '全部' || w.era === preferences.world;
     });
@@ -373,28 +422,30 @@
     var gender = prefs.gender === '男' || prefs.gender === '女' ? prefs.gender : (random(2) === 0 ? '男' : '女');
     var name = chooseName(w, reserved.value, gender);
     if (!name) return fail('可用姓名不足，稍后再试');
-    var everyday=w===worlds[0];
-    var a = everyday&&random(100)<65?pick(everydayTraits):pick(archetypes);
+    var everyday=w===worlds[0], historical=historicalTheme(w);
+    var traitPool=historical?historical.traits:archetypes;
+    var a = historical?pick(traitPool):everyday&&random(100)<65?pick(everydayTraits):pick(archetypes);
     if (saved.length && prefs.similarity === '多来喜欢的类型' && random(100) < 65) {
       var liked = pick(saved);
-      var matched = archetypes.find(function(x) { return x.trait === liked.trait; });
+      var matched = traitPool.find(function(x) { return x.trait === liked.trait; });
       if (matched) a = matched;
     }
     if (saved.length && prefs.similarity === '尽量探索不同类型' && random(100) < 65) {
       var traits = new Set(saved.map(function(x) { return x.trait; }));
-      var alternatives = archetypes.filter(function(x) { return !traits.has(x.trait); });
+      var alternatives = traitPool.filter(function(x) { return !traits.has(x.trait); });
       if (alternatives.length) a = pick(alternatives);
     }
     var age = w.species === '人类' ? (random(100)<(everyday?88:65)?21+random(15):36+random(20)) : (w.species === '仿生人' ? 23 + random(20) : 80 + random(1800));
+    if (historical) age=21+random(19);
     var type = prefs.type === '普通相遇' ? '普通相遇' : (styles.indexOf(prefs.type) >= 0 ? prefs.type : pick(styles));
     var rarity = random(100) < 8 ? '特别邂逅' : '普通';
     var card = {
       id:'enc_' + Date.now().toString(36) + '_' + random(99999999).toString(36),
-      name:name, gender:gender, age:age, species:w.species, era:w.era, job:pick(w.jobs),
+      name:name, gender:gender, age:age, species:w.species, era:w.era, job:pick(jobsForWorld(w,gender)),
       relationVibe:pick(['年上感','年下感','同龄感','自由发展']),
       trait:a.trait, contrast:a.hidden, quote:a.quote,
-      object:pick(everyday?ordinaryObjects:secrets), fate:everyday?pick(ordinaryFates):(rarity === '特别邂逅' ? pick(uncommonFates) : pick(fates)), type:type, rarity:rarity, generationProfile:'expanded-v2',
-      choices:['留在熟悉的地方','踏上一段未知旅程'],
+      object:pick(historical?historical.objects:everyday?ordinaryObjects:secrets), fate:historical?pick(rarity==='特别邂逅'?historical.rare:historical.fates):everyday?pick(ordinaryFates):(rarity === '特别邂逅' ? pick(uncommonFates) : pick(fates)), type:type, rarity:rarity, generationProfile:historical?'historical-v3':'expanded-v2',
+      choices:historical?historical.choices.slice():['留在熟悉的地方','踏上一段未知旅程'],
       selectedChoice:'', createdAt:Date.now(), schemaVersion:1
     };
     var protectedIdentity = { id:card.id, createdAt:card.createdAt, schemaVersion:card.schemaVersion };
@@ -571,7 +622,7 @@
         item.jobs.indexOf(card.job) !== -1;
     });
     if (!world) return [];
-    var jobs=!card.generationProfile&&world===worlds[0]&&world.jobs.slice(0,10).includes(card.job)?world.jobs.slice(0,10):world.jobs;
+    var jobs=card.generationProfile==='historical-v3'?jobsForWorld(world,card.gender):world.era==='架空古代'&&world.jobs.slice(0,8).includes(card.job)?world.jobs.slice(0,8):!card.generationProfile&&world===worlds[0]&&world.jobs.slice(0,10).includes(card.job)?world.jobs.slice(0,10):world.jobs;
     var others = jobs.filter(function(job) { return job !== card.job; });
     if (others.length < 2) return [];
     var seed = card.id + ':object';
@@ -589,6 +640,10 @@
   function getBlindOptions(card) {
     if (!card || typeof card.trait !== 'string' || !card.trait.trim()) return [];
     var pool=!card.generationProfile&&archetypes.slice(0,12).some(function(item){return item.trait===card.trait;})?archetypes.slice(0,12):archetypes;
+    if(card.generationProfile==='historical-v3'){
+      var historical=historicalTheme(card);
+      if(historical)pool=historical.traits;
+    }
     var others = pool.map(function(item) { return item.trait; })
       .filter(function(trait) { return trait !== card.trait; });
     if (others.length < 2) return [];
@@ -609,6 +664,10 @@
     var era = String(card.era || '这个世界');
     var job = String(card.job || '旅人');
     var object = String(card.object || '一件旧物');
+    if(card.generationProfile==='historical-v3'){
+      if(era==='架空古代')return choice===card.choices[0]?name+'留在故城。暮色渐起，街巷人来人往，'+job+'的寻常日子因「'+object+'」添了一桩往事。':name+'辞别故城，沿驿道踏上新的旅程。那件「'+object+'」随身而行，等待一次不期而至的相遇。';
+      if(era==='修仙仙侠')return choice===card.choices[0]?name+'留在山间，日复一日修习。晨雾散去，'+job+'的案前，那件「'+object+'」似乎藏着尚未参透的因缘。':name+'离开山间，踏入烟火人间。随身的「'+object+'」还藏着一段因缘，而前路尚未写定。';
+    }
     if (choice === card.choices[0]) {
       return '在' + era + '，' + name + '选择守住熟悉的生活。作为' + job +
         '，TA 从「' + object + '」发现了一条牵动往事的线索。';
@@ -634,12 +693,41 @@
       '【生活线索】作为' + card.job + '，有自己的工作节奏与私下习惯；重要物件「' + card.object + '」牵连着过去的经历。'
     ].join('\n');
   }
+  // A role expansion is a draft only. Never evaluate model output or replace original facts.
+  function parsePersonaExpansion(raw) {
+    var text=String(raw||'').trim().slice(0,16000);
+    if(!text)return null;
+    var cleaned=text.replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'').trim();
+    var obj=null;
+    if(cleaned[0]==='{'){
+      try{obj=JSON.parse(cleaned);}catch(_){return null;}
+      if(!obj||Array.isArray(obj)||typeof obj.persona!=='string'||!obj.persona.trim())return null;
+      return {persona:obj.persona.trim().slice(0,12000),tone:typeof obj.tone==='string'?obj.tone.trim().slice(0,1200):'',appearance:typeof obj.appearance==='string'?obj.appearance.trim().slice(0,1600):''};
+    }
+    if(cleaned[0]==='[')return null;
+    return {persona:text,tone:'',appearance:''};
+  }
+  function mergePersonaExpansion(current, draft, basisQuote, unchanged) {
+    function append(value,extra){
+      value=String(value||'');extra=String(extra||'').trim();
+      if(!extra||value.includes(extra))return value;
+      return value?value+'\n\n'+extra:extra;
+    }
+    var base=current||{}, flags=unchanged||{};
+    var tone=String(base.tone||''),appearance=String(base.appearance||'');
+    var onlyOriginalQuote=!!basisQuote&&tone.trim()===String(basisQuote).trim();
+    return {
+      persona:append(base.persona,draft.persona),
+      tone:flags.tone===false||(!onlyOriginalQuote&&tone.trim())?tone:append(tone,draft.tone),
+      appearance:flags.appearance===false||appearance.trim()?appearance:draft.appearance||''
+    };
+  }
   global.MAOMAOEncounter = Object.freeze({
     version:2, generate:generate, getCandidates:getCandidates, saveCandidate:saveCandidate,
     removeCandidate:removeCandidate, saveCandidateSafe:saveCandidateSafe,
     removeCandidateSafe:removeCandidateSafe, updateCandidateStoryChoiceSafe:updateCandidateStoryChoiceSafe,
     getPreferences:getPreferences, savePreferences:savePreferences,
-    formatBrief:formatBrief, storyOpening:storyOpening, getBlindOptions:getBlindOptions,
+    formatBrief:formatBrief, storyOpening:storyOpening, parsePersonaExpansion:parsePersonaExpansion, mergePersonaExpansion:mergePersonaExpansion, getBlindOptions:getBlindOptions,
     getObjectOptions:getObjectOptions, getMaskedClues:getMaskedClues,
     getEncounteredRoles:getEncounteredRoles, getReunionScenes:getReunionScenes, normalizeName:normalizeName,
     checkAccountScope:checkAccountScope, verifyLiveAccountContext:verifyLiveAccountContext,

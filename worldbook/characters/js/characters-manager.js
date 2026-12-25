@@ -1178,21 +1178,6 @@ function renderRoleProfile() {
                 setAvatarLibraryStatus('设置未保存成功，原有选项没有变化。', 'error');
             }
         }
-        if (action === 'avatar-autonomy') {
-            const active = getActiveProfileRole();
-            const enabled = !!active && active.avatarAutonomyEnabled !== false;
-            const saved = saveActiveRoleMutation(function (target) {
-                target.avatarAutonomyEnabled = !enabled;
-            });
-            if (saved) {
-                renderRoleProfile();
-                setAvatarLibraryStatus(enabled
-                    ? '已关闭 TA 的自主换头像，原头像与收藏没有变化。'
-                    : '已允许 TA 自主从自己的头像收藏中选择。', 'success');
-            } else {
-                setAvatarLibraryStatus('设置未保存成功，原有选项没有变化。', 'error');
-            }
-        }
         if (action === 'basic') openMainRoleEditor(false);
         if (action === 'tone') openMainRoleEditor(true);
         if (action === 'relationships') showAppView('relationshipView');
@@ -1946,6 +1931,8 @@ function handleSaveRole() {
                 version: 1, sourceCandidateId: card.id, createdAt: card.createdAt || Date.now(),
                 linkedAt: new Date().toISOString(),
                 gender: card.gender || '', species: card.species || '', era: card.era || '', job: card.job || '',
+                ...(Number.isFinite(card.age) && card.age > 0 ? { age: card.age } : {}),
+                quote: card.quote || '', generationProfile: card.generationProfile || '',
                 relationVibe: card.relationVibe || '',
                 trait: card.trait || '', contrast: card.contrast || '',
                 object: card.object || '', fate: card.selectedChoice || card.fate || '',
@@ -2444,11 +2431,13 @@ document.getElementById('btnExpandEncounterPersona').addEventListener('click', a
         setSaveStatus('只支持对「邂逅」创建的人物进行 AI 完善。', 'error');
         return;
     }
+    let sourceCard = editingSavedEncounter ? savedRole.encounterOrigin : null;
     if (activeEncounterDraftId) {
         const candidates = window.MAOMAOEncounter && window.MAOMAOEncounter.getCandidates();
-        if (!candidates || !candidates.ok || !candidates.value.some(function (c) {
+        sourceCard = candidates && candidates.ok && candidates.value.find(function (c) {
             return c.id === activeEncounterDraftId;
-        })) {
+        });
+        if (!sourceCard) {
             setSaveStatus('这张候选卡不再存在，未调用 API。请返回邂逅核实收藏。', 'error');
             return;
         }
@@ -2472,6 +2461,9 @@ document.getElementById('btnExpandEncounterPersona').addEventListener('click', a
     const targetRoleId = editorRoleId;
     const personaEl = document.getElementById('editRolePersona');
     const sourceText = personaEl.value;
+    const toneEl = document.getElementById('editRoleTone');
+    const appearanceEl = document.getElementById('editRoleAppearance');
+    const sourceTone = toneEl.value, sourceAppearance = appearanceEl.value;
     const roleName = document.getElementById('editRoleName').value.trim();
     button.disabled = true;
     button.textContent = '正在确认账号…';
@@ -2494,13 +2486,13 @@ document.getElementById('btnExpandEncounterPersona').addEventListener('click', a
         button.textContent = 'AI 正在完善人设…';
         setSaveStatus('正在调用你配置的 API（只请求一次），当前人设已保留。', 'info');
         const result = await window.PhoneAPI.complete({
-            system: '你是一位擅长原创人物设定的中文编辑。请在不改变提供的姓名、种族、时代、职业、核心性格、重要物件和命运线索的前提下，把短卡扩展为完整、具体、逻辑自洽的人设。组织成自然段落与清晰小节，约 1000 至 1600 中文字。包括成长经历、职业日常、外在与内在性格反差、说话习惯、重要关系、兴趣、目标、弱点与只供创作者查看的隐藏秘密。给人物真实平凡的生活细节，避免空泛标签、公式化人物、重复修饰，不要捏造已有用户聊天经历。不得输出格式之外的说明。',
-            user: '以下为本项目用户主动收藏的人物短卡，请依据其内容扩写，不要换人设。\n角色姓名：' + roleName + '\n' + sourceText,
+            system: '你是一位原创人物设定编辑。基于已有档案补充新细节，不改姓名、年龄、性别、种族、时代、职业、核心性格、重要物件与命运线索，不虚构用户已经经历的聊天或生活事件。严格贴合角色世界观：古言避免现代职业和用语，仙侠尊重宗门、修行与既有身份，现代采用真实生活细节。返回一个 JSON 对象，persona 为约 800 至 1400 中文字的补充正文（成长经历、家庭与社交关系、职业/修行日常、习惯、兴趣、目标、弱点与秘密；不重复原短卡），tone 为具体说话节奏、称呼、措辞、情绪变化及一两句原创示例，appearance 为固定的外貌设定建议（不得与已有外貌冲突）。这些是可编辑的虚构设定草稿，不是已经发生的事实。不要输出 Markdown 或其他说明。',
+            user: '角色姓名：' + roleName + '\n原始人物身份（不可擅自改动）：\n' + ['age','gender','species','era','job','trait','contrast','object','originalFate','fate','storyChoice','quote'].map(function(key){return sourceCard && sourceCard[key]!=null?key+'：'+String(sourceCard[key]):'';}).filter(Boolean).join('\n') + '\n当前人设：\n' + sourceText + '\n当前聊天语气：' + sourceTone + '\n当前固定外貌：' + sourceAppearance,
             temperature: 0.85,
             timeoutMs: 45000
         });
-        const expanded = String(result || '').trim();
-        if (!expanded) throw new Error('API 返回空内容，已保留原始短卡');
+        const expanded = window.MAOMAOEncounter.parsePersonaExpansion(result);
+        if (!expanded) throw new Error('API 返回空内容或格式异常，已保留原始短卡');
         // 即使服务商截断了较短的付费返回，也保留可用文字，不强迫二次付费。
         // 用户在网络请求期间修改的内容不应被无声覆盖。
         if (draftId !== activeEncounterDraftId ||
@@ -2509,21 +2501,32 @@ document.getElementById('btnExpandEncounterPersona').addEventListener('click', a
             setSaveStatus('页面已切换，生成结果未覆盖当前角色。', 'error');
             return;
         }
+        const currentAccess=window.MAOMAOEncounter.checkAccountScope();
+        if(!currentAccess.ok||currentAccess.value.id!==access.value.id){
+            setSaveStatus('账号已变化，生成结果未写入当前账号。','error');
+            return;
+        }
         const nameChanged = document.getElementById('editRoleName').value.trim() !== roleName;
         if ((personaEl.value !== sourceText || nameChanged) &&
-            !confirm('生成期间你修改了姓名或人设。要将这份 AI 草稿应用到当前编辑内容吗？')) {
+            !confirm('生成期间你修改了姓名或人设。要在当前内容后追加 AI 草稿吗？原文不会被覆盖。')) {
             setSaveStatus('保留了你手动编辑的人设，未应用 AI 草稿。', 'info');
             return;
         }
-        personaEl.value = expanded;
+        const merged=window.MAOMAOEncounter.mergePersonaExpansion(
+            {persona:personaEl.value,tone:toneEl.value,appearance:appearanceEl.value},
+            expanded,sourceCard && sourceCard.quote,
+            {tone:toneEl.value===sourceTone,appearance:appearanceEl.value===sourceAppearance});
+        personaEl.value=merged.persona;
+        toneEl.value=merged.tone;
+        appearanceEl.value=merged.appearance;
         const draftSaved = persistEditorDraft(true);
         if (!draftSaved) {
             setSaveStatus('AI 内容已留在编辑框，但存储失败。请立即复制这份内容，清理空间后再保存。', 'error');
             return;
         }
-        setSaveStatus(expanded.length < 150
+        setSaveStatus(expanded.persona.length < 150
             ? 'API 返回内容较短，已存为可编辑草稿；不会自动再次扣费。'
-            : 'AI 人设草稿已暂存，请检查并点击「保存设定」。', 'success');
+            : 'AI 人设、语气与外貌草稿已暂存；已有设定保留，请检查并点击「保存设定」。', 'success');
     } catch (error) {
         setSaveStatus('AI 完善未成功：' + (error && error.message ? error.message : '请求异常') + '。原有人设仍保留。', 'error');
     } finally {
@@ -2869,7 +2872,7 @@ function openEncounterCandidateFromQuery() {
     document.getElementById('editRoleName').value = candidate.name || '';
     document.getElementById('editRolePersona').value = window.MAOMAOEncounter.formatBrief(candidate);
     document.getElementById('editRoleTone').value = candidate.quote || '';
-    document.getElementById('editRoleStyleKeywords').value = [candidate.trait,candidate.species,candidate.era].join(', ');
+    document.getElementById('editRoleStyleKeywords').value = ''; // 人物身份不是绘画风格；保留真实人设而不误填生图关键词。
     editorOriginalState = captureEditorState();
     editorReturnView = 'listView';
     // 有同一候选的历史草稿时先询问恢复，不可提前用新卡片模板覆盖原文。
