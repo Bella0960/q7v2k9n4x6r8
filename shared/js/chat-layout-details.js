@@ -21,6 +21,7 @@ var spec=Object.freeze({
  ContourOuterWidth:{label:'外描边粗细 (px)',range:[1,4],fallback:1},
  ContourInnerWidth:{label:'内描边粗细 (px)',range:[1,4],fallback:1},
  ContourGap:{label:'内外线间隙 (px)',range:[0,5],fallback:2},
+ ContourSheen:{label:'清玻璃高光 (%)',range:[0,100],fallback:0},
  TailDisplay:{label:'尾巴出现频率',choices:{original:'原样',each:'每条',first:'每组首条',last:'每组末条',hide:'无尾巴'}},
  NameFrequency:{label:'昵称显示频率',choices:{original:'原样',each:'每条',first:'每组首条',last:'每组末条'}},
  NamePlacement:{label:'昵称位置',choices:{original:'原样',above:'气泡上方',inside:'气泡内部',avatar:'头像旁',below:'气泡下方',hide:'不显示（单聊）'}},
@@ -46,8 +47,19 @@ function format(t,mode){var h=t.getHours(),min=String(t.getMinutes()).padStart(2
 /* Draw the body and attached tail as one closed path. The fill is painted
    once, so translucent edges do not stack at the join. Both strokes are
    independent inset paths. Geometry is bounded to the mounted bubble. */
-var contourMap=new Map(),contourObserver=null,SVG='http://www.w3.org/2000/svg';
+var contourMap=new Map(),contourObserver=null,contourSerial=0,SVG='http://www.w3.org/2000/svg';
 function bounded(n,min,max,fallback){n=Number(n);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;}
+// Lightweight transparent reflection; no backdrop filter, no external SVG or
+// actual device refraction. The center has less pigment than the upper rim.
+function contourGlassStops(bg,opacity,strength){
+ var a=bounded(opacity,0,1,0),s=bounded(strength,0,100,0)/100;
+ return [{at:0,color:'#FFFFFF',opacity:Math.min(.8,a*(.85+s*.75))},
+  {at:.13,color:'#FFFFFF',opacity:a*(.5+s*.3)},
+  {at:.30,color:bg,opacity:a*(.75-s*.18)},
+  {at:.62,color:bg,opacity:a*(.58-s*.28)},
+  {at:.86,color:bg,opacity:a*(.7-s*.15)},
+  {at:1,color:'#FFFFFF',opacity:a*(.65+s*.3)}];
+}
 function contourPath(w,h,rad,tail,mine,inset){
  var x=inset,y=inset,r=w-inset,b=h-inset,ww=r-x,hh=b-y;if(ww<=2||hh<=2)return '';
  var max=Math.min(ww,hh)/2,rs=rad.map(a=>bounded(Number(a)-inset,0,max,0));
@@ -66,7 +78,7 @@ function contourPath(w,h,rad,tail,mine,inset){
  }
  return 'M '+(x+tl)+' '+y+' H '+(r-tr)+' Q '+r+' '+y+' '+r+' '+(y+tr)+(mine?tailEdge(y+tr,b-br,r,true,true):'')+' V '+(b-br)+' Q '+r+' '+b+' '+(r-br)+' '+b+' H '+(x+bl)+' Q '+x+' '+b+' '+x+' '+(b-bl)+(!mine?tailEdge(y+tl,b-bl,x,false,false):'')+' V '+(y+tl)+' Q '+x+' '+y+' '+(x+tl)+' '+y+' Z';
 }
-function dropContour(bubble){if(!bubble)return;var c=contourMap.get(bubble);if(c){if(contourObserver)contourObserver.unobserve(bubble);contourMap.delete(bubble);c.svg.remove();}bubble.removeAttribute('data-ml-contour');}
+function dropContour(bubble){if(!bubble)return;var c=contourMap.get(bubble);if(c){if(contourObserver)contourObserver.unobserve(bubble);contourMap.delete(bubble);c.svg.remove();}bubble.removeAttribute('data-ml-contour');bubble.removeAttribute('data-ml-glass');}
 function pruneContours(){for(const [b,c] of contourMap)if(!b.isConnected||!c.svg.isConnected)dropContour(b);}
 function drawContour(b,c){
  if(!b.isConnected||!c.svg.isConnected)return;var w=b.offsetWidth,h=b.offsetHeight;if(w<8||h<8){b.removeAttribute('data-ml-contour');return;}
@@ -80,17 +92,21 @@ function drawContour(b,c){
  c.svg.style.left=-pad+'px';c.svg.style.top=-pad+'px';
  c.outer.setAttribute('d',outerD);
  var bg=String(v[p+'Bg']||'#FFFFFF'),alpha=read(v,p,'Material')==='outline'||b.hasAttribute('data-mao-layer-active')?0:bounded(v[p+'Opacity'],0,100,100)/100;
- c.outer.setAttribute('fill',/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(bg)?bg:'#FFFFFF');c.outer.setAttribute('fill-opacity',String(alpha));
+ bg=/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(bg)?bg:'#FFFFFF';
+ var sheen=read(v,p,'ContourSheen'),glass=read(v,p,'Material')==='glass'&&sheen>0&&alpha>0;
+ if(glass){var stops=contourGlassStops(bg,alpha,sheen);stops.forEach((stop,i)=>{var el=c.gradient.children[i];el.setAttribute('offset',String(stop.at));el.setAttribute('stop-color',stop.color);el.setAttribute('stop-opacity',String(stop.opacity));});c.outer.setAttribute('fill','url(#'+c.gradient.id+')');c.outer.setAttribute('fill-opacity','1');b.setAttribute('data-ml-glass','1');}
+ else{c.outer.setAttribute('fill',bg);c.outer.setAttribute('fill-opacity',String(alpha));b.removeAttribute('data-ml-glass');}
  c.outer.setAttribute('stroke',read(v,p,'ContourOuterColor'));c.outer.setAttribute('stroke-width',String(outer));
  c.inner.setAttribute('d',mode==='double'?innerD:'');c.inner.setAttribute('stroke',read(v,p,'ContourInnerColor'));c.inner.setAttribute('stroke-width',String(inner));c.inner.style.display=mode==='double'&&innerD?'':'none';
  b.setAttribute('data-ml-contour','1');
 }
 function mountContour(b,v,p,tail){
  dropContour(b);var mode=read(v,p,'ContourMode');if(mode==='original')return;
- var svg=document.createElementNS(SVG,'svg'),outer=document.createElementNS(SVG,'path'),inner=document.createElementNS(SVG,'path');
- svg.classList.add('ml-contour-svg');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('data-ml-created','');svg.append(outer,inner);
+ var svg=document.createElementNS(SVG,'svg'),outer=document.createElementNS(SVG,'path'),inner=document.createElementNS(SVG,'path'),defs=document.createElementNS(SVG,'defs'),gradient=document.createElementNS(SVG,'linearGradient');
+ gradient.id='mao-contour-glass-'+(++contourSerial);gradient.setAttribute('x1','0');gradient.setAttribute('y1','0');gradient.setAttribute('x2','0.18');gradient.setAttribute('y2','1');for(var i=0;i<6;i++)gradient.append(document.createElementNS(SVG,'stop'));defs.append(gradient);outer.setAttribute('data-ml-contour-fill','');
+ svg.classList.add('ml-contour-svg');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('data-ml-created','');svg.append(defs,outer,inner);
  for(const path of [outer,inner]){path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');}inner.setAttribute('fill','none');
- b.prepend(svg);var c={svg,outer,inner,values:v,side:p,tail};contourMap.set(b,c);drawContour(b,c);
+ b.prepend(svg);var c={svg,outer,inner,gradient,values:v,side:p,tail};contourMap.set(b,c);drawContour(b,c);
  if(typeof ResizeObserver==='function'){if(!contourObserver)contourObserver=new ResizeObserver(entries=>{pruneContours();for(const e of entries){var c=contourMap.get(e.target);if(c)drawContour(e.target,c);}});contourObserver.observe(b);}
 }
 g.addEventListener?.('pagehide',()=>{if(contourObserver)contourObserver.disconnect();contourObserver=null;for(const b of Array.from(contourMap.keys()))dropContour(b);});
@@ -129,5 +145,5 @@ function preview(root,v){pruneContours();var rows=Array.from(root.querySelectorA
 function codeName(side,key){return '--mao-layout-'+(side==='myBubble'?'my':'partner')+'-'+key.replace(/[A-Z]/g,(c,i)=>(i?'-':'')+c.toLowerCase());}
 function exportCode(v){var rows=[];for(const side of ['myBubble','partnerBubble'])for(const key of Object.keys(spec))rows.push(codeName(side,key)+': '+read(v,side,key)+';');return ':root {\n  '+rows.join('\n  ')+'\n}';}
 function importCode(source){if(typeof source!=='string'||source.length>8192)return null;var t=source.trim(),outer=/^:root\s*\{([\s\S]*)\}$/.exec(t);if(outer)t=outer[1];if(/[{}]/.test(t))return null;var out={},names={};for(const side of ['myBubble','partnerBubble'])for(const key of Object.keys(spec))names[codeName(side,key)]={side,key};for(const line of t.split(';')){if(!line.trim())continue;var decl=/^\s*(--mao-layout-[a-z-]+)\s*:\s*([^;]+?)\s*$/.exec(line);if(!decl||!names[decl[1]])return null;var {side,key}=names[decl[1]],field=side+key,s=spec[key],v=decl[2];if(Object.hasOwn(out,field))return null;if(s.choices){if(!Object.hasOwn(s.choices,v))return null;}else if(s.range){if(!/^\d{1,2}(?:px)?$/.test(v))return null;v=parseInt(v,10);if(v<s.range[0]||v>s.range[1])return null;}else if(!/^#[0-9a-f]{6}$/i.test(v))return null;out[field]=v;}return Object.keys(out).length?out:null;}
-g.MaoChatLayoutDetails=Object.freeze({spec,adjacent,format,active,apply,updateRows,preview,exportCode,importCode,contourPath,paintContourSample:function(b,v,p){pruneContours();if(b&&v&&(p==='myBubble'||p==='partnerBubble'))mountContour(b,v,p,true);}});
+g.MaoChatLayoutDetails=Object.freeze({spec,adjacent,format,active,apply,updateRows,preview,exportCode,importCode,contourPath,contourGlassStops,paintContourSample:function(b,v,p){pruneContours();if(b&&v&&(p==='myBubble'||p==='partnerBubble'))mountContour(b,v,p,true);}});
 })(typeof window==='undefined'?globalThis:window);
