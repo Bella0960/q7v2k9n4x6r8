@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>创作者资源库</title>
+<link rel="stylesheet" href="creator-market.css">
+<script defer src="../shared/js/chat-bubble-optin.js"></script>
+<script defer src="../shared/js/theme-studio-runtime.js"></script>
+<script defer src="../shared/js/creator-market-schema.js"></script>
+<script defer src="../shared/js/phone/phone_storage.js"></script>
+<script defer src="../shared/js/message-card-style.js"></script>
+<script defer src="../shared/js/beauty-css-live.js"></script>
+<script defer src="../shared/js/phone/storage/media-repository.js"></script>
+<script defer src="../shared/js/custom-desktop-widgets.js"></script>
+<script defer src="../shared/js/theme-package-desktop-assets.js"></script>
+<script defer src="../shared/js/theme-package-font.js"></script>
+<script defer src="../shared/js/chat-interface-skin.js"></script>
+<script defer src="../shared/js/theme-package.js"></script>
+<script defer src="../shared/js/creator-market-media.js"></script>
+<script defer src="../shared/js/creator-market-media-client.js"></script>
+<script defer src="creator-market.js"></script>
+</head>
+<body>
+<main class="market-shell">
+<header class="market-top">
+<a class="back" href="theme-store.html" aria-label="返回主题商城">返回</a>
+<h1>创作者资源库</h1>
+<button id="publishOpen" type="button" hidden>发布</button>
+</header>
+<section class="market-intro">
+<p>创作者自愿分享的作品，审核后可供成员使用。</p><span class="small-label">仅限内测</span>
+</section>
+<section id="marketGate" class="notice" role="status">正在确认内测权限…</section>
+<div id="marketContent" hidden>
+<nav class="market-views" aria-label="资源库栏目">
+<button type="button" data-view="items" aria-pressed="true">精选</button><button type="button" data-view="favorites" aria-pressed="false">收藏</button><button type="button" data-view="mine" aria-pressed="false">我的发布</button><button id="reviewTab" type="button" data-view="review" aria-pressed="false" hidden>审核</button>
+</nav>
+<div class="market-categories" aria-label="资源分类">
+<button data-category="all" aria-pressed="true">全部</button><button data-category="theme" aria-pressed="false">主题包</button><button data-category="bubble" aria-pressed="false">气泡</button><button data-category="worldbook" aria-pressed="false">世界书</button><button data-category="persona" aria-pressed="false">人设</button><button id="categorySticker" disabled data-category="sticker" aria-pressed="false">表情包<span id="stickerSoon" class="soon-label">未开放</span></button>
+</div>
+<section class="market-section">
+<div class="section-head"><h2 id="marketSectionTitle">最新作品</h2><button id="reload" class="subtle" type="button">刷新</button></div>
+<p id="marketStatus" class="market-status" aria-live="polite"></p>
+<div id="marketList" class="market-list" aria-live="polite"></div>
+<button type="button" id="nextPage" class="outline" hidden>查看更多</button>
+</section>
+<details id="membership" class="admin-fold" hidden>
+<summary>内测成员管理 <span>仅创始人</span></summary>
+<p>最多10位（含创始人）。仅手动授权已登录内测站的账号；移除立即撤下该作者公开资源。</p>
+<label for="memberId">现有内测账号编号</label><input id="memberId" autocomplete="off" placeholder="MAO-…">
+<div class="row-actions"><button type="button" id="memberGrant">添加指定成员</button><button type="button" id="memberRefresh" class="subtle">刷新名单</button></div>
+<ul id="memberList"></ul>
+</details>
+<details id="releaseNote" class="quiet-fold">
+<summary>当前共享范围与授权</summary>
+<p>主题包、聊天气泡、关键词纯文本世界书、人设可提交审核。<span id='mediaRangeNote'>带图主题与表情包暂未开放。</span> 不会上传聊天记录、真实联系人、账号配置或整个备份文件。仅明确选取并预览后的资源可以提交。</p>
+<p>作者必须拥有分享权，并明确同意其他内测成员在本项目内复制和使用。撤回后不再提供新下载，但已经依法获得的本机副本不自动删除。发现侵权、隐私或不当内容，可举报并由创始人处理。</p>
+</details>
+</div>
+</main>
+<dialog id="marketDetail" aria-labelledby="detailTitle">
+<div class="dialog-top"><h2 id="detailTitle"></h2><button type="button" id="detailClose" class="subtle">关闭</button></div>
+<div id="detailBody"></div><p id="detailStatus" aria-live="polite" class="market-status"></p>
+</dialog>
+<dialog id="publishDialog" aria-labelledby="publishTitle">
+<div class="dialog-top"><h2 id="publishTitle">分享我的作品</h2><button type="button" id="publishClose" class="subtle">关闭</button></div>
+<form id="publishForm">
+<p>选择具体作品、检查完整预览，再决定是否提交。提交后仅你和审核者可见。</p>
+<label for="publishCategory">资源类型</label><select id="publishCategory"><option value="theme">主题包</option><option value="bubble">聊天气泡</option><option value="worldbook">世界书 · 素材纯文本</option><option value="persona">人设 · 纯文本</option><option value="sticker" id="publishStickerOption" disabled>表情包 · 静态PNG</option></select>
+<label for="publishName">作品名称</label><input id="publishName" maxlength="48" required autocomplete="off">
+<label for="publishAuthor">公开署名（不使用登录账号）</label><input id="publishAuthor" maxlength="24" required autocomplete="off">
+<label for="publishDesc">作品介绍（可选）</label><textarea id="publishDesc" maxlength="180" rows="2"></textarea>
+<details id="selectFold" class="form-fold" open><summary id="sourceSummary">从本机选择具体作品</summary><p>只有你明确点击读取后才显示符合该类型的名称。选择后内容仅在本机预览。</p>
+<button type="button" id="selectLocal">读取可选项目</button><select id="localList" hidden aria-label="选择本机作品"></select><button disabled type="button" id="localUse">放入预览</button><p id="localStatus" class="market-status"></p>
+</details>
+<details id="payloadFold" class="form-fold"><summary>手动编辑或读取 JSON 文件</summary><p id="formatHint"></p><label for="publishFile">选择纯样式 / 文本 JSON（仅本机读取）</label><input id="publishFile" type="file" accept=".json,application/json">
+<label for="publishPayload">将公开的参数或文本（JSON）</label><textarea id="publishPayload" rows="6" spellcheck="false" autocapitalize="off" required></textarea></details>
+<p id="selectionStatus" class="market-status" aria-live="polite"></p><button type="button" id="previewCheck" class="outline preview-check">校验并预览</button><p class="market-status" id="publishStatus" aria-live="polite"></p><div id="publishPreview" hidden></div>
+<label class="agreement"><input id="publishConsent" type="checkbox" required disabled><span>我具有该资源的原创或合法分享权限，已检查预览不含私密信息，明确同意审核和现有内测成员复制使用；不宣称或扩大第三方授权。</span></label>
+<button type="submit" class="primary" id="publishSubmit" disabled>提交审核</button>
+</form>
+</dialog>
+</body></html>

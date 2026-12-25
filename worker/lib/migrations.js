@@ -1,3 +1,5 @@
+import { VERSION as CREATOR_MARKET_MEDIA_VERSION, SQL as CREATOR_MARKET_MEDIA_SQL } from '../migrations/0024_creator_market_media.js';
+import { VERSION as CREATOR_MARKET_VERSION, SQL as CREATOR_MARKET_SQL } from '../migrations/0023_creator_market.js';
 import { VERSION as FOREIGN_VOICE_LICENSE_VERSION, SQL as FOREIGN_VOICE_LICENSE_SQL } from '../migrations/0022_foreign_voice_license.js';
 import { VERSION as DAILY_POLICY_VERSION, SQL as DAILY_POLICY_SQL } from '../migrations/0021_cloud_role_daily_policy.js';
 import { VERSION as CLOUD_VERSION, SQL as CLOUD_SQL } from '../migrations/0020_cloud_role_context.js';
@@ -47,7 +49,9 @@ export const MIGRATIONS = [
   { version: SOCIAL_PUSH_VERSION, sql: SOCIAL_PUSH_SQL },
   { version: CLOUD_VERSION, sql: CLOUD_SQL },
   { version: DAILY_POLICY_VERSION, sql: DAILY_POLICY_SQL },
-  { version: FOREIGN_VOICE_LICENSE_VERSION, sql: FOREIGN_VOICE_LICENSE_SQL }
+  { version: FOREIGN_VOICE_LICENSE_VERSION, sql: FOREIGN_VOICE_LICENSE_SQL },
+  { version: CREATOR_MARKET_VERSION, sql: CREATOR_MARKET_SQL },
+  { version: CREATOR_MARKET_MEDIA_VERSION, sql: CREATOR_MARKET_MEDIA_SQL }
 ];
 
 /** 以单引号感知的方式拆分多条语句，避免把字符串里的分号切坏。 */
@@ -78,7 +82,8 @@ export function runtimeMigrations(env = {}) {
   // 0018_mao_social_encrypted, 0019_mao_social_push_consent form the social block.
   // 0017_mao_email_verification and 0020_cloud_role_context are always included.
   const socialVersions = /^(0018_mao_social|0019_mao_social_push_consent)/;
-  return social ? MIGRATIONS : MIGRATIONS.filter(m => !socialVersions.test(m.version));
+  const market = env.MAO_IDENTITY_MODE === 'delegated_preview' && env.MAO_QA_CREATOR_MARKET_ENABLED === 'true' && env.MAO_IDENTITY_AUTHORITY_MODE === 'existing_worker' && env.MAO_QA_AUTHORITY_WORKER === 'maomao-identity-core' && /^MAO-[A-Z0-9]{12,24}$/.test(String(env.MAO_EXPECTED_FOUNDER_ID || ''));
+  return MIGRATIONS.filter(m => (social || !socialVersions.test(m.version)) && (market || ![CREATOR_MARKET_VERSION,CREATOR_MARKET_MEDIA_VERSION].includes(m.version)));
 }
 
 export function applyMigrations(exec, now = Date.now(), transaction = null, migrations = MIGRATIONS) {

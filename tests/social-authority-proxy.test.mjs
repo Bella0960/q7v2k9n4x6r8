@@ -48,12 +48,17 @@ function setup(){
 // MAO_IDENTITY_MODE !== 'delegated_preview' AND MAO_SOCIAL_ENABLED === 'true'.
 // 0017 is email verification (always included), 0020 is cloud role context (always included).
 test('delegated QA and ordinary runtime cannot initialize 0018–0019 even with old gateway social flags',()=>{
- // With delegated_preview OR default empty env, social block (0018+0019) is excluded.
- // 20 total migrations minus 2 social = 18.
- assert.equal(runtimeMigrations({MAO_IDENTITY_MODE:'delegated_preview',MAO_SOCIAL_ENABLED:'true'}).length,MIGRATIONS.length-2);
- assert.equal(runtimeMigrations({}).length,MIGRATIONS.length-2);
- // With local identity and social enabled, all 20 migrations apply.
- assert.equal(runtimeMigrations({MAO_IDENTITY_MODE:'local',MAO_SOCIAL_ENABLED:'true'}).length,MIGRATIONS.length);
+ // Explicit schema identity, not a count that goes stale with each new
+ // isolated product migration. Gateway/ordinary mode must omit BOTH social
+ // migrations and BOTH QA-only creator market migrations, preserving all others.
+ const social=['0018_mao_social_encrypted','0019_mao_social_push_consent'];
+ const market=['0023_creator_market','0024_creator_market_media'];
+ const expected=MIGRATIONS.map(m=>m.version).filter(v=>![...social,...market].includes(v));
+ assert.deepEqual(runtimeMigrations({MAO_IDENTITY_MODE:'delegated_preview',MAO_SOCIAL_ENABLED:'true'}).map(m=>m.version),expected);
+ assert.deepEqual(runtimeMigrations({}).map(m=>m.version),expected);
+ // With local identity/social explicitly enabled the old social block is
+ // preserved, but the two new QA-only marketplace migrations remain excluded.
+ assert.deepEqual(runtimeMigrations({MAO_IDENTITY_MODE:'local',MAO_SOCIAL_ENABLED:'true'}).map(m=>m.version),MIGRATIONS.map(m=>m.version).filter(v=>!market.includes(v)));
 });
 test('real SQLite authority: consent, founder approval, encrypted message, removal and revoked peer',async()=>{
  const s=setup();try{
