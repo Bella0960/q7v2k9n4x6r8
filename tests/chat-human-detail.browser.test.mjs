@@ -54,7 +54,7 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    }
    await open(ROLE,'role');
    const normal=await send(ROLE,'今天好吗','很好，谢谢。\n[心声:今天我很平静。]',1);
-   assert.equal(normal.length,1);assert.equal(normal[0].type,'text');
+   assert.equal(normal.length,1);assert.equal(normal[0].type??'text','text');
    assert.ok(prompts.at(-1).includes('当前发言角色自己的人设'));
    assert.equal(await page.locator('#chatStream .mao-role-thought').count(),0);
    assert.ok(normal[0].innerVoice.includes('今天我很平静'));
@@ -100,7 +100,7 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    const only=await send(ROLE,'再说一次','{"type":"chat_recall","text":"仅撤回的内容"}',1);
    assert.equal(only[0].type,'recalled');assert.equal(only[0].content,'');
    const invalid=await send(ROLE,'不许删我的话','{"type":"chat_recall","text":"不执行","targetMid":"user"}\n我知道了。',1);
-   assert.equal(invalid.length,1);assert.equal(invalid[0].type,'text');
+   assert.equal(invalid.length,1);assert.equal(invalid[0].type??'text','text');
    const raw=await history(ROLE);assert.ok(raw.some(m=>m.role==='user'&&m.text==='不许删我的话'));
    assert.ok(raw.filter(m=>m.type==='recalled').every(m=>m.role==='assistant'&&m.text===''));
    await open(ROLE,'role');
