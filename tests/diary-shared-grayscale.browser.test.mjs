@@ -30,11 +30,11 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('diary
   await diary.reload();await diary.waitForFunction(()=>document.querySelector('#p-diary .diary-bg')?.classList.contains('d-custom-wallpaper'));
   await goTools();await local.click();await slider.fill('0');
   assert.equal(await opacity(home),0);assert.equal((await saved()).opacity,0);
-  assert.doesNotMatch(await filter('.d-wallpaper-sample i'),/grayscale\(1\)|saturate\(/);
+  assert.equal(await filter('.d-wallpaper-sample i'),'none');
   assert.deepEqual(await saved(),{...original,opacity:0,mono:false});
   await diary.reload();await diary.waitForFunction(()=>document.querySelector('#p-diary .diary-bg')?.classList.contains('d-custom-wallpaper'));assert.equal(await opacity(home),0);
   await goTools();await slider.fill('100');assert.equal(await opacity(home),1);
-  assert.doesNotMatch(await filter('#p-diaryRead .diary-bg'),/grayscale\(1\)/);
+  for(const page of ['#p-diary','#p-diaryRead','#p-diaryCompose']){assert.equal(await filter(page+' .diary-bg'),'none');assert.equal(await opacity(page+' .diary-bg'),1);}
   await diary.evaluate(()=>{localStorage.setItem('myProfile',JSON.stringify({nickname:'测试用户'}));localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'diary_gray_role',name:'测试角色',persona:'测试'}]));localStorage.setItem('chat_history_diary_gray_role','[]');});
   await chat.goto(server.origin+'/chat/v21/r21.html?id=diary_gray_role&type=role');
   await chat.waitForFunction(()=>typeof window.go==='function'&&document.querySelector('#p-me [aria-label="灰度滤镜"]'));
@@ -46,6 +46,16 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('diary
   assert.equal(await chat.evaluate(k=>localStorage.getItem(k),chatKey),'1');
   assert.deepEqual(await saved(),{...original,opacity:1,mono:false});
   await diary.locator('#d-bg-reset').click();assert.equal(await local.getAttribute('aria-checked'),'true');assert.ok(Math.abs((await opacity(home))-.15)<.001);assert.equal(await saved(),null);
+  await diary.locator('#diary-panel [data-close]').click();
+  await diary.locator('#p-diary .write-entry').click();
+  await diary.locator('#diaryTitle').fill('归档身份验收');
+  await diary.locator('#diaryBody').fill('这是自己的日记，而不是演示角色。');
+  await diary.locator('#p-diaryCompose .nav button:last-child').click();
+  await diary.locator('#p-diaryTimeline [data-read]').filter({hasText:'归档身份验收'}).click();
+  const author=diary.locator('#d-record-menu');
+  assert.match(await author.textContent(),/SELF|本人归档/);
+  assert.doesNotMatch(await author.textContent(),/UNA/i);
+  await author.click();await diary.locator('#d-edit').waitFor({state:'visible'});
   await ctx.close();
  }finally{if(browser)await browser.close();await server.close()}
 });
