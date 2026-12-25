@@ -105,9 +105,10 @@ try{
     await p.setViewportSize({width,height:844});
     const page=await reader.evaluate(el=>{
       const f=document.getElementById('paperFolio').getBoundingClientRect(),b=el.getBoundingClientRect();
-      return {inside:f.left>=b.left&&f.right<=b.right&&f.bottom<=b.bottom,padding:getComputedStyle(document.querySelector('.chapter-page')).paddingLeft};
+      const body=document.getElementById('readerBody').getBoundingClientRect();
+      return {inside:f.left>=b.left&&f.right<=b.right&&f.bottom<=b.bottom, separated:body.bottom<=f.top+1, full:Math.abs(f.width-b.width)<=1,padding:getComputedStyle(document.querySelector('.chapter-page')).paddingLeft};
     });
-    assert.ok(page.inside&&page.padding==='26px',JSON.stringify(page));
+    assert.ok(page.inside&&page.separated&&page.full&&page.padding==='26px',JSON.stringify(page));
   }
   await p.setViewportSize({width:390,height:844});
   await prefs();

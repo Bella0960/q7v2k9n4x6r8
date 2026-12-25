@@ -56,3 +56,9 @@ Reader actual deployment: 2026-12-25 16:33:54 UTC; release controller origin che
 | beta-encounter-persona-expansion-1226 | 2026-12-26 03:17 | 54b3da805d95b631c20cd1440a47386525026166 | 51831842306 | passed 51/51; independent exact origin; 100% Worker rollout |
 
 Encounter actual deployment: 2026-12-25 19:17:44 UTC; deployment caf13481-6f85-41dd-a6e7-6bcc64ac1fb6, version 1b296a07-773e-421a-9802-9a5bcd62e11a at 100%; controller origin checks passed and independent browser receipt exact source. Date is Beijing time.
+
+| beta-chat-human-detail-1226 | 2026-12-26 04:28 | 04cc5d8bb7af30947972ead9069fdc2a54ab291d | 51839858764 | passed 51/51; independent exact origin; 100% Worker rollout |
+| beta-chat-time-group-notify-1226 | 2026-12-26 04:28 | 04cc5d8bb7af30947972ead9069fdc2a54ab291d | 51839858764 | passed 51/51; independent exact origin; 100% Worker rollout |
+| beta-diary-own-background-1226 | 2026-12-26 04:28 | 04cc5d8bb7af30947972ead9069fdc2a54ab291d | 51839858764 | passed 51/51; independent exact origin; 100% Worker rollout |
+
+Chat and diary actual deployment: 2026-12-25 20:28:11 UTC; deployment e1a1ae6b-b8b7-4a06-9514-c7e9f5bf88ad, version e3d7df50-6e40-43db-acdf-9f9bf1bc5aa7 at 100%; controller origin check 20:28:14 UTC and independent browser exact source. Archive covers were isolated before this successful release and are not announced.
