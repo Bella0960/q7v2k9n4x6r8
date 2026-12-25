@@ -4080,7 +4080,17 @@
       function cid() {
         try { var c = activeConversation() || {}; return String(c.id || c.contactId || 'me'); } catch (_) { return 'me'; }
       }
+      function archiveCoverKey(surface) {
+        // Distinct personal cover keys. Do not share with chat wallpaper, group
+        // covers or the other archive page. Scope even legacy local fallback.
+        var account=String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || 'local');
+        return 'chat_archive_cover_'+surface+'_'+encodeURIComponent(account);
+      }
+      function personalCoverKey(key) {
+        return key==='moments_cover_bg'||key===archiveCoverKey('favorites')||key===archiveCoverKey('blocked');
+      }
       function currentKeyFor(surface) {
+        if (surface==='favorites'||surface==='blocked') return archiveCoverKey(surface);
         if (surface === 'moments') return 'moments_cover_bg';
         if (surface === 'offline') return 'offline_scene_bg_' + cid();
         if (surface === 'chatSettings') return 'role_cover_' + cid();
@@ -4089,6 +4099,8 @@
         return '';
       }
       function elFor(key) {
+        if (key===archiveCoverKey('favorites')) return document.querySelector('#p-favorites .hero > .photo');
+        if (key===archiveCoverKey('blocked')) return document.querySelector('#p-blocked .hero > .photo');
         if (key === 'moments_cover_bg') return document.querySelector('#p-moments .moment-cover > .photo');
         if (key.indexOf('offline_scene_bg') === 0) return document.querySelector('#p-offline .scene-bg');
         if (key === 'role_cover_' + cid()) return document.querySelector('#p-chatSettings .hero > .photo');
@@ -4146,7 +4158,7 @@
           return readKey(legacy); // 兼容旧版全局 offline_scene_bg，不删除旧数据
         }).then(function (data) {
           if (revision !== backgroundRevisions[key] || account !== String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') ||
-              (key !== 'moments_cover_bg' && owner !== cid())) return '';
+              (!personalCoverKey(key) && owner !== cid())) return '';
           CACHE[key] = data || '';
           applyKey(key, data || '');
           return data || '';
@@ -4320,25 +4332,29 @@
 
       // Covers use the existing image reader without opening the wallpaper editor.
       function chooseCover(key) {
-        var owner = r5CoverOwner();
+        if(!key)return;
+        var owner = r5CoverOwner(key);
         var input = document.createElement('input');
         input.type = 'file';
         input.accept = 'image/*';
         input.onchange = function () {
           readAndPreview(input.files[0], async function (data) {
-            if (owner !== r5CoverOwner()) return;
+            if (owner !== r5CoverOwner(key)) return;
             var ok = await writeKey(key, data);
-            if (owner !== r5CoverOwner()) return;
+            if (owner !== r5CoverOwner(key)) return;
             if (!ok) { toast('封面保存失败'); return; }
+            nextBackgroundRevision(key);
             CACHE[key] = data;
             applyKey(key, data);
           });
         };
         input.click();
       }
-      function r5CoverOwner() {
-        return String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') + ':' + cid();
+      function r5CoverOwner(key) {
+        return String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') + ':' + (personalCoverKey(key)?key:cid());
       }
+      window.v21ChooseArchiveCover=function(surface){if(surface==='favorites'||surface==='blocked'){if(visibleBackgroundSurface()===surface)chooseCover(archiveCoverKey(surface));}};
+      window.v21LoadArchiveCover=function(surface){if((surface==='favorites'||surface==='blocked')&&!document.hidden)return loadInto(archiveCoverKey(surface));return Promise.resolve('');};
       var SURFACES = [
         ['#p-chatSettings .hero', 'chatSettings', '对话设置封面'],
         ['.group-cover', 'groupSettings', '群聊设置顶部背景'],
