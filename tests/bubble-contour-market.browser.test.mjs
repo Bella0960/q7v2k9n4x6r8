@@ -38,6 +38,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('marke
   await page.locator('#btnLeft').waitFor({state:'visible'});
   assert.match(await page.locator('#btnLeft').innerText(),/恢复初始/);
   await page.locator('#btnLeft').click();
+  await page.waitForFunction(()=>MaoBubbleStyle.selected('global','')===null);
   assert.equal(await page.evaluate(()=>MaoBubbleStyle.selected('global','')),null);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('beauty_visual_presets_v1')).some(p=>p.id==='my_saved')),true);
   // Build the same geometry using real, visible editor controls, not injected style.
@@ -85,6 +86,31 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('marke
   await openMarket();await card.locator('[data-action="bubble-apply"]').click();assert.equal(await page.evaluate(()=>MaoBubbleStyle.selected('global','')!==null),true);
   await page.locator('[data-action="bubble-reset-initial"]').click();assert.equal(await page.evaluate(()=>MaoBubbleStyle.selected('global','')),null);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('beauty_visual_presets_v1')).some(p=>p.id==='my_saved')),true);
+  await ctx.close();
+ }finally{if(browser)await browser.close();await server.close();}
+});
+
+for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('initial restore stops only the active marketplace artwork and preserves saved work: '+name,{timeout:120000},async()=>{
+ const server=await startPwaBuiltServer();let browser;
+ try{
+  browser=await engine.launch(name==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
+  const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+  const account='MAO-AAAAAAAAAAAA';
+  await ctx.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});if(!u.pathname.endsWith('.html'))return r.continue();const resp=await r.fetch({maxRetries:2}),tags='<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/account/account-scope.js?v=2" data-mao-account-scope></script><script src="/shared/js/mao-account-scope.js?v=4&mao_rev='+server.release+'" data-mao-account-scope></script>';return r.fulfill({response:resp,body:(await resp.text()).replace(/<head\\b[^>]*>/i,h=>h+tags)});});
+  const page=await ctx.newPage();page.setDefaultTimeout(25000);page.on('dialog',d=>d.accept());
+  await page.goto(server.origin+'/theme-store/theme-store.html');await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready===true);
+  await page.locator('[data-category="categories"]').click();await page.locator('[data-sf="category"][data-id="bubbles"]').click();await page.locator('#bubbleScope').selectOption('global');
+  await page.locator('[data-action="pink-star-apply"]').click();
+  const markerKey='maomao_theme_market_builtin_v1';
+  await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)||'null')?.entries?.some(e=>e.type==='global'&&e.mode==='pink'),markerKey);
+  const previous=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).entries.find(e=>e.type==='global'),markerKey);
+  assert.ok(previous.cards.length>0);assert.ok(previous.cards.every(c=>c.before===null));
+  const saved=await page.evaluate(()=>MaoThemePackage.list().value.map(w=>w.id));assert.ok(saved.length>0);
+  await page.goto(server.origin+'/beauty/beauty.html?workbench=1');await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready===true);
+  await page.locator('#vbScope').selectOption('global');await page.locator('#btnLeft').click();
+  await page.waitForFunction(k=>window.MaoThemePackage&&MaoBubbleStyle.selected('global','')===null&&!JSON.parse(localStorage.getItem(k)||'null')?.entries?.some(e=>e.type==='global'),markerKey);
+  for(const c of previous.cards)assert.equal(await page.evaluate(k=>MaoMessageCardStyle.entry(k,'global',''),c.kind),null,'no old marketplace layer left in '+c.kind);
+  assert.deepEqual(await page.evaluate(()=>MaoThemePackage.list().value.map(w=>w.id)),saved,'restoring initial appearance never deletes saved works');
   await ctx.close();
  }finally{if(browser)await browser.close();await server.close();}
 });
