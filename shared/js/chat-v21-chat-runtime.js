@@ -2547,7 +2547,7 @@
       mute: raw.mute === true,
       blocked: raw.blocked === true,
       autoChat: raw.autoChat === true,
-      autoCall: raw.autoCall === true,
+      autoCall: typeof raw.autoCall === 'boolean' ? raw.autoCall : global.localStorage.getItem('chat_auto_call_' + id) === 'true',
       callMode: String(raw.callMode || global.localStorage.getItem('chat_call_mode_' + id) || '跟随全局设置'),
       roleThoughtDisplay: raw.roleThoughtDisplay === true,
       walletRead: raw.walletRead === true
@@ -4508,13 +4508,22 @@
             if (!allowInvite && !allowExplicitCall) throw Error('CALL_UNAVAILABLE');
             if (regenTarget || NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) throw Error('CALL_UNAVAILABLE');
             if (history.some(function (m) { return m && (m.inviteId === actionId || m.actionId === actionId); })) throw Error('DUPLICATE_ACTION');
+            var explicitInvite = !!(sel.source === 'explicit' || allowExplicitCall);
+            var shouldRing = explicitInvite || NS.chatSettings(generationCid).autoCall;
             var callMsg = { mid: uid('mid_'), role: 'assistant', type: 'text', text: '[通话邀请]', name: speakerName,
               time: replyMeta.time + ai, turnId: turnId, inviteId: actionId, actionId: actionId, senderName: speakerName };
+            // With per-role auto ringing disabled keep the real call card, not
+            // a hidden marker. Direct user commands still ring without this switch.
+            if (!shouldRing) {
+              callMsg.type = 'call'; callMsg.callId = 'invite_' + actionId;
+              callMsg.call = { type: act.callType, connected: false, duration: 0, text: '未接听' };
+              callMsg.text = '';
+            }
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
             replies.push(callMsg);
             hadActionSuccess = true;
-            pendingInvites.push({ conversation: conversation, callType: act.callType, actionId: actionId,
-              explicit: !!(sel.source === 'explicit' || allowExplicitCall) });
+            if (shouldRing) pendingInvites.push({ conversation: conversation, callType: act.callType, actionId: actionId,
+              explicit: explicitInvite });
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
           } else if (act.kind === 'moment') {
             if (group) throw Error('MOMENT_ROLE_ONLY');
@@ -4853,10 +4862,10 @@
         NS.inviteCall(conversation, inviteJob.callType, function () {
           return current === conversation && accountIdNow() === generationAccountId &&
             !NS.chatSettings(generationCid).blocked && !!findCharacter(generationCid);
-        }, function (kind) {
+        }, function (kind, suppressed) {
           return appendMessages(generationCid, [{ mid: uid('mid_'), role: 'assistant', type: 'call', time: Date.now(),
             callId: 'invite_' + String(inviteJob.actionId || ''), inviteId: String(inviteJob.actionId || ''),
-            call: { type: kind, connected: false, duration: 0, text: '已拒绝' } }]).then(function () {
+            call: { type: kind, connected: false, duration: 0, text: suppressed ? '未接听' : '已拒绝' } }]).then(function () {
             if (current === conversation) NS.refresh();
           });
         }, { explicit: inviteJob.explicit === true });
