@@ -1951,7 +1951,9 @@
           '<span class="serif">' + esc(member.displayName || member.name) + '</span></button>';
       }).join('') : '<p class="list-empty" style="grid-column:1/-1">群内暂无成员。</p>';
       var row = function (i, label, value, onclick) {
-        return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
+        return '<button class="setting-row" data-i="' + i + '"' +
+          (label === '置顶聊天' ? ' data-v21-formal-group-pin aria-pressed="' + String(value === '[ ON ]') + '"' : '') +
+          ' onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
       };
       var gt = function (key, def, i, label) {
         return row(i, label, (saved[key] === undefined ? def : saved[key]) ? '[ ON ]' : '[ OFF ]', 'window.r4GroupToggle(\'' + idJs + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
