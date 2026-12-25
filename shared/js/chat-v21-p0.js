@@ -975,6 +975,7 @@
       window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: 'textSnow', value: value } }));
     }
     window.v21R4Toggle = function (id, key, def) {
+      if (key === 'roleThoughtDisplay') { var owner=activeConversation(); if (!owner || owner.type !== 'role' || String(owner.id) !== String(id)) return; }
       var saved = r4SettingsRaw(id);
       saved[key] = !r4Bool(saved, key, def);
       if (!writeJSON(settingStorageKey(id), saved)) { toast('设置保存失败'); return; }
@@ -1293,7 +1294,8 @@
         pk('timeAwareness', '真实时间', '05', '时间感知', ['关闭', '真实时间', '虚拟时间']) +
         pk('stickerScope', '角色表情', '06', '挂载表情包', ['角色表情', '全部表情']) +
         pk('bubbleMode', '自动', '07', '回复气泡模式', ['自动', '单条', '连续多条']) +
-        pk('soundMode', '跟随全局默认', '08', '消息音效', ['跟随全局默认', '静音']));
+        pk('soundMode', '跟随全局默认', '08', '消息音效', ['跟随全局默认', '静音']) +
+        tg('roleThoughtDisplay', false, '09', '角色思考'));
       var f03 = folderHtml('03', '归档', 'ARCHIVE',
         rowHtml('01', '查找聊天记录', '[ SEARCH ]', "go('search')") +
         rowHtml('02', '聊天背景', '[ VIEW ]', "go('wallpaper')") +
