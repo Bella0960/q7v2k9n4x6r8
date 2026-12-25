@@ -41,9 +41,10 @@ test('group pin uses formal home ordering, honors legacy and explicit false, wit
           await page.evaluate(()=>{
             window.MaoV21Chat.open({id:'group_pin',type:'group',name:'测试群'});
             window.MaoV21Chat.refresh();
+            window.openChat('测试群','group','group_pin');
             if(!document.querySelector('#p-chat.active'))window.go('chat');
           });
-          await page.locator('#p-chat.active').getByRole('button',{name:'[ MENU ]',exact:true}).click();
+          await page.locator('#p-chat.active .chat-head > button:last-child').click();
           const panel=page.locator('#p-groupSettings.active');
           await panel.waitFor();
           const folder=panel.locator('.folder-head').filter({hasText:'通知'});
