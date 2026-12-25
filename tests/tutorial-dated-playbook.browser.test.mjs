@@ -19,12 +19,13 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await log.waitFor({state:'visible'});
       const titles=await log.locator('.acc-title').allTextContents();
       const dated=titles.map(t=>t.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/)?.[0]).filter(Boolean);
-      assert.equal(dated.length,46);
+      assert.equal(dated.length,47);
       assert.deepEqual(dated,[...dated].sort().reverse());
-      assert.ok(titles.slice(0,3).every(t=>t.startsWith('2026-12-26 04:28')));
-      assert.ok(titles[3].startsWith('2026-12-26 03:17'));
-      assert.ok(titles[4].startsWith('2026-12-26 00:33'));
-      assert.ok(titles.slice(5,8).every(t=>t.startsWith('2026-12-25 19:59')));
+      assert.ok(titles[0].startsWith('2026-12-26 05:32'));
+      assert.ok(titles.slice(1,4).every(t=>t.startsWith('2026-12-26 04:28')));
+      assert.ok(titles[4].startsWith('2026-12-26 03:17'));
+      assert.ok(titles[5].startsWith('2026-12-26 00:33'));
+      assert.ok(titles.slice(6,9).every(t=>t.startsWith('2026-12-25 19:59')));
       assert.ok(titles.some(t=>t.startsWith('历史记录')));
       const btn=log.getByRole('button',{name:/2026-12-25 19:59.*记忆空间/});
       await btn.click();
