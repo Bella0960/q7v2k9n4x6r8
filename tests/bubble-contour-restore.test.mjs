@@ -12,6 +12,7 @@ test('continuous outline uses one closed body and tail path with mirrored sides'
  assert.notEqual(d.contourPath(110,40,[9,9,9,9],tail,true,3.5),right);
  assert.doesNotMatch(d.contourPath(110,40,[9,9,9,9],{...tail,size:0},true,.5),/ C /);
  for(const w of [24,60,180,260])for(const h of [22,40,100])for(const shape of ['curve','round','triangle'])assert.ok(!d.contourPath(w,h,[36,0,13,1],{...tail,shape},true,2).includes('NaN'));
+ const gradient=d.contourGlassStops('#E9F8FC',.4,54);assert.equal(gradient.length,6);assert.ok(gradient.every(x=>x.opacity>0&&x.opacity<1));assert.ok(gradient[0].opacity>gradient[3].opacity);assert.equal(d.importCode(':root {--mao-layout-my-contour-sheen:100;}').myBubbleContourSheen,100);assert.equal(d.importCode(':root {--mao-layout-my-contour-sheen:101;}'),null);
  const css=d.exportCode({myBubbleContourMode:'double',myBubbleContourInnerColor:'#F1DCE6',myBubbleContourOuterWidth:2,partnerBubbleContourGap:3});
  const parsed=d.importCode(css);assert.equal(parsed.myBubbleContourMode,'double');assert.equal(parsed.myBubbleContourInnerColor,'#F1DCE6');assert.equal(parsed.myBubbleContourOuterWidth,2);assert.equal(parsed.partnerBubbleContourGap,3);
  assert.equal(d.importCode(':root {--mao-layout-my-contour-outer-width: 99;}'),null);
