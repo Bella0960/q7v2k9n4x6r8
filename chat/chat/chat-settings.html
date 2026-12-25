@@ -3485,7 +3485,12 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   var autoCallToggle = document.getElementById('autoCallToggle');
   var autoCallSub = document.getElementById('autoCallSub');
 
+  var AUTO_CALL_SETTINGS_KEY = 'v21_chat_settings_' + roleId;
   function readAutoCall() {
+    try {
+      var obj = JSON.parse(localStorage.getItem(AUTO_CALL_SETTINGS_KEY) || '{}');
+      if (obj && typeof obj.autoCall === 'boolean') return obj.autoCall;
+    } catch (_) {}
     return localStorage.getItem(AUTO_CALL_KEY) === 'true';
   }
   function refreshAutoCallUI(enabled) {
@@ -3498,7 +3503,10 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     actionAutoCall.addEventListener('click', function () {
       var next = !autoCallToggle.checked;
       try {
-        localStorage.setItem(AUTO_CALL_KEY, next ? 'true' : 'false');
+        var saved = JSON.parse(localStorage.getItem(AUTO_CALL_SETTINGS_KEY) || '{}');
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+        localStorage.setItem(AUTO_CALL_SETTINGS_KEY, JSON.stringify(Object.assign({}, saved, {autoCall:next})));
+        try { localStorage.setItem(AUTO_CALL_KEY, next ? 'true' : 'false'); } catch (_) { /* canonical saved */ }
       } catch (e) {
         showToast('操作失败，请重试');
         return;
@@ -3700,7 +3708,14 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   var actionFollowUp = document.getElementById('actionFollowUp');
   var followUpToggle = document.getElementById('followUpToggle');
   var followUpSub = document.getElementById('followUpSub');
-  function readFollowUpEnabled() { return localStorage.getItem(FOLLOW_UP_KEY) === 'true'; }
+  var FOLLOW_UP_SETTINGS_KEY = 'v21_chat_settings_' + roleId;
+  function readFollowUpEnabled() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(FOLLOW_UP_SETTINGS_KEY) || '{}');
+      if(saved && typeof saved.followUp==='boolean')return saved.followUp;
+    }catch(_){}
+    return localStorage.getItem(FOLLOW_UP_KEY) === 'true';
+  }
   function refreshFollowUpUI(enabled) {
     if (followUpToggle) followUpToggle.checked = !!enabled;
     if (followUpSub) followUpSub.textContent = enabled ? '已开启，最多三次；你一回复就停止' : '开启后，TA 在你暂未回复时可能轻轻接续一次话题';
@@ -3709,8 +3724,12 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     refreshFollowUpUI(readFollowUpEnabled());
     actionFollowUp.addEventListener('click', function () {
       var next = !followUpToggle.checked;
-      try { localStorage.setItem(FOLLOW_UP_KEY, next ? 'true' : 'false'); }
-      catch (e) { showToast('保存失败，请重试'); return; }
+      try {
+        var saved=JSON.parse(localStorage.getItem(FOLLOW_UP_SETTINGS_KEY)||'{}');
+        if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
+        localStorage.setItem(FOLLOW_UP_SETTINGS_KEY,JSON.stringify(Object.assign({},saved,{followUp:next})));
+        try{localStorage.setItem(FOLLOW_UP_KEY,next?'true':'false');}catch(_){}
+      } catch (e) { showToast('保存失败，请重试'); return; }
       refreshFollowUpUI(next);
       if (!next) { try { localStorage.removeItem('chat_followup_state_private_' + roleId); } catch (e) {} }
       showToast(next ? '已开启自然追问' : '已关闭自然追问');

@@ -1013,22 +1013,35 @@
       if (invitePending) return;
       invitePending = true;
       var explicit = !!(options && options.explicit === true);
+      function stillOwns() {
+        return runtime.current() === conversation && conversation.type === 'role' && owns();
+      }
       function allowed() {
-        return runtime.current() === conversation && conversation.type === 'role' && owns() &&
-          (explicit || localStorage.call_ai_initiate === 'true') && localStorage.call_dnd !== 'true';
+        return stillOwns() &&
+          (explicit || (localStorage.call_ai_initiate === 'true' && runtime.chatSettings(conversation.id).autoCall === true)) &&
+          localStorage.call_dnd !== 'true';
+      }
+      // The stored invitation must remain a visible unanswered record if the
+      // user disables automatic ringing during the delay. Never write for a
+      // conversation/account that no longer owns the delayed action.
+      function preserveSuppressed(kind) {
+        if (!explicit && stillOwns()) return Promise.resolve(decline(kind || 'voice', true));
+        return Promise.resolve();
       }
       try {
         if (requested && window.v21StartCall) {
           await new Promise(function (resolve) { setTimeout(resolve, 2400); });
           if (allowed() && !localStorage.getItem('mao_call_session')) window.v21StartCall(requested, { incoming: true });
+          else await preserveSuppressed(requested);
           return;
         }
         await Promise.all([loadCallClient(), new Promise(function (resolve) { setTimeout(resolve, 2400); })]);
-        if (!allowed()) return;
+        if (!allowed()) { await preserveSuppressed(requested); return; }
         window.MAOMAOCallExperience.invite(conversation.entity, function (kind) {
           if (allowed()) window.v21StartCall(kind, { accepted: true });
         }, function (kind) {
           if (allowed()) decline(kind).catch(function () { window.toast('通话记录保存失败'); });
+          else preserveSuppressed(kind).catch(function () { window.toast('通话记录保存失败'); });
         });
       } catch (_) { if (window.toast) window.toast('来电服务暂不可用'); }
       finally { invitePending = false; }
