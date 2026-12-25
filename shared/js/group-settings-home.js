@@ -136,7 +136,12 @@
     }
     function toggle(group, field, label) {
       var prefs = group.preferences || {};
-      var on = field === 'pinned' ? read('chat_pin_' + gid, '') === 'true' :
+      var pin = field === 'pinned' ? read('chat_pin_' + gid, null) : null;
+      var oldPinned = false;
+      if (field === 'pinned' && pin === null) {
+        try { oldPinned = JSON.parse(read('v21_group_settings_' + gid, '{}'))?.pinned === true; } catch (_) {}
+      }
+      var on = field === 'pinned' ? (pin === null ? oldPinned : pin === 'true') :
         field === 'showMemberNicknames' ? prefs[field] !== false : prefs[field] === true;
       var item = button('', 'preference', field);
       item.className = 'group-home-toggle' + (field === 'showMemberNicknames' ? ' group-home-row' : '');
