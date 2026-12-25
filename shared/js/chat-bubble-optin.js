@@ -48,8 +48,8 @@
       for(var field of ['FontFamily','BorderStyle','TextAlign','TailShape','AvatarPosition']){var k=side+field;if(!own.call(data,k))continue;var v=data[k];var choices=field==='FontFamily'?['system','serif','mono']:field==='AvatarPosition'?['side','top','bottom']:field==='TailShape'?['triangle','round','curve']:field==='TextAlign'?['original','left','center','right']:['solid','dashed','dotted','double','none'];if(!choices.includes(v))return null;out[k]=v;}
       var k=side+'ShadowVisible';if(own.call(data,k)){if(typeof data[k]!=='boolean')return null;out[k]=data[k];}
     }
-    var layoutChoices={TextWeight:['original','300','400','500','600','700'],TextTracking:['original','-1','-0.5','0','0.5','1','1.5','2','3'],PadHorizontal:['original','0','2','4','6','8','10','12','14','16','18','20','24','28'],PadVertical:['original','0','2','4','6','8','10','12','14','16','18','20','24'],PortraitSize:['original','20','24','28','32','36','40','44','48','56','64'],NameAlign:['original','left','center','right'],TimeAlign:['original','left','center','right'],AvatarShape:['original','circle','square','rounded'],EdgeMode:['original','bottom','top','left','right','none'],Material:['original','outline','glass'],GroupMode:['original','group'],AvatarDisplay:['original','each','first','last','hide'],TailDisplay:['original','each','first','last','hide'],NameFrequency:['original','each','first','last'],NamePlacement:['original','above','inside','avatar','below','hide'],TimePlacement:['original','above','below','inner','avatar','hide'],TimeFrequency:['original','each','first','last'],TimeFormat:['original','minutes','seconds','date','local12']},layoutRanges={GroupGap:[0,18],NameSize:[8,18],TimeFontSize:[8,16]};
-    for(var side of SIDES){for(var field of Object.keys(layoutChoices)){var k=side+field;if(own.call(data,k)){if(!layoutChoices[field].includes(data[k]))return null;out[k]=data[k];}}for(var field of Object.keys(layoutRanges)){var k=side+field,r=layoutRanges[field],v=data[k];if(own.call(data,k)){if(!Number.isInteger(v)||v<r[0]||v>r[1])return null;out[k]=v;}}for(var field of ['NameColor','TimeFontColor']){var k=side+field;if(own.call(data,k)){if(typeof data[k]!=='string'||!/^#[0-9a-f]{6}$/i.test(data[k]))return null;out[k]=data[k];}}}
+    var layoutChoices={ContourMode:['original','single','double'],TextWeight:['original','300','400','500','600','700'],TextTracking:['original','-1','-0.5','0','0.5','1','1.5','2','3'],PadHorizontal:['original','0','2','4','6','8','10','12','14','16','18','20','24','28'],PadVertical:['original','0','2','4','6','8','10','12','14','16','18','20','24'],PortraitSize:['original','20','24','28','32','36','40','44','48','56','64'],NameAlign:['original','left','center','right'],TimeAlign:['original','left','center','right'],AvatarShape:['original','circle','square','rounded'],EdgeMode:['original','bottom','top','left','right','none'],Material:['original','outline','glass'],GroupMode:['original','group'],AvatarDisplay:['original','each','first','last','hide'],TailDisplay:['original','each','first','last','hide'],NameFrequency:['original','each','first','last'],NamePlacement:['original','above','inside','avatar','below','hide'],TimePlacement:['original','above','below','inner','avatar','hide'],TimeFrequency:['original','each','first','last'],TimeFormat:['original','minutes','seconds','date','local12']},layoutRanges={ContourOuterWidth:[1,4],ContourInnerWidth:[1,4],ContourGap:[0,5],GroupGap:[0,18],NameSize:[8,18],TimeFontSize:[8,16]};
+    for(var side of SIDES){for(var field of Object.keys(layoutChoices)){var k=side+field;if(own.call(data,k)){if(!layoutChoices[field].includes(data[k]))return null;out[k]=data[k];}}for(var field of Object.keys(layoutRanges)){var k=side+field,r=layoutRanges[field],v=data[k];if(own.call(data,k)){if(!Number.isInteger(v)||v<r[0]||v>r[1])return null;out[k]=v;}}for(var field of ['NameColor','TimeFontColor','ContourOuterColor','ContourInnerColor']){var k=side+field;if(own.call(data,k)){if(typeof data[k]!=='string'||!/^#[0-9a-f]{6}$/i.test(data[k]))return null;out[k]=data[k];}}}
     for(var side of SIDES){var k=side+'Badge';if(own.call(data,k)){if(typeof data[k]!=='string'||data[k].length>80||/[\u0000-\u001f\u007f]/.test(data[k]))return null;out[k]=data[k];}var key=side+'BadgeAnchor';if(own.call(data,key)){if(!['avatar','bubble-tl','bubble-tr','bubble-bl','bubble-br'].includes(data[key]))return null;out[key]=data[key];}for(var [suffix,min,max] of [['BadgeX',-30,60],['BadgeY',-40,40],['BadgeSize',6,16]]){var key=side+suffix;if(own.call(data,key)){if(!Number.isInteger(data[key])||data[key]<min||data[key]>max)return null;out[key]=data[key];}}var key=side+'BadgeColor';if(own.call(data,key)){if(typeof data[key]!=='string'||!/^#[0-9a-f]{6}$/i.test(data[key]))return null;out[key]=data[key];}}
     if(own.call(data,'messageTimeVisible')){if(typeof data.messageTimeVisible!=='boolean')return null;out.messageTimeVisible=data.messageTimeVisible;}
     if(own.call(data,'messageTimePosition')){if(!['above','below','side'].includes(data.messageTimePosition))return null;out.messageTimePosition=data.messageTimePosition;}
@@ -148,5 +148,26 @@
   }
   function apply(type,id,data,extraPayload){return update(type,id,data,object(extraPayload)?extraPayload:undefined);}
   function clear(type,id){return update(type,id,null);}
-  global.MaoBubbleStyle=Object.freeze({KEY:KEY,normalize:normalize,normalizeExtras:normalizeExtras,entry:entry,selected:selected,canRestore:canRestore,resolve:resolve,draft:draft,prepareDraft:prepareDraft,applyDraft:applyDraft,apply:apply,clear:clear,ready:ready});
+  // Restore only active bubble appearance, preserving saved works, wallpaper
+  // assets, card styles, fonts and unrelated configuration bytes.
+  function restoreInitial(type,id){
+    var t=scope(type,id);if(!t||!ready())return false;
+    if(t.type==='group')return clear(type,id);
+    var legacyKey=t.type==='global'?'beauty_chat_global_v1':'beauty_chat_'+t.id;
+    var oldLegacy,oldTyped;
+    try{
+      oldLegacy=global.localStorage.getItem(legacyKey);oldTyped=global.localStorage.getItem(KEY);
+      if(oldLegacy!==null){
+        var cfg=JSON.parse(oldLegacy);if(!object(cfg)||cfg.v!==1||!object(cfg.vars))return false;
+        var next=Object.assign({},cfg,{vars:Object.assign({},cfg.vars)});
+        for(var k of Object.keys(next.vars))if(SIDES.some(function(side){return k.startsWith(side);})||/^(?:avatar(?:Size|Radius|BorderColor|BorderWidth)|bubble(?:Gap|GapX|MaxWidth|Padding)|messageTime\w*|messageReadPosition|messageShowDate)$/.test(k))delete next.vars[k];
+        var serialized=JSON.stringify(next);
+        if(!restore(legacyKey,serialized))throw Error('legacy readback');
+      }
+      if(!clear(t.type,t.id))throw Error('formal restore');
+      try{global.dispatchEvent(new global.CustomEvent('maomao:chat-theme-change',{detail:{scope:t.type==='global'?'global':t.id}}));}catch(_){}
+      return true;
+    }catch(_){try{if(oldLegacy!==undefined)restore(legacyKey,oldLegacy);}catch(e){}try{if(oldTyped!==undefined)restore(KEY,oldTyped);}catch(e){}return false;}
+  }
+  global.MaoBubbleStyle=Object.freeze({KEY:KEY,normalize:normalize,normalizeExtras:normalizeExtras,entry:entry,selected:selected,canRestore:canRestore,resolve:resolve,draft:draft,prepareDraft:prepareDraft,applyDraft:applyDraft,apply:apply,clear:clear,restoreInitial:restoreInitial,ready:ready});
 })(typeof window==='undefined'?globalThis:window);
