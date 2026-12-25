@@ -3502,7 +3502,6 @@
     if(!text||(kind==='chat_typo'&&(!correction||correction===text)))return null;
     return {kind:kind,text:text,correction:correction};
   }
-  NS.validateHumanChatDetail=validateHumanChatDetail;
   function humanDetailWire(item){
     var type=String(item&&item.wire&&item.wire.type||'').toLowerCase();
     return type==='chat_typo'||type==='chat_recall';
@@ -3739,6 +3738,9 @@
 
   // A separate explicit consent, not the legacy on-by-default summary reminder.
   function scheduleTurnMemory(id, account, source, replies) {
+    // Self-authored typing slips and withdrawn tombstones are not facts. Preserve
+    // the original after-commit scheduling contract and validate the remaining replies.
+    replies = Array.isArray(replies) ? replies.filter(function(reply){return !(reply && reply.role==='assistant' && (reply.type==='recalled'||reply.roleTypingSlip===true));}) : [];
     var shownText = function (message, role) {
       return !!message && message.role === role && (message.type === 'text' || (role === 'assistant' && message.type == null)) &&
         typeof message.text === 'string' && !!message.text.trim() && !message.hidden &&
@@ -4813,7 +4815,7 @@
       // The explicit avatar decision has already consumed this turn's user intent.
       if (avatarPlan) actionSource=null;
       if (!couplePlan && !regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === 'role' && !group && !transactional && actionSource && !explicitPlan) {
-        scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies.filter(function(reply){return reply.type!=='recalled'&&!reply.roleTypingSlip;}));
+        scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);
       }
       if (groupDirective) {
         if (groupDirective.privateMessage) {
