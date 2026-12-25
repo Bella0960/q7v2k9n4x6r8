@@ -49,7 +49,8 @@ test('storefront keeps a four-tab top level; only Archive V19 remains an active 
  assert.match(store,/function applyBubblePreset\(id\)/);
  // The explicit opt-in renderer is now the actual persistence path; the legacy visual theme remains frozen.
  assert.match(store,/MaoBubbleStyle\.applyDraft\(target\.type,target\.id,preset\.data\|\|\{\},true\)/);
- assert.match(store,/MaoBubbleStyle\.clear\(target\.type,target\.id\)/);
+ assert.match(store,/MaoBubbleStyle\.restoreInitial\(target\.type,target\.id\)/);
+  assert.match(store,/api\.switchMarketBubble\(target\.type,target\.id,active\?null:/);
  assert.match(themeEngine,/NS\.setThemePreset = function \(theme\)/);
  assert.match(store,/theme-art-atmosphere/);
  assert.match(extension,/renderThemeFeature:renderThemeFeature/);
