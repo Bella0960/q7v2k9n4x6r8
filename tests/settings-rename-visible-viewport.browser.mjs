@@ -23,6 +23,13 @@ try{
  async function fit(top,h){await p.waitForFunction(({top,h})=>{const e=document.querySelector('[data-v9-page="02"]')?.shadowRoot?.getElementById('profileRenameGlass'),r=e?.querySelector('.glass-panel')?.getBoundingClientRect();return e?.classList.contains('open')&&Math.abs((r.top+r.bottom)/2-(top+h/2))<=2},{top,h},{timeout:1500,polling:35});const g=await glass.evaluate(e=>{const r=e.getBoundingClientRect(),q=e.querySelector('.glass-panel').getBoundingClientRect(),z=e.querySelector('[type=submit]').getBoundingClientRect();return {open:e.classList.contains('open'),back:r.toJSON(),panel:q.toJSON(),save:z.toJSON(),vw:innerWidth,vh:innerHeight}});
  assert.ok(g.open&&Math.abs((g.panel.top+g.panel.bottom)/2-(top+h/2))<=2,JSON.stringify(g));assert.ok(g.panel.top>=top-1&&g.panel.bottom<=top+h+1&&g.panel.left>=0&&g.panel.right<=width+1,JSON.stringify(g));assert.equal(g.back.top,0);assert.equal(g.back.height,g.vh);return g;}
  await fit(0,height);await tap(p,glass.locator('#profileRenameInput'));await glass.locator('#profileRenameInput').fill('新方案');
+ // Partial keyboard reduction can exceed the old 74% heuristic. The
+ // active text field is in the signed shadow-hosted API rename layer; its
+ // panel follows the visible area while the backdrop/outer shell do not.
+ const shellBefore=await p.locator('#phone').evaluate(e=>e.getBoundingClientRect().height);
+ await p.evaluate(h=>{Object.defineProperty(visualViewport,'height',{configurable:true,get:()=>h-180});Object.defineProperty(visualViewport,'offsetTop',{configurable:true,get:()=>30});visualViewport.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('scroll'));},height);
+ await p.waitForTimeout(160);await fit(30,height-180);
+ assert.ok(Math.abs(await p.locator('#phone').evaluate(e=>e.getBoundingClientRect().height)-shellBefore)<=1,'active keyboard must not resize the outer shell');
  await p.evaluate(h=>{Object.defineProperty(visualViewport,'height',{configurable:true,get:()=>h-300});Object.defineProperty(visualViewport,'offsetTop',{configurable:true,get:()=>40});visualViewport.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('scroll'));},height);
  await p.waitForTimeout(160);await fit(40,height-300);
  await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));Object.defineProperty(visualViewport,'height',{configurable:true,get:()=>300});visualViewport.dispatchEvent(new Event('resize'));});
