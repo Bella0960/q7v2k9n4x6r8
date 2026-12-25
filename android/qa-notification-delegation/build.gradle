@@ -1,0 +1,46 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+
+plugins { id 'com.android.application' version '8.10.2' }
+
+// Manual isolated QA build only. The host is never committed, and its hash
+// must match the pre-existing QA association. No auto signing or publishing.
+def origin = System.getenv('MAO_QA_ANDROID_ORIGIN')
+def expected = System.getenv('MAO_QA_ANDROID_HOST_HASH')
+def uri = origin ? new URI(origin) : null
+if (!uri || uri.scheme != 'https' || !uri.host || uri.port != -1 ||
+    uri.userInfo || uri.query || uri.fragment || !(uri.path in ['', '/'])) {
+    throw new GradleException('Private QA HTTPS origin required')
+}
+def actual = MessageDigest.getInstance('SHA-256').digest(uri.host.getBytes('UTF-8')).encodeHex().toString()
+if (!(expected ==~ /[a-f0-9]{64}/) || actual != expected)
+    throw new GradleException('QA host association mismatch')
+def version = System.getenv('MAO_QA_ANDROID_VERSION_CODE')
+if (!(version ==~ /[1-9][0-9]{0,8}/)) throw new GradleException('Explicit newer QA version code required')
+def qaOrigin = "https://${uri.host}"
+def statement = JsonOutput.toJson([[relation:['delegate_permission/common.handle_all_urls'],
+    target:[namespace:'web',site:qaOrigin]]])
+
+def generatedIcon = layout.buildDirectory.dir('generated/maoIcon/res')
+tasks.register('copyMaoIcon', Copy) {
+    from('../../assets/mao-cat-192.png')
+    into(generatedIcon.map { it.dir('drawable-nodpi') })
+    rename { 'mao_cat.png' }
+}
+android {
+    sourceSets.main.res.srcDir(generatedIcon)
+    namespace 'com.maomao.directlaunch.qa'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.maomao.directlaunch.qa'
+        minSdk 24
+        targetSdk 34
+        versionCode version.toInteger()
+        versionName "notification-qa-${version}"
+        manifestPlaceholders = [qaOrigin:qaOrigin, qaHost:uri.host]
+        resValue 'string', 'asset_statements', statement.replace('"','\\"')
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+tasks.named('preBuild').configure { dependsOn('copyMaoIcon') }
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }
