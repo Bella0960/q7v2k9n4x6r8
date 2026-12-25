@@ -64,7 +64,8 @@ test('actual R21 time option updates next synthetic prompt and old settings rout
     await sendCheck('关闭时间感知','[时间感知]',true);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('chat_time_config_other_time')).mode),'off');
     await page.goto(server.origin+'/chat/chat/chat-settings.html?roleId='+ROLE);
-    assert.equal(await page.locator('#timeAwareSub').innerText(),'关闭');
+    await page.waitForFunction(id=>window.MaoChatTimeSettings?.read(id).mode==='off'&&document.querySelector('#actionTimeAware .archive-settings-value')?.textContent.trim()==='[ OFF ]',ROLE);
+    assert.equal(await page.locator('#actionTimeAware .archive-settings-value').textContent(),'[ OFF ]');
     await page.locator('#actionTimeAware').evaluate(button=>{for(let el=button.parentElement;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;});
     await page.click('#actionTimeAware');await page.click('#tcOverlay [data-mode="virtual"]');
     await page.fill('#tcVirtualInput','独立页时间');await page.click('#tcSaveBtn');
