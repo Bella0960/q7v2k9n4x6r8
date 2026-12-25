@@ -1138,7 +1138,7 @@ function renderCssScope(){
   if(cssScopeFilter==='*'||!api)return;
   var e=liveEntry(cssScopeFilter),scope=cssTarget(cssScopeFilter),status=document.createElement('output');status.textContent=e?(e.enabled?'正在应用：'+e.name:'已停用'):(scope[0]==='global'?'未应用':'跟随全局');box.appendChild(status);
   function action(label,fn){var b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;box.appendChild(b);}
-  if(e&&e.enabled)action('[ 停用 ]',function(){var r=api.stop(scope[0],scope[1]);showToast(r.ok?'已停用':r.error);renderList();});
+  if(e&&e.enabled)action('[ 恢复初始 ]',function(){var r=api.stop(scope[0],scope[1]);showToast(r.ok?'已停用当前 CSS，预设仍保留':r.error);renderList();});
   if(scope[0]!=='global')action('[ 跟随全局 ]',function(){var r=api.inherit(scope[0],scope[1]);showToast(r.ok?'已跟随全局':r.error);renderList();});
 }
 function renderList(){
@@ -1152,7 +1152,7 @@ function renderList(){
     var info=document.createElement('div');info.className='preset-info';var name=document.createElement('div');name.className='preset-name';name.textContent=p.name;
     var meta=document.createElement('div');meta.className='preset-meta';meta.textContent=targetLabel(p.target)+(same?' / 已应用':applied?' / 已保存修改，应用仍是上次版本':' / 已保存');info.append(name,meta);
     var actions=document.createElement('div');actions.className='preset-actions';
-    actions.append(makeAction('[ 编辑 ]',function(){showEdit(i);}),makeAction(same?'[ 停用 ]':'[ 应用 ]',function(){usePreset(i);},'preset-use'),makeAction('[ 删除 ]',function(ev){delPreset(ev,i);},'preset-del'));
+    actions.append(makeAction('[ 编辑 ]',function(){showEdit(i);}),makeAction(same?'[ 恢复初始 ]':'[ 应用 ]',function(){usePreset(i);},'preset-use'),makeAction('[ 删除 ]',function(ev){delPreset(ev,i);},'preset-del'));
     item.append(no,info,actions);box.appendChild(item);
   });
   if(!box.children.length){var empty=document.createElement('p');empty.className='empty';empty.textContent='尚无此范围的样式。可新建或导入。';box.appendChild(empty);}
