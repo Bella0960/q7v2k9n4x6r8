@@ -24,3 +24,19 @@ test('fitted backing CSS encodes separate color/alpha/radius; old partial CSS ke
  assert.equal(x.decode(k,'[data-mao-layer-kind="myBubbleSlice"] { --mao-slice-base-color: url(evil); }',base).ok,false);
  assert.equal(x.decode(k,'[data-mao-layer-kind="myBubbleSlice"] { --mao-slice-base-radius: 999px; }',base).ok,false);
 });
+
+test('avatar frames have safe, independent CSS round-trip without exporting image or changing existing layers',()=>{
+ const {api,x,store}=boot();
+ for(const kind of ['myAvatarFrame','partnerAvatarFrame']){
+  assert.equal(x.supportsCSS(kind),true);
+  const base=api.clean(kind,{image:img,avatarShape:'circle',avatarScale:90,imageScale:130,imageX:-5,frameColor:'#ABCDEF',frameWidth:2});
+  const encoded=x.encodeCSS(kind,base);assert.ok(encoded.ok);assert.equal(encoded.filename,'mao-frame-'+kind+'.css');
+  assert.match(encoded.source,/--mao-avatar-shape: circle/);assert.match(encoded.source,/--mao-frame-x: -5%/);assert.doesNotMatch(encoded.source,/as_[A-Z2-7]{32}|url\(|PRIVATE_ACCOUNT/);
+  assert.deepEqual(clean(x.decode(kind,encoded.source,base).values),clean(base));
+  const next=x.decode(kind,'[data-mao-frame-kind="'+kind+'"]{--mao-avatar-shape:square;--mao-avatar-scale:105%;--mao-frame-width:3px;--mao-frame-hole:square;--mao-frame-hole-size:78%;}',base);
+  assert.ok(next.ok);assert.equal(next.values.image,img);assert.equal(next.values.avatarShape,'square');assert.equal(next.values.avatarScale,105);assert.equal(next.values.imageScale,130);assert.equal(next.values.frameColor,'#ABCDEF');assert.equal(next.values.frameWidth,3);assert.equal(next.values.holeMode,'square');assert.equal(next.values.holeSize,78);
+  const prefix='[data-mao-frame-kind="'+kind+'"]{';
+  for(const bad of [prefix+'--mao-frame-opacity:101%;}',prefix+'--mao-frame-width:3%;}',prefix+'--mao-frame-scale:99;}',prefix+'--mao-frame-color:url(evil);}',prefix+'--mao-frame-image:'+img+';}',prefix+'--mao-avatar-shape:ellipse;}',prefix+'--mao-frame-width:1px;--mao-frame-width:2px;}',prefix+'--mao-frame-width:1px;} *{display:none;}',encoded.source.replace(kind,kind==='myAvatarFrame'?'partnerAvatarFrame':'myAvatarFrame')])assert.equal(x.decode(kind,bad,base).ok,false,bad);
+ }
+ assert.equal(x.supportsCSS('myBubbleSticker1'),true);assert.equal(x.supportsCSS('redpacket'),false);assert.equal(x.supportsCSS('myBubbleMotion'),false);assert.equal(store.size,0);
+});
