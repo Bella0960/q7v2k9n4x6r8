@@ -755,33 +755,37 @@
     return { read:read, write:write, launching:launching, pageAtViewport:pageAtViewport,
       pending:function(){return launchPending;}, arrived:function(){launchPending=false;} };
   })();
-  // Register the same tile navigation early on Apple mobile only. Safari can
-  // paint the desktop before its later scripts have finished downloading.
+  // Mobile browsers can paint tiles while the following scripts are in flight.
   const maoDesktopTileNavigation = (function () {
     'use strict';
     var registered = false;
+    function navigate(event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var tile = target.closest('.app-tile[data-href]');
+      if (!tile) return;
+      if (!registered && tile.dataset.drag !== "app_chat" && tile.dataset.drag !== "app_settings") return;
+      if (document.body.classList.contains('home-editing')) return;
+      if (target.closest('.ds-del')) return;
+      var href = tile.getAttribute('data-href');
+      if (!href) return;
+      var destination;
+      try { destination = new URL(href, document.baseURI); } catch (error) { return; }
+      if (destination.origin !== window.location.origin) return;
+      event.preventDefault();
+      maoDesktopPageMemory.launching(tile);
+      window.location.assign(destination.href);
+    }
     function register() {
       if (registered) return;
       registered = true;
-      document.addEventListener('click', function (event) {
-        var target = event.target;
-        if (!target || !target.closest) return;
-        var tile = target.closest('.app-tile[data-href]');
-        if (!tile) return;
-        if (document.body.classList.contains('home-editing')) return;
-        if (target.closest('.ds-del')) return;
-        var href = tile.getAttribute('data-href');
-        if (!href) return;
-        var destination;
-        try { destination = new URL(href, document.baseURI); } catch (error) { return; }
-        if (destination.origin !== window.location.origin) return;
-        event.preventDefault();
-        maoDesktopPageMemory.launching(tile);
-        window.location.assign(destination.href);
-      }, true);
+      // Restore Android's normal capture order after edit/drag setup.
+      document.removeEventListener('click', navigate, true);
+      document.addEventListener('click', navigate, true);
     }
     if (/iP(?:hone|od|ad)/.test(navigator.userAgent) ||
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) register();
+    else if (/Android/i.test(navigator.userAgent)) document.addEventListener('click', navigate, true);
     return register;
   })();
 </script>
