@@ -97,11 +97,9 @@
   '<div class="market-collections">'+
    '<button type="button" data-action="market-category" data-id="themes">'+ico('tone')+'<strong>主题</strong><small>整套聊天外观</small></button>'+
    '<button type="button" data-action="market-category" data-id="widgets">'+ico('clock')+'<strong>小组件</strong><small>真实桌面挂件</small></button>'+
-   '<button type="button" data-action="market-category" data-id="wallpapers">'+ico('photo')+'<strong>壁纸</strong><small>原创灰阶作品</small></button>'+
    '<button type="button" data-action="market-category" data-id="bubbles">'+ico('comment')+'<strong>气泡</strong><small>独立切换</small></button>'+
   '</div>'+sectionHeading('桌面上的小巧思','从现有小组件管理器真正添加到桌面','02','widgets')+
-  widgetsSection(4)+sectionHeading('本季壁纸','原创矢量壁纸 · 不用第三方素材','03','wallpapers')+
-  wallpapersSection(4)+sectionHeading('整套美化入口','每一个入口都连接已有真实功能','04','')+
+  widgetsSection(4)+sectionHeading('整套美化入口','每一个入口都连接已有真实功能','04','')+
   renderHub(true)+'</div>';
  }
  function renderThemeFeature(){return '<div class="market-theme-feature">'+sectionHeading('特别推荐：薄影','已适配聊天首页、聊天详情、动态、我的、我的主页','FEATURED','')+themeMiniScenes()+'<div class="market-theme-actions"><button type="button" data-sf="detail" data-id="atmosphere" class="market-primary">逐页预览</button><button type="button" data-sf="apply-theme" data-id="atmosphere" class="market-subtle">应用薄影主题</button></div></div>';}
@@ -130,8 +128,8 @@
  }
  function renderMineExtra(){
   var selected=widgetState(),count=Object.keys(selected).filter(function(k){return widgets.some(function(w){return w.id===k;});}).length;
-  return '<div class="market-mine-extra">'+sectionHeading('我的桌面搭配','现有桌面布局与已设置的壁纸，不重复保存','DESKTOP','')+
-  '<div class="market-mine-kpis"><button data-action="market-category" data-id="widgets" type="button"><strong>'+String(count).padStart(2,'0')+'</strong><span>已放置小组件</span></button><button data-action="market-category" data-id="wallpapers" type="button"><strong>'+(currentWallpaperId?'01':'—')+'</strong><span>商城精选壁纸</span></button></div>'+renderHub(false)+'</div>';
+  return '<div class="market-mine-extra">'+sectionHeading('我的桌面搭配','查看已放置的小组件','DESKTOP','')+
+  '<div class="market-mine-kpis"><button data-action="market-category" data-id="widgets" type="button"><strong>'+String(count).padStart(2,'0')+'</strong><span>已放置小组件</span></button></div>'+renderHub(false)+'</div>';
  }
  function loadWallpaper(callback){
   if(wallpaperReady)return;

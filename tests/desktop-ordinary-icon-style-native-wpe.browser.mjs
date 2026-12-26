@@ -98,7 +98,7 @@ try{
   await styleTap(setButton('default'));
   await ordinary();
   assert.equal(await theme(),'liquid-glass','normal icons do not reset the selected overall theme');
-  for(const [key,expected] of [['small',40],['large',56],['medium',50]]){
+  for(const [key,expected] of [['small',44],['large',64],['medium',54]]){
     await styleTap(page.locator('#liquidGlassControls [data-lg-size="'+key+'"]'));
     assert.equal(Math.round((await icon.boundingBox()).width),expected);
     await ordinary();

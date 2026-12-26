@@ -112,12 +112,10 @@ html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .d
   stroke: #202027 !important;
   color: #202027 !important;
 }
-@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
-  html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon svg{
     stroke: rgba(255,255,255,.96) !important;
     color: rgba(255,255,255,.96) !important;
-  }}html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
-  html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
+  }}html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon svg{
     stroke: rgba(255,255,255,.96) !important;
     color: rgba(255,255,255,.96) !important;
   }
@@ -564,20 +562,16 @@ html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance=
   background: linear-gradient(145deg,#424249,#151519) !important;
   border-color: rgba(255,255,255,.56) !important;
 }
-@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon,
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon{
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon{
     background: linear-gradient(145deg,#424249,#151519) !important;
     border-color: rgba(255,255,255,.56) !important;
-  }html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
+  }html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon svg{
     stroke: rgba(255,255,255,.96) !important;
     color: rgba(255,255,255,.96) !important;
-  }}html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon,
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon{
+  }}html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon{
     background: linear-gradient(145deg,#424249,#151519) !important;
     border-color: rgba(255,255,255,.56) !important;
-  }html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
+  }html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon svg{
     stroke: rgba(255,255,255,.96) !important;
     color: rgba(255,255,255,.96) !important;
   }
@@ -785,80 +779,22 @@ html[data-theme="liquid-glass"] body.maomao-home .dock-bar .app-icon svg * {
   transition: stroke .18s ease, color .18s ease !important;
 }
 
-/* Small / Medium / Large apply to the app icon tile, glyph, and Dock tile together. */
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home .desktop-grid .app-icon {
-  width: 44px !important;
-  height: 44px !important;
-  border-radius: 15px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home .desktop-grid .app-icon svg {
-  width: 18px !important;
-  height: 18px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home .dock-bar .dock-item,
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home .dock-bar .app-card,
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home .dock-bar .app-tile {
-  width: 42px !important;
-  height: 42px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home .dock-bar .app-icon {
-  width: 40px !important;
-  height: 40px !important;
-  border-radius: 14px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home .dock-bar .app-icon svg {
-  width: 18px !important;
-  height: 18px !important;
-}
-
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home .desktop-grid .app-icon {
-  width: 54px !important;
-  height: 54px !important;
-  border-radius: 18px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home .desktop-grid .app-icon svg {
-  width: 22px !important;
-  height: 22px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home .dock-bar .dock-item,
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home .dock-bar .app-card,
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home .dock-bar .app-tile {
-  width: 50px !important;
-  height: 50px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home .dock-bar .app-icon {
-  width: 50px !important;
-  height: 50px !important;
-  border-radius: 17px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home .dock-bar .app-icon svg {
-  width: 22px !important;
-  height: 22px !important;
-}
-
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .desktop-grid .app-icon {
-  width: 64px !important;
-  height: 64px !important;
-  border-radius: 21px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .desktop-grid .app-icon svg {
-  width: 27px !important;
-  height: 27px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .dock-bar .dock-item,
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .dock-bar .app-card,
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .dock-bar .app-tile {
-  width: 58px !important;
-  height: 58px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .dock-bar .app-icon {
-  width: 56px !important;
-  height: 56px !important;
-  border-radius: 18px !important;
-}
-html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .dock-bar .app-icon svg {
-  width: 26px !important;
-  height: 26px !important;
+/* Global icon sizes share a silhouette and hit area on the grid and in the Dock. */
+html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="small"] body.maomao-home { --desktop-icon-edge:44px; --desktop-dock-edge:var(--desktop-icon-edge); --mao-app-radius:15px; --mao-glyph-edge:18px; }
+html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="medium"] body.maomao-home { --desktop-icon-edge:54px; --desktop-dock-edge:var(--desktop-icon-edge); --mao-app-radius:18px; --mao-glyph-edge:22px; }
+html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home { --desktop-icon-edge:64px; --desktop-dock-edge:var(--desktop-icon-edge); --mao-app-radius:21px; --mao-glyph-edge:27px; }
+html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon { width:var(--desktop-icon-edge)!important; height:var(--desktop-icon-edge)!important; }
+html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon:not(:where([data-mao-icon-shape])) { border-radius:var(--mao-app-radius)!important; }
+html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size] body.maomao-home :is(.desktop-grid,.dock-bar) .app-icon svg { width:var(--mao-glyph-edge)!important; height:var(--mao-glyph-edge)!important; }
+html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size] body.maomao-home .dock-bar > [data-drag] { width:var(--desktop-icon-edge)!important; height:var(--desktop-icon-edge)!important; }
+/* Five full-sized hit targets leave very little room for fixed gaps on a phone.
+   Let flex distribute the actual remainder; WebKit resolves percentage gaps differently. */
+@media (max-width:400px) {
+  html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-custom])[data-icon-size="large"] body.maomao-home .dock-bar:has(> [data-drag]:nth-child(5)) {
+    padding:0!important; gap:0!important; justify-content:space-evenly;
+    /* Do not interpolate hit-target spacing through the old, narrower layout. */
+    transition-property:background-color,border-color,box-shadow,opacity!important;
+  }
 }
 
 /* Size picker in the Home Screen Customize sheet. */

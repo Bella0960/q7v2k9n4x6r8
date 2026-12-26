@@ -55,12 +55,12 @@ function themes(){
  '<p class="sf-theme-help">历史主题与原有个人素材保留归档，不再覆盖聊天页面。</p>';
 }
 function discover(){
- return heading('当前聊天主题','ARCHIVE / V19')+gallery(api.themes)+api.market.renderWallpapers();
+ return api.bubbles()+heading('当前聊天主题','ARCHIVE / V19')+gallery(api.themes);
 }
 const categories=[
  ['整套主题',[['themes','完整主题','聊天外观与适配范围']]],
  ['聊天档案',[['studio','美化工作台','在同一个工作台制作和保存作品'],['bubbles','聊天气泡','预设应用与恢复原稿']]],
- ['桌面美化',[['appearance','桌面美化','桌面外观与照片上传'],['wallpapers','壁纸','原创壁纸与自己的图片'],['widgets','小组件','时钟、照片墙、待办等 12 项'],['icons','图标','单个图标与整套图标预设']]],
+ ['桌面美化',[['appearance','桌面美化','桌面外观与照片上传'],['widgets','小组件','时钟、照片墙、待办等 12 项'],['icons','图标','单个图标与整套图标预设']]],
  ['文字与字体',[['fonts','字体','系统、文件及链接字体']]]
 ];
 function categoryView(){return heading('分类','从整体到细节，分别搭配')+categories.map(([name,items])=>'<section class="sf-category"><h3>'+name+'</h3>'+items.map(([id,label,sub])=>button('<span><strong>'+label+'</strong><small>'+sub+'</small></span>','category',id,'sf-category-row')).join('')+'</section>').join('');}
@@ -267,5 +267,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFeature
 global.addEventListener?.('pagehide',()=>{animAway=true;stopFeaturedAnimation();});
 global.addEventListener?.('pageshow',()=>{animAway=false;trackFeaturedAnimation();});
 function animWatchedCount(){return animWatched.size;}
-global.MAOMAOStorefront={init(adapter){api=adapter;trackFeaturedAnimation();},render(category){favCache=null;section=category;const nav=document.getElementById('categoryNav');nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.category===(['bubbles','fonts','wallpapers','widgets'].includes(category)?'categories':category);b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false');});try{if(category==='discover')return discover();if(category==='themes')return themes();if(category==='categories')return categoryView();if(category==='mine')return mine();}catch(error){return '<p class="sf-error">'+e(error.message)+'</p>';}return null;},svg,_animWatchedCount:animWatchedCount};
+global.MAOMAOStorefront={init(adapter){api=adapter;trackFeaturedAnimation();},render(category){favCache=null;section=category;const nav=document.getElementById('categoryNav');nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.category===(['bubbles','fonts','widgets'].includes(category)?'categories':category);b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false');});try{if(category==='discover')return discover();if(category==='themes')return themes();if(category==='categories')return categoryView();if(category==='mine')return mine();}catch(error){return '<p class="sf-error">'+e(error.message)+'</p>';}return null;},svg,_animWatchedCount:animWatchedCount};
 })(window);
