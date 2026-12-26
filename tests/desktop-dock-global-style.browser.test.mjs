@@ -13,7 +13,7 @@ for(const [name,engine] of Object.entries({chromium,webkit}))test('Dock shares a
   const m=()=>p.evaluate(()=>{const read=e=>{const c=getComputedStyle(e),r=e.getBoundingClientRect(),v=e.querySelector('svg');return {w:r.width,h:r.height,rad:c.borderRadius,bg:c.backgroundColor,img:c.backgroundImage,blur:c.backdropFilter||c.webkitBackdropFilter||'none',glyph:v&&getComputedStyle(v).width}};const box=e=>{const r=e.getBoundingClientRect();return [r.x,r.right,r.top,r.bottom]};return {grid:read(document.querySelector('.desktop-grid .app-icon:not([data-mao-icon-shape])')),dock:[...document.querySelectorAll('.dock-bar .app-icon')].map(read),bounds:box(document.querySelector('#dockBar')),buttons:[...document.querySelectorAll('#dockBar > [data-drag]')].map(box),sw:document.documentElement.scrollWidth,vw:innerWidth};});
   const equal=async(checkBg=true,shape=false)=>{await p.waitForFunction(()=>!document.body.classList.contains('home-dragging'));let v=await m();v.dock.forEach((d,i)=>{const g=v.grid;assert.equal(d.w,g.w,'tile width '+i);assert.equal(d.h,g.h);if(!shape||i!==0){assert.equal(d.rad,g.rad,'radius');assert.equal(d.glyph,g.glyph,'glyph');if(checkBg){assert.equal(d.bg,g.bg);assert.equal(d.img,g.img);assert.equal(d.blur,g.blur);}}});assert.equal(v.sw,v.vw);for(const [i,b] of v.buttons.entries()){assert.ok(b[0]>=v.bounds[0]-.6&&b[1]<=v.bounds[1]+.6&&b[2]>=v.bounds[2]-.6&&b[3]<=v.bounds[3]+.6,'hit box stays in Dock '+JSON.stringify(v));if(i)assert.ok(b[0]>=v.buttons[i-1][1]-.6,'no overlapping tap targets');}return v;};
   const keys=['app_worldbook','app_chat','app_luckroom','app_shop'];
-  await home();assert.deepEqual([(await m()).grid.w,(await m()).dock[0].w],[54,50]);
+  await home();assert.deepEqual([(await m()).grid.w,(await m()).dock[0].w],[54,54]);
   await p.goto(srv.origin+'/settings/appearance.html');assert.equal(await p.evaluate(()=>localStorage.getItem('home_icon_style')),null);await p.locator('#rowGlass').tap();assert.equal(await p.evaluate(()=>localStorage.getItem('home_icon_style')),'glass');
   await home();await equal();
   await p.evaluate(keys=>{const l=JSON.parse(localStorage.ds_layout_v14);l.pages=l.pages.map(arr=>arr.filter(k=>!keys.includes(k)));l.dock=keys;localStorage.ds_layout_v14=JSON.stringify(l);localStorage.home_desktop_opacity='62';localStorage.maomao_color_mode='light';},keys);await home();assert.equal((await m()).dock.length,4);
@@ -44,7 +44,7 @@ for(const [name,engine] of Object.entries({chromium,webkit}))test('Dock shares a
   }
   const art=await p.evaluate(async id=>{const c=document.createElement('canvas');c.width=c.height=16;const x=c.getContext('2d');x.fillStyle='red';x.fillRect(0,0,16,16);const dataUrl=c.toDataURL();await MAOMAOWallpaperStore.saveDesktopIconBatch([{key:'home_icon_img_'+id,shape:'circle',dataUrl}]);return dataUrl;},keys[0]);
   await home();await p.waitForFunction(id=>document.querySelector('#dockBar [data-drag="'+id+'"] .app-icon')?.dataset.maoIconShape==='circle',keys[0],{polling:50});const after=await equal(true,true);assert.equal(after.dock[0].rad,'50%');assert.ok(after.dock[0].img.includes(art));
-  account='MAO-BBBBBBBBBBBB';await home();assert.deepEqual([(await m()).grid.w,(await m()).dock[0].w],[54,50]);assert.equal(await p.locator('#dockBar .app-icon[data-mao-icon-shape]').count(),0);
+  account='MAO-BBBBBBBBBBBB';await home();assert.deepEqual([(await m()).grid.w,(await m()).dock[0].w],[54,54]);assert.equal(await p.locator('#dockBar .app-icon[data-mao-icon-shape]').count(),0);
   account='MAO-AAAAAAAAAAAA';await home();await p.waitForFunction(()=>document.querySelector('#dockBar .app-icon[data-mao-icon-shape="circle"]'),null,{polling:50});assert.ok((await equal(true,true)).dock[0].img.includes(art));
   for(const w of [360,375,390,430,600,768]){await p.setViewportSize({width:w,height:w>430?1024:844});await p.waitForTimeout(140);assert.equal((await equal(true,true)).grid.w,64);}
   // Restoring a full five-shortcut dock at the narrowest width must not squeeze tap targets.
@@ -86,4 +86,33 @@ for(const [name,engine] of Object.entries({chromium,webkit}))test('four custom D
   await home();assert.deepEqual(await p.locator('#dockBar > [data-drag]').evaluateAll(els=>els.map(e=>e.dataset.drag).sort()),keys.slice().sort());
   await ctx.close();
  }finally{await browser?.close();await srv.close();}
+});
+
+for(const [name,engine] of Object.entries({chromium,webkit}))test('untouched default Dock follows the grid edge across phone and tablet widths: '+name,{timeout:60000},async()=>{
+ const fixture=await startPwaBuiltServer({root:process.env.DIST||'dist'});let browser;
+ try{
+  const executablePath=name==='webkit'?process.env.WEBKIT_PATH:process.env.CHROMIUM_PATH;
+  browser=await engine.launch(executablePath?{executablePath}:{});
+  const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',colorScheme:'light',reducedMotion:'reduce'}),page=await ctx.newPage();
+  await ctx.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin!==fixture.origin)return route.abort();if(url.pathname==='/api/accounts/me')return route.fulfill({json:{ok:true,account:{id:'MAO-AAAAAAAAAAAA',role:'user',status:'active'}}});return route.continue();});
+  const home=()=>page.goto(fixture.origin+'/index.html');await home();
+  // A saved five-shortcut layout is not an appearance customization.
+  await page.evaluate(()=>{const keys=['app_worldbook','app_chat','app_luckroom','app_shop','app_music'],layout=JSON.parse(localStorage.ds_layout_v14);layout.pages=layout.pages.map(row=>row.filter(id=>!keys.includes(id)));layout.dock=keys;localStorage.ds_layout_v14=JSON.stringify(layout);});await home();
+  for(const width of [360,375,390,430,600,768]){
+   await page.setViewportSize({width,height:width>=600?1024:844});
+   await page.waitForFunction(w=>innerWidth===w&&document.querySelectorAll('#dockBar > [data-drag]').length===5,width,{polling:50});
+   const snap=await page.evaluate(()=>{
+    const q=s=>document.querySelector(s),box=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom,r.width,r.height];};
+    const tile=q('.desktop-grid .app-icon'),dock=q('#dockBar'),art=e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).backgroundImage];
+    return {edge:box(tile)[4],gridArt:art(tile),plate:box(dock),tiles:[...dock.querySelectorAll(':scope > [data-drag]')].map(b=>({icon:box(b.querySelector('.app-icon')),hit:box(b),art:art(b.querySelector('.app-icon')),name:getComputedStyle(b.querySelector('.app-name')).display})),settings:localStorage.getItem('maomao_liquid_glass_settings')};
+   });
+   assert.equal(snap.settings,null);assert.equal(snap.edge,width>=768?64:54);assert.deepEqual(snap.gridArt,['rgb(201, 201, 201)','none']);
+   for(const [i,t] of snap.tiles.entries()){
+    assert.deepEqual(t.icon.slice(4),[snap.edge,snap.edge]);assert.deepEqual(t.hit.slice(4),t.icon.slice(4));assert.deepEqual(t.art,snap.gridArt);assert.equal(t.name,'none');
+    assert.ok(t.hit[0]>=snap.plate[0]-.6&&t.hit[2]<=snap.plate[2]+.6&&t.hit[1]>=snap.plate[1]-.6&&t.hit[3]<=snap.plate[3]+.6,JSON.stringify({width,snap}));
+    if(i)assert.ok(t.hit[0]>=snap.tiles[i-1].hit[2]-.6);
+   }
+  }
+  await ctx.close();
+ }finally{await browser?.close();await fixture.close();}
 });

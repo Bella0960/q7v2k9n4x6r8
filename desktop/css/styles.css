@@ -2177,10 +2177,10 @@ body.maomao-home .desktop-grid .app-name {
   flex: 0 0 auto;
   line-height: .86rem !important;
 }
-/* Appearance settings change the whole icon set, not only the grid. When no
-   appearance was saved, the original compact Dock is left untouched. */
-html[data-theme="classic"]:is([data-mao-icon-finish],[data-icon-style="default"]):not([data-mao-icon-size-custom]) body.maomao-home .dock-bar > [data-drag],
-html[data-theme="classic"]:is([data-mao-icon-finish],[data-icon-style="default"]):not([data-mao-icon-size-custom]) body.maomao-home .dock-bar .app-icon {
+/* Share the responsive tile/hit-box edge even before any appearance is saved.
+   The default artwork, corner radius, Dock plate and label rules remain separate. */
+body.maomao-home .dock-bar > [data-drag],
+body.maomao-home .dock-bar .app-icon {
   width:var(--desktop-icon-edge)!important; height:var(--desktop-icon-edge)!important;
 }
 html[data-theme="classic"]:is([data-mao-icon-finish],[data-icon-style="default"]):not([data-mao-icon-size-custom]) body.maomao-home .dock-bar .app-icon:not(:where([data-mao-icon-shape])) { border-radius:18px!important; }
