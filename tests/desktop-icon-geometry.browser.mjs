@@ -42,9 +42,9 @@ try{
       for(const [theme,iconSize,font,edge,dockEdge] of [
         ['classic','medium',14,54,50],
         ['classic','medium',20,54,50],
-        ['liquid-glass','small',20,44,40],
-        ['liquid-glass','medium',20,54,50],
-        ['liquid-glass','large',20,64,56]
+        ['liquid-glass','small',20,44,44],
+        ['liquid-glass','medium',20,54,54],
+        ['liquid-glass','large',20,64,64]
       ]){
         await page.evaluate(({theme,iconSize,font})=>{
           localStorage.setItem('maomao_theme',theme);

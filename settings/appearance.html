@@ -519,12 +519,12 @@ html[data-workbench-appearance-panel="desktop"] [data-wb-domain="global"]{displa
   var rowGlass = document.getElementById('rowGlass');
   var rowClean = document.getElementById('rowClean');
 
-  function applyStyle(style) {
+  function applyStyle(style, save) {
     style = style === 'clean' ? 'clean' : 'glass';
     var isGlass = style !== 'clean';
     rowGlass.classList.toggle('selected', isGlass);
     rowClean.classList.toggle('selected', !isGlass);
-    return persistSetting(ICON_STYLE_KEY, style);
+    return save === false || persistSetting(ICON_STYLE_KEY, style);
   }
   rowGlass.addEventListener('click', function () {
     if (applyStyle('glass')) showToast('图标样式已保存 · 毛玻璃');
@@ -534,7 +534,7 @@ html[data-workbench-appearance-panel="desktop"] [data-wb-domain="global"]{displa
     if (applyStyle('clean')) showToast('图标样式已保存 · 纯净');
     else showToast('保存失败：请检查浏览器存储权限');
   });
-  applyStyle(localStorage.getItem(ICON_STYLE_KEY) || 'glass');
+  applyStyle(localStorage.getItem(ICON_STYLE_KEY) || 'glass', false);
 
   /* ---- 壁纸：使用共享 IndexedDB，确保设置页上传后能被手机桌面读取 ---- */
   var previewBox = document.getElementById('wallpaperPreviewBox');
