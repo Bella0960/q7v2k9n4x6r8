@@ -57,6 +57,7 @@
     heartvoice: true,
     heartthought: true,
     voiceover: true,
+    '心': true,
     '心声': true,
     '心聲': true,
     '内心独白': true,
@@ -122,7 +123,7 @@
         return;
       }
       // Some compatible gateways wrap the model JSON in data/result/response/reply.
-      collectJsonHearts(entry, out, depth + 1, inheritedHeart);
+      if (/^(?:data|result|response|reply|messages|replies)$/i.test(key)) collectJsonHearts(entry, out, depth + 1, inheritedHeart);
     });
   }
 
@@ -143,30 +144,78 @@
     return String(value == null ? '' : value).trim();
   }
 
-  function stripBracketHearts(raw, hearts) {
-    var source = String(raw || '');
-    var regex = /(?:\[|【|［|\(|（)\s*(?:心声|心聲)\s*[:：]\s*([^\]】］\)）]{1,200}?)\s*(?:\]|】|］|\)|）)/g;
-    var match;
-    regex.lastIndex = 0;
-    while ((match = regex.exec(source)) !== null) {
-      var value = text(match[1]);
-      if (value) pushHeart(hearts, value);
+  // Explicit role-authored fiction and private avatar notes use different fields.
+  // Provider analysis is never a source for either channel.
+  var heartLabels=['心','心声','心聲','内心','內心','inner_voice','heart'];
+  var asideLabels=['角色思考','角色想法','角色独白','角色獨白','角色内心独白','角色內心獨白','role_thought','character_thought','role_aside'];
+  var labels='心声|心聲|内心|內心|心|inner[_ -]?voice|heart|角色思考|角色想法|角色独白|角色獨白|角色内心独白|角色內心獨白|role[_ -]?thought|character[_ -]?thought|role[_ -]?aside';
+  var bracketStart=new RegExp('([\\[【［(（])\\s*('+labels+')\\s*[:：]\\s*','gi');
+  var xmlField=new RegExp('<('+labels+')\\s*>([\\s\\S]*?)(<\\/\\1\\s*>|$)','gi');
+  function isAside(k){return asideLabels.some(function(a){return normalizedHeartKey(a)===normalizedHeartKey(k);});}
+  function removeReasoning(raw){
+    return String(raw==null?'':raw).replace(/<(think|thinking|analysis|reasoning)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi,'')
+      .replace(/<\/?(?:think|thinking|analysis|reasoning)\b[^>]*(?:>|$)/gi,'');
+  }
+  function jsonAsides(obj, list, depth) {
+    if(!obj || typeof obj!=='object' || depth>4 || list.length>=6)return;
+    if(Array.isArray(obj)){obj.forEach(function(x){jsonAsides(x,list,depth+1);});return;}
+    Object.keys(obj).forEach(function(k){
+      if(isAside(k)||k==='roleThoughtText'){if(typeof obj[k]==='string')pushHeart(list,removeReasoning(obj[k]));}
+      else if(/^(?:data|result|reply|response|messages|replies)$/i.test(k))jsonAsides(obj[k],list,depth+1);
+    });
+  }
+  // Quote offsets in JSON containers are opaque to the preliminary action scan.
+  // Avoid rescanning the entire prefix once per note in a long response.
+  function protectedJsonStrings(s){
+    if(!s.includes('"')||(!s.includes('{')&&!s.includes('[')))return function(){return false;};
+    var ranges=[],depth=0,start=-1,escaped=false;
+    for(var i=0;i<s.length;i++){var c=s[i];
+      if(start>=0){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"'){ranges.push([start,i]);start=-1;}continue;}
+      if(c==='{')depth++;else if(c==='['&&/^\s*["{[]/.test(s.slice(i+1,i+12)))depth++;
+      else if((c==='}'||c===']')&&depth)depth--;else if(c==='"'&&depth)start=i;
     }
-    return source.replace(regex, '')
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .replace(/\s+$/, '');
+    if(start>=0)ranges.push([start,s.length]);
+    return function(pos){var lo=0,hi=ranges.length-1;while(lo<=hi){var mid=(lo+hi)>>1,r=ranges[mid];if(pos<r[0])hi=mid-1;else if(pos>r[1])lo=mid+1;else return true;}return false;};
   }
-
-  function extractMarkers(raw) {
-    var source = String(raw || '');
-    var hearts = parseJsonHeartFields(source);
-    var cleaned = stripBracketHearts(source, hearts);
-    return { text: cleaned, hearts: hearts };
+  function privateEnvelope(s){
+    s=String(s||'').trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i,'$1');
+    if(!/^[{\[]/.test(s)||!/"(?:reasoning(?:_content)?|analysis|thinking|role[_ -]?thought(?:text)?|character[_ -]?thought|inner[_ -]?voice|heart|心声|角色思考)"\s*:/i.test(s))return false;
+    try{var v=JSON.parse(s);return !!v&&typeof v==='object';}catch(_){return false;}
   }
-
+  function extractMarkers(raw, outerOnly) {
+    var source=removeReasoning(raw), hearts=[], thoughts=[];
+    if(!/[\[【［(（<{\x60]/.test(source))return {text:source,hearts:hearts,thoughts:thoughts};
+    var json=source.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i,'$1');
+    if(!outerOnly && /^[{\[]/.test(json)){
+      hearts=parseJsonHeartFields(source);
+      try{jsonAsides(JSON.parse(json),thoughts,0);}catch(_){}
+    }
+    var ignore=outerOnly?protectedJsonStrings(source):function(){return false;};
+    var beforeXml=source;source=source.replace(xmlField,function(all,k,v,closed,offset){if(ignore(offset))return all;if(closed)pushHeart(isAside(k)?thoughts:hearts,v);return '';});
+    if(outerOnly&&source!==beforeXml)ignore=protectedJsonStrings(source);
+    var kept='',last=0,m; bracketStart.lastIndex=0;
+    while((m=bracketStart.exec(source))){
+      if(ignore(m.index))continue;
+      var start=bracketStart.lastIndex,round=/[(（]/.test(m[1]),n=1,i=start;
+      for(;i<source.length;i++){
+        var ch=source.charAt(i);
+        if((round?'(（':'[【［').includes(ch))n++;
+        else if((round?')）':']】］').includes(ch)&&!--n)break;
+      }
+      kept+=source.slice(last,m.index);
+      if(n===0)pushHeart(isAside(m[2])?thoughts:hearts,source.slice(start,i));
+      last=n===0?i+1:source.length; bracketStart.lastIndex=last;
+      if(last===source.length)break;
+    }
+    return {text:(kept+source.slice(last)).replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trimEnd(),hearts:hearts,thoughts:thoughts};
+  }
   function stripMarkers(raw) {
-    return stripBracketHearts(raw, []);
+    var s=extractMarkers(raw).text;
+    // Withhold incomplete metadata prefixes while chunks arrive, never render provider JSON metadata.
+    if(/^\s*(?:\{|\[\s*["{\[]|\x60\x60\x60json\b)/i.test(s))return '';
+    var start=s.match(/[\[【［(（<]\s*([\w\u3400-\u9fff _-]*)$/u);
+    if(start){var stem=normalizedHeartKey(start[1]);if(heartLabels.concat(asideLabels,['think','thinking','analysis','reasoning']).some(function(k){return normalizedHeartKey(k).indexOf(stem)===0;}))s=s.slice(0,start.index);}
+    return s;
   }
 
   function findByTurn(storage, options, turnId) {
@@ -377,6 +426,8 @@
   global.ChatHeartPolicy = Object.freeze({
     extractMarkers: extractMarkers,
     stripMarkers: stripMarkers,
+    removeReasoning: removeReasoning,
+    privateEnvelope: privateEnvelope,
     findByTurn: findByTurn,
     storageKey: storageKey,
     readHistory: readHistory,
