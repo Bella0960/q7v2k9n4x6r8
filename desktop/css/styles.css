@@ -480,7 +480,7 @@ button { color: inherit; font: inherit; }
 
 /* A custom image installs an inline, potentially transparent background.
    Keep its original filter, including when presets change without a reload. */
-:root[data-theme="classic"][data-mao-solid-icons] body.maomao-home .app-icon:not([style*="background"]) {
+:root[data-theme="classic"][data-mao-solid-icons]:not([data-home-wallpaper="custom"]) body.maomao-home .app-icon:not([style*="background"]) {
   --icon-blur: none;
 }
 
