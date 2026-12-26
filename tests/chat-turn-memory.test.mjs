@@ -10,7 +10,7 @@ const generationEnd=code.indexOf('  var GROUP_AUTO_TOTAL_HARD_LIMIT',generationS
 assert.ok(generationStart>=0&&generationEnd>generationStart);
 const generation=code.slice(generationStart,generationEnd);
 const memoryScheduleGuard='if (!couplePlan && !regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === \'role\' && !group && !transactional && actionSource && !explicitPlan) {';
-const appendAt=generation.indexOf('else await appendMessages(generationCid, replies);');
+const appendAt=generation.indexOf('else await appendMessages(generationCid, replies, true);');
 const guardAt=generation.indexOf(memoryScheduleGuard);
 const scheduleAt=generation.indexOf('scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);');
 const groupDirectiveAt=generation.indexOf('if (groupDirective)',guardAt);

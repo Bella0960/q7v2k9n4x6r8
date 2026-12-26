@@ -1954,4 +1954,51 @@ function r12Allowed(m,a){if(!m||['date','sys','typing'].includes(m.type))return 
 <script src="../../chat/chat/js/chat-fanwai.js?v=20261116v23"></script>
 <script src="../../shared/js/chat-fanwai-r21.js?v=life1218"></script>
 <script src="../../shared/js/chat-poke-r21.js"></script>
+<script>
+/* Natural follow-up uses the existing foreground scheduler, only once an
+   actual current conversation has been explicitly opted in. */
+(function(){
+  var loading=false;
+  function enabled(current){
+    if(!current||!current.id)return false;
+    if(current.type==='group'){
+      var groups=JSON.parse(localStorage.getItem('phone_groups')||'[]');
+      var group=groups.find(function(g){return g&&String(g.id)===String(current.id);});
+      return !!(group&&group.settings&&group.settings.followUpEnabled===true&&group.settings.chatMode!=='offline');
+    }
+    var settings=JSON.parse(localStorage.getItem('v21_chat_settings_'+current.id)||'{}');
+    if(settings&&settings.blocked===true)return false;
+    return settings&&typeof settings.followUp==='boolean'?settings.followUp:localStorage.getItem('chat_followup_enabled_'+current.id)==='true';
+  }
+  function loadFollowUp(){
+    if(loading||window.ChatNotifier||document.hidden)return;
+    try{
+      var api=window.MaoV21Chat, current=api&&api.current&&api.current(), scope=window.__MAO_ACCOUNT_SCOPE__;
+      if(scope&&scope.ready!==true)return;
+      if(!enabled(current))return;
+      var master=JSON.parse(localStorage.getItem('cloud_devices')||'{}');
+      if(master&&master.contact===false)return;
+      loading=true;
+      var script=document.createElement('script');script.src='../../shared/js/chat-notifier.js?v=20261226followup';
+      script.onerror=function(){loading=false;script.remove();};
+      document.head.appendChild(script);
+    }catch(_){loading=false;}
+  }
+  window.addEventListener('mao:conversation-open',loadFollowUp);
+  window.addEventListener('mao:chat-setting-change',function(event){
+    var d=event&&event.detail;if(d&&(d.key==='followUp'||d.key==='followUpEnabled')&&d.value===true)loadFollowUp();
+  });
+  window.addEventListener('pageshow',loadFollowUp);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)loadFollowUp();});
+  window.addEventListener('maomao:followup-message',function(event){
+    var api=window.MaoV21Chat, current=api&&api.current&&api.current(),d=event&&event.detail;
+    if(!current||!d||String(current.id)!==String(d.contactId)||document.hidden||
+      !document.querySelector('#p-chat.active')||(api.isBusy&&api.isBusy(current.id)))return;
+    var stream=document.getElementById('chatStream');
+    var follow=!stream||stream.scrollHeight-stream.scrollTop-stream.clientHeight<64;
+    api.refresh({append:true,follow:follow,preserveScroll:true});
+  });
+  loadFollowUp();
+})();
+</script>
 </body></html>

@@ -16,7 +16,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = {
@@ -147,7 +147,7 @@ async function main() {
   const server = startServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
-  const browser = await chromium.launch({
+  const browser = process.env.ENGINE === 'webkit' ? await webkit.launch() : await chromium.launch({
     headless: true,
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     args: ['--no-sandbox', '--no-proxy-server']
@@ -177,7 +177,7 @@ async function main() {
       depth: { version: 1, depth: 1, mode: 'compact', sources: ['memory', 'worldbook'] }
     });
     const sysC = systemOf(c.payload);
-    check('C 深度 compact=1 时记忆条数压缩到 1', countMarkers(sysC, 'mem_deep', 'MEMCTX') <= 1,
+    check('C 深度 compact=1 时记忆条数压缩到 1', countMarkers(sysC, 'mem_deep', 'MEMCTX') === 1,
       'count=' + countMarkers(sysC, 'mem_deep', 'MEMCTX'));
 
     // D 历史条数 memoryCount=3：8 条旧历史中最早的不进入，最近的进入。
