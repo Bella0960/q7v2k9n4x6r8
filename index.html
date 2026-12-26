@@ -3977,7 +3977,7 @@
 </script>
 
 <script>
-/* 第四轮：桌面壁纸 — 点击桌面空白区域打开中置半透明浮层更换壁纸（复用 home_custom_wallpaper / MAOMAOWallpaperStore，不新增可见入口、不影响图标/小组件/长按/拖动/横向翻页）。 */
+/* 旧版桌面壁纸浮层实现保留；普通空白点击入口已按最新要求撤销。明确换壁纸仍通过长按菜单「编辑墙纸」进入设置壁纸管理器。 */
 (function () {
   'use strict';
   var KEY = 'home_custom_wallpaper';
@@ -4164,24 +4164,9 @@
       paintPreview();
     });
   }
-  function isBlankDesktopTarget(target) {
-    if (!target || !target.closest) return false;
-    if (!target.closest('#homeScreen')) return false;
-    if (target.closest('[data-drag], .dot')) return false;
-    if (target.closest('button, a, input, textarea, select')) return false;
-    return true;
-  }
-  // WebKit may omit clicks on non-interactive blank space. Keep the
-  // actual handler on document so the edit-exit guard still runs first.
+  // 保留 WebKit 非交互空白区域的 click 分发，供原编辑退出守卫使用；
+  // 不再安装会打开壁纸浮层的 document click 处理器。
   document.getElementById('homeScreen').addEventListener('click', function () {});
-  document.addEventListener('click', function (e) {
-    // 编辑模式中点空白只是“退出编辑”，同一次点击不得再打开壁纸浮层（否则全屏浮层会挡住桌面挂件）。
-    if (e.__maoEditExitClick) return;
-    if (document.body.classList.contains('home-editing') || document.body.classList.contains('home-dragging') || document.body.classList.contains('home-paging')) return;
-    if (overlay && overlay.style.display === 'flex') return;
-    if (!isBlankDesktopTarget(e.target)) return;
-    open();
-  });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && overlay && overlay.style.display === 'flex') close();
   });
