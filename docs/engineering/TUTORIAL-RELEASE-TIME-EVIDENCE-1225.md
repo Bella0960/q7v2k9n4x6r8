@@ -70,3 +70,8 @@ Paper folio clearance and dated playbook actually deployed at 2026-12-25 21:32:4
 | beta-workbench-candy-glass-reset-1226 | 2026-12-26 07:41 | a0adcdb47bd70ae20cebe92040a7969651f78bc9 | 51862486848 | passed 51/51; independent exact origin; 100% Worker rollout |
 
 Workbench actual deployment 2026-12-25 23:41:45 UTC, deployment 68804c82-5b4f-4f86-8f5d-996dffa5ead7, version 67303e3d-ebbd-4c26-ab34-10068365a1c0 100%, origin and safety at 23:41:47 UTC and independent online exact source; verified Beijing time above. The reader simulation modes and performance candidate are not announced as live.
+
+| beta-mobile-chat-performance-1226 | 2026-12-26 08:55 | a355c8e175727e75d9f665db9a63fb730fccdbb1 | 51870667927 | passed 51/51; independently read exact origin; 100% Worker rollout |
+| beta-chat-role-initiatives-1226 | 2026-12-26 08:55 | a355c8e175727e75d9f665db9a63fb730fccdbb1 | 51870667927 | same completed deployment, separate chat playbook |
+
+Mobile performance and role-specific conversation controls deployed at 2026-12-26 00:55:48 UTC (Beijing 08:55). Deployment 694ae9ca-8106-4ffd-b719-8ce910af1a7f, version 1be26a1a-ebf9-4763-9cc4-05b67b7d998c at 100%; origin safety at 00:55:51 UTC. Independent read returned HTTP 200 and the exact sourceCommit above. These notices do not announce any features still queued after that commit.
