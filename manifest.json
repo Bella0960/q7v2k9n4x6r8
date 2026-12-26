@@ -4,11 +4,11 @@
   "short_name": "MAO",
   "description": "MAo · 私人互动小手机",
   "lang": "zh-CN",
-  "start_url": "./index.html",
+  "start_url": "./launch.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F7F7F9",
+  "background_color": "#FFFFFF",
   "theme_color": "#F7F7F9",
   "shortcuts": [
     {

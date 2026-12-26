@@ -431,7 +431,44 @@
     apply: applyTone
   };
 
+  // The lock picture is independent of all installed icons, desktop pictures and
+  // legacy localStorage. Never spill private image bytes into a fallback store.
+  function lockOwner(){
+    var scope=window.__MAO_ACCOUNT_SCOPE__,meta=document.querySelector('meta[name="mao-account-id"]');
+    if(!scope||!scope.ready||!meta||scope.accountId!==meta.content||!/^MAO-[A-Z0-9]{12,24}$/.test(scope.accountId))throw Error('当前账号未就绪');
+    return scope;
+  }
+  function lockImageValid(url){
+    if(typeof url!=='string'||url.length>2*1024*1024)return false;
+    var match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url);
+    if(!match||match[2].length<16||match[2].length%4)return false;
+    try{var h=atob(match[2].slice(0,16));return match[1]==='png'?h.slice(0,8)==='\x89PNG\r\n\x1a\n':match[1]==='jpeg'?h.slice(0,3)==='\xff\xd8\xff':h.slice(0,4)==='RIFF'&&h.slice(8,12)==='WEBP';}catch(_){return false;}
+  }
+  function lockPictureAccess(write,expected,next){
+    var owner;
+    try{owner=lockOwner();if(write&&(typeof expected!=='string'||next!==''&&!lockImageValid(next)))throw Error('锁屏图片格式或大小不合要求');}catch(e){return Promise.reject(e);}
+    var key='mao_lock_picture_v1|'+owner.accountId;
+    return openDB().then(function(db){return new Promise(function(resolve,reject){
+      if(lockOwner()!==owner)return reject(Error('账号已改变'));
+      var tx=db.transaction(STORE_NAME,write?'readwrite':'readonly'),st=tx.objectStore(STORE_NAME),req=st.get(key),result='',why='';
+      function fail(msg){why=msg;try{tx.abort();}catch(_){}}
+      req.onsuccess=function(){try{
+        if(lockOwner()!==owner)return fail('账号已改变');
+        var row=req.result;if(row!==undefined&&(!row||!lockImageValid(row.dataUrl)||row.owner!==owner.accountId))return fail('原锁屏图片不可读，未覆盖');
+        result=row?row.dataUrl:'';
+        if(!write)return;
+        if(result!==expected)return fail('另一窗口已更换锁屏，请重新打开');
+        if(next)st.put({dataUrl:next,owner:owner.accountId},key);else st.delete(key);
+        st.get(key).onsuccess=function(e){try{var saved=e.target.result;if(lockOwner()!==owner||(next?(!saved||saved.owner!==owner.accountId||saved.dataUrl!==next):saved!==undefined))fail('锁屏未保存');}catch(_){fail('账号已改变');}};
+        result=next;
+      }catch(_){fail('锁屏暂不可用');}};
+      tx.oncomplete=function(){try{if(lockOwner()!==owner)throw Error('账号已改变');resolve(result);}catch(e){reject(e);}};
+      tx.onabort=tx.onerror=function(){reject(Error(why||'本机存储不可用，原图未更改'));};
+    });});
+  }
   window.MAOMAOWallpaperStore = {
+    readLockPicture:function(){return lockPictureAccess(false);},
+    saveLockPicture:function(expected,next){return lockPictureAccess(true,expected,next);},
     get: getWallpaper,
     save: saveWallpaper,
     clear: clearWallpaper,
