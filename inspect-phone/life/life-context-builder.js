@@ -179,22 +179,24 @@ export class LifeContextBuilder {
       (!item.ownerAccountId || item.ownerAccountId === this.accountId)), warning: source.warning };
   }
 
-  readChat() {
-    const result = callReader(this.storage, 'getChatHistory', [this.roleId, this.limits.chatMessages]);
+  readChat(previousProjection = []) {
+    // Only the visible phone can request previously displayed rows. The model
+    // still receives the ordinary recent limit and never gets the longer mirror.
+    const known = new Set(asArray(previousProjection).filter(m=>m?.origin==='real_chat_projection').map(m=>JSON.stringify([m.side,m.text,m.time])));
+    const result = callReader(this.storage,'getChatHistory',known.size?[this.roleId]:[this.roleId,this.limits.chatMessages]);
     if (!result.ok) {
-      if (result.error?.code === 'NOT_FOUND') return { items: [], warning: null };
-      return { items: [], warning: { source: 'recentChat', code: result.error?.code || 'READ_FAILED' } };
+      if (result.error?.code === 'NOT_FOUND') return {items:[],warning:null};
+      return {items:[],warning:{source:'recentChat',code:result.error?.code||'READ_FAILED'}};
     }
-    const messages = asArray(result.value)
-      .filter(message=>scopeVisible(message,this.roleId,this.accountId))
-      .slice(-this.limits.chatMessages)
-      .map(message => ({
-        role: roleLabel(message),
-        text: messageText(message),
-        time: messageTime(message)
-      }))
-      .filter(message => message.role && message.text);
-    return { items: messages, warning: null };
+    const eligible=asArray(result.value).filter(m=>scopeVisible(m,this.roleId,this.accountId));
+    const start=Math.max(0,eligible.length-this.limits.chatMessages);
+    const messages=[];
+    for(let i=known.size?0:start;i<eligible.length;i++){
+      const m=eligible[i],role=roleLabel(m),text=messageText(m),time=messageTime(m);
+      if(!role||!text)continue;
+      if(i>=start||known.has(JSON.stringify([role==='用户'?'ai':'me',text,time])))messages.push({role,text,time});
+    }
+    return {items:messages,warning:null};
   }
 
   readLife() {
@@ -265,6 +267,30 @@ export class LifeContextBuilder {
         correlationId: event.correlationId
       }))
     };
+
+    // Use only facts with an explicit source and the correct semantics. A
+    // generic title, purchase price or planned meeting is not a merchant,
+    // an expense, or a completed visit. Do not send the raw event payload.
+    if (options.inspectSection==='wallet'||options.inspectSection==='map') {
+      data.inspectSectionFacts=[];
+      for(const e of life.events){
+        const d=e?.data,t=e?.occurredAt;
+        if(!d||e.roleId!==this.roleId||e.ownerAccountId!==this.accountId||
+           d.roleId!=null&&String(d.roleId)!==this.roleId||d.ownerAccountId!=null&&d.ownerAccountId!==this.accountId||
+           !Number.isSafeInteger(t)||t>now||t<now-35*86400000||d.hidden||d.locked||d.deleted||d.privateRoleId||
+           ['private','hidden','role_only'].includes(d.visibility)||['cancelled','canceled','failed','deleted','pending','planned','upcoming','rejected'].includes(e.lifecycleStatus))continue;
+        let place=null,amount;
+        if(options.inspectSection==='wallet'&&['finance','wallet'].includes(e.sourceApp)&&/transaction_created|expense|payment/.test(e.type)){
+          if(typeof d.merchant!=='string'||typeof d.amount!=='number'||!Number.isFinite(d.amount)||
+             !(d.amount<0||d.type==='expense'&&d.amount>0)||Math.abs(d.amount)>=10000000)continue;
+          place=clip(d.merchant,120);amount=-Math.abs(d.amount);
+        }else if(options.inspectSection==='map'&&e.sourceApp==='map'&&/^map[.](?:visit|visited|arrived|stop)$/.test(e.type)){
+          const location=d.place||d.location;if(typeof location!=='string')continue;place=clip(location,120);
+        }
+        if(place)data.inspectSectionFacts.push({id:e.id,time:t,place,...(amount==null?{}:{amount})});
+      }
+      data.inspectSectionFacts=data.inspectSectionFacts.sort((a,b)=>a.time-b.time).slice(-4);
+    }
 
     return {
       ok: true,
