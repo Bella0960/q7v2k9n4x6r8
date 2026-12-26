@@ -9,7 +9,7 @@ const hints={
  worldbook:'选择本机世界书或粘贴 {"title":"标题","entries":[{"name":"条目名","content":"纯文本","keywords":["字面关键词"]}]}。不支持正则。导入后默认不启用。',
  persona:'选择本机角色或粘贴 {"name":"角色名","persona":"人设内容","tone":"","appearanceDescription":"","styleKeywords":""}。不会分享头像、聊天、绑定、记忆和真实联系人。'
 };
-let account=null, access=null, view='items', category='all', page=1, seq=0, detailSeq=0, draftSnapshot=null, localRows=[], busy=false;
+let account=null, access=null, view='items', category='all', page=1, seq=0, detailSeq=0, draftSnapshot=null, localRows=[], busy=false, query='', nextCursor=null, loading=false, seen=new Set();
 function el(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=String(value);return n;}
 function btn(label,fn,cls='outline'){const b=el('button',cls,label);b.type='button';b.addEventListener('click',fn);return b;}
 function message(id,v){$(id).textContent=v||'';}
@@ -35,20 +35,15 @@ function paintThumbBubble(n,pr,side,ratio=1){n.style.background=rgba(pr[side+'Bg
 function art(item,featured=false){
  const p=el('div','market-art');p.dataset.kind=item.category;
  const pr=item.preview;
- if(pr?.media){p.append(el('span','art-caption',types[item.category]),el('span','art-title','PNG 素材'),el('span','art-excerpt','打开查看实际素材'));}
- else if(item.category==='theme'&&pr){
-    // Typed theme parameters drive miniature list/header/detail colors.
-    // Original schema, no third-party imagery or simulated OS status bar.
-    const shell=el('div','theme-sample'), left=el('div','theme-sample-list'),right=el('div','theme-sample-chat');
-    left.style.backgroundColor=color(pr.canvasBg);right.style.backgroundColor=color(pr.canvasBg);
-    const lh=el('div','theme-sample-head','消息'),rh=el('div','theme-sample-head','对话');
-    for(const n of [lh,rh]){n.style.backgroundColor=color(pr.headerBg);n.style.color=color(pr.textColor);}
-    left.append(lh);
-    for(const label of ['晚安','读书日记','下午见']){const r=el('div','theme-sample-row'),avatar=el('i','theme-avatar'),text=el('span','',label);r.style.backgroundColor=color(pr.itemBg);text.style.color=color(pr.textColor);r.append(avatar,text);left.append(r);}
-    right.append(rh);
-    const chat1=el('span','theme-sample-bubble','今天好呀'),chat2=el('span','theme-sample-bubble mine','收到啦');
-    paintThumbBubble(chat1,pr,'other',featured?.55:.35);paintThumbBubble(chat2,pr,'my',featured?.55:.35);
-    right.append(chat1,chat2);shell.append(left,right);p.append(shell);
+ if(item.category==='theme'&&pr&&pr.canvasBg){
+    const shell=el('div','theme-sample'), chat=el('div','theme-sample-chat');
+    chat.style.backgroundColor=color(pr.canvasBg);
+    const head=el('div','theme-sample-head','对话');head.style.backgroundColor=color(pr.headerBg);head.style.color=color(pr.textColor);chat.append(head);
+    for(const [label,side] of [['今天过得怎么样？','other'],['很好呀。','my'],['晚上一起散步吧。','other'],['当然。','my']]){
+      const n=el('span','theme-sample-bubble'+(side==='my'?' mine':''),label);paintThumbBubble(n,pr,side,.65);chat.append(n);
+    }
+    chat.append(el('div','theme-sample-input','输入消息'));shell.append(chat);p.append(shell);
+ }else if(pr?.media){p.append(el('span','art-caption',types[item.category]),el('span','art-excerpt','打开查看原始图片'));
  }else if(item.category==='bubble'&&pr){
     const one=el('span','art-bubble','今天好呀。'),two=el('span','art-bubble mine','很高兴见到你。');
     paintThumbBubble(one,pr,'other',featured?.85:.65);paintThumbBubble(two,pr,'my',featured?.85:.65);
@@ -82,47 +77,84 @@ function preview(category,payload){
  }
  return root;
 }
-function failGate(error){$('marketContent').hidden=true;$('marketGate').hidden=false;message('marketGate',error.message);$('publishOpen').hidden=true;}
+// When this is the mall landing, an offline or non-member visitor still has the full local store.
+const fromHome=new URLSearchParams(location.search).get('home')==='1';
+let homePending=fromHome;
+const localStore=()=>{if(!homePending)return;homePending=false;location.replace('theme-store.html?category=discover');};
+if(fromHome){
+ const back=document.querySelector('.market-top .back'),entry=new URLSearchParams(location.search).get('from');
+ const routes=new Map([['workbench','../theme-studio/workbench.html'],['works','../theme-studio/works.html'],['studio','../theme-studio/theme-studio.html'],['beauty','../beauty/beauty.html']]);
+ back.href=routes.get(entry)||'../index.html';back.setAttribute('aria-label',routes.has(entry)?'返回美化工作台':'返回桌面');
+ setTimeout(localStore,10000);
+}
+function failGate(error){if(homePending){localStore();return;}$('marketContent').hidden=true;$('marketGate').hidden=false;message('marketGate',error.message);$('publishOpen').hidden=true;}
 async function init(){
  try{
   const s=current();account={scope:s,id:s&&s.accountId};assertAccount();
   access=await api('/status');if(!access.available){failGate(Error('资源库目前仅向已获共享权限的现有内测成员开放。'));return;}
-  $('marketGate').hidden=true;$('marketContent').hidden=false;$('publishOpen').hidden=false;
+  homePending=false;$('marketGate').hidden=true;$('marketContent').hidden=false;$('publishOpen').hidden=false;
   $('categorySticker').disabled=!access.mediaEnabled;$('publishStickerOption').disabled=!access.mediaEnabled;$('stickerSoon').hidden=!!access.mediaEnabled;message('mediaRangeNote',access.mediaEnabled?'带图主题与表情包已开放静态PNG：最多8张、单张192KiB、总计384KiB。GIF/WebP、动画、字体、代码暂未开放。':'带图主题与表情包暂未开放。');
-  $('reviewTab').hidden=!access.founder;$('membership').hidden=!access.founder;
+  $('reviewTab').hidden=!access.founder;$('memberManage').hidden=!access.founder;$('membership').hidden=!access.founder;
   await load();
  }catch(e){failGate(e);}
 }
 function markNav(){
  document.querySelectorAll('[data-view]').forEach(n=>n.setAttribute('aria-pressed',n.dataset.view===view?'true':'false'));
  document.querySelectorAll('[data-category]').forEach(n=>n.setAttribute('aria-pressed',n.dataset.category===category?'true':'false'));
- message('marketSectionTitle',({items:'最新上架',favorites:'我的收藏',mine:'发布记录',review:'待审核与举报'})[view]);
+ message('marketSectionTitle',({items:'最新分享',favorites:'我的收藏',mine:'发布记录',review:'待审核与举报'})[view]);
+}
+// Covers are private, authorized, lazy and memory-bounded. They never use an
+// arbitrary or anonymous img URL. Keep the measured ratio when offscreen.
+const coverEntries=new Map(), coverQueue=[];let activeCovers=0;
+let columns=[];
+function makeColumns(){columns=[el('div','market-column'),el('div','market-column')];$('marketList').append(...columns);}
+function addTile(tile){if(!columns.length||!columns[0].isConnected)makeColumns();const target=columns[0].offsetHeight<=columns[1].offsetHeight?columns[0]:columns[1];target.append(tile);}
+function releaseCover(entry){entry.visible=false;entry.controller?.abort();if(entry.url){URL.revokeObjectURL(entry.url);entry.url=null;}entry.node.querySelector('.cover-image')?.remove();}
+function resetCovers(){coverObserver?.disconnect();for(const entry of coverEntries.values())releaseCover(entry);coverEntries.clear();coverQueue.length=0;}
+function pumpCovers(){
+ while(activeCovers<2&&coverQueue.length){const e=coverQueue.shift();if(!e.visible||!e.node.isConnected||e.controller||e.url)continue;
+  const a=account,controller=new AbortController();e.controller=controller;activeCovers++;
+  (async()=>{let url=null;try{
+    assertAccount(a);const path='/api/creator-market/items/'+encodeURIComponent(e.id)+'/cover';
+    const r=await fetch(path,{credentials:'same-origin',cache:'no-store',headers:{'x-mao-account-context':a.id},signal:controller.signal});assertAccount(a);
+    if(!r.ok||r.headers.get('Content-Type')?.split(';')[0]!=='image/png')return;
+    const blob=await r.blob();assertAccount(a);if(blob.size>192*1024||blob.size<1||!e.visible||!e.node.isConnected||controller.signal.aborted)return;
+    url=URL.createObjectURL(blob);const img=el('img','cover-image');img.alt='';img.src=url;
+    await img.decode();assertAccount(a);if(!e.visible||!e.node.isConnected||controller.signal.aborted)return;
+    const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h)return;
+    e.node.style.aspectRatio=String(Math.max(.35,Math.min(2.5,w/h)));e.node.append(img);e.url=url;url=null;
+  }catch{}finally{if(url)URL.revokeObjectURL(url);e.controller=null;activeCovers--;if(e.visible&&e.node.isConnected&&!e.url&&controller.signal.aborted)coverQueue.push(e);pumpCovers();}})();
+ }
+}
+const coverObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(records=>{for(const x of records){const e=coverEntries.get(x.target);if(!e)continue;if(x.isIntersecting&&!document.hidden){e.visible=true;if(!e.url&&!e.controller)coverQueue.push(e);}else releaseCover(e);}pumpCovers();},{rootMargin:'90px'}):null;
+function watchCover(node,item){if(!coverObserver||item.status!=='published'||item.preview?.coverUrl!=='/api/creator-market/items/'+encodeURIComponent(item.id)+'/cover')return;const e={node,id:item.id,visible:false,url:null,controller:null};coverEntries.set(node,e);coverObserver.observe(node);}
+window.addEventListener('pagehide',resetCovers);
+window.addEventListener('pageshow',e=>{if(e.persisted&&account){try{assertAccount();load();}catch(err){resetCovers();failGate(err);}}});
+window.addEventListener('focus',()=>{if(account){try{assertAccount();}catch(err){resetCovers();clear($('marketList'));failGate(err);}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){for(const e of coverEntries.values())releaseCover(e);}else {if(!account)return;try{assertAccount();}catch(err){resetCovers();clear($('marketList'));failGate(err);return;}for(const e of coverEntries.values()){coverObserver?.unobserve(e.node);coverObserver?.observe(e.node);}}});
+function favoriteIcon(){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d','M12 20.7 4.2 13A5.2 5.2 0 0 1 12 6.2 5.2 5.2 0 0 1 19.8 13Z');svg.append(path);return svg;}
+function buildCard(item){
+ const tile=el('article','market-tile'),card=el('button','market-card');card.type='button';card.dataset.itemId=item.id;card.dataset.kind=item.category;
+ const cover=art(item);card.append(cover,el('strong','',item.title));
+ const foot=el('div','card-foot');foot.append(el('small','',item.authorLabel+' · '+types[item.category]),el('span','status',view==='items'||view==='favorites'?'':(statuses[item.status]||'')));card.append(foot);
+ tile.append(card);card.addEventListener('click',()=>openDetail(item.id));
+ if(item.status==='published'&&['items','favorites'].includes(view)){
+  const f=el('button','favorite-cover');f.type='button';f.append(favoriteIcon());const sync=()=>{f.setAttribute('aria-label',(item.favorite?'取消收藏':'收藏')+' '+item.title);f.setAttribute('aria-pressed',String(!!item.favorite));};sync();
+  f.addEventListener('click',async e=>{e.stopPropagation();if(f.disabled)return;f.disabled=true;try{await api('/items/'+item.id+'/favorite',{saved:!item.favorite});item.favorite=!item.favorite;sync();if(view==='favorites'&&!item.favorite)await load();}catch(e){message('marketStatus',e.message);}finally{f.disabled=false;}});tile.append(f);
+ }
+ addTile(tile);watchCover(cover,item);
 }
 async function load(append=false){
- const token=++seq;markNav();$('nextPage').hidden=true;message('marketStatus','正在读取资源…');
- if(!append){clear($('marketList'));page=1;}
+ if(append&&loading)return;const token=++seq;loading=true;markNav();$('nextPage').hidden=true;message('marketStatus','正在读取资源…');
+ if(!append){resetCovers();clear($('marketList'));columns=[];page=1;nextCursor=null;seen.clear();}
  try{
-  const data=await api('/'+view+'?category='+encodeURIComponent(category)+'&page='+page);
-  if(token!==seq)return;
-  if(!data.items.length&&!append){const box=el('div','empty');box.append(el('b','',view==='items'?'还没有已审核的共享作品':view==='review'?'目前没有待处理的资源':'这里还没有记录'),el('p','',view==='items'?'作品由作者主动提交，审核通过才会出现在这里。':'你的操作结果会保留在本栏目。'));$('marketList').append(box);}
-  let cards=data.items.slice();
-  // A prominent preview is an actual published item from the current page. No
-  // dummy hero, fake featured artwork, ranking or empty-state substitution.
-  let featuredId=null;
-  if(page===1&&!append&&view==='items'&&category==='all'&&cards.length){
-    const first=cards.find(x=>x.status==='published'&&['theme','bubble'].includes(x.category))||cards.find(x=>x.status==='published');
-    if(first){featuredId=first.id;cards=[first,...cards.filter(x=>x.id!==first.id)];}
-  }
-  for(const item of cards){
-   const featured=item.id===featuredId,textOnly=['worldbook','persona'].includes(item.category);
-   const card=el('button','market-card'+(featured?' featured':''));card.type='button';card.dataset.itemId=item.id;card.dataset.kind=item.category;
-   card.append(art(item,featured),el('strong','',item.title));
-   const foot=el('div','card-foot');foot.append(el('small','',item.authorLabel+' · '+types[item.category]),el('span','status',view==='items'||view==='favorites'?(item.favorite?'已收藏':''):(statuses[item.status]||'')));card.append(foot);
-   if(!data.hasMore&&!append&&featuredId&&!featured&&textOnly&&cards.length%2===0&&cards[cards.length-1]===item)card.classList.add('wide-text');
-   card.addEventListener('click',()=>openDetail(item.id));$('marketList').append(card);
-  }
-  $('nextPage').hidden=!data.hasMore;message('marketStatus','');
- }catch(e){if(token===seq)message('marketStatus',e.message);}
+  const params=new URLSearchParams({category,page:String(append&&nextCursor?1:page)});if(view==='items'&&query)params.set('q',query);if(append&&nextCursor)params.set('cursor',nextCursor);
+  const data=await api('/'+view+'?'+params);if(token!==seq)return;
+  if(!data.items.length&&!append){const box=el('div','empty');box.append(el('b','',query&&view==='items'?'未找到匹配作品':view==='items'?'还没有已审核的共享作品':view==='review'?'目前没有待处理的资源':'这里还没有记录'),el('p','',view==='items'?'作品由作者主动提交，审核通过才会出现在这里。':'你的操作结果会保留在本栏目。'));$('marketList').append(box);}
+  for(const item of data.items){if(!seen.has(item.id)){seen.add(item.id);buildCard(item);}}
+  nextCursor=data.nextCursor||null;page++;$('nextPage').hidden=!data.hasMore;message('marketStatus','');
+ }catch(e){if(token===seq){message('marketStatus',e.message);if(append)$('nextPage').hidden=false;}}
+ finally{if(token===seq)loading=false;}
 }
 function freshId(prefix){const bytes=crypto.getRandomValues(new Uint8Array(16));return prefix+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
 function readLocal(key){
@@ -163,9 +195,10 @@ async function openDetail(id){
  try{
   const data=await api('/items/'+id);if(token!==detailSeq)return;
   const item=data.item,payload=await schema.validatePayloadAsync(item.category,data.payload,item.title),body=$('detailBody');if(token!==detailSeq)return;clear(body);
-  message('detailTitle',item.title);message('detailStatus','');body.append(el('p','detail-meta',item.authorLabel+' · '+types[item.category]+' · '+statuses[item.status]));
-  if(item.description)body.append(el('p','',item.description));
-  if(schema.isMedia(item.category,payload)){const target=el('div','detail-preview');body.append(target);await window.MaoCreatorMarketMediaClient.preview(item.category,payload,item.title,target);if(token!==detailSeq)return;}else body.append(preview(item.category,payload));
+  message('detailTitle',item.title);message('detailStatus','');
+  if(schema.isMedia(item.category,payload)){const target=el('div','detail-preview detail-media');target.dataset.kind=item.category;body.append(target);await window.MaoCreatorMarketMediaClient.preview(item.category,payload,item.title,target);if(token!==detailSeq)return;const caption=target.querySelector('p');if(caption){caption.textContent='作品素材 · '+payload.assets.length+' 张';target.append(caption);}const summary=target.querySelector('details summary');if(summary)summary.textContent='查看原始样式参数';}else body.append(preview(item.category,payload));
+  body.append(el('p','detail-meta',item.authorLabel+' · '+types[item.category]+' · '+statuses[item.status]));
+  if(item.description)body.append(el('p','detail-description',item.description));
   if(item.reviewReason)body.append(el('p','',item.reviewReason));
   const row=el('div','row-actions');let reportFold=null;
   let actionBusy=false;
@@ -288,10 +321,12 @@ async function loadMembers(){
   if(!data.members.length)list.append(el('li','','目前仅创始人有权限，尚未添加任何其他成员。'));
  }catch(e){message('marketStatus',e.message);}
 }
-document.querySelectorAll('[data-view]').forEach(n=>n.addEventListener('click',()=>{view=n.dataset.view;load();}));
+document.querySelectorAll('[data-view]').forEach(n=>n.addEventListener('click',()=>{view=n.dataset.view;$('myMenu').open=false;load();}));
 document.querySelectorAll('[data-category]').forEach(n=>n.addEventListener('click',()=>{category=n.dataset.category;load();}));
 $('reload').addEventListener('click',()=>load());
-$('nextPage').addEventListener('click',()=>{page++;load(true);});
+$('nextPage').addEventListener('click',()=>load(true));
+if(typeof IntersectionObserver==='function'){new IntersectionObserver(records=>{if(records.some(r=>r.isIntersecting)&&!$('nextPage').hidden&&!loading&&!document.hidden)load(true);},{rootMargin:'120px'}).observe($('nextPage'));}
+let searchTimer; $('marketSearch').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{query=$('marketSearch').value.trim().slice(0,64);view='items';load();},280);});
 $('detailClose').addEventListener('click',()=>{$('marketDetail').close();});
 $('marketDetail').addEventListener('close',()=>{detailSeq++;clear($('detailBody'));});
 $('publishOpen').addEventListener('click',()=>{if(!$('publishDialog').open){setCategory();$('publishDialog').showModal();}});
@@ -315,6 +350,9 @@ $('publishForm').addEventListener('submit',async e=>{
  }catch(e){message('publishStatus',e.message);}
  finally{busy=false;$('publishSubmit').disabled=!draftSnapshot||!$('publishConsent').checked;}
 });
+function jumpFold(id){$('myMenu').open=false;const n=$(id);n.open=true;n.querySelector('summary')?.focus({preventScroll:true});n.scrollIntoView({block:'start'});}
+$('memberManage').addEventListener('click',()=>jumpFold('membership'));
+$('releaseManage').addEventListener('click',()=>jumpFold('releaseNote'));
 $('memberRefresh').addEventListener('click',loadMembers);
 $('membership').addEventListener('toggle',()=>{if($('membership').open)loadMembers();});
 $('memberGrant').addEventListener('click',async()=>{

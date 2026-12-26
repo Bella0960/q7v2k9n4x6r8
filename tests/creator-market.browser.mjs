@@ -4,7 +4,7 @@ import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 import { fixture, ACTORS, submission, persona, worldbook, bubble } from './helpers/creator-market-fixture.mjs';
 const apple=process.env.ENGINE==='webkit';
 const browser=await (apple?webkit.launch({executablePath:process.env.WEBKIT_PATH}):chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}));
-const server=await startPwaBuiltServer();
+const server=await startPwaBuiltServer({root:process.env.NATIVE_SOURCE_TEST?'.':'dist'});
 const fx=await fixture({origin:server.origin}), {F,A,B,C}=ACTORS;
 const url=server.origin+'/theme-store/creator-market.html';
 const errors=[];
@@ -68,21 +68,21 @@ try{
  }
  await a.reload();await b.reload();await a.locator('#publishOpen').waitFor();await b.locator('#marketContent').waitFor();
  // Existing original storefront link and tabs: do not mutate original visual structure.
- await a.goto(server.origin+'/theme-store/theme-store.html');await a.locator('.creator-market-entry').waitFor();
+ await a.goto(server.origin+'/theme-store/theme-store.html');await a.waitForURL('**/creator-market.html?home=1');await a.locator('#publishOpen').waitFor();await a.locator('.store-bottom a[href$="category=discover"]').tap();await a.locator('.creator-market-entry').waitFor();
  assert.equal(await a.locator('#categoryNav .category-tab').count(),4);
  await a.locator('.creator-market-entry').tap();await a.locator('#publishOpen').waitFor();
  await a.evaluate(value=>localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'original-role-id',...value,avatar:'fixture-private-avatar',worldBookIds:['fixture-private-book'],memo:'fixture-private-memory'}])),persona());
  const p1=await publishLocal(a,'persona','夜行图书管理员');
  assert.deepEqual(JSON.parse(fx.exec('SELECT payload FROM creator_market_items WHERE id=?',p1)[0].payload),persona());
  await b.locator('#reload').tap();await b.getByText('还没有已审核的共享作品',{exact:true}).waitFor();assert.equal(await b.locator('.market-card.featured').count(),0);
- await f.locator('[data-view="review"]').tap();await f.locator('.market-card').filter({hasText:'夜行图书管理员'}).tap();
+ await f.locator('#myMenu summary').tap();await f.locator('[data-view="review"]').tap();await f.locator('.market-card').filter({hasText:'夜行图书管理员'}).tap();
  await f.getByRole('textbox',{name:'审核意见'}).fill('作者授权已确认');await f.getByRole('button',{name:'审核通过',exact:true}).tap();await waitStatus(f,'已发布');
  await f.locator('#detailClose').tap();
  await b.locator('#reload').tap();await b.locator('.market-card').filter({hasText:'夜行图书管理员'}).tap();
  await b.locator('#marketDetail').getByRole('button',{name:'收藏',exact:true}).tap();await b.locator('#marketDetail').getByRole('button',{name:'取消收藏',exact:true}).waitFor();
  await b.getByRole('button',{name:'导入我的本机',exact:true}).tap();await waitStatus(b,'已新增一份独立人设');
  const role=await b.evaluate(()=>JSON.parse(localStorage.getItem('ai_custom_characters'))[0]);assert.equal(role.persona,'原创故事设定');assert.deepEqual(role.worldBookIds,[]);assert.equal(role.creatorMarketSource.id,p1);assert.equal(await a.evaluate(()=>JSON.parse(localStorage.getItem('ai_custom_characters'))[0].id),'original-role-id');
- await b.locator('#detailClose').tap();await b.locator('[data-view="favorites"]').tap();await b.locator('.market-card').filter({hasText:'夜行图书管理员'}).waitFor();
+ await b.locator('#detailClose').tap();await b.locator('#myMenu summary').tap();await b.locator('[data-view="favorites"]').tap();await b.locator('.market-card').filter({hasText:'夜行图书管理员'}).waitFor();
  await a.evaluate(value=>localStorage.setItem('phone_worldbooks',JSON.stringify([{id:'original-book-id',...value,scope:'local',boundRole:'fixture-private-id',entries:value.entries.map(e=>({...e,id:'fixture-private-entry',type:'text',enabled:true,injectMode:'keyword'}))}])),worldbook());
  const p2=await publishLocal(a,'worldbook','静夜图书馆');
  assert.deepEqual(JSON.parse(fx.exec('SELECT payload FROM creator_market_items WHERE id=?',p2)[0].payload),worldbook());
@@ -95,17 +95,18 @@ try{
  await a.locator('#publishOpen').tap();await a.locator('#publishCategory').selectOption('theme');await a.locator('#publishName').fill('静物主题');await a.locator('#publishAuthor').fill('静物创作');if(!await a.locator('#selectFold').evaluate(e=>e.open))await a.locator('#selectFold summary').tap();await a.locator('#selectLocal').tap();await a.locator('#localList').selectOption('1');await a.locator('#localUse').tap();await waitStatus(a,'已放入本机预览');
  await a.locator('#previewCheck').tap();await a.locator('#publishConsent').check();await a.locator('#publishSubmit').tap();await waitStatus(a,'已提交审核，审核通过前其他成员不可见');
  const p4=await a.locator('.market-card').filter({hasText:'静物主题'}).getAttribute('data-item-id');await fx.call(F,'/items/'+p4+'/review','POST',{decision:'approve',reason:'原创已确认'});
- await b.locator('[data-view="items"]').tap();await b.locator('.market-card').filter({hasText:'静夜图书馆'}).tap();await b.getByRole('button',{name:'导入我的本机',exact:true}).tap();await waitStatus(b,'已新增本地世界书');
+ await b.locator('#myMenu summary').tap();await b.locator('[data-view="items"]').tap();await b.locator('.market-card').filter({hasText:'静夜图书馆'}).tap();await b.getByRole('button',{name:'导入我的本机',exact:true}).tap();await waitStatus(b,'已新增本地世界书');
  const wb=await b.evaluate(()=>JSON.parse(localStorage.getItem('phone_worldbooks'))[0]);assert.equal(wb.scope,'local');assert.equal(wb.entries[0].enabled,false);assert.equal(wb.entries[0].injectMode,'keyword');
  await b.locator('#detailClose').tap();await b.locator('.market-card').filter({hasText:'浅雾气泡'}).tap();await b.getByRole('button',{name:'导入我的本机',exact:true}).tap();await waitStatus(b,'已收录到本机作品档案');assert.equal(await b.evaluate(()=>MaoBubbleStyle.selected('global','')),null);
  await b.locator('#detailClose').tap();await b.locator('.market-card').filter({hasText:'静物主题'}).tap();await b.getByRole('button',{name:'导入我的本机',exact:true}).tap();await waitStatus(b,'已收录到本机作品档案');
  assert.equal(await b.evaluate(()=>MaoThemePackage.list().value.length),2);
  await b.locator('#detailClose').tap();
  await b.locator('[data-category="persona"]').tap();await b.locator('.market-card[data-kind="persona"]').waitFor();assert.equal(await b.locator('.market-card').count(),1);assert.equal(await b.locator('.market-card.featured').count(),0);
- await b.locator('[data-category="all"]').tap();await b.locator('.market-card.featured').waitFor();assert.equal(await b.locator('.market-card.featured').count(),1);
- const lead=await b.locator('.market-card.featured').getAttribute('data-item-id');assert.ok([p3,p4,p1,p2].includes(lead));
- assert.ok(await b.locator('.market-card.featured').evaluate(el=>el.getBoundingClientRect().width>document.querySelector('.market-card:not(.featured)').getBoundingClientRect().width));
- const pair=await b.locator('.market-card:not(.featured):not(.wide-text) .market-art').evaluateAll(es=>es.slice(0,2).map(e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height})));assert.ok(Math.abs(pair[0].top-pair[1].top)<2&&Math.abs(pair[0].height-pair[1].height)<2,'two-column covers share top and bottom baselines');
+ await b.locator('[data-category="all"]').tap();await b.locator('.market-card').filter({hasText:'静物主题'}).waitFor();assert.equal(await b.locator('.market-column').count(),2);
+ const hearts=b.locator('.favorite-cover');assert.equal(await hearts.count(),4);
+ const heart=b.getByRole('button',{name:'收藏 浅雾气泡',exact:true});await heart.tap();await b.getByRole('button',{name:'取消收藏 浅雾气泡',exact:true}).waitFor();assert.equal(await b.locator('#marketDetail').evaluate(e=>e.open),false);
+ await b.getByRole('button',{name:'取消收藏 浅雾气泡',exact:true}).focus();await b.keyboard.press('Enter');await heart.waitFor();await b.evaluate(()=>document.activeElement?.blur());
+ assert.equal(await b.locator('.store-bottom a').count(),4);
  for(const width of [360,375,390,412,430,600,768]){await b.setViewportSize({width,height:844});assert.equal(await b.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);}
  await b.setViewportSize({width:390,height:844});
  if(process.env.MARKET_SCREENSHOT)await b.screenshot({path:process.env.MARKET_SCREENSHOT+'-market.png',fullPage:false});
