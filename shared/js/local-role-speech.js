@@ -65,9 +65,10 @@
   }
   function speak(roleId, text, options) {
     const opt = options || {}, update = typeof opt.onState === 'function' ? opt.onState : () => {};
-    const owner = account(), id = String(roleId || ''), p = opt.localPreview ? clean({...opt.localPreview,mode:opt.localPreview.mode==='builtin'?'builtin':'local',background:false}) : read(id);
+    const owner = account(), id = String(roleId || ''), p = opt.localPreview ? clean({...opt.localPreview,mode:opt.localPreview.mode==='builtin'?'builtin':'local',background:opt.allowPreviewBackground===true&&opt.localPreview.background===true}) : read(id);
     if (!owner || !id || doc.hidden || (opt.isCurrent && !opt.isCurrent()) || root.navigator.userActivation?.isActive === false) return false;
     const value = String(text || '').trim().slice(0,2000);
+    if (opt.expectedMode && p.mode!==opt.expectedMode) { update('error','播放方式已变更，请重新选择。');return false; }
     if (!value || p.mode === 'off') return false;
     const voice = (p.mode === 'local'||p.mode==='builtin') && voices(p.mode).find(v=>matches(v,p.voice));
     if (p.mode === 'local' && (!voice || typeof root.SpeechSynthesisUtterance !== 'function')) {
@@ -83,7 +84,7 @@
     if(p.mode!=='builtin')root.MaoBuiltinSpeech?.stop?.();
     if (p.mode==='local'||p.mode==='builtin') root.MaomaoTTS?.stop?.();
     const idEpoch = epoch;
-    var item = active = {owner,roleId:id,mode:p.mode,update,started:false,anchor:opt.anchor,observer:null,startTimer:0};
+    var item = active = {owner,roleId:id,mode:p.mode,background:p.background,update,started:false,anchor:opt.anchor,observer:null,startTimer:0};
     if (opt.watchRoot && opt.anchor && typeof root.MutationObserver === 'function') {
       item.observer = new root.MutationObserver(()=>{
         if (active===item && !opt.anchor.isConnected) stop();
@@ -137,12 +138,29 @@
       return true;
     } catch (_) {finish('未能播放，文字仍可查看。');return false;}
   }
+  // Settings always auditions the visible draft, not a differently saved
+  // role binding. In particular a new free selection can never silently use
+  // a previous MiniMax mode. Catalog previews remain foreground-only.
+  function audition(roleId,text,draft,options) {
+    const opt=options||{},update=typeof opt.onState==='function'?opt.onState:()=>{};
+    const p=clean(draft),saved=read(roleId);
+    if(p.mode==='off'){update('error','当前已关闭播放，请先选择声音方式。');return false;}
+    if(p.mode==='minimax'){
+      if(saved.mode!=='minimax'){update('error','请先保存此角色的 MiniMax 播放方式。');return false;}
+      return speak(roleId,text,{...opt,expectedMode:'minimax'});
+    }
+    if(!p.voice){update('error',p.mode==='builtin'?'请先选择内置声线。':'本机声线不可用，请重新选择。');return false;}
+    const sameLocal=p.mode==='local'&&saved.mode==='local'&&saved.voice&&
+      ['uri','name','lang'].every(k=>saved.voice[k]===p.voice[k])&&
+      ['pitch','rate','volume','pause','brightness','background'].every(k=>saved[k]===p[k]);
+    return speak(roleId,text,{...opt,localPreview:p,allowPreviewBackground:!!sameLocal&&p.background});
+  }
   root.addEventListener('pagehide',stop);
   root.addEventListener('mao:conversation-open',stop);
   root.addEventListener('storage',()=>{if(active && account()!==active.owner)stop();});
   doc.addEventListener('visibilitychange',()=>{
     if (!active) return;
-    if (account()!==active.owner || (doc.hidden && !((active.mode==='local'||active.mode==='builtin') && active.started && read(active.roleId).background))) stop();
+    if (account()!==active.owner || (doc.hidden && !((active.mode==='local'||active.mode==='builtin') && active.started && active.background && read(active.roleId).background))) stop();
   });
-  root.MaoRoleSpeech={read,save,voices,identity,matches,listen,speak,stop,isActive:anchor=>!!active&&active.anchor===anchor};
+  root.MaoRoleSpeech={read,save,voices,identity,matches,listen,speak,audition,stop,isActive:anchor=>!!active&&active.anchor===anchor};
 })(window);
