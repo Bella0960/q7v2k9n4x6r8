@@ -38,7 +38,7 @@
   }
   function history(id) {
     role(id);
-    return PhoneStorage.getChatHistory(id).filter(m => scoped(m,id) && !m.deleted && !m.recalled &&
+    return PhoneStorage.getChatHistory(id).filter(m => scoped(m,id) && !(m.mode === 'date' && m.dateStoryMemoryScope === 'story-only') && !m.deleted && !m.recalled &&
       typeof (m.text || m.content) === 'string').map(m => ({...m,text:m.text || m.content}));
   }
   async function generate(id,task,input) {
