@@ -314,14 +314,24 @@
 
     var restoreTimer = 0;
     var revealTimer = 0;
+    var pending = false;
+    // resize and scroll often arrive together during an IME transition.
+    // Cancel stale callbacks now, then measure the latest viewport once.
+    function scheduleKeyboardSync() {
+      if (!viewport || pending) return;
+      pending = true;
+      window.clearTimeout(revealTimer);
+      window.clearTimeout(restoreTimer);
+      if (window.requestAnimationFrame) window.requestAnimationFrame(sync);
+      else window.setTimeout(sync, 16);
+    }
     function sync() {
+      pending = false;
       if (!viewport) return;
       var keyboardHeight = window.innerHeight - viewport.height;
       var open = keyboardHeight > 80 && (!viewport.scale || viewport.scale === 1);
-      window.clearTimeout(revealTimer);
-      window.clearTimeout(restoreTimer);
       if (open) {
-        phone.setAttribute('data-v21-keyboard', 'open');
+        if (phone.getAttribute('data-v21-keyboard') !== 'open') phone.setAttribute('data-v21-keyboard', 'open');
         phone.style.setProperty('--v21-vh', viewport.height + 'px');
         phone.style.setProperty('--v21-vv-offset', viewport.offsetTop + 'px');
         var active = document.activeElement;
@@ -333,7 +343,7 @@
             try { active.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (error) {}
           }, 80);
         }
-      } else {
+      } else if (phone.hasAttribute('data-v21-keyboard')) {
         restoreTimer = window.setTimeout(function () {
           phone.removeAttribute('data-v21-keyboard');
           phone.style.removeProperty('--v21-vh');
@@ -343,12 +353,12 @@
     }
 
     if (viewport) {
-      viewport.addEventListener('resize', sync);
-      viewport.addEventListener('scroll', sync);
+      viewport.addEventListener('resize', scheduleKeyboardSync);
+      viewport.addEventListener('scroll', scheduleKeyboardSync);
     }
-    window.addEventListener('resize', sync);
-    document.addEventListener('focusin', function () { window.setTimeout(sync, 60); });
-    document.addEventListener('focusout', function () { window.setTimeout(sync, 160); });
+    window.addEventListener('resize', scheduleKeyboardSync);
+    document.addEventListener('focusin', function () { window.setTimeout(scheduleKeyboardSync, 60); });
+    document.addEventListener('focusout', function () { window.setTimeout(scheduleKeyboardSync, 160); });
 
     document.addEventListener('keydown', function (event) {
       if (event.isComposing || event.keyCode === 229) {
