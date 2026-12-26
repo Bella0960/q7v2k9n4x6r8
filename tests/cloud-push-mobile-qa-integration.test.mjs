@@ -307,3 +307,55 @@ test('iPhone/iPad installed-standalone requirement and existing gesture-first pe
 test('visible-only inbox timer is removed behind pages and restarted only on return',async()=>{
   const f=localHarness();f.inbox.start();assert.equal(f.interval,1);f.setVisibility('hidden');assert.equal(f.cleared,1);assert.equal(await f.inbox.sync(),null);f.setVisibility('visible');assert.equal(f.interval,2);f.inbox.stop();assert.equal(f.cleared,2);f.setVisibility('visible');assert.equal(f.interval,2);
 });
+
+test('server and SW remove fullwidth, IDN separator and invisible-format URL variants without altering ordinary message typography', async () => {
+  const start = appSource.indexOf('export function safePushPreview(');
+  const end = appSource.indexOf('\n}\n\n/**\n * Send due notifications', start);
+  const builder = new Function('OWNER_USER_ID',appSource.slice(start,end+2).replace(/^export /gm,'')+'\nreturn buildOutboundPushPayload;')(ACCOUNT);
+  const localName='小狐狸 👩‍❤️‍👩';
+  const expected='今天，想你。我们见面吧！👩‍❤️‍👩';
+  const variants=[
+    'https://secret.example.com/path',
+    'ｈｔｔｐｓ：／／ｓｅｃｒｅｔ．ｅｘａｍｐｌｅ／path',
+    'h\u200bttps://secret.example.uk/path',
+    'secret\u200d.example.com/path',
+    'secret。example.com/path',
+    'secret｡example.com/path',
+    'secret@example.uk',
+    '127.0.0.1:8080/path',
+    '[2001:db8::1]:443/path',
+    'localhost:8080/path',
+    '域名.测试/path',
+    'M\u200bAO-ABCDEFGHIJKL'
+  ];
+  for (const variant of variants) {
+    const rawName=localName+' '+variant, rawBody=expected+' '+variant;
+    const payload=builder({characterId:ROLE,serverMessageId:MESSAGE_ID,timestamp:1732400000000,accountId:ACCOUNT,characterName:rawName,messageText:rawBody});
+    assert.equal(payload.title,localName,variant+' server name');
+    assert.equal(payload.body,expected,variant+' server body');
+    const h=swHarness({preview:{version:1,accountId:ACCOUNT,enabled:true,roles:[[ROLE,rawName]]}});
+    // Feed the raw value directly too: SW is a second independent boundary,
+    // including locally saved role names, not merely trusting the server.
+    await h.push({...payload,cloudInbox:true,title:'not the verified local name',body:rawBody,url:'https://external.invalid'});
+    assert.equal(h.notices.length,1);
+    assert.equal(h.notices[0].title,localName,variant+' local name');
+    assert.equal(h.notices[0].options.body,expected,variant+' local body');
+    assert.deepEqual(Object.keys(h.notices[0].options.data).sort(),['accountId','cloudInbox','kind','roleId']);
+    assert.equal(h.notices[0].options.icon,'./assets/mao-launcher-cat-192.png');
+    assert.equal(h.notices[0].options.badge,'./assets/icon-192.png');
+  }
+});
+
+test('notification branding uses the confirmed MAO manifest name and launcher cat, not a fabricated source label',async()=>{
+  const manifest=JSON.parse(read('manifest.json'));
+  assert.equal(manifest.name,'MAO');assert.equal(manifest.short_name,'MAO');
+  assert.equal(manifest.display,'standalone');
+  const h=swHarness();await h.push(null,true);
+  assert.ok(manifest.icons.some(i=>i.src===h.notices[0].options.icon));
+  assert.equal(h.notices[0].title,'推送测试');
+  assert.deepEqual(Object.keys(h.notices[0].options.data),['kind']);
+  const page=read('settings/cloud-push.html');
+  assert.match(page,/仅创建网页快捷方式/);
+  assert.match(page,/作为 Web App 打开/);
+  assert.match(page,/此栏由浏览器／系统管理，应用不能隐藏/);
+});

@@ -45,6 +45,8 @@ try {
         assert.deepEqual(await page.locator('#charPicker .char-item').evaluateAll(items =>
             items.map(item => item.dataset.id)), ['solo', 'single']);
         checkpoint = width + 2;
+        // The page enters at scale(.97); measure its resting geometry after the real transition.
+        await page.waitForFunction(() => !document.documentElement.classList.contains('nf-enter'));
         const layout = await page.locator('#mem-list').evaluate(list => {
             const [first, second] = list.querySelectorAll('.memory-archive-entry');
             const search = document.querySelector('.memory-search-wrap');
