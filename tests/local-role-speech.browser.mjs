@@ -206,7 +206,11 @@ try {
  // named local-speech timer, without changing any Settings UI schedule).
  await p.evaluate(()=>{
    const clock=window.setTimeout;
-   window.setTimeout=function(fn,ms,...args){return clock(fn,fn.name==='roleSpeechStartDeadline'?60:ms,...args);};
+   window.setTimeout=function(fn,ms,...args){
+     if(fn.name!=='roleSpeechStartDeadline')return clock(fn,ms,...args);
+     window.setTimeout=clock; // Only shorten this one missing-device-callback scenario.
+     return clock(fn,60,...args);
+   };
  });
  await play.tap();await play.tap();
  await panel.locator('[data-state]').getByText('设备没有开始播放',{exact:false}).waitFor();
@@ -251,7 +255,10 @@ try {
  assert.equal(await p.evaluate(()=>fixture.spoken.length),localBefore+1);
  assert.deepEqual((await inspect()).at(-1),['os:b','en-US',1.25,1,1,'你好，这是免费试听。']);
  assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('b').mode),'minimax','audition does not persist the draft');
- await play.tap();await field('mode').selectOption('off');await play.tap();
+ await p.evaluate(()=>fixture.spoken.at(-1).onstart());
+ await play.tap();
+ assert.equal(await p.evaluate(()=>fixture.spoken.length),localBefore+1,'stop must not restart a draft');
+ await field('mode').selectOption('off');await play.tap();
  assert.equal(await p.evaluate(()=>mm.calls.length),paidBefore);
  assert.equal(await p.evaluate(()=>fixture.spoken.length),localBefore+1);
  assert.match(await panel.locator('[data-state]').textContent(),/已关闭播放/);
