@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit,devices} from 'playwright';
 import http from 'node:http';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs/promises';
 import worker from '../worker.js';
 const root=process.env.DIST||'dist';
@@ -103,18 +104,16 @@ try {
     if(cdp)data.heapMiB=+( (await cdp.send('Runtime.getHeapUsage')).usedSize/1048576).toFixed(1);
     if(!cdp && process.platform==='linux'){
      // Dedicated Linux worker only. Report the renderer RSS, never JS heap.
-     const rss=[];
-     async function collect(pid){
-      const path='/proc/'+pid;
-      try{
-       const status=await fs.readFile(path+'/status','utf8');
-       if(/^Name:\s+WPEWebProcess$/m.test(status))rss.push(Number(status.match(/VmRSS:\s+(\d+)/)?.[1]));
-       const children=await fs.readFile(path+'/task/'+pid+'/children','utf8');
-       for(const id of children.trim().split(/\s+/).filter(Boolean))await collect(id);
-      }catch{}
-     }
-     await collect(process.pid);
-     if(rss.length===1&&rss[0])data.rendererRssMiB=+(rss[0]/1024).toFixed(1);
+     const processes=execFileSync('ps',['-eo','pid=,ppid=,rss=,comm='],{encoding:'utf8'})
+       .trim().split('\n').map(line=>line.trim().split(/\s+/));
+     const children=new Set([String(process.pid)]);
+     let size;
+     do {
+       size=children.size;
+       for(const [pid,parent] of processes)if(children.has(parent))children.add(pid);
+     }while(size!==children.size);
+     const renderers=processes.filter(([pid,,rss,name])=>children.has(pid)&&name==='WPEWebProcess'&&Number(rss)>0);
+     if(renderers.length===1)data.rendererRssMiB=+(Number(renderers[0][2])/1024).toFixed(1);
     }
     log(op,data);
    }
