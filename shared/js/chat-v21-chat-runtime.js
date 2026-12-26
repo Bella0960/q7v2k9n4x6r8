@@ -185,7 +185,6 @@
 
   // 聊天媒体持久化：新发送的照片/文件写入正式 IndexedDB 媒体仓储（maomao-assets），
   // 消息历史只保存 assetId 与 owner 引用；展示时按需转回 data URL，旧 data URL 历史继续兼容。
-  var chatMediaReads = new Map();
   function mediaRepository() {
     try {
       if (!global.PhoneStorage || typeof global.PhoneStorage.MediaRepository !== 'function') return null;
@@ -317,21 +316,63 @@
       return NS.releaseMessageMedia(conversation, message);
     })).then(function (list) { return list.some(Boolean); });
   };
+  // Bound transient conversions only; original media and owner references stay in IndexedDB.
+  var chatMediaPool=null,chatMediaQueue=[],chatMediaActive=0;
+  var CHAT_MEDIA_PARALLEL=3,CHAT_MEDIA_MAX_ITEMS=24,CHAT_MEDIA_MAX_BYTES=8*1024*1024;
+  function mediaPoolActive(pool){
+    return chatMediaPool===pool && global.__MAO_ACCOUNT_SCOPE__===pool.scope && current===pool.owner &&
+      accountIdNow()===pool.account && (!pool.scope || pool.scope.ready!==false);
+  }
+  function getChatMediaPool(){
+    var scope=global.__MAO_ACCOUNT_SCOPE__,account=accountIdNow();
+    if(!chatMediaPool||chatMediaPool.scope!==scope||chatMediaPool.account!==account||chatMediaPool.owner!==current){
+      var stale=chatMediaQueue.splice(0);
+      stale.forEach(function(job){job.resolve('');});
+      chatMediaPool={scope:scope,account:account,owner:current,waiting:new Map(),cache:new Map(),bytes:0};
+    }
+    return chatMediaPool;
+  }
+  function cacheChatMedia(pool,id,url){
+    var bytes=url.length*2;
+    if(bytes>CHAT_MEDIA_MAX_BYTES)return;
+    pool.cache.set(id,url);pool.bytes+=bytes;
+    while(pool.cache.size>CHAT_MEDIA_MAX_ITEMS||pool.bytes>CHAT_MEDIA_MAX_BYTES){
+      var oldest=pool.cache.keys().next().value;
+      pool.bytes-=pool.cache.get(oldest).length*2;pool.cache.delete(oldest);
+    }
+  }
+  function startChatMediaRead(job){
+    chatMediaActive++;
+    Promise.resolve().then(function(){return mediaPoolActive(job.pool)?job.repo.toDataUrl(job.id):null;})
+      .then(function(res){
+        var url=mediaPoolActive(job.pool)&&res&&res.ok!==false&&typeof res.value==='string'?res.value:'';
+        if(url)cacheChatMedia(job.pool,job.id,url);
+        job.resolve(url);
+      },function(){job.resolve('');}).finally(function(){
+        job.pool.waiting.delete(job.id);chatMediaActive--;drainChatMediaQueue();
+      });
+  }
+  function drainChatMediaQueue(){
+    while(chatMediaActive<CHAT_MEDIA_PARALLEL&&chatMediaQueue.length){
+      var job=chatMediaQueue.shift();
+      if(!mediaPoolActive(job.pool)){job.pool.waiting.delete(job.id);job.resolve('');continue;}
+      startChatMediaRead(job);
+    }
+  }
   NS.mediaDataUrl = function (assetId) {
-    assetId = String(assetId || '');
-    if (!/^as_[A-Z2-7]{32}$/.test(assetId)) return Promise.resolve('');
-    if (chatMediaReads.has(assetId)) return chatMediaReads.get(assetId);
-    var repo = mediaRepository();
-    if (!repo) return Promise.resolve('');
-    var job = Promise.resolve(repo.toDataUrl(assetId)).then(function (res) {
-      if (!res || res.ok === false || typeof res.value !== 'string') {
-        chatMediaReads.delete(assetId);
-        return '';
-      }
-      return res.value;
-    }).catch(function () { chatMediaReads.delete(assetId); return ''; });
-    chatMediaReads.set(assetId, job);
-    return job;
+    assetId=String(assetId||'');
+    if(!/^as_[A-Z2-7]{32}$/.test(assetId))return Promise.resolve('');
+    var pool=getChatMediaPool(),repo=mediaRepository();
+    if(!repo||!mediaPoolActive(pool))return Promise.resolve('');
+    if(pool.cache.has(assetId)){
+      var hit=pool.cache.get(assetId);pool.cache.delete(assetId);pool.cache.set(assetId,hit);
+      return Promise.resolve(hit);
+    }
+    if(pool.waiting.has(assetId))return pool.waiting.get(assetId);
+    var resolve,promise=new Promise(function(done){resolve=done;});
+    pool.waiting.set(assetId,promise);
+    chatMediaQueue.push({pool:pool,repo:repo,id:assetId,resolve:resolve});drainChatMediaQueue();
+    return promise;
   };
 
   // 朋友圈按可见槽位读取 Blob，不把全量图片转为长期驻留的 dataURL。
@@ -1088,18 +1129,22 @@
     });
   }
 
+  function needsChatMedia(view) {
+    if(!view)return false;
+    if(view.type==='image'&&view.photoAssetId&&!view.photo)return true;
+    return view.type==='file'&&view.file&&view.file.assetId&&!view.file.url;
+  }
+  var remainingVisibleMedia=new Set();
   function resolveChatMedia(views, candidates) {
-    var pending = (candidates || views).filter(function (view) {
-      if (!view || pendingImageViews.has(view)) return false;
-      if (view.type === 'image' && view.photoAssetId && !view.photo) return true;
-      return view.type === 'file' && view.file && view.file.assetId && !view.file.url;
-    });
+    var pending=(candidates||views).filter(function(view){return needsChatMedia(view)&&!pendingImageViews.has(view);});
     if (!pending.length) return;
-    var active = current, account = accountIdNow(), changed=[];
+    var active = current, account = accountIdNow(), scope=global.__MAO_ACCOUNT_SCOPE__, changed=[];
     pending.forEach(function(view){pendingImageViews.add(view);});
     Promise.allSettled(pending.map(function (view) {
       var assetId = view.type === 'image' ? view.photoAssetId : (view.file && view.file.assetId);
       return NS.mediaDataUrl(assetId).then(function (url) {
+        if(current!==active||accountIdNow()!==account||global.__MAO_ACCOUNT_SCOPE__!==scope||scope?.ready===false||global.__MAO_V21_R21_STATE__?.messages[active.name]!==views)return;
+        remainingVisibleMedia.delete(view);
         if (url) {
           if (view.type === 'image') view.photo = url;
           else view.file.url = url;
@@ -1117,15 +1162,52 @@
     });
   }
 
-  NS.hydrateLoadedChatMedia=function(){
+  // R21 keeps a history window larger than the viewport. Load what's on screen
+  // first, then a short overscan. Other chat renderers keep their old fallback.
+  var mediaScrollRoot=null,mediaScrollFrame=0;
+  function requestVisibleMedia(){
+    if(!remainingVisibleMedia.size||mediaScrollFrame||global.document.hidden||global.__MAO_V21_R21_STATE__?.page!=='chat')return;
+    var raf=global.requestAnimationFrame||function(fn){return global.setTimeout(fn,16);};
+    mediaScrollFrame=raf.call(global,function(){mediaScrollFrame=0;hydrateChatMediaWindow(false);});
+  }
+  function visibleMediaViews(stream,views,range){
+    var nodes=stream.children,box=stream.getBoundingClientRect(),h=stream.clientHeight;
+    if(h<=0||box.bottom<=box.top)return [];
+    var margin=Math.min(300,h*0.4),lo=0,hi=nodes.length;
+    while(lo<hi){var mid=(lo+hi)>>>1;if(nodes[mid].getBoundingClientRect().bottom<box.top-margin)lo=mid+1;else hi=mid;}
+    var visible=[],near=[];
+    for(var i=lo;i<nodes.length;i++){
+      var node=nodes[i],rect=node.getBoundingClientRect();
+      if(rect.top>box.bottom+margin)break;
+      if(!node.hasAttribute('data-archive-message'))continue;
+      var n=Number(node.dataset.archiveMessage),v=views[n];
+      if(!v||n<range.start||n>=range.end)continue;
+      (rect.bottom>box.top&&rect.top<box.bottom?visible:near).push(v);
+    }
+    return visible.concat(near);
+  }
+  function hydrateChatMediaWindow(includeStickers){
     var state=global.__MAO_V21_R21_STATE__,range=global.chatLoadedRange&&global.chatLoadedRange();
     if(!current||global.document.hidden||state?.page!=='chat')return;
     var views=state.messages[current.name];
     if(!views||range&&range.list!==views)return;
-    var part=range?views.slice(range.start,range.end):views;
-    resolveStickers(views,part);resolveChatMedia(views,part);
-  };
+    var stream=global.document.getElementById('chatStream');
+    if(stream&&mediaScrollRoot!==stream){
+      if(mediaScrollRoot)mediaScrollRoot.removeEventListener('scroll',requestVisibleMedia);
+      mediaScrollRoot=stream;stream.addEventListener('scroll',requestVisibleMedia,{passive:true});
+    }
+    if(includeStickers){
+      var loaded=range?views.slice(range.start,range.end):views;
+      resolveStickers(views,loaded);
+      remainingVisibleMedia=new Set(loaded.filter(needsChatMedia));
+    }
+    if(!remainingVisibleMedia.size)return;
+    var part=range&&stream?visibleMediaViews(stream,views,range):(range?views.slice(range.start,range.end):views);
+    resolveChatMedia(views,part);
+  }
+  NS.hydrateLoadedChatMedia=function(){hydrateChatMediaWindow(true);};
   if(global.document&&global.document.addEventListener)global.document.addEventListener('visibilitychange',function(){if(!global.document.hidden)NS.hydrateLoadedChatMedia();});
+  if(global.addEventListener)global.addEventListener('resize',requestVisibleMedia,{passive:true});
 
   function toViewMessage(message, fallbackName, renderIdentity) {
     if (!message || typeof message !== 'object' || message.hiddenInV21 === true || message.mode === 'date') return null;
