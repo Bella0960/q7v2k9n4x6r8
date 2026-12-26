@@ -72,8 +72,9 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    };
    await setThought(true);
    assert.equal(await page.evaluate(()=>window.MaoV21Chat.chatSettings('other_human').roleThoughtDisplay),false);
-   const withThought=await send(ROLE,'想我了吗','当然想你。\n[心声:我其实一直在等她。]',1);
+   const withThought=await send(ROLE,'想我了吗','[角色思考:我其实一直在等她。]\n当然想你。\n[心:我没敢说刚刚有点想念。]',1);
    assert.equal(withThought[0].roleThoughtDisplay,true);
+   assert.equal(withThought[0].roleThoughtText,'我其实一直在等她。');assert.equal(withThought[0].innerVoice,'我没敢说刚刚有点想念。');assert.equal(withThought[0].text,'当然想你。');
    assert.ok(prompts.at(-1).includes('可折叠的角色内心独白'));
    const thought=page.locator('#chatStream details.mao-role-thought');
    await thought.waitFor({state:'visible'});
@@ -86,9 +87,22 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
    await open(ROLE,'role');
    await thought.waitFor({state:'visible'});
    assert.equal(await thought.getAttribute('open'),null);
+   // Alternate compatible JSON fields and provider reasoning are checked through
+   // the real settings toggle, streamed model adapter and stored chat history.
+   const second=await send(ROLE,'说点什么','<think>[角色思考:不允许显示的模型推理]</think>【角色思考：我得放轻松一点】\n我会慢慢说。\n（心聲：其实我并不紧张。）',1);
+   assert.equal(second[0].text,'我会慢慢说。');assert.equal(second[0].roleThoughtText,'我得放轻松一点');assert.equal(second[0].innerVoice,'其实我并不紧张。');
+   assert.ok(!JSON.stringify(await history(ROLE)).includes('不允许显示的模型推理'));
+   assert.equal(await thought.count(),2);
+   const structured=await send(ROLE,'说个小约定','{"text":"那就明天见。","roleThought":"我很期待。","heart":"记着明天。","reasoning_content":"模型内部不应该显示"}',1);
+   assert.equal(structured[0].text,'那就明天见。');assert.equal(structured[0].roleThoughtText,'我很期待。');assert.equal(structured[0].innerVoice,'记着明天。');
+   assert.equal(await thought.count(),3);assert.ok(!JSON.stringify(await history(ROLE)).includes('模型内部不应该显示'));
+   const beforeOff=JSON.stringify(await history(ROLE));
    await setThought(false);
-   assert.equal(await thought.count(),0);
-   assert.ok((await history(ROLE)).some(m=>m.innerVoice==='我其实一直在等她。'));
+   assert.equal(await thought.count(),0);assert.equal(JSON.stringify(await history(ROLE)),beforeOff);
+   const off=await send(ROLE,'今天真开心','[角色思考:关闭后不会存入的内容]\n真替你高兴！\n[心:她今天好开心。]',1);
+   assert.equal(off[0].text,'真替你高兴！');assert.equal(off[0].innerVoice,'她今天好开心。');assert.ok(!off[0].roleThoughtText);assert.equal(await thought.count(),0);
+
+   assert.ok((await history(ROLE)).some(m=>m.roleThoughtText==='我其实一直在等她。'&&m.innerVoice==='我没敢说刚刚有点想念。'));
 
    const typo=await send(ROLE,'晚安','{"type":"chat_typo","text":"晚安哇哇","correction":"晚安哇"}',2);
    assert.equal(typo[0].text,'晚安哇哇');assert.equal(typo[0].roleTypingSlip,true);assert.equal(typo[1].text,'晚安哇');

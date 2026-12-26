@@ -57,6 +57,7 @@
     heartvoice: true,
     heartthought: true,
     voiceover: true,
+    '心': true,
     '心声': true,
     '心聲': true,
     '内心独白': true,
@@ -109,7 +110,7 @@
     }
     if (Array.isArray(value)) {
       value.forEach(function (entry) {
-        collectJsonHearts(entry, out, depth + 1, inheritedHeart);
+        if (/^(?:data|result|response|reply|messages|replies)$/i.test(key)) collectJsonHearts(entry, out, depth + 1, inheritedHeart);
       });
       return;
     }
@@ -122,7 +123,7 @@
         return;
       }
       // Some compatible gateways wrap the model JSON in data/result/response/reply.
-      collectJsonHearts(entry, out, depth + 1, inheritedHeart);
+      if (/^(?:data|result|response|reply|messages|replies)$/i.test(key)) collectJsonHearts(entry, out, depth + 1, inheritedHeart);
     });
   }
 
@@ -143,30 +144,61 @@
     return String(value == null ? '' : value).trim();
   }
 
-  function stripBracketHearts(raw, hearts) {
-    var source = String(raw || '');
-    var regex = /(?:\[|【|［|\(|（)\s*(?:心声|心聲)\s*[:：]\s*([^\]】］\)）]{1,200}?)\s*(?:\]|】|］|\)|）)/g;
-    var match;
-    regex.lastIndex = 0;
-    while ((match = regex.exec(source)) !== null) {
-      var value = text(match[1]);
-      if (value) pushHeart(hearts, value);
-    }
-    return source.replace(regex, '')
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .replace(/\s+$/, '');
+  // Explicit fictional character notes are separate from the legacy heart
+  // feature. Generic model reasoning fields/tags must never become role text.
+  var HEART_LABEL = '心声|心聲|心|内心|內心|inner[_ -]?voice|heart';
+  var THOUGHT_LABEL = '角色思考|角色想法|角色内心独白|角色內心獨白|role[_ -]?thought|character[_ -]?thought';
+  var LABELS = '(?:' + HEART_LABEL + '|' + THOUGHT_LABEL + ')';
+  function removeReasoning(source) {
+    return source.replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '').replace(/<\/?(?:think|analysis|reasoning)\b[^>]*>/gi,'');
   }
-
-  function extractMarkers(raw) {
-    var source = String(raw || '');
-    var hearts = parseJsonHeartFields(source);
-    var cleaned = stripBracketHearts(source, hearts);
-    return { text: cleaned, hearts: hearts };
+  function pullFields(value, out, depth) {
+    if (!value || depth > 4 || out.length >= 6) return;
+    if (Array.isArray(value)) { value.forEach(function(v){pullFields(v,out,depth+1);}); return; }
+    if (typeof value !== 'object') return;
+    Object.keys(value).forEach(function(key){
+      if (/^(?:rolethought|rolethoughttext|characterthought)$/i.test(normalizedHeartKey(key)) ||
+          key === '角色思考' || key === '角色想法' || key === '角色内心独白' || key === '角色內心獨白') collectHeartValue(value[key],out,depth+1);
+      else if (/^(?:data|result|response|reply|messages|replies)$/i.test(key)) pullFields(value[key],out,depth+1);
+    });
   }
-
+  function extractMarkers(raw, outerOnly) {
+    var source = removeReasoning(String(raw || ''));
+    var hearts = outerOnly ? [] : parseJsonHeartFields(source), thoughts = [];
+    var json = trimText(source).replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+    if (!outerOnly) try { pullFields(JSON.parse(json),thoughts,0); } catch (_) {}
+    var regex = new RegExp('(?:\\[|【|［|\\(|（)\\s*(' + LABELS + ')\\s*[:：]\\s*([^\\]】］\\)）]*)\\s*(?:\\]|】|］|\\)|）|$)', 'gi');
+    var labelThought = new RegExp('^(?:' + THOUGHT_LABEL + ')$', 'i');
+    var cleaned = source.replace(regex,function(_,label,value,offset){
+      if (outerOnly) {
+        // Preserve exact structured action or message strings for their own
+        // parser. Only strip markers outside double-quoted JSON containers.
+        var quote=false, depth=0, escaped=false;
+        for(var i=0;i<offset;i++){
+          var c=source.charAt(i);
+          if(quote){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quote=false;continue;}
+          if(c==='{')depth++;else if(c==='}'&&depth)depth--;else if(c==='"'&&depth)quote=true;
+        }
+        if(quote)return _;
+      }
+      // A final or streamed unclosed field is hidden. Only a closed marker
+      // with an explicit fictional label becomes a stored note.
+      if (/[\]】］)）]$/.test(_)) pushHeart(labelThought.test(label)?thoughts:hearts,value);
+      return '';
+    }).replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').replace(/\s+$/,'');
+    return {text:cleaned,hearts:hearts,thoughts:thoughts};
+  }
   function stripMarkers(raw) {
-    return stripBracketHearts(raw, []);
+    var cleaned=extractMarkers(raw).text;
+    // Hide unfinished control-token prefixes during streaming, not complete
+    // ordinary Markdown or user text. JSON replies remain hidden by preview.
+    var start=cleaned.match(/(?:\[|【|［|\(|（|<)\s*([\w\u3400-\u9fff _-]*)$/u);
+    if(start){
+      var item=normalizedHeartKey(start[1]);
+      var known=['心','心声','心聲','内心','內心','innerVoice','heart','角色思考','角色想法','角色内心独白','角色內心獨白','roleThought','characterThought','think','analysis','reasoning'];
+      if(known.some(function(label){return normalizedHeartKey(label).indexOf(item)===0;}))cleaned=cleaned.slice(0,start.index);
+    }
+    return cleaned;
   }
 
   function findByTurn(storage, options, turnId) {
@@ -377,6 +409,7 @@
   global.ChatHeartPolicy = Object.freeze({
     extractMarkers: extractMarkers,
     stripMarkers: stripMarkers,
+    removeReasoning: removeReasoning,
     findByTurn: findByTurn,
     storageKey: storageKey,
     readHistory: readHistory,

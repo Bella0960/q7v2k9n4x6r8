@@ -173,3 +173,19 @@ test('chat detail wires speaker identity, verified saves, scoped reads, and the 
   assert.match(serviceWorker, /phone-app-pwa-v\d+/);
   assert.ok(packageJson.scripts['test:chat:v19-contract'].includes('tests/chat-heart-policy.test.mjs'));
 });
+
+test('role thoughts and avatar hearts are independent; provider reasoning is never a role note', () => {
+  const api=createPolicy();
+  const out=api.extractMarkers('<think>[角色思考:不应公开的模型过程]</think>[角色思考:我现在很想念她。]\n普通回复。\n[心:另一件事。]');
+  assert.equal(out.text.trim(),'普通回复。');
+  assert.deepEqual(Array.from(out.hearts),['另一件事。']);
+  assert.deepEqual(Array.from(out.thoughts),['我现在很想念她。']);
+  for(const line of ['回复[心:', '回复【角色思考：未结束', '回复<thi', '回复[角', '回复[心声:秘密'])
+    assert.equal(api.stripMarkers(line).trim(),'回复');
+  assert.equal(api.extractMarkers('普通回复[角色思考:未闭合').thoughts.length,0);
+  const json=api.extractMarkers('{"text":"可见答复","roleThought":"我想等一等","heart":"我很轻松","reasoning_content":{"roleThought":"不公开","heart":"也不公开"}}');
+  assert.deepEqual(Array.from(json.thoughts),['我想等一等']);
+  assert.deepEqual(Array.from(json.hearts),['我很轻松']);
+  const quoted='{"type":"gift","innerVoice":"[心:独立动作]","text":"例子"}';
+  assert.equal(api.extractMarkers(quoted,true).text,quoted);
+});
