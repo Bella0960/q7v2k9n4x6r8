@@ -1281,7 +1281,7 @@ window.b1ReadVoice=function(i,btn,event){
   }});
 };
 new MutationObserver(()=>{
-  if($('#p-chat').getAttribute('aria-hidden')==='true')window.MaoRoleSpeech?.stop();
+  if($('#p-chat').getAttribute('aria-hidden')==='true')window.MaoRoleSpeech?.stop(true);
 }).observe($('#p-chat'),{attributes:true,attributeFilter:['aria-hidden']});
 window.b1ToggleVoice=function(i,b){const m=state.messages[state.contact]?.[i];if(m?.type!=='voice'||!b.nextElementSibling?.classList.contains('r11-voice-transcript'))return;m.voiceExpanded=!m.voiceExpanded;b.setAttribute('aria-expanded',String(m.voiceExpanded));b.nextElementSibling.hidden=!m.voiceExpanded;if(!m.voiceExpanded&&window.MaoRoleSpeech?.isActive(b.nextElementSibling.querySelector('.r11-role-playback button')))window.MaoRoleSpeech.stop()};
 window.b1VoiceInput=function(){showOverlay(head('VOICE INPUT','TRANSCRIPT')+`<textarea id="b1Transcript" aria-label="语音文字" placeholder="填写文字…"></textarea><p class="sub b1-hint" id="b1TranscriptError"></p>`+actions('INSERT','b1InsertTranscript()'))};

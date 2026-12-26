@@ -32,7 +32,7 @@ test('storefront keeps a four-tab top level; only Archive V19 remains an active 
  for(const id of ['discover','themes','categories','mine']){
   assert.match(store,new RegExp('data-category="'+id+'"'));
  }
- for(const id of ['bubbles','widgets','wallpapers','fonts']){
+ for(const id of ['bubbles','widgets','fonts']){
   assert.match(storefront,new RegExp("'"+id+"'"));
  }
  const active=store.match(/var defaultThemes=\[([\s\S]*?)\];/)?.[1]||'';
@@ -131,7 +131,9 @@ test('store HTML loads actual runtime assets and only adjusts the atmosphere fea
  assert.match(store,/market-expansion\.css\?v=/);
  assert.match(store,/currentCategory=new URLSearchParams\(location\.search\)\.get\('category'\)==='mine'\?'mine':'discover'/);
  assert.match(store,/market\.renderWidgets\(\)/);
- assert.match(store,/market\.renderWallpapers\(\)/);
+ assert.doesNotMatch(store,/market\.renderWallpapers\(\)/);
+ assert.doesNotMatch(storefront,/\['wallpapers','壁纸'/);
+ assert.doesNotMatch(extension,/(?:data-id="wallpapers"|本季壁纸|商城精选壁纸)/);
  assert.match(store,/market\.applyWallpaper\(id\)/);
  assert.match(store,/market\.widgetRoute\(id\)/);
  assert.match(store,/else if\(currentCategory==='fonts'\)content\.innerHTML=renderFonts\(\)/);

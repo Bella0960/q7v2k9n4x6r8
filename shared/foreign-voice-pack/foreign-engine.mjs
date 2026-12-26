@@ -21,14 +21,14 @@ function valid(m){return m?.version===VERSION&&m.files?.length===FILES.length&&m
 async function manifest(){const cached=await dbOp('readonly','get',manifestKey);if(valid(cached))return cached;
  const r=await fetch(new URL('pack/manifest.json',import.meta.url),{credentials:'same-origin',cache:'no-store'});if(r.status===403)throw Error('license-required');if(!r.ok)throw Error('pack-fetch');const m=await r.json();if(!valid(m))throw Error('pack-integrity');await dbOp('readwrite','put',manifestKey,m);return m;}
 const key=c=>c.name+'#'+c.sha256;
-async function chunk(c,progress){let b=await dbOp('readonly','get',key(c));if(b&&b.byteLength===c.bytes&&await sha(b)===c.sha256){progress(c.bytes);return new Uint8Array(b);}
- if(b)await dbOp('readwrite','delete',key(c));const r=await fetch(new URL('pack/'+c.name,import.meta.url),{credentials:'same-origin',cache:'no-store'});if(r.status===403)throw Error('license-required');if(!r.ok)throw Error('pack-fetch');
+async function chunk(c,progress){let b=await dbOp('readonly','get',key(c));if(b&&b.byteLength===c.bytes&&await sha(b)===c.sha256){progress(c.bytes,'cache');return new Uint8Array(b);}
+ if(b)await dbOp('readwrite','delete',key(c));progress(0,'network');const r=await fetch(new URL('pack/'+c.name,import.meta.url),{credentials:'same-origin',cache:'no-store'});if(r.status===403)throw Error('license-required');if(!r.ok)throw Error('pack-fetch');
  const a=new Uint8Array(c.bytes);let n=0,last=0;
- if(r.body?.getReader){const reader=r.body.getReader();try{while(true){const {done,value}=await reader.read();if(done)break;if(n+value.length>a.length)throw Error('pack-integrity');a.set(value,n);n+=value.length;if(performance.now()-last>200||n===a.length){last=performance.now();progress(n);}}}finally{reader.releaseLock();}}else{const b=new Uint8Array(await r.arrayBuffer());if(b.length!==a.length)throw Error('pack-integrity');a.set(b);n=a.length;progress(n);}
+ if(r.body?.getReader){const reader=r.body.getReader();try{while(true){const {done,value}=await reader.read();if(done)break;if(n+value.length>a.length)throw Error('pack-integrity');a.set(value,n);n+=value.length;if(performance.now()-last>200||n===a.length){last=performance.now();progress(n,'network');}}}finally{reader.releaseLock();}}else{const b=new Uint8Array(await r.arrayBuffer());if(b.length!==a.length)throw Error('pack-integrity');a.set(b);n=a.length;progress(n,'network');}
  if(n!==c.bytes||await sha(a)!==c.sha256)throw Error('pack-integrity');await dbOp('readwrite','put',key(c),a.buffer);return a;}
 async function verifiedFile(f,tracker){
  const a=new Uint8Array(f.bytes);let pos=0;
- for(const c of f.chunks){const value=await chunk(c,n=>postMessage({kind:'progress',bytes:tracker.bytes+n,total:TOTAL}));a.set(value,pos);pos+=value.length;tracker.bytes+=value.length;postMessage({kind:'progress',bytes:tracker.bytes,total:TOTAL});}
+ for(const c of f.chunks){const value=await chunk(c,(n,source)=>postMessage({kind:'progress',bytes:tracker.bytes+n,total:TOTAL,source}));a.set(value,pos);pos+=value.length;tracker.bytes+=value.length;postMessage({kind:'progress',bytes:tracker.bytes,total:TOTAL});}
  if(pos!==f.bytes||await sha(a)!==f.sha256)throw Error('pack-integrity');
  return a;
 }
