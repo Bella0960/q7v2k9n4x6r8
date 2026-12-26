@@ -1,0 +1,1314 @@
+{
+  "a1": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "open-r0",
+      "long": [
+        79,
+        166,
+        130,
+        177,
+        321,
+        60,
+        56,
+        336,
+        272,
+        51,
+        213,
+        118,
+        120
+      ],
+      "readyMs": 3322,
+      "frameGap": 980,
+      "visibleCheckMs": 3712
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "return",
+      "long": [
+        89,
+        264,
+        121,
+        87
+      ],
+      "readyMs": 1008,
+      "frameGap": 297,
+      "visibleCheckMs": 1880
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "open-r1",
+      "long": [
+        60,
+        53,
+        77,
+        133,
+        144,
+        63,
+        220,
+        92,
+        144,
+        108,
+        219
+      ],
+      "readyMs": 2323,
+      "frameGap": 752,
+      "visibleCheckMs": 2783
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "return",
+      "long": [
+        86,
+        184,
+        84,
+        99
+      ],
+      "readyMs": 932,
+      "frameGap": 292,
+      "visibleCheckMs": 1763
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "open-r0",
+      "long": null,
+      "readyMs": 2398,
+      "frameGap": 1360,
+      "visibleCheckMs": 2407
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "return",
+      "long": null,
+      "readyMs": 463,
+      "frameGap": 251,
+      "visibleCheckMs": 499
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "open-r1",
+      "long": null,
+      "readyMs": 1613,
+      "frameGap": 987,
+      "visibleCheckMs": 1949
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "return",
+      "long": null,
+      "readyMs": 485,
+      "frameGap": 222,
+      "visibleCheckMs": 513
+    }
+  ],
+  "b1": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "open-r0",
+      "long": [
+        55,
+        109,
+        182,
+        201,
+        53,
+        109,
+        72,
+        153,
+        70
+      ],
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 4.400000002235174
+        },
+        "settings": {
+          "calls": 19,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 2139,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 4.400000002235174
+        },
+        "settings": {
+          "calls": 17,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 712,
+      "visibleCheckMs": 2255
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "return",
+      "long": [
+        125
+      ],
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 1.2000000029802322,
+          "parses": 80,
+          "parseMs": 28.700000006705523
+        }
+      },
+      "readyMs": 713,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 1.2000000029802322,
+          "parses": 80,
+          "parseMs": 28.700000006705523
+        }
+      },
+      "frameGap": 287,
+      "visibleCheckMs": 983
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "open-r1",
+      "long": [
+        81,
+        54,
+        133,
+        205,
+        52,
+        211,
+        74,
+        62,
+        74,
+        148
+      ],
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 11.600000001490116
+        },
+        "settings": {
+          "calls": 20,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 2149,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 11.600000001490116
+        },
+        "settings": {
+          "calls": 17,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 575,
+      "visibleCheckMs": 2506
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "return",
+      "long": [
+        78,
+        141,
+        122
+      ],
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 2.099999997764826,
+          "parses": 80,
+          "parseMs": 30.399999998509884
+        }
+      },
+      "readyMs": 1074,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 2.099999997764826,
+          "parses": 80,
+          "parseMs": 30.399999998509884
+        }
+      },
+      "frameGap": 389,
+      "visibleCheckMs": 1831
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "open-r0",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 4
+        },
+        "settings": {
+          "calls": 20,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 1655,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 4
+        },
+        "settings": {
+          "calls": 18,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 766,
+      "visibleCheckMs": 1770
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "return",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 22
+        }
+      },
+      "readyMs": 464,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 22
+        }
+      },
+      "frameGap": 243,
+      "visibleCheckMs": 519
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "open-r1",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 4
+        },
+        "settings": {
+          "calls": 19,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 2,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 1553,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 4
+        },
+        "settings": {
+          "calls": 17,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 2,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 911,
+      "visibleCheckMs": 1745
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "return",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 18
+        }
+      },
+      "readyMs": 848,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 18
+        }
+      },
+      "frameGap": 288,
+      "visibleCheckMs": 1000
+    }
+  ],
+  "b2": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "open-r0",
+      "long": [
+        72,
+        282,
+        216,
+        483,
+        58,
+        52,
+        474,
+        190,
+        76,
+        114
+      ],
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 13.700000002980232
+        },
+        "settings": {
+          "calls": 19,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 3237,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 13.700000002980232
+        },
+        "settings": {
+          "calls": 17,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 823,
+      "visibleCheckMs": 3411
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "return",
+      "long": [
+        110,
+        197,
+        85,
+        87
+      ],
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0.20000000298023224,
+          "parses": 80,
+          "parseMs": 31.5
+        }
+      },
+      "readyMs": 905,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0.20000000298023224,
+          "parses": 80,
+          "parseMs": 31.5
+        }
+      },
+      "frameGap": 339,
+      "visibleCheckMs": 1686
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "open-r1",
+      "long": [
+        121,
+        159,
+        357,
+        50,
+        283,
+        148,
+        73,
+        101,
+        112,
+        141
+      ],
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 7.899999998509884
+        },
+        "settings": {
+          "calls": 20,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0.10000000149011612,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 2704,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 7.899999998509884
+        },
+        "settings": {
+          "calls": 17,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0.10000000149011612,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 678,
+      "visibleCheckMs": 3113
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "return",
+      "long": [
+        115,
+        228,
+        85,
+        85,
+        82,
+        55
+      ],
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 1.0000000037252903,
+          "parses": 80,
+          "parseMs": 28.19999998807907
+        }
+      },
+      "readyMs": 1093,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 1.0000000037252903,
+          "parses": 80,
+          "parseMs": 28.19999998807907
+        }
+      },
+      "frameGap": 380,
+      "visibleCheckMs": 1948
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "open-r0",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 10
+        },
+        "settings": {
+          "calls": 20,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 1769,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 10
+        },
+        "settings": {
+          "calls": 18,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 961,
+      "visibleCheckMs": 1972
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "return",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 28
+        }
+      },
+      "readyMs": 569,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 28
+        }
+      },
+      "frameGap": 314,
+      "visibleCheckMs": 718
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "open-r1",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 9
+        },
+        "settings": {
+          "calls": 21,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 1696,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 9
+        },
+        "settings": {
+          "calls": 18,
+          "hits": 0,
+          "chars": 0,
+          "getMs": 0,
+          "parses": 0,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 990,
+      "visibleCheckMs": 2069
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "return",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 21
+        }
+      },
+      "readyMs": 537,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 21
+        }
+      },
+      "frameGap": 253,
+      "visibleCheckMs": 682
+    }
+  ],
+  "a2": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "open-r0",
+      "long": [
+        71,
+        139,
+        202,
+        52,
+        228,
+        56,
+        139
+      ],
+      "readyMs": 2175,
+      "frameGap": 827,
+      "visibleCheckMs": 2439
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "return",
+      "long": [
+        102,
+        321,
+        74,
+        69
+      ],
+      "readyMs": 1004,
+      "frameGap": 281,
+      "visibleCheckMs": 1614
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "open-r1",
+      "long": [
+        95,
+        87,
+        89,
+        104,
+        144,
+        235,
+        54,
+        253,
+        83,
+        96
+      ],
+      "readyMs": 2671,
+      "frameGap": 875,
+      "visibleCheckMs": 3014
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "return",
+      "long": [
+        105,
+        125,
+        81,
+        93,
+        50
+      ],
+      "readyMs": 969,
+      "frameGap": 340,
+      "visibleCheckMs": 1859
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "open-r0",
+      "long": null,
+      "readyMs": 1881,
+      "frameGap": 832,
+      "visibleCheckMs": 1902
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "return",
+      "long": null,
+      "readyMs": 582,
+      "frameGap": 239,
+      "visibleCheckMs": 761
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "open-r1",
+      "long": null,
+      "readyMs": 1105,
+      "frameGap": 596,
+      "visibleCheckMs": 1444
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "return",
+      "long": null,
+      "readyMs": 604,
+      "frameGap": 329,
+      "visibleCheckMs": 741
+    }
+  ],
+  "extra": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "open-r0",
+      "long": [
+        90,
+        161,
+        451,
+        52,
+        71,
+        57,
+        352,
+        103,
+        74,
+        228,
+        68,
+        52
+      ],
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 8.899999998509884
+        },
+        "settings": {
+          "calls": 21,
+          "hits": 21,
+          "chars": 336,
+          "getMs": 0.10000000149011612,
+          "parses": 21,
+          "parseMs": 1.0999999940395355
+        }
+      },
+      "readyMs": 3298,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 8.899999998509884
+        },
+        "settings": {
+          "calls": 17,
+          "hits": 17,
+          "chars": 272,
+          "getMs": 0.10000000149011612,
+          "parses": 17,
+          "parseMs": 0.09999999776482582
+        }
+      },
+      "frameGap": 811,
+      "visibleCheckMs": 3820
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "return",
+      "long": [
+        100,
+        67,
+        254,
+        82,
+        157
+      ],
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0.5,
+          "parses": 80,
+          "parseMs": 23.69999999552965
+        }
+      },
+      "readyMs": 1130,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0.5,
+          "parses": 80,
+          "parseMs": 23.69999999552965
+        }
+      },
+      "frameGap": 335,
+      "visibleCheckMs": 1983
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "open-r1",
+      "long": [
+        102,
+        58,
+        56,
+        139,
+        364,
+        235,
+        113,
+        58,
+        94,
+        52
+      ],
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 3.699999999254942
+        },
+        "settings": {
+          "calls": 20,
+          "hits": 20,
+          "chars": 320,
+          "getMs": 0.8999999985098839,
+          "parses": 20,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 2623,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 3.699999999254942
+        },
+        "settings": {
+          "calls": 17,
+          "hits": 17,
+          "chars": 272,
+          "getMs": 0.8999999985098839,
+          "parses": 17,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 714,
+      "visibleCheckMs": 2903
+    },
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": true,
+      "op": "return",
+      "long": [
+        112,
+        215,
+        179,
+        92
+      ],
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 16
+        }
+      },
+      "readyMs": 1255,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 16
+        }
+      },
+      "frameGap": 349,
+      "visibleCheckMs": 1996
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "open-r0",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 10
+        },
+        "settings": {
+          "calls": 19,
+          "hits": 19,
+          "chars": 304,
+          "getMs": 0,
+          "parses": 19,
+          "parseMs": 0
+        }
+      },
+      "readyMs": 2221,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 10
+        },
+        "settings": {
+          "calls": 18,
+          "hits": 18,
+          "chars": 288,
+          "getMs": 0,
+          "parses": 18,
+          "parseMs": 0
+        }
+      },
+      "frameGap": 1118,
+      "visibleCheckMs": 2257
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "return",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 13
+        }
+      },
+      "readyMs": 574,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 13
+        }
+      },
+      "frameGap": 266,
+      "visibleCheckMs": 628
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "open-r1",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 3
+        },
+        "settings": {
+          "calls": 20,
+          "hits": 20,
+          "chars": 320,
+          "getMs": 0,
+          "parses": 20,
+          "parseMs": 1
+        }
+      },
+      "readyMs": 1562,
+      "atReady": {
+        "history": {
+          "calls": 2,
+          "hits": 2,
+          "chars": 544562,
+          "getMs": 0,
+          "parses": 1,
+          "parseMs": 3
+        },
+        "settings": {
+          "calls": 19,
+          "hits": 19,
+          "chars": 304,
+          "getMs": 0,
+          "parses": 19,
+          "parseMs": 1
+        }
+      },
+      "frameGap": 784,
+      "visibleCheckMs": 1634
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": true,
+      "op": "return",
+      "long": null,
+      "cost": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 25
+        }
+      },
+      "readyMs": 731,
+      "atReady": {
+        "history": {
+          "calls": 80,
+          "hits": 80,
+          "chars": 1100280,
+          "getMs": 0,
+          "parses": 80,
+          "parseMs": 25
+        }
+      },
+      "frameGap": 296,
+      "visibleCheckMs": 790
+    }
+  ],
+  "replay0": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "warm-scope-replay",
+      "history": {
+        "hits": 800,
+        "reps": 10,
+        "msPerBatch": 1.4899999998509883
+      },
+      "settings": {
+        "hits": 0,
+        "reps": 200,
+        "msPerBatch": 0.18899999998509884
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "warm-scope-replay",
+      "history": {
+        "hits": 800,
+        "reps": 10,
+        "msPerBatch": 0.2
+      },
+      "settings": {
+        "hits": 0,
+        "reps": 200,
+        "msPerBatch": 0.06
+      }
+    }
+  ],
+  "replay1": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "probe": false,
+      "op": "warm-scope-replay",
+      "history": {
+        "hits": 800,
+        "reps": 10,
+        "msPerBatch": 0.4199999999254942
+      },
+      "settings": {
+        "hits": 4200,
+        "reps": 200,
+        "msPerBatch": 0.02150000000372529
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "probe": false,
+      "op": "warm-scope-replay",
+      "history": {
+        "hits": 800,
+        "reps": 10,
+        "msPerBatch": 0.2
+      },
+      "settings": {
+        "hits": 4200,
+        "reps": 200,
+        "msPerBatch": 0.06
+      }
+    }
+  ]
+}
