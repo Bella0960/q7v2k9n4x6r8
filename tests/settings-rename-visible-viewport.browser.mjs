@@ -19,7 +19,15 @@ try{
  await tap(p,p.locator('.lp-item[data-idx="1"]'));await p.waitForTimeout(1000);
  await tap(p,host.locator('#providerTrigger'));await p.waitForTimeout(750);
  const ob=await host.locator('.holo-option.active').boundingBox();await p.mouse.move(ob.x+ob.width/2,ob.y+ob.height/2);await p.mouse.down();await p.waitForTimeout(700);await p.mouse.up();await p.waitForTimeout(180);
- await tap(p,host.locator('#profileRenameAction'));await p.waitForTimeout(500);
+ await tap(p,host.locator('#profileRenameAction'));
+ // On WebKit the first style flush can start the 10px entry transition
+ // after the old fixed sleep. Wait for this panel only, then measure as before.
+ await host.locator('#profileRenameGlass.open').waitFor({state:'visible',timeout:3000});
+ await panel.evaluate(async el=>{
+   el.getBoundingClientRect();
+   const moves=el.getAnimations().filter(a=>a.transitionProperty==='transform');
+   await Promise.all(moves.map(a=>a.finished));
+ },undefined,{timeout:5000});
  async function fit(top,h){await p.waitForFunction(({top,h})=>{const e=document.querySelector('[data-v9-page="02"]')?.shadowRoot?.getElementById('profileRenameGlass'),r=e?.querySelector('.glass-panel')?.getBoundingClientRect();return e?.classList.contains('open')&&Math.abs((r.top+r.bottom)/2-(top+h/2))<=2},{top,h},{timeout:1500,polling:35});const g=await glass.evaluate(e=>{const r=e.getBoundingClientRect(),q=e.querySelector('.glass-panel').getBoundingClientRect(),z=e.querySelector('[type=submit]').getBoundingClientRect();return {open:e.classList.contains('open'),back:r.toJSON(),panel:q.toJSON(),save:z.toJSON(),vw:innerWidth,vh:innerHeight}});
  assert.ok(g.open&&Math.abs((g.panel.top+g.panel.bottom)/2-(top+h/2))<=2,JSON.stringify(g));assert.ok(g.panel.top>=top-1&&g.panel.bottom<=top+h+1&&g.panel.left>=0&&g.panel.right<=width+1,JSON.stringify(g));assert.equal(g.back.top,0);assert.equal(g.back.height,g.vh);return g;}
  await fit(0,height);await tap(p,glass.locator('#profileRenameInput'));await glass.locator('#profileRenameInput').fill('新方案');
