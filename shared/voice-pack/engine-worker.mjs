@@ -34,16 +34,17 @@ async function bytes(url,item,onProgress){
  let stored=await dbOp('readonly','get',key);
  if(stored){
   const a=new Uint8Array(stored);
-  if(a.length===item.bytes&&hex(await crypto.subtle.digest('SHA-256',a))===item.sha256){onProgress?.(a.length);return a;}
+  if(a.length===item.bytes&&hex(await crypto.subtle.digest('SHA-256',a))===item.sha256){onProgress?.(a.length,'cache');return a;}
   await dbOp('readwrite','delete',key);
  }
+ onProgress?.(0,'network');
  const r=await fetch(target,{cache:'no-cache'});if(!r.ok)throw Error('pack-fetch');
  let a;
  if(r.body?.getReader&&onProgress){
   a=new Uint8Array(item.bytes);let offset=0,last=0;const reader=r.body.getReader();
-  try{while(true){const {done,value}=await reader.read();if(done)break;if(offset+value.length>a.length)throw Error('pack-integrity');a.set(value,offset);offset+=value.length;const now=performance.now();if(now-last>200||offset===a.length){onProgress(offset);last=now;}}}finally{reader.releaseLock();}
+  try{while(true){const {done,value}=await reader.read();if(done)break;if(offset+value.length>a.length)throw Error('pack-integrity');a.set(value,offset);offset+=value.length;const now=performance.now();if(now-last>200||offset===a.length){onProgress(offset,'network');last=now;}}}finally{reader.releaseLock();}
   if(offset!==a.length)throw Error('pack-integrity');
- }else{a=new Uint8Array(await r.arrayBuffer());onProgress?.(a.length);}
+ }else{a=new Uint8Array(await r.arrayBuffer());onProgress?.(a.length,'network');}
  if(a.length!==item.bytes||hex(await crypto.subtle.digest('SHA-256',a))!==item.sha256)throw Error('pack-integrity');
  await dbOp('readwrite','put',key,a.buffer);
  return a;
@@ -73,7 +74,7 @@ async function load(){
   manifest=await getManifest();
   vocab=await readVocab();
   const total=manifest.modelBytes;const model=new Uint8Array(total);let pos=0;postMessage({kind:'progress',bytes:0,total});
-  for(const item of manifest.chunks){const b=await bytes('pack/'+item.name,item,n=>postMessage({kind:'progress',bytes:pos+n,total}));model.set(b,pos);pos+=b.byteLength;postMessage({kind:'progress',bytes:pos,total});}
+  for(const item of manifest.chunks){const b=await bytes('pack/'+item.name,item,(n,source)=>postMessage({kind:'progress',bytes:pos+n,total,source}));model.set(b,pos);pos+=b.byteLength;postMessage({kind:'progress',bytes:pos,total});}
   if(pos!==total)throw Error('pack-length');
   postMessage({kind:'initializing',bytes:pos,total});
   try{session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});}catch(_){throw Error('engine-init');}
@@ -110,10 +111,10 @@ async function prepare(){
   // Each exact model chunk and each voice embedding has a pinned digest.
   // Verifying every pinned piece and length proves the complete concatenation
   // without allocating the full 114 MiB model or an inference session.
-  for(const item of m.chunks){await bytes('pack/'+item.name,item,n=>postMessage({kind:'progress',bytes:pos+n,total}));pos+=item.bytes;postMessage({kind:'progress',bytes:pos,total});}
-  vocab=await readVocab(n=>postMessage({kind:'progress',bytes:pos+n,total}));pos+=VOCAB_ITEM.bytes;postMessage({kind:'progress',bytes:pos,total});
+  for(const item of m.chunks){await bytes('pack/'+item.name,item,(n,source)=>postMessage({kind:'progress',bytes:pos+n,total,source}));pos+=item.bytes;postMessage({kind:'progress',bytes:pos,total});}
+  vocab=await readVocab((n,source)=>postMessage({kind:'progress',bytes:pos+n,total,source}));pos+=VOCAB_ITEM.bytes;postMessage({kind:'progress',bytes:pos,total});
   let count=0;
-  for(const voice of m.voices){await bytes('voices/'+voice.id+'.bin',voice,n=>postMessage({kind:'progress',bytes:pos+n,total}));pos+=voice.bytes;postMessage({kind:'progress',bytes:pos,total});postMessage({kind:'voice-progress',count:++count,total:m.voices.length,bytes:pos,modelTotal:total});}
+  for(const voice of m.voices){await bytes('voices/'+voice.id+'.bin',voice,(n,source)=>postMessage({kind:'progress',bytes:pos+n,total,source}));pos+=voice.bytes;postMessage({kind:'progress',bytes:pos,total});postMessage({kind:'voice-progress',count:++count,total:m.voices.length,bytes:pos,modelTotal:total});}
   if(pos!==total)throw Error('pack-length');
   postMessage({kind:'installed',verified:true});
  }finally{busy=false;}
