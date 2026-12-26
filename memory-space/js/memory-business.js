@@ -8,7 +8,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     long:'longThreshold',coremax:'coreMax',longmax:'longMax'};
   const configKey='memory_summary_config';
   const role=()=>data.roles[data.active];
-  let refreshEpisodes=()=>{};
+  let refreshEpisodes=()=>{},requestedUnavailable=false;
   const date=value=>{
     const d=new Date(value);
     return isNaN(d)?'—':String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0');
@@ -104,9 +104,11 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     data.roles=Object.create(null);
     for(const r of scope.roles()) data.roles[r.id]={id:r.id,name:r.name};
     const current=String(PhoneStorage.getCurrentContactId()||'');
-    const requested=new URLSearchParams(location.search).get('id')||'';
-    data.active=data.roles[requested]?requested:data.roles[current]?current:Object.keys(data.roles)[0]||'';
-    if(data.active) data.roles[data.active]=load(data.active);
+    const params=new URLSearchParams(location.search),requested=params.get('id')||'';
+    // A stale role deep-link must not silently open somebody else's archive.
+    requestedUnavailable=params.has('id')&&!Object.prototype.hasOwnProperty.call(data.roles,requested);
+    data.active=params.has('id')?(requestedUnavailable?'':requested):(data.roles[current]?current:Object.keys(data.roles)[0]||'');
+    if(data.active)try{data.roles[data.active]=load(data.active)}catch{data.active='';requestedUnavailable=true;}
   }
   function persist(kind) {
     const id=data.active,r=role();
@@ -281,7 +283,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     finally {busy=false}
   }
   function summary(batch,selected) {
-    const r=role();
+    const r=role();if(!r)return;
     const remaining=batch?r.history.filter(x=>x.rawIndex>=r.processed):r.history;
     const candidates=batch?remaining.slice(0,30):r.history.slice(-Math.min(30,r.recent));
     const day=recall.dailyKey(recall.dailyDay((batch?candidates[0]:candidates.at(-1))?.at));
@@ -314,7 +316,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     ask('确认总结？',source.length+' 条同日对话 · '+[...selected].join('、')+(source.some(x=>recall.dailyEvidenceProjection(x.text).partial)?' · 超长消息仅取首尾，原文保留。':''),()=>run(r,source,null,cursor));
   }
   function merge() {
-    const r=role();
+    const r=role();if(!r)return;
     const groups=['剧情','生活细节','互动偏好'].map(c=>r.mem.filter(x=>x.cat===c&&x.status==='confirmed'&&!x.episode));
     const rows=groups.find(g=>g.length>=3)?.slice(0,10);
     if(!rows)return say('同类已确认记忆至少需要三条');
@@ -328,7 +330,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
       Object.values(typingTimers).forEach(clearInterval);
       list.replaceChildren();
       const r=role();
-      if(!r){list.textContent='暂无角色';return}
+      if(!r){list.textContent=requestedUnavailable?'此角色的档案不可用，请选择上方其他角色。':'暂无角色';return}
       const sourceText=new Set(r.history.map(x=>x.text.trim()));
       const groups=new Map(),separate=[];
       r.mem.forEach(x=>{
@@ -396,21 +398,23 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
       else ask('开启按日自动整理？','仅限此角色。自确认后新产生的可见单聊，每次前台回复成功按日整理最多30条新消息及少量已有记忆；每天最多额外调用12次配置的聊天 API。昨日尾段可在次日继续；旧聊天、超限、失败或长消息未覆盖部分可手动整理。回忆先待确认，再用于后续对话。随时关闭。',()=>set(true));
     };
     function show(id){
-      data.roles[id]=load(id);selectRole(id);
+      try{if(!Object.prototype.hasOwnProperty.call(data.roles,id))throw Error();data.roles[id]=load(id);requestedUnavailable=false;selectRole(id)}
+      catch{requestedUnavailable=true;id='';selectRole('')}
       for(const a of strip.children)a.classList.toggle('active',a.dataset.role===id);
       refreshEpisodes();
       syncAutomatic();
+      if($('addMemory'))$('addMemory').disabled=!role();
     }
     syncAutomatic();
     for(const [i,r] of Object.values(data.roles).entries()){
-      const a=avatar.cloneNode(true);a.dataset.role=r.id;a.onclick=()=>show(r.id);
+      const a=avatar.cloneNode(true);a.classList.remove('active');a.dataset.role=r.id;a.onclick=()=>show(r.id);
       a.querySelector('.strip-name').textContent=String(i+1).padStart(2,'0')+' / '+r.name.toUpperCase();
       const image=a.querySelector('.strip-avatar');
       image.style.backgroundImage=/^(data:image\/|https:\/\/|blob:)/.test(r.avatar)?'url('+JSON.stringify(r.avatar)+')':'none';
       strip.append(a);
     }
     strip.append(trigger);
-    if(data.active)show(data.active);else list.textContent='暂无角色';
+    if(data.active)show(data.active);else refreshEpisodes();
     const add=document.createElement('button');add.className='op';add.textContent='[ ADD ]';
     add.id='addMemory';add.onclick=()=>edit();add.disabled=!role();$('library').before(add);
     $('scope').onchange=e=>show(e.target.value);
