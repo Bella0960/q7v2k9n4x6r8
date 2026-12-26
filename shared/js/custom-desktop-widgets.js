@@ -10,15 +10,18 @@ function validId(id){return typeof id==='string'&&ID.test(id);}
 function assetId(id){return typeof id==='string'&&(id===''||ASSET.test(id));}
 function makeId(){if(!account()||!g.crypto||!g.crypto.getRandomValues)return '';var bytes=g.crypto.getRandomValues(new Uint8Array(12));return 'cw_'+Array.from(bytes,function(n){return n.toString(16).padStart(2,'0');}).join('');}
 function defaults(id){return {id:id,name:'未命名组件',template:'split',cols:2,rows:2,title:'',caption:'',body:'',background:'#f7f7f7',backgroundOpacity:100,color:'#222222',line:'#c0c0c0',borderWidth:1,align:'left',textSize:13,radius:2,padding:8,image:'',imagePosition:50};}
+// A single grid cell is intended for pictures and short, typography-led text.
+// The original nine compositions remain valid at their original three sizes.
+function validSize(template,cols,rows){return (cols===1&&rows===1&&['photo','text'].includes(template))||(cols===2&&rows===2)||(cols===4&&[2,4].includes(rows));}
 function clean(value){
  if(!value||typeof value!=='object'||Array.isArray(value)||!validId(value.id))return null;
  var v=defaults(value.id),keys=['name','title','caption','body'],limits=[30,40,60,160];
  for(var i=0;i<keys.length;i++){var k=keys[i];if(typeof value[k]!=='string'||value[k].length>limits[i])return null;v[k]=value[k];}
  if(!v.name.trim())return null;v.name=v.name.trim();
- if(!TEMPLATES.includes(value.template)||!((value.cols===2&&value.rows===2)||(value.cols===4&&[2,4].includes(value.rows)))||!['left','center','right'].includes(value.align))return null;
+ if(!TEMPLATES.includes(value.template)||!validSize(value.template,value.cols,value.rows)||!['left','center','right'].includes(value.align))return null;
  v.template=value.template;v.cols=value.cols;v.rows=value.rows;v.align=value.align;
  for(var k of ['background','color','line']){if(typeof value[k]!=='string'||!/^#[0-9a-f]{6}$/i.test(value[k]))return null;v[k]=value[k].toLowerCase();}
- for(var f of [['textSize',10,18],['radius',0,14],['padding',4,16],['imagePosition',0,100]]){var n=value[f[0]];if(typeof n!=='number'||!Number.isFinite(n)||!Number.isInteger(n)||n<f[1]||n>f[2])return null;v[f[0]]=n;}
+ for(var f of [['textSize',10,18],['radius',0,40],['padding',4,16],['imagePosition',0,100]]){var n=value[f[0]];if(typeof n!=='number'||!Number.isFinite(n)||!Number.isInteger(n)||n<f[1]||n>f[2])return null;v[f[0]]=n;}
  // New appearance fields are optional for historical saved and packaged widgets.
  for(var f of [['backgroundOpacity',0,100],['borderWidth',0,4]]){if(!Object.prototype.hasOwnProperty.call(value,f[0]))continue;var n=value[f[0]];if(typeof n!=='number'||!Number.isInteger(n)||n<f[1]||n>f[2])return null;v[f[0]]=n;}
  if(!assetId(value.image))return null;v.image=value.image;
@@ -127,7 +130,7 @@ function updateSpecimen(tile,value){var v=clean(value);if(!doc||!v||!tile)return
  return tile;
 }
 function specimen(value){if(!doc)return null;return updateSpecimen(make('div','mao-custom-specimen'),value);}
-function desktopNode(value){var v=clean(value);if(!v)return null;var el=make('div','ds-widget mao-custom-widget');el.dataset.drag=v.id;el.dataset.name=v.name;el.style.setProperty('--cw-cols',String(v.cols));el.style.setProperty('--cw-rows',String(v.rows));el.setAttribute('aria-label',v.name);el.append(specimen(v));var del=make('button','ds-del','×');del.type='button';del.setAttribute('aria-label','从桌面移除 '+v.name);el.append(del);return el;}
+function desktopNode(value){var v=clean(value);if(!v)return null;var el=make('div','ds-widget mao-custom-widget'+(v.cols===1&&v.rows===1?' mao-compact-widget':''));el.dataset.drag=v.id;el.dataset.name=v.name;el.style.setProperty('--cw-cols',String(v.cols));el.style.setProperty('--cw-rows',String(v.rows));el.setAttribute('aria-label',v.name);el.append(specimen(v));var del=make('button','ds-del','×');del.type='button';del.setAttribute('aria-label','从桌面移除 '+v.name);el.append(del);return el;}
 function placeholder(id){var v=defaults(id);v.name='组件待恢复';v.template='text';v.title='组件待恢复';v.body='可在美化工作台重新保存';return desktopNode(v);}
 // One observer, one lease per actual visible picture. No polling, intervals, or offscreen requests.
 function watch(root){
@@ -173,5 +176,5 @@ function watch(root){
  function destroy(){closed=true;if(observer){pause();observer.disconnect();doc.removeEventListener('visibilitychange',vis);g.removeEventListener('pagehide',hide);g.removeEventListener('pageshow',show);}if(shelfObserver)shelfObserver.disconnect();photos.clear();liveNodes.clear();}
  return {add:add,remove:remove,attachShelf:attachShelf,destroy:destroy};
 }
-g.MAOCustomWidgets=Object.freeze({KEY:KEY,MAX:MAX,account:account,validId:validId,makeId:makeId,defaults:defaults,clean:clean,resetStyle:resetStyle,exportStyle:exportStyle,importStyle:importStyle,usesPhoto:usesPhoto,read:read,get:get,save:save,captureForPackage:captureForPackage,validatePackageItems:validatePackageItems,preparePackageImport:preparePackageImport,placed:placed,placementIds:placementIds,ensureAssets:ensureAssets,specimen:specimen,updateSpecimen:updateSpecimen,desktopNode:desktopNode,placeholder:placeholder,watch:watch});
+g.MAOCustomWidgets=Object.freeze({KEY:KEY,MAX:MAX,account:account,validId:validId,makeId:makeId,defaults:defaults,validSize:validSize,clean:clean,resetStyle:resetStyle,exportStyle:exportStyle,importStyle:importStyle,usesPhoto:usesPhoto,read:read,get:get,save:save,captureForPackage:captureForPackage,validatePackageItems:validatePackageItems,preparePackageImport:preparePackageImport,placed:placed,placementIds:placementIds,ensureAssets:ensureAssets,specimen:specimen,updateSpecimen:updateSpecimen,desktopNode:desktopNode,placeholder:placeholder,watch:watch});
 })(window);
