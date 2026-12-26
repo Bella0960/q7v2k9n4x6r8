@@ -628,3 +628,36 @@ test('formal R21 single and group prompt use the same effective mode for the one
     assert.match(prompt,/不要按标点每句拆开/);
   }
 });
+
+
+test('new automatic online rhythm accepts unambiguous single-line speech and a real topic shift, not fixed counts', () => {
+  const options={naturalSplit:true,time:1000,turnId:'natural-varied'};
+  const messages=(raw,mode='auto')=>Array.from(policy.buildReplyMessages(raw,mode,options),m=>m.text);
+  const standalone='我到了。';
+  assert.deepEqual(messages(standalone),[standalone]);
+  assert.deepEqual(messages('我到了。\n你路上小心！\n对了，饭不用等我。'),['我到了。','你路上小心！','对了，饭不用等我。']);
+  const joined='等会儿我去书店。\n因为我想把上次没找到的那本书买回来。';
+  assert.deepEqual(messages(joined),[joined]);
+  const a='我今天把那件一直搁着的事情认真做完了，之前担心还来不及，没想到过程比我预计的顺利多了，也算终于能好好休息一下。';
+  const b='对了，明天我们还是按之前说的时间去车站见面吧，我会提前到那边等你。';
+  const c='另外，晚饭如果有空的话我想和你一起吃，你不用太着急决定。';
+  assert.deepEqual(messages(a+b+c),[a,b,c]);
+  assert.deepEqual(messages(a+b+c,'single'),[a+b+c]);
+  const same='今天下雨了。咖啡凉了。书店还没开门。我打算先在家等一会儿。';
+  assert.deepEqual(messages(same),[same]);
+  for(const protectedText of [
+    '先看这个：https://example.test/a?b=1。\n链接有空再看',
+    '你说：“晚上好。\n明天见。”',
+    '- 第一项。\n- 第二项。\n- 第三项。',
+    '> 一行短诗。\n> 二行短诗。' // Explicit quoted verse stays together. Bare text has no dependable poem signal.
+  ]) assert.deepEqual(messages(protectedText),[protectedText]);
+  const bilingual=policy.buildReplyMessages('Hello!\n[中译:你好！]\nHow are you?','auto',options);
+  assert.deepEqual(Array.from(bilingual,m=>m.text),['Hello!','How are you?']);
+  assert.equal(bilingual[0].translation,'你好！');
+  // Existing stored legacy history keeps its original (double-line) boundary.
+  assert.equal(policy.getMessageBubbles({mid:'old-one',text:'我到了。\n你路上小心！'}).bubbles.length,1);
+  assert.ok(messages('一。\n二。\n三。\n四。\n五。\n六。\n七。').length<=5);
+  assert.equal(messages('一。\n二。\n三。\n四。\n五。\n六。\n七。').join('\n'),'一。\n二。\n三。\n四。\n五。\n六。\n七。');
+  assert.match(policy.naturalReplyPrompt('auto'),/没有固定条数/);
+  assert.match(policy.naturalReplyPrompt('auto'),/不为凑数/);
+});

@@ -286,6 +286,37 @@
     }catch(_){warning='原样式已恢复，旧素材引用待清理';}
     assertAccount(a);events(['bubble','cards']);return {ok:true,value:{handled:true,retained:retained,scope:t},warning:warning||undefined};
   });}
+  // Restore all applied text bubbles, not all user-created assets. Unwind only
+  // unchanged package-owned *other* layers; independent card edits survive.
+  function restoreAllBubbles(valid){return exclusive(async function(a){
+    function check(){assertAccount(a);if(valid&&!valid())fail('应用范围已切换，请重新操作');}
+    check();var plan=requireApi('MaoBubbleStyle',BUBBLE).planAllInitial(),mr=marketStore(),cr=cardStore(),rows=copy(cr.data.entries);
+    var records=Object.assign(plan.records,{[MARKET]:mr,[CARD]:cr}),changes=plan.changes,dropped=[],restoring=[];
+    function slotRefs(row){return row?slots({cards:{[row.kind]:row.values}}).map(function(s){return {id:s.id,owner:liveOwner(row,s.slot)};}):[];}
+    function textKind(k){return /^(my|partner)Bubble(Sticker[12]|Slice)$/.test(k);}
+    for(var m of mr.data.entries)for(var c of m.cards){
+      if(!textKind(c.kind)&&c.kind!=='voice'&&!/^(my|partner)Voice(Sticker[12]|Slice)$/.test(c.kind))fail('商城气泡回退记录含不匹配的类别');
+      var cur=find(rows,m,c.kind);
+      dropped.push(...slotRefs(c.before),...slotRefs(c.applied));
+      if(!textKind(c.kind)&&same(canonicalCard(cur),c.applied)){
+        rows=putRow(rows,m,c.before,c.kind);restoring.push(...slotRefs(c.before));
+      }
+    }
+    rows=rows.filter(function(row){if(!textKind(row.kind))return true;dropped.push(...slotRefs(row));return false;});
+    if(mr.data.entries.length)changes.push({key:MARKET,next:JSON.stringify({v:1,entries:[]})});
+    if(!same(cr.data.entries,rows))changes.push({key:CARD,next:JSON.stringify({v:1,entries:rows})});
+    var repo=null,added=[];try{
+      if(restoring.length){repo=media();for(var rf of restoring){check();await checkImage(repo,rf.id,a);await addRef(repo,rf.id,LIVE,rf.owner,a,added);}}
+      check();transaction(a,changes,records);
+    }catch(e){if(added.length&&!await undoRefs(repo,added,a))fail('配置未更改，请核查素材引用');throw e;}
+    // Keep files, package refs, and all active slots. Only detach obsolete live slot refs.
+    var keep=new Set(rows.flatMap(slotRefs).map(x=>JSON.stringify([x.id,x.owner]))),warning='';
+    try{for(var rf of dropped){var key=JSON.stringify([rf.id,rf.owner]);if(keep.has(key))continue;keep.add(key);
+      assertRaw(expectedRecords(records,changes),a);repo=repo||media();var removed=await repo.removeRef(rf.id,LIVE,rf.owner);
+      if(!removed?.ok)warning='气泡已恢复；部分旧显示引用待清理';
+    }}catch(_){warning='气泡已恢复；部分旧显示引用待清理';}
+    assertAccount(a);events(['bubble','cards','detail']);return {ok:true,warning:warning};
+  });}
   function applyMarketBuiltin(id,type,scopeId){return apply(id,type,scopeId,['bubble','cards'],undefined,true);}
   function stopMarketBuiltin(type,id){return transitionMarket(type,id,'stop',null);}
   function switchMarketBubble(type,id,partial){return transitionMarket(type,id,'ordinary',partial);}
@@ -412,5 +443,5 @@
       transaction(a,[{key:KEY,next:JSON.stringify({v:2,packages:cat.data.packages.concat([p])})}],{[KEY]:cat});}
     catch(e){var fontOk=!fontTracker.added||await releaseFont(p.id,p.parts.font,a),imageOk=!repo||await rollbackImport(repo,refs,created,a);if(!fontOk||!imageOk)fail('文件未导入，但部分临时素材引用未能安全清理，请重新加载账户');throw e;}
     events([]);return {ok:true,value:copy(p)};});}
-  g.MaoThemePackage=Object.freeze({KEY:KEY,PARTS:Object.freeze(PARTS.slice()),capabilities:capabilities,summary:summary,list:list,available:available,widgetCandidates:widgetCandidates,iconCandidates:iconCandidates,save:save,validate:validate,apply:apply,remove:remove,exportFile:exportFile,importFile:importFile,applyMarketBuiltin:applyMarketBuiltin,stopMarketBuiltin:stopMarketBuiltin,switchMarketBubble:switchMarketBubble});
+  g.MaoThemePackage=Object.freeze({KEY:KEY,PARTS:Object.freeze(PARTS.slice()),capabilities:capabilities,summary:summary,list:list,available:available,widgetCandidates:widgetCandidates,iconCandidates:iconCandidates,save:save,validate:validate,apply:apply,remove:remove,exportFile:exportFile,importFile:importFile,applyMarketBuiltin:applyMarketBuiltin,stopMarketBuiltin:stopMarketBuiltin,restoreAllBubbles:restoreAllBubbles,switchMarketBubble:switchMarketBubble});
 })(typeof window==='undefined'?globalThis:window);
