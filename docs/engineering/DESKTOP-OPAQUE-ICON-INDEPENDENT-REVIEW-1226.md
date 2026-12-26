@@ -40,3 +40,29 @@ Four additional independent process/context launches only measured the first set
 - On the narrowed ec73fcf draft **actual saved custom wallpaper**, not merely mocked CSS, produced identical previous/new PNG bytes in both engines. Short SHA-256 prefixes for the paired PNGs: Chromium 754e6d4e0bc2effea5, WebKit 165a494b0dad149a3b. Both engines passed five settings cases including real save/clear and immediate style update. On synthetic accounts the real store retained A's translucent uploaded PNG across switching to B (which had no image), returning to A, switching themes, and restoring the icon. The actual chat input accepted typing with focus. WebKit's additional existing native-touch editor test verified all four original styles, saved original color samples and size. None of these tests used physical mobile keyboards.
 
 Future experiment (not part of this draft): scope the optimization by a verified navigation phase (returning from an in-app page), not by user agent. Preserve the cold-launch scene; test repeated return → settings loops rather than only startup. Do not modify a release queue based on this report.
+
+## Final experiment: returning from a known child only — stop
+
+No runtime changes were committed or released. We served one exact, separately rebuilt ec73fcf snapshot to local loopback using the same synthetic fixture. Arm A served the old desktop JS; D served a temporary change in the JS and home router only, no extra storage, timer or user-agent test. Cold launch and reload were unarmed. A standard navigation from a same-origin path matching a desktop tile armed the existing stock-only rule; a persisted pageshow could only arm via the existing pending app launch. The real desktop tile click removed the transient attribute immediately before navigation. The saved custom wallpaper / inline artwork exclusions remained the ones above. Checks explicitly asserted the genuine settings → home referrer, the selected scene's computed filter, and a restored flag at the following pagehide. The BFCache-specific fallback was not separately exercised or accepted.
+
+No other scheduled team benchmark ran in the reserved environment. Log each trip as cold desktop → actual settings → desktop → same settings, with the same role dataset, original animation, real touch, and earlier defined readyMs. On Chromium (Android emulation), ordered independent launches:
+
+|Run|Cold settings ready ms|Return ready ms|Hot settings ready ms|
+|---|---:|---:|---:|
+|1 A|621|512|368|
+|2 D|469|495|843|
+|3 D|606|511|561|
+|4 A|1247|1569|714|
+|5 D|1374|1427|937|
+|6 A|579|—|457|
+|7 A|1141|—|1046|
+|8 D|687|—|507|
+
+D vs A, four adjacent hot pairs: **+475, −153, +480, −539 ms**. Cold medians A 881 / D 646.5 ms; hot medians A 585.5 / D 702 ms. No consistent direction or proof of a universal regression. Equally, reproducible no-cost behavior was not established; two pairs had roughly half a second of additional wait on the second settings tap. Hot longest-task medians A 65 / D 75 ms. The original product already had an expensive WebKit hot route:
+
+|WPE iPhone emulation|Cold ready|Return ready|Next 3 frame intervals|Return through 3 frames|Hot settings ready|Hot frame gap|
+|---|---:|---:|---|---:|---:|---:|
+|A|497|933|32649 / 22 / 16|33640|54210|53956|
+|D|659|817|406 / 20 / 13|1271|55114|54914|
+
+The D return improvement is real in this simulator, but it did not cure the next approximately 55-second settings wait. This **does not prove** that D moved the stall: baseline A also stalled in the hot settings route. Do not describe the result as a device-wide improvement. There was no physical-device validation. The narrowed wallpaper pixel and scoped functional evidence above belonged to the preceding selector-only experiment; no new visual acceptance is claimed for this rejected routing experiment. The original UI and release queue remain unchanged. Stop iterating on this blur strategy; profile the baseline's second settings navigation rather than adding more desktop flags.
