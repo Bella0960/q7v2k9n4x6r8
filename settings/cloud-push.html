@@ -421,7 +421,7 @@
             <button class="cloud-action" id="cloudTestRow" type="button" aria-label="发送一条不需要 AI 或角色的手机系统测试通知">发送测试通知</button>
             <p class="cloud-hint" id="cloudPushResult" role="status" aria-live="polite">测试通知不需要角色或 API。请先开启上方推送。</p>
             <button id="cloudLocalTestRow" type="button" class="cloud-local-test">本机通知自检</button>
-            <p class="cloud-hint" id="cloudLocalResult" role="status" aria-live="polite">可直接检查或请求本站通知授权，不需要云端设备配对。</p>
+            <p class="cloud-hint" id="cloudLocalResult" role="status" aria-live="polite">可直接检查或请求本站通知授权，不需要云端设备配对。系统通知的来源请在手机通知栏核实。</p>
             <button id="cloudEmptyPushRow" type="button" class="cloud-local-test">远程空载测试（排除加密问题）</button>
             <p class="cloud-hint" id="cloudEmptyPushResult" role="status" aria-live="polite">这是无私人内容的 FCM 远程唤醒；不需要角色或 AI。</p>
         </section>
@@ -547,16 +547,17 @@
 
         <section class="cloud-guide" aria-labelledby="cloudGuideTitle">
             <h2 class="cloud-guide-title" id="cloudGuideTitle">这到底是什么功能？</h2>
-            <p class="cloud-guide-lead">简单说：它让 MAOMAO 可以把云端提醒送到你的设备，也为角色按设定时间主动联系你提供授权和调度入口。它不是一个新的聊天窗口。</p>
+            <p class="cloud-guide-lead">简单说：它让 MAO 把云端提醒送到你的设备，也为角色按设定时间主动联系你提供授权和调度入口。它不是一个新的聊天窗口。</p>
 
             <div class="cloud-guide-list">
                 <div class="cloud-guide-item">
                     <strong>推送通知</strong>
-                    <p>负责把云端发出的通知显示在这台设备上。打开它只代表允许接收通知，不会因此自动生成聊天内容，也不会替角色开启主动联系。</p>
+                    <p>负责在这台设备接收云端提醒。打开它不代表角色已开启主动联系。</p>
+                    <p>应用使用 MAO 的名称和图标，角色消息预览不附带网址。安卓建议用支持应用安装的浏览器，选择「安装应用」而非仅创建网页快捷方式，再从 MAO 图标启动。苹果请添加到主屏幕并作为 Web App 打开。普通浏览器或系统可能额外标注网站来源，此栏由浏览器／系统管理，应用不能隐藏。</p>
                 </div>
                 <div class="cloud-guide-item">
                     <strong>角色主动联系</strong>
-                    <p>给角色授权后，云端会根据全局开关、该角色的授权方式和作息判断是否可以主动联系。角色任务需要通过真实客户端与服务端联动后才可执行；目前未完成后台独立 AI 生成验收。允许时段之外、忙碌或休息时段，以及设为外出的角色，不会按普通主动联系时段发送。</p>
+                    <p>给角色授权后，云端会根据全局开关、该角色的授权方式和作息判断是否可以主动联系。角色任务需要云端生成可用、角色专门授权和有效作息；以本页实时检查为准。允许时段之外、忙碌或休息时段，以及设为外出的角色，不会按普通主动联系时段发送。</p>
                 </div>
                 <div class="cloud-guide-item">
                     <strong>设备配对</strong>
@@ -568,7 +569,7 @@
                 </div>
             </div>
 
-            <p class="cloud-guide-limit"><strong>目前需要知道的限制：</strong>当前 QA 不承诺关闭应用后自动发消息：后端仍报告云端自主生成未就绪，需进一步整合与真机验收。服务端凭据与手机 API Key 完全分离；上下文共享默认关闭，关闭后会删除云端快照。推送订阅只负责把提醒送到设备，不决定是否生成消息。</p>
+            <p class="cloud-guide-limit"><strong>目前需要知道的限制：</strong>关闭应用后的角色生成取决于实际云端配置、单独授权、免费限额和作息；推送还取决于本机系统权限与设备网络。服务端凭据与手机 API Key 完全分离；上下文共享默认关闭，关闭后会删除云端快照。推送订阅只负责把提醒送到设备，不决定是否生成消息。</p>
 
             <div class="cloud-guide-status" aria-label="当前功能进度">
                 <h3 class="cloud-guide-status-title">当前进度</h3>
@@ -578,11 +579,11 @@
                 </div>
                 <div class="cloud-guide-status-item">
                     <strong>关闭应用后生成</strong>
-                    <p>当前 QA 尚未验证云端独立生成。即使已配置作息或授权，关闭应用后也不保证生成或送达。</p>
+                    <p>云端独立生成状态请查看上方实时检查及角色云端消息；仅配置作息或授权，不代表已生成或已送达。</p>
                 </div>
                 <div class="cloud-guide-status-item">
                     <strong>真实设备验收</strong>
-                    <p>历史预览曾验证安卓推送；本次 QA 的真实通知投递、角色主动生成和消息入库尚未完成真机验收。</p>
+                    <p>以具体设备实收角色消息、点击进入对应对话及系统通知栏显示为准；测试通知仅验证投递链路，不等于角色已生成。</p>
                 </div>
             </div>
         </section>

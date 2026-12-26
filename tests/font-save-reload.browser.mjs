@@ -14,7 +14,7 @@ const contextOptions = {
 // Use regular durable browser storage. WPE ephemeral WebKit refuses Blob
 // writes in IDB; that context cannot verify a normal Safari user's recovery.
 const context = engine === 'webkit'
-    ? await webkit.launchPersistentContext(profile, contextOptions)
+    ? await webkit.launchPersistentContext(profile, { ...contextOptions, executablePath:process.env.WEBKIT_PATH })
     : await chromium.launchPersistentContext(profile, {
         ...contextOptions, executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']
     });
@@ -24,7 +24,7 @@ const font={name:'audit-triangle.ttf',mimeType:'font/ttf',buffer:Buffer.from('AA
 const picker = '/settings/settings.html?page=05&sub=font-manager';
 const library = '/settings/font-settings.html';
 try {
-    const account = 'MAO-FONTFIXTURE01';
+    let account = 'MAO-FONTFIXTURE01';
     await context.route(url => url.origin !== server.origin, route => route.abort());
     await context.route('**/api/accounts/me', route => route.fulfill({
         json: { ok: true, account: { id: account, role: 'user', status: 'active' } }
@@ -87,6 +87,36 @@ try {
         req.onerror = () => reject(req.error);
     }), activeId);
     assert.deepEqual(record, [font.name, font.buffer.length, '__mao_account_v1__' + account + '__maomao-font-presets', 'bytes-v1', 'font/ttf']);
+
+    // R3 reset detaches an uploaded face without deleting its IndexedDB bytes,
+    // touching size/color, or donating the previous selection to another account.
+    const preview=page.locator('#fontsPage.active');
+    const storedBytes=()=>page.evaluate(id=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open('maomao-font-presets',1);req.onerror=()=>reject(req.error);
+        req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('presets'))req.result.createObjectStore('presets',{keyPath:'id'});};
+        req.onsuccess=()=>{
+            const db=req.result,tx=db.transaction('presets','readonly'),r=tx.objectStore('presets').get(id);
+            r.onsuccess=()=>resolve(r.result && Array.from(new Uint8Array(r.result.bytes)));r.onerror=()=>reject(r.error);tx.oncomplete=()=>db.close();};
+    }),activeId);
+    await page.evaluate(()=>{localStorage.setItem('font_size_global','17');localStorage.setItem('custom_font_color','#675472');
+        localStorage.setItem('custom_font_family','heiti');localStorage.setItem('custom_font_latin','serif');localStorage.setItem('custom_font_weight','500');});
+    await preview.locator('#fontRestoreActive').tap();
+    assert.deepEqual(await page.evaluate(()=>['active_font_preset_id','custom_font_url','custom_font_family','custom_font_latin','custom_font_weight'].map(k=>localStorage.getItem(k))),[null,null,null,null,null]);
+    assert.equal(await page.locator('#maomao-global-custom-font-style').count(),0);
+    assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('font_size_global'),localStorage.getItem('custom_font_color')]),['17','#675472']);
+    assert.deepEqual(await storedBytes(),Array.from(font.buffer));
+    await preview.locator('[data-save-close]').tap();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('custom_font_weight')),null);
+    // Reload as a second actual account: no last-choice control or access to A's record.
+    account='MAO-FONTFIXTURE02';await page.goto(server.origin+picker);
+    await page.locator('#fontRestoreActive').waitFor();assert.equal(await page.locator('#fontResumePrevious').isVisible(),false);
+    assert.equal(await storedBytes(),undefined);
+    account='MAO-FONTFIXTURE01';await page.goto(server.origin+picker);
+    await page.locator('#fontResumePrevious').tap();await assertLoaded();
+    await page.waitForFunction(id=>localStorage.getItem('active_font_preset_id')===id,activeId);
+    assert.deepEqual(await page.evaluate(()=>['custom_font_family','custom_font_latin','custom_font_weight'].map(k=>localStorage.getItem(k))),['heiti','serif','500']);
+    assert.deepEqual(await storedBytes(),Array.from(font.buffer));
+    await page.reload();await assertLoaded();assert.equal(await row.textContent(),font.name);
 
     await page.goto(server.origin + library, { waitUntil: 'load' });
     await page.waitForFunction(id => document.getElementById('fontPresetSelect')?.value === id, activeId);
