@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FFFFFF">
   <title>主题商城</title>
+  <script>
+  // All existing desktop and workbench entry points use this canonical URL.
+  // Explicit categories and saved local deep links never enter the online gallery.
+  if(!location.search && !location.hash && navigator.onLine !== false &&
+     /^MAO-[A-Z0-9]{12,24}$/.test(document.querySelector('meta[name="mao-account-id"]')?.content || '')){
+    var from='';
+    try{var previous=new URL(document.referrer);if(previous.origin===location.origin)from=({
+      '/theme-studio/workbench.html':'workbench','/theme-studio/works.html':'works',
+      '/theme-studio/theme-studio.html':'studio','/beauty/beauty.html':'beauty'
+    })[previous.pathname]||'';}catch(ignore){}
+    // Pass a fixed enum, not someone's previous URL or its private parameters.
+    location.replace('creator-market.html?home=1'+(from?'&from='+from:''));
+  }
+  </script>
   <script src="../shared/js/font-loader.js?v=20261102v1"></script>
   <script src="../shared/js/native-feel.js"></script>
   <script src="../shared/js/chat-beauty.js?v=20261112at1"></script>
@@ -320,7 +334,7 @@
     var FONT_DB='maomao-font-presets', FONT_STORE='presets';
     var categories=['discover','themes','categories','mine','bubbles','widgets','wallpapers','fonts'];
     var categoryNames={discover:'精选',themes:'主题',bubbles:'聊天气泡',widgets:'小组件',wallpapers:'壁纸',fonts:'字体',mine:'我的主题'};
-    var currentCategory=new URLSearchParams(location.search).get('category')==='mine'?'mine':'discover';
+    var requestedCategory=new URLSearchParams(location.search).get('category');var currentCategory=['discover','themes','categories','mine'].includes(requestedCategory)?requestedCategory:'discover';
     var market=window.MAOMAOMarketExpansion;
     var mineFilter='all';
     var fontRecords=[];
@@ -661,7 +675,7 @@
       else if(currentCategory==='wallpapers')content.innerHTML=market?market.renderWallpapers():'';
       else if(currentCategory==='fonts')content.innerHTML=renderFonts();
       else content.innerHTML='<p class="sf-empty">这个分类暂不可用，请返回上一页。</p>';
-      if(currentCategory==='discover'||currentCategory==='categories'){var sharedEntry=document.createElement('a'), sharedHint=document.createElement('span');sharedEntry.className='creator-market-entry';sharedEntry.href='creator-market.html';sharedEntry.textContent='创作者资源库';sharedHint.textContent='内测共享作品';sharedEntry.append(sharedHint);content.prepend(sharedEntry);}
+      if(currentCategory==='discover'||currentCategory==='categories'){var sharedEntry=document.createElement('a'), sharedHint=document.createElement('span');sharedEntry.className='creator-market-entry';sharedEntry.href='creator-market.html';sharedEntry.textContent='创作精选';sharedHint.textContent='内测共享作品';sharedEntry.append(sharedHint);content.prepend(sharedEntry);}
       if(market&&(currentCategory==='wallpapers'||currentCategory==='discover'||currentCategory==='mine'))
         market.loadWallpaper(function(){if(['wallpapers','discover','mine'].indexOf(currentCategory)>=0)render();});
       if(currentCategory==='bubbles'){fillScope();var byId=new Map(availableBubblePresets().map(p=>[String(p.id),p.data]));content.querySelectorAll('.mao-market-contour-preview').forEach(el=>{var data=byId.get(el.dataset.contourId);if(!data)return;for(const [side,sel] of [['myBubble','.sample-row.mine .sample-bubble'],['partnerBubble','.sample-row:not(.mine) .sample-bubble']]){var b=el.querySelector(sel);if(b)window.MaoChatLayoutDetails?.paintContourSample(b,data,side);}});}

@@ -48,7 +48,10 @@ export function createCreatorMarket({store,accountAuth,env,now=()=>Date.now()}) 
   const v={id:item.id,category:item.category,title:item.title,description:item.description,
     authorLabel:item.author_label,status:item.status,createdAt:item.created_at,updatedAt:item.updated_at,
     owned:item.author_id===s.account_id,favorite:Boolean(store.exec('SELECT 1 FROM creator_market_favorites WHERE account_id=? AND item_id=?',s.account_id,item.id)[0]),licenseVersion:item.license_version};
-  if(mediaEnabled&&Number(item.media_bytes||0)>0)v.preview={media:true,bytes:Number(item.media_bytes),type:item.category};
+  if(mediaEnabled&&Number(item.media_bytes||0)>0){v.preview={media:true,bytes:Number(item.media_bytes),type:item.category};
+    // All media accepted by this version are reviewed PNGs; list never reads media bytes.
+    if(item.status==='published'&&authorAllowed(item.author_id))v.preview.coverUrl=PREFIX+'/items/'+item.id+'/cover';
+  }
   else if(item.payload&&['theme','bubble'].includes(item.category)){
     try{const data=SCHEMA.validatePayload(item.category,JSON.parse(item.payload)), b=item.category==='bubble'?data:data.bubble;
      if(b)v.preview={myBg:b.values.myBubbleBg,otherBg:b.values.partnerBubbleBg,myOpacity:b.values.myBubbleOpacity,otherOpacity:b.values.partnerBubbleOpacity,
@@ -83,6 +86,9 @@ export function createCreatorMarket({store,accountAuth,env,now=()=>Date.now()}) 
    if(view==='favorites'){filters.push('EXISTS(SELECT 1 FROM creator_market_favorites f WHERE f.item_id=creator_market_items.id AND f.account_id=?)');args.push(s.account_id);}
   }
   if(category!=='all'){filters.push('category=?');args.push(category);}
+  const q=(url.searchParams.get('q')||'').trim();
+  if(q.length>64)deny(400,'MARKET_INVALID','搜索词过长');
+  if(view==='items'&&q){filters.push('(instr(lower(title),lower(?))>0 OR instr(lower(author_label),lower(?))>0)');args.push(q,q);}
   const where=' WHERE '+filters.join(' AND '), order=' ORDER BY updated_at DESC,id DESC';
   const records=store.exec("SELECT id,author_id,author_label,category,title,description,status,created_at,updated_at,review_reason,license_version,media_bytes,CASE WHEN media_bytes=0 THEN payload ELSE NULL END AS payload FROM creator_market_items"+where+order+' LIMIT 21 OFFSET ?',...args,(page-1)*20);
   return ok({items:records.slice(0,20).map(item=>metadata(s,item)),hasMore:records.length>20,page});
@@ -137,9 +143,16 @@ export function createCreatorMarket({store,accountAuth,env,now=()=>Date.now()}) 
     return ok({item:metadata(s,row(id))});
    });
   }
-  const match=/^\/items\/([A-Za-z0-9_-]{16,64})(?:\/(favorite|report|review|withdraw|install))?$/.exec(route);
+  const match=/^\/items\/([A-Za-z0-9_-]{16,64})(?:\/(favorite|report|review|withdraw|install|cover))?$/.exec(route);
   if(!match||!ID.test(match[1]))deny(404,'MARKET_NOT_FOUND','资源不存在');
   const id=match[1],action=match[2]||'';
+  if(action==='cover'&&method==='GET'){
+   const item=store.exec('SELECT id,author_id,status,media_bytes FROM creator_market_items WHERE id=?',id)[0];published(s,item);
+   if(!mediaEnabled||!Number(item.media_bytes))deny(404,'MARKET_NOT_FOUND','没有公开的PNG封面');
+   const a=store.exec("SELECT json_extract(value,'$.base64') AS encoded,json_extract(value,'$.size') AS size FROM creator_market_items,json_each(payload,'$.assets') WHERE creator_market_items.id=? AND json_extract(value,'$.mime')='image/png' LIMIT 1",id)[0];
+   if(!a||a.size<=0||a.size>MEDIA.MAX_IMAGE_BYTES||typeof a.encoded!=='string'||a.encoded.length!==4*Math.ceil(a.size/3))deny(404,'MARKET_NOT_FOUND','封面不存在');
+   return new Response(Uint8Array.from(atob(a.encoded),c=>c.charCodeAt(0)),{headers:{'content-type':'image/png','cache-control':'no-store','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'}});
+  }
   if(!action&&method==='GET'){
    const item=row(id);if(!readable(s,item))deny(404,'MARKET_NOT_FOUND','资源不存在或尚未公开');
    return ok({item:metadata(s,item),payload:JSON.parse(item.payload),canInstall:item.status==='published'&&authorAllowed(item.author_id)});
