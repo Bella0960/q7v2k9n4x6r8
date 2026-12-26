@@ -1,0 +1,81 @@
+{
+  "versions":{"pre": "db4d529fb7c1f547205af68c81e380633bf7c3d8", "post": "98a9ff309571e1eddee6c5e3de0983c7072a5d7c"},
+  "runs":[
+    {"run":"pre","records":[
+      {"engine":"chromium","op":"settings","long":[106,62,400,92],"parses":0,"parseMs":0,"readyMs":1347,"frameGap":450,"ms":1849,"click":53,"nodes":762,"LayoutDuration":457,"RecalcStyleDuration":71,"ScriptDuration":158,"heapMiB":5.4},
+      {"engine":"chromium","op":"exit","long":[62,281,85,115,112,111,95],"parses":80,"parseMs":24.8,"readyMs":1433,"frameGap":395,"icons":31,"filters":31,"colors":["rgb(201, 201, 201)"],"frames":[3,16,2],"ms":2269,"click":19,"nodes":601,"LayoutDuration":192,"RecalcStyleDuration":257,"ScriptDuration":202,"heapMiB":8.7,"max3":16},
+      {"engine":"chromium","op":"list","long":[181,73,446,131,69,102],"parses":80,"parseMs":32.6,"readyMs":1540,"frameGap":542,"ms":2617,"click":30,"nodes":1499,"LayoutDuration":454,"RecalcStyleDuration":332,"ScriptDuration":335,"heapMiB":10.5},
+      {"engine":"chromium","op":"open-r0","long":[73,79,74,51,160,288,51,56,331,133,58,294,105,154],"parses":1,"parseMs":7.2,"readyMs":3641,"frameGap":1027,"ms":4132,"click":99,"nodes":1540,"LayoutDuration":288,"RecalcStyleDuration":328,"ScriptDuration":949,"heapMiB":15.4},
+      {"engine":"chromium","op":"return","long":[133,319,114,101],"parses":80,"parseMs":47.6,"readyMs":1264,"frameGap":379,"ms":2275,"click":27,"nodes":1499,"LayoutDuration":308,"RecalcStyleDuration":334,"ScriptDuration":236,"heapMiB":16.3},
+      {"engine":"chromium","op":"open-r1","long":[79,77,105,163,171,52,233,133,55,93,131],"parses":1,"parseMs":4.6,"readyMs":2809,"frameGap":821,"ms":3138,"click":38,"nodes":1540,"LayoutDuration":143,"RecalcStyleDuration":288,"ScriptDuration":598,"heapMiB":17.4},
+      {"engine":"chromium","op":"scroll","p50":19.1,"p95":70.5,"max":82.2,"start":2828,"rows":172},
+      {"engine":"chromium","op":"return","long":[118,169,73],"parses":80,"parseMs":29.4,"readyMs":1120,"frameGap":397,"ms":1842,"click":44,"nodes":1499,"LayoutDuration":142,"RecalcStyleDuration":220,"ScriptDuration":168,"heapMiB":18.7},
+      {"engine":"chromium","op":"open-r0","long":[73,92,99,54,94,211,325,269,101,129,184],"parses":1,"parseMs":5,"readyMs":2795,"frameGap":807,"ms":3276,"click":22,"nodes":1540,"LayoutDuration":205,"RecalcStyleDuration":389,"ScriptDuration":754,"heapMiB":24.3},
+      {"engine":"chromium","op":"return","long":[77,100,85],"parses":80,"parseMs":4.3,"readyMs":1148,"frameGap":343,"ms":1861,"click":12,"nodes":1499,"LayoutDuration":267,"RecalcStyleDuration":315,"ScriptDuration":127,"heapMiB":25.6},
+      {"engine":"webkit","op":"settings","long":null,"parses":0,"parseMs":0,"readyMs":1080,"frameGap":898,"ms":1134,"click":15,"nodes":762},
+      {"engine":"webkit","op":"exit","long":null,"parses":80,"parseMs":24,"readyMs":1580,"frameGap":1224,"icons":31,"filters":31,"colors":["rgb(201, 201, 201)"],"frames":[17930,20,16],"ms":19561,"click":4,"nodes":601,"max3":17930},
+      {"engine":"webkit","op":"list","long":null,"parses":80,"parseMs":35,"readyMs":18090,"frameGap":16844,"ms":18619,"click":6,"nodes":1497},
+      {"engine":"webkit","op":"open-r0","long":null,"parses":1,"parseMs":4,"readyMs":2548,"frameGap":1561,"ms":2721,"click":7,"nodes":1540},
+      {"engine":"webkit","op":"return","long":null,"parses":80,"parseMs":19,"readyMs":943,"frameGap":342,"ms":1627,"click":6,"nodes":1499},
+      {"engine":"webkit","op":"open-r1","long":null,"parses":1,"parseMs":6,"readyMs":2339,"frameGap":1168,"ms":2531,"click":7,"nodes":1540},
+      {"engine":"webkit","op":"scroll","p50":153,"p95":244,"max":257,"start":2828,"rows":172},
+      {"engine":"webkit","op":"return","long":null,"parses":80,"parseMs":23,"readyMs":1011,"frameGap":489,"ms":1518,"click":8,"nodes":1499},
+      {"engine":"webkit","op":"open-r0","long":null,"parses":1,"parseMs":5,"readyMs":1981,"frameGap":980,"ms":2274,"click":20,"nodes":1540},
+      {"engine":"webkit","op":"return","long":null,"parses":80,"parseMs":14,"readyMs":695,"frameGap":290,"ms":1189,"click":3,"nodes":1499}
+    ]},
+    {"run":"post","records":[
+      {"engine":"chromium","op":"settings","long":[83,82,518,69,60],"parses":0,"parseMs":0,"readyMs":2150,"frameGap":724,"ms":2760,"click":82,"nodes":762,"LayoutDuration":877,"RecalcStyleDuration":154,"ScriptDuration":122,"heapMiB":7},
+      {"engine":"chromium","op":"exit","long":[59,169,78,105],"parses":80,"parseMs":33.2,"readyMs":776,"frameGap":263,"icons":31,"filters":0,"colors":["rgb(201, 201, 201)"],"frames":[1,22,8],"ms":1373,"click":12,"nodes":601,"LayoutDuration":39,"RecalcStyleDuration":84,"ScriptDuration":139,"heapMiB":7.7,"max3":22},
+      {"engine":"chromium","op":"list","long":[192,59,341,125,60,60],"parses":80,"parseMs":33.9,"readyMs":1278,"frameGap":441,"ms":1972,"click":28,"nodes":1499,"LayoutDuration":376,"RecalcStyleDuration":196,"ScriptDuration":312,"heapMiB":9.3},
+      {"engine":"chromium","op":"open-r0","long":[103,109,246,173,63,70,65,341,99,62,230,119,123,86],"parses":1,"parseMs":0.7,"readyMs":3249,"frameGap":863,"ms":3751,"click":29,"nodes":1540,"LayoutDuration":276,"RecalcStyleDuration":425,"ScriptDuration":901,"heapMiB":13.7},
+      {"engine":"chromium","op":"return","long":[124,240,203,93],"parses":80,"parseMs":40.6,"readyMs":1485,"frameGap":395,"ms":2392,"click":22,"nodes":1499,"LayoutDuration":290,"RecalcStyleDuration":278,"ScriptDuration":220,"heapMiB":17.3},
+      {"engine":"chromium","op":"open-r1","long":[161,182,164,184,70,50,259,319,74,147,115,157],"parses":1,"parseMs":4.3,"readyMs":3537,"frameGap":1046,"ms":4010,"click":55,"nodes":1540,"LayoutDuration":234,"RecalcStyleDuration":386,"ScriptDuration":781,"heapMiB":12.3},
+      {"engine":"chromium","op":"scroll","p50":20.3,"p95":57.2,"max":63.2,"start":2828,"rows":172},
+      {"engine":"chromium","op":"return","long":[96,160,74,71],"parses":80,"parseMs":41.6,"readyMs":1011,"frameGap":331,"ms":1674,"click":31,"nodes":1499,"LayoutDuration":112,"RecalcStyleDuration":235,"ScriptDuration":183,"heapMiB":14.2},
+      {"engine":"chromium","op":"open-r0","long":[50,109,72,83,147,210,65,56],"parses":1,"parseMs":7.3,"readyMs":2216,"frameGap":795,"ms":2542,"click":36,"nodes":1540,"LayoutDuration":127,"RecalcStyleDuration":283,"ScriptDuration":500,"heapMiB":20},
+      {"engine":"chromium","op":"return","long":[132,56,183,79,71],"parses":80,"parseMs":58.2,"readyMs":1120,"frameGap":351,"ms":1877,"click":18,"nodes":1499,"LayoutDuration":139,"RecalcStyleDuration":231,"ScriptDuration":234,"heapMiB":20.4},
+      {"engine":"webkit","op":"settings","long":null,"parses":0,"parseMs":0,"readyMs":1212,"frameGap":1015,"ms":1367,"click":11,"nodes":762,"rendererRssMiB":405.7},
+      {"engine":"webkit","op":"exit","long":null,"parses":80,"parseMs":23,"readyMs":1679,"frameGap":1207,"icons":31,"filters":0,"colors":["rgb(201, 201, 201)"],"frames":[86,20,14],"ms":1810,"click":8,"nodes":601,"rendererRssMiB":420.9,"max3":86},
+      {"engine":"webkit","op":"list","long":null,"parses":80,"parseMs":44,"readyMs":2029,"frameGap":1139,"ms":3149,"click":7,"nodes":1499,"rendererRssMiB":517.3},
+      {"engine":"webkit","op":"open-r0","long":null,"parses":1,"parseMs":5,"readyMs":2035,"frameGap":1001,"ms":2235,"click":15,"nodes":1540,"rendererRssMiB":581.7},
+      {"engine":"webkit","op":"return","long":null,"parses":80,"parseMs":16,"readyMs":918,"frameGap":412,"ms":1480,"click":4,"nodes":1499,"rendererRssMiB":608.6},
+      {"engine":"webkit","op":"open-r1","long":null,"parses":1,"parseMs":6,"readyMs":1415,"frameGap":828,"ms":1834,"click":13,"nodes":1540,"rendererRssMiB":621.8},
+      {"engine":"webkit","op":"scroll","p50":124,"p95":152,"max":169,"start":2828,"rows":172},
+      {"engine":"webkit","op":"return","long":null,"parses":80,"parseMs":17,"readyMs":520,"frameGap":256,"ms":934,"click":5,"nodes":1499,"rendererRssMiB":621.9},
+      {"engine":"webkit","op":"open-r0","long":null,"parses":1,"parseMs":10,"readyMs":1564,"frameGap":830,"ms":2052,"click":15,"nodes":1540,"rendererRssMiB":638.4},
+      {"engine":"webkit","op":"return","long":null,"parses":80,"parseMs":24,"readyMs":636,"frameGap":311,"ms":1028,"click":20,"nodes":1499,"rendererRssMiB":639.7}
+    ]},
+    {"run":"post2","records":[
+      {"engine":"chromium","op":"settings","long":[751,51],"parses":0,"parseMs":0,"readyMs":1759,"frameGap":520,"ms":2305,"click":202,"nodes":762,"LayoutDuration":528,"RecalcStyleDuration":321,"ScriptDuration":96,"heapMiB":6.2},
+      {"engine":"chromium","op":"exit","long":[62,377,124,52,67,106,54,181],"parses":80,"parseMs":43.2,"readyMs":1515,"frameGap":481,"icons":31,"filters":0,"colors":["rgb(201, 201, 201)"],"frames":[16,190,54],"ms":2509,"click":20,"nodes":601,"LayoutDuration":77,"RecalcStyleDuration":314,"ScriptDuration":275,"heapMiB":9.2,"max3":190},
+      {"engine":"chromium","op":"list","long":[226,68,490,174,196],"parses":80,"parseMs":52.1,"readyMs":1472,"frameGap":454,"ms":3021,"click":34,"nodes":1499,"LayoutDuration":488,"RecalcStyleDuration":438,"ScriptDuration":451,"heapMiB":10.8},
+      {"engine":"webkit","op":"settings","long":null,"parses":0,"parseMs":0,"readyMs":1163,"frameGap":872,"ms":1318,"click":18,"nodes":762,"rendererRssMiB":407.4},
+      {"engine":"webkit","op":"exit","long":null,"parses":80,"parseMs":23,"readyMs":1586,"frameGap":597,"icons":31,"filters":0,"colors":["rgb(201, 201, 201)"],"frames":[341,7,17],"ms":1989,"click":5,"nodes":601,"rendererRssMiB":473.3,"max3":341},
+      {"engine":"webkit","op":"list","long":null,"parses":80,"parseMs":27,"readyMs":1864,"frameGap":929,"ms":2631,"click":14,"nodes":1499,"rendererRssMiB":567.3}
+    ]},
+    {"run":"pre2","records":[
+      {"engine":"chromium","op":"settings","long":[72,398],"parses":0,"parseMs":0,"readyMs":1597,"frameGap":590,"ms":2045,"click":76,"nodes":741,"LayoutDuration":535,"RecalcStyleDuration":94,"ScriptDuration":147,"heapMiB":4.6},
+      {"engine":"chromium","op":"exit","long":[55,53,74,317,77,56,131,83,104,57,125],"parses":80,"parseMs":37.6,"readyMs":1565,"frameGap":520,"icons":31,"filters":31,"colors":["rgb(201, 201, 201)"],"frames":[27,4,3],"ms":2290,"click":19,"nodes":601,"LayoutDuration":119,"RecalcStyleDuration":252,"ScriptDuration":259,"heapMiB":7.8,"max3":27},
+      {"engine":"chromium","op":"list","long":[169,92,89,313,147,152,113],"parses":80,"parseMs":29.8,"readyMs":1451,"frameGap":425,"ms":2817,"click":31,"nodes":1499,"LayoutDuration":392,"RecalcStyleDuration":320,"ScriptDuration":351,"heapMiB":6.7},
+      {"engine":"webkit","op":"settings","long":null,"parses":0,"parseMs":0,"readyMs":1235,"frameGap":958,"ms":1358,"click":7,"nodes":762,"rendererRssMiB":422.8},
+      {"engine":"webkit","op":"exit","long":null,"parses":80,"parseMs":26,"readyMs":1687,"frameGap":1300,"icons":31,"filters":31,"colors":["rgb(201, 201, 201)"],"frames":[18702,23,16],"ms":20450,"click":3,"nodes":601,"rendererRssMiB":442.2,"max3":18702},
+      {"engine":"webkit","op":"list","long":null,"parses":80,"parseMs":26,"readyMs":20404,"frameGap":18847,"ms":20720,"click":11,"nodes":1497,"rendererRssMiB":538.5}
+    ]},
+    {"run":"post3","records":[
+      {"engine":"chromium","op":"settings","long":[81,584],"parses":0,"parseMs":0,"readyMs":1157,"frameGap":330,"ms":1808,"click":37,"nodes":741,"LayoutDuration":647,"RecalcStyleDuration":134,"ScriptDuration":155,"heapMiB":6.1},
+      {"engine":"chromium","op":"exit","long":[471,127,83,97,357],"parses":80,"parseMs":73.2,"readyMs":1275,"frameGap":560,"icons":31,"filters":0,"colors":["rgb(201, 201, 201)"],"frames":[49,37,6],"ms":2368,"click":19,"nodes":601,"LayoutDuration":69,"RecalcStyleDuration":249,"ScriptDuration":444,"heapMiB":9.3,"max3":49},
+      {"engine":"chromium","op":"list","long":[209,81,68,313,53,216,109],"parses":80,"parseMs":34.8,"readyMs":1614,"frameGap":582,"ms":2929,"click":28,"nodes":1499,"LayoutDuration":395,"RecalcStyleDuration":358,"ScriptDuration":427,"heapMiB":10.7},
+      {"engine":"webkit","op":"settings","long":null,"parses":0,"parseMs":0,"readyMs":936,"frameGap":633,"ms":1018,"click":18,"nodes":762,"rendererRssMiB":409.6},
+      {"engine":"webkit","op":"exit","long":null,"parses":80,"parseMs":14,"readyMs":1479,"frameGap":1048,"icons":31,"filters":0,"colors":["rgb(201, 201, 201)"],"frames":[30,9,17],"ms":1553,"click":3,"nodes":601,"rendererRssMiB":426.3,"max3":30},
+      {"engine":"webkit","op":"list","long":null,"parses":80,"parseMs":42,"readyMs":1900,"frameGap":1152,"ms":3141,"click":8,"nodes":1499,"rendererRssMiB":519.1}
+    ]},
+    {"run":"pre3","records":[
+      {"engine":"chromium","op":"settings","long":[157,60,287,51],"parses":0,"parseMs":0,"readyMs":1291,"frameGap":583,"ms":1798,"click":65,"nodes":762,"LayoutDuration":374,"RecalcStyleDuration":107,"ScriptDuration":120,"heapMiB":6.1},
+      {"engine":"chromium","op":"exit","long":[221,64,110,63,151],"parses":80,"parseMs":56.0,"readyMs":1578,"frameGap":314,"icons":31,"filters":31,"colors":["rgb(201, 201, 201)"],"frames":[1,15,16],"ms":2093,"click":18,"nodes":601,"LayoutDuration":95,"RecalcStyleDuration":162,"ScriptDuration":205,"heapMiB":7,"max3":16},
+      {"engine":"chromium","op":"list","long":[164,64,91,162,83,144,98],"parses":80,"parseMs":34.6,"readyMs":1662,"frameGap":468,"ms":2643,"click":36,"nodes":1499,"LayoutDuration":322,"RecalcStyleDuration":400,"ScriptDuration":327,"heapMiB":8.8},
+      {"engine":"webkit","op":"settings","long":null,"parses":0,"parseMs":0,"readyMs":1155,"frameGap":934,"ms":1212,"click":11,"nodes":762,"rendererRssMiB":420.2},
+      {"engine":"webkit","op":"exit","long":null,"parses":80,"parseMs":8,"readyMs":1256,"frameGap":393,"icons":31,"filters":31,"colors":["rgb(201, 201, 201)"],"frames":[18147,24,15],"ms":19462,"click":3,"nodes":601,"rendererRssMiB":483.1,"max3":18147},
+      {"engine":"webkit","op":"list","long":null,"parses":80,"parseMs":50,"readyMs":19739,"frameGap":18189,"ms":20075,"click":10,"nodes":1507,"rendererRssMiB":568.7}
+    ]}
+  ]
+}
