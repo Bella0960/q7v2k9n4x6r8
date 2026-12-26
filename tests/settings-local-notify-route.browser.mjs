@@ -32,7 +32,10 @@ try {
   await page.waitForFunction(()=>!document.querySelector('[data-v9-page="04"]').shadowRoot.getElementById('testNotify').hasAttribute('aria-busy'));
   const notice = await page.evaluate(()=>window.__notices[0]);
   assert.equal(notice.options.data.kind,'test');
-  assert.equal(notice.title,'MAOMAO · 本机通知自检');
+  assert.equal(notice.title,'MAO · 本机通知自检');
+  assert.deepEqual(notice.options.data,{kind:'test'});
+  assert.equal(notice.options.icon,'/assets/mao-launcher-cat-192.png');
+  assert.doesNotMatch(notice.title + '\n' + notice.options.body,/https?:\/\/|preview\.|mao520\.com/i);
   assert.deepEqual(remote,[]);
   assert.equal(await root.locator('#notifyHint').textContent(),'LOCAL REGISTERED · CHECK DEVICE');
   await page.goto(server.origin + '/settings/cloud-push.html');
