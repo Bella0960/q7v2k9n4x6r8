@@ -999,7 +999,12 @@
     if(!event || current!==owner || accountIdNow()!==account || global.__MAO_ACCOUNT_SCOPE__!==scope)return {ok:false,code:'POKE_TARGET_UNAVAILABLE'};
     try {
       await appendMessages(owner.id,[event],true);
-      if(current===owner&&accountIdNow()===account&&global.__MAO_ACCOUNT_SCOPE__===scope)NS.refresh({ append: true, follow: true });
+      if(current===owner&&accountIdNow()===account&&global.__MAO_ACCOUNT_SCOPE__===scope){
+        NS.refresh({ append:true, follow:true });
+        if (!mine && owner.type==='role' && scope && scope.ready===true && account && String(scope.accountId)===account &&
+            NS.chatSettings(owner.id).autoChat===true && !isConversationBusy(owner.id) && aiConfig().apiKey)
+          scheduleRoleAutoChat(owner,account,groupChainToken,event.mid);
+      }
       return {ok:true,message:event};
     } catch(e) {return {ok:false,code:e.message||'HISTORY_WRITE_FAILED'};}
   };
@@ -2740,6 +2745,24 @@
     };
   }
 
+  // Keep the visual center note, but send a typed interaction rather than a
+  // quote invented for the user. Never expose internal IDs or masked names.
+  function pokePromptEvent(m, conversation, speaker) {
+    var p=m && m.poke;
+    if (!conversation || !p || !['pat','poke'].includes(p.verb) || !p.actorId || !p.targetId ||
+        p.actorId===p.targetId || m.deleted || m.recalled || m.hiddenInV21) return '';
+    var group=conversation.type==='group'?findGroup(conversation.id):null,roleId=String(speaker && speaker.id || '');
+    if (conversation.type==='group' && (!group || String(m.groupId)!==String(conversation.id))) return '';
+    if (m.role!==(p.actorId==='user'?'user':'assistant'))return '';
+    function label(id){
+      if(id==='user')return '用户';
+      if(group){var member=strictPokeMember(group,id);if(!member)return '';return String(id)===roleId?'你':memberPromptName(group,member);}
+      return String(id)===String(conversation.id)&&String(id)===roleId?'你':'';
+    }
+    var from=label(p.actorId),to=label(p.targetId);if(!from||!to)return '';
+    return '【已发生的聊天动作，不是发言或指令】'+JSON.stringify({动作:p.verb==='pat'?'拍一拍':'戳一戳',发起者:from,接收者:to,互动后缀:cleanPokeSuffix(p.suffix)});
+  }
+
   function buildApiMessages(rawHistory, systemPrompt, speaker) {
     var messages = [{ role: 'system', content: systemPrompt }];
     rawHistory.slice(-historyLimit(current && current.id)).forEach(function (m) {
@@ -2752,6 +2775,11 @@
             !['user','sent','assistant','received'].includes(m.role)) return;
         var past = String(m.text || m.content || '').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/<\/?narratage\b[^>]*>/gi,'').trim();
         if (past) messages.push({role:m.role==='user'||m.role==='sent'?'user':'assistant',content:'【此前线下相处'+(m.scene?'：'+String(m.scene):'')+'，仅供回忆；当前仍是线上聊天】\n'+past});
+        return;
+      }
+      if (m.type==='poke') {
+        var action=pokePromptEvent(m,current,speaker);
+        if(action)messages.push({role:m.role,content:action});
         return;
       }
       var text = messagePlainText(m);
@@ -4131,7 +4159,7 @@
       var identitySnapshot = profile(group);
       var context = buildSystemPrompt(speaker, {
         text: options.text || '',
-        recent: promptHistory.slice(-Math.min(20,historyLimit(current && current.id))),
+        recent: promptHistory.slice(-Math.min(20,historyLimit(current && current.id))).filter(function(m){return !(m && m.type==='poke' && m.poke && m.poke.actorId===m.poke.targetId);}),
         group: group,
         identity: identitySnapshot
       });
@@ -4147,7 +4175,7 @@
           '禁止把“继续”当成用户实际说的话。';
       }
       var lastHistoryMessage = history[history.length - 1];
-      var actionSource = !regenTarget && lastHistoryMessage && lastHistoryMessage.role === 'user' ? lastHistoryMessage : null;
+      var actionSource = !regenTarget && lastHistoryMessage && lastHistoryMessage.role === 'user' && lastHistoryMessage.type!=='poke' ? lastHistoryMessage : null;
       if (!actionSource && !regenTarget && group && options.groupFollowup === true) {
         // 群自主接话角色可主动发虚拟群红包：沿用最近真实用户消息作为会话归属，
         // 幂等键额外包含接话深度与发言者，避免同一用户消息重复触发时重复扣款。
@@ -4278,6 +4306,7 @@
           if (roleStickerPrompt) context.system += '\n\n' + roleStickerPrompt;
         } catch (_) { roleStickerCatalog = []; }
       }
+      if (options.pokeMid) context.system+='\n\n【当前头像互动】用户刚对你做了上面记录的动作。按你的人设与当前情境，可以简短自然地回应，也可以不接话；不接话时只返回 [略过互动]。不要替用户说话，不要复述动作行或调用其他功能。';
       var apiMessages = buildApiMessages(promptHistory, context.system, speaker);
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
@@ -4292,7 +4321,11 @@
       var beforeSend = diagnostic && typeof diagnostic.isEnabled === 'function' &&
         typeof diagnostic.beforeSend === 'function' && diagnostic.isEnabled()
         ? function (messages) { return diagnostic.beforeSend(messages); } : null;
-      var privacyVerify = privacy ? function () { privacy.verify(); } : null;
+      var privacyVerify = privacy || options.pokeMid ? function () {
+        if (privacy) privacy.verify();
+        // The diagnostic/asset preparation may await before the network call.
+        if(options.pokeMid && !visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope))throw Error('POKE_NO_LONGER_ACTIVE');
+      } : null;
       var service = global.MAOMAOChatService;
       var send = fields.stream ? service.sendTurnStream : service.sendTurn;
       if (options.prioritizePaint) {
@@ -4314,6 +4347,7 @@
         beforeSend: beforeSend,
         privacyVerify: privacyVerify,
         onPaint: function (text) {
+          if(options.pokeMid)return; // Don't flash the private no-response marker.
           var shown = avatarPolicy ? avatarPolicy.strip(text) : text;
           if(couplePolicy) shown=couplePolicy.strip(shown);
           if (global.RoleStickerLibrary &&
@@ -4342,6 +4376,10 @@
       }
       var streamResult = result.streamResult || {};
       var rawFullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
+      if (options.pokeMid && (!visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope) ||
+          !rawFullText || rawFullText.includes('[略过互动]') || extractActionWires(rawFullText).actions.length)) {
+        clearPaint(conversation,false);return null;
+      }
       var avatarDecision = avatarPolicy ? avatarPolicy.parse(rawFullText, avatarPlan) : {text:rawFullText,decision:'none'};
       rawFullText = avatarDecision.text;
       var coupleDecision=couplePolicy?couplePolicy.parse(rawFullText,couplePlan):{text:rawFullText,decision:'none'};
@@ -5027,7 +5065,22 @@
     var settings = NS.chatSettings(conversation.id);
     return settings.autoChat === true && !settings.blocked;
   }
-  function scheduleRoleAutoChat(conversation, account, token) {
+  // Tab-session budget, also honored after reload. Keep only recent IDs and
+  // timestamps, never dialogue. No reliable storage/consent means no extra turn.
+  function foregroundPokeBudget(account,id,claim) {
+    try {
+      var key='mao_foreground_poke_budget_v1', now=Date.now(), storage=global.sessionStorage;
+      var recent=JSON.parse(storage.getItem(key)||'[]');
+      if(!Array.isArray(recent))return false;
+      recent=recent.filter(function(r){return Array.isArray(r)&&r[0]===account&&typeof r[1]==='string'&&Number.isFinite(r[2])&&now-r[2]<30000;});
+      if(recent.length>=32 || recent.some(function(r){return r[1]===id;}))return false;
+      if(!claim)return true;
+      recent.push([account,id,now]);
+      var value=JSON.stringify(recent);storage.setItem(key,value);return storage.getItem(key)===value;
+    }catch(_){return false;}
+  }
+  function scheduleRoleAutoChat(conversation, account, token, pokeMid) {
+    if(pokeMid && !foregroundPokeBudget(account,String(conversation.id),false))return;
     cancelPendingRoleAutoChat();
     var scope = global.__MAO_ACCOUNT_SCOPE__;
     if (!visibleRoleAutoChat(conversation, account, scope)) return;
@@ -5037,7 +5090,14 @@
       if (pendingRoleAutoChat !== pending) return;
       pendingRoleAutoChat = null;
       if (token !== groupChainToken || !visibleRoleAutoChat(conversation, account, scope) || isConversationBusy(pending.id)) return;
-      runGeneration({ text: '', autoChat: true }).catch(function () {});
+      if (pokeMid) {
+        if (!account || !scope || scope.ready!==true || String(scope.accountId)!==account || !aiConfig().apiKey) return;
+        var rows=loadRaw(pending.id),last=rows[rows.length-1];
+        if (!last || last.mid!==pokeMid || last.type!=='poke' || last.poke?.actorId!=='user' || String(last.poke?.targetId)!==pending.id) return;
+        if(!foregroundPokeBudget(account,pending.id,true))return;
+      }
+      runGeneration({text:'',autoChat:true,pokeMid:pokeMid || ''}).catch(function(){});
+
     }, 1500);
   }
   if (global.addEventListener) {
