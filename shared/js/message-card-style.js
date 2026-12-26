@@ -320,4 +320,4 @@ function setDecorations(next,t){if(!doc)return;var sig=JSON.stringify([ready()&&
  decorSync();}
 }
 g.MaoMessageCardStyle=Object.freeze({KEY:KEY,types:types,defaults:defaults,clean:clean,entry:entry,resolve:resolve,save:save,inherit:inherit,legacy:legacy,hasSaved:hasSaved,variables:variables,avatarShapes:avatarShapes,paint:paint,ensureAssets:ensureAssets,decoration:decoration,decorationInfo:decorationInfo,isLayer:isLayer,isSlice:isSlice,layerSlots:Object.freeze(layerSlots.slice()),relatedLayers:relatedLayers,createLayer:createLayer});
-})(window);
+})(typeof window==='undefined'?globalThis:window);

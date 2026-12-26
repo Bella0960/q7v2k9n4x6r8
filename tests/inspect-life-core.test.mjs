@@ -486,3 +486,20 @@ test('显式今日生活生成并发只调用一次；许可撤销在提交前�
   assert.ok(results[1].status==='rejected'||results[1].value?.skipped===true&&results[1].value?.reason==='inactive');
   assert.equal(repository.exportRaw(),before);
 });
+
+test('查手机旧投影只能保留仍在本人正式历史的内容；模型请求不扩展最近窗口',()=>{
+  const base=Date.now()-10000, account='account-a',rid='role-a';
+  const history=[
+    {role:'assistant',text:'保留的旧句',time:base,roleId:rid,ownerAccountId:account},
+    {role:'user',text:'另一个账号',time:base+1,ownerAccountId:'account-b'},
+    {role:'user',text:'不同角色',time:base+2,roleId:'role-b'},
+    {role:'user',text:'已经隐藏',time:base+3,hiddenInV21:true},
+    {role:'user',text:'撤回原句',time:base+4,type:'recalled'},
+    {role:'user',text:'最近一',time:base+5},{role:'assistant',text:'最近二',time:base+6}
+  ];
+  const builder=new LifeContextBuilder({roleId:rid,accountId:account,role:{id:rid},limits:{chatMessages:2},storage:{getChatHistory:()=>history}});
+  const prior=history.slice(0,5).map(h=>({side:h.role==='assistant'?'me':'ai',text:h.text,time:h.time,origin:'real_chat_projection'}));
+  prior.push({side:'me',text:'正式记录已删除',time:base-1,origin:'real_chat_projection'});
+  assert.deepEqual(builder.readChat(prior).items.map(m=>m.text),['保留的旧句','最近一','最近二']);
+  assert.deepEqual(builder.readChat().items.map(m=>m.text),['最近一','最近二']);
+});
