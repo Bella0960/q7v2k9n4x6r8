@@ -9,7 +9,7 @@
  * 覆盖：
  *  1. 鼠标：进入编辑 → 空白点击退出 → 不弹壁纸浮层；duo / 照片墙长按拖拽 → 移动 → 保存 → 刷新恢复。
  *  2. 触摸（CDP 真实触摸）：长按图标进编辑 → 轻点空白退出 → 不弹浮层；duo 长按拖拽并持久化。
- *  3. 非编辑态：空白点击仍能打开壁纸浮层，取消后关闭且不进入编辑。
+ *  3. 非编辑态：空白点击不再打开壁纸浮层，也不进入编辑。
  *
  * 仅使用本地静态源码与合成数据，不访问任何线上接口/账号数据。
  */
@@ -214,15 +214,11 @@ async function runMouseFlow(browser, origin) {
   check('mouse: photowall position persists after reload', moved(photo.before, photoReload),
     { before: photo.before, reload: photoReload });
 
-  // 6. 非编辑态空白点击仍能打开壁纸浮层，取消关闭且不进入编辑
+  // 6. 普通空白点击不触发壁纸浮层，也不进入编辑。
   const blank3 = await findBlankPoint(page);
-  await page.mouse.click(blank3.x, blank3.y);
-  await delay(300);
-  check('mouse: blank click outside edit opens wallpaper overlay', await overlayVisible(page));
-  await page.locator('#r4DesktopBgOverlay button', { hasText: '取消' }).click();
-  await delay(300);
-  check('mouse: wallpaper cancel closes overlay without editing',
-    !(await overlayVisible(page)) && !(await isEditing(page)));
+  for (let i=0;i<2;i++) { await page.mouse.click(blank3.x, blank3.y); await delay(300); }
+  check('mouse: repeated blank click outside edit does not open wallpaper overlay', !(await overlayVisible(page)));
+  check('mouse: ordinary blank click does not enter editing', !(await isEditing(page)));
   check('mouse: no page errors', errors.length === 0, errors);
   await context.close();
 }
@@ -281,13 +277,11 @@ async function runTouchFlow(browser, origin) {
   const reload = await rectOf(page, 'duo');
   check('touch: duo position persists after reload', moved(before, reload), { before, reload });
 
-  // 4. 非编辑态触摸轻点空白仍可打开壁纸浮层
+  // 4. 非编辑态普通触摸空白不打开壁纸浮层。
   const blank2 = await findBlankPoint(page);
-  await touchTap(cdp, blank2.x, blank2.y, 40);
-  check('touch: blank tap outside edit opens wallpaper overlay', await overlayVisible(page));
-  await page.locator('#r4DesktopBgOverlay button', { hasText: '取消' }).tap();
-  await delay(300);
-  check('touch: wallpaper cancel closes overlay', !(await overlayVisible(page)));
+  for(let i=0;i<2;i++){ await touchTap(cdp, blank2.x, blank2.y, 40); await delay(300); }
+  check('touch: repeated blank tap outside edit does not open wallpaper overlay', !(await overlayVisible(page)));
+  check('touch: ordinary blank tap does not enter editing', !(await isEditing(page)));
   check('touch: no page errors', errors.length === 0, errors);
   await context.close();
 }
