@@ -2227,7 +2227,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
   <div class="scene-quote-slot" id="byline"><div class="card-quote scene-quote" id="cardQuote">"The soul never dies."</div></div>
 <main class="story sys-scroll scene-scroll" id="story" tabindex="0" aria-label="线下场景"></main>
 
-<button class="scrim" id="scrim" aria-label="关闭侧栏" tabindex="-1"></button><aside class="drawer" id="drawer" aria-label="赴约设置" aria-hidden="true" inert><header class="drawer-head"><div><div class="index-label">SCENE / INDEX</div><h1 class="drawer-title">赴约</h1></div><button id="closeDrawer" class="drawer-close">[ CLOSE ]</button></header><div class="drawer-body"><details class="major"><summary><span class="idx">01</span><span class="section-label">剧情操作<small>STORY / ACTIONS</small></span><span class="mark"></span></summary><div class="panel"><button type="button" class="plain-btn action-link" id="continueBtn">继续剧情<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="rerollBtn">重写回复<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="exportBtn">保存文稿<span>[ + ]</span></button><div class="setting-row"><span>本页记录</span><output class="small-value" id="recordCount">02</output></div></div></details><details class="major"><summary><span class="idx">02</span><span class="section-label">生成与叙事<small>NARRATIVE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>生成预设</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">回复预设</div><div class="choice-row"><button type="button" class="choice" data-setting="preset" data-option="均衡">均衡</button><button type="button" class="choice" data-setting="preset" data-option="细腻">细腻</button><button type="button" class="choice" data-setting="preset" data-option="克制">克制</button><button type="button" class="choice" data-setting="preset" data-option="戏剧">戏剧</button></div></div></div></details><details class="minor"><summary><span>回复长度</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">生成篇幅</div><div class="choice-row" id="lengthChoices"><button class="choice" data-length="200">短篇</button><button class="choice" data-length="600">标准</button><button class="choice" data-length="1200">长篇</button></div></div><div class="setting-row"><span>字数基准</span><input id="wordCount" class="line-input number-input" type="number" min="100" max="5000" step="50" value="600"></div><output id="wordRange" class="small-value"></output></div></details><details class="minor"><summary><span>叙述方式</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">我方叙述人称</div><div class="choice-row" id="perspective"><button class="choice" data-value="第一人称">第一人称</button><button class="choice" data-value="第二人称">第二人称</button><button class="choice" data-value="第三人称">第三人称</button></div></div><div><div class="setting-row">角色叙述人称</div><div class="choice-row"><button type="button" class="choice" data-setting="charPerspective" data-option="第一人称">第一人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第二人称">第二人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第三人称">第三人称</button></div></div><div><div class="setting-row">对话主动方</div><div class="choice-row"><button type="button" class="choice" data-setting="initiator" data-option="角色">角色</button><button type="button" class="choice" data-setting="initiator" data-option="我方">我方</button><button type="button" class="choice" data-setting="initiator" data-option="双方">双方</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">03</span><span class="section-label">双方文风<small>MY VOICE / CHARACTER</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>我的回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于 GEN 候选回复。独立保存，最多 30 套。</div><div id="myPresets"></div><button type="button" class="plain-btn action-link" id="addMy">新建预设<span>[ + ]</span></button></div></details><details class="minor"><summary><span>角色回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于角色生成内容，不替换角色人设。</div><div id="charPresets"></div><button type="button" class="plain-btn action-link" id="addChar">新建预设<span>[ + ]</span></button></div></details></div></details><details class="major"><summary><span class="idx">04</span><span class="section-label">文字与排版<small>TYPOGRAPHY</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>字体与字号</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><span>正文字号</span><output class="small-value" id="fontValue">14 px</output></div><div class="range-line"><input id="fontSize" type="range" min="11" max="20" step=".5" value="14"></div></div><div><div class="setting-row">字体</div><div class="choice-row"><button type="button" class="choice" data-setting="family" data-option="serif">宋体</button><button type="button" class="choice" data-setting="family" data-option="sans">黑体</button><button type="button" class="choice" data-setting="family" data-option="kai">楷体</button><button type="button" class="choice" data-setting="family" data-option="book">文学衬线</button><button type="button" class="choice" data-setting="family" data-option="mono">等宽</button></div></div><div><div class="setting-row">粗细</div><div class="choice-row"><button type="button" class="choice" data-setting="weight" data-option="400">常规</button><button type="button" class="choice" data-setting="weight" data-option="500">中等</button><button type="button" class="choice" data-setting="weight" data-option="600">略粗</button></div></div></div></details><details class="minor"><summary><span>文字颜色</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>角色正文</span><input type="color" aria-label="角色正文" data-field="charColor" value="#111111"></div><div class="setting-row"><span>我的正文</span><input type="color" aria-label="我的正文" data-field="userColor" value="#333333"></div><div class="setting-row"><span>旁白</span><input type="color" aria-label="旁白" data-field="narrationColor" value="#999999"></div></div></details><details class="minor"><summary><span>行距与留白</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><label for="x-lineHeight">行距</label><output class="small-value" data-read="lineHeight" data-unit="">2.1</output></div><div class="range-line"><input id="x-lineHeight" data-field="lineHeight" type="range" min="1.4" max="2.5" step="0.05" value="2.1"></div></div><div><div class="setting-row"><label for="x-letterSpacing">字距</label><output class="small-value" data-read="letterSpacing" data-unit="px">1.5px</output></div><div class="range-line"><input id="x-letterSpacing" data-field="letterSpacing" type="range" min="0" max="2.5" step="0.1" value="1.5"></div></div><div><div class="setting-row"><span>段落间距</span><output class="small-value" id="gapValue">35 px</output></div><div class="range-line"><input id="spacing" type="range" min="12" max="70" step="1" value="35"></div></div></div></details><details class="minor"><summary><span>正文对齐与分隔</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">正文对齐</div><div class="choice-row"><button type="button" class="choice" data-setting="align" data-option="justify">原稿</button><button type="button" class="choice" data-setting="align" data-option="left">左对齐</button><button type="button" class="choice" data-setting="align" data-option="center">居中</button></div></div><div><div class="setting-row">段落分隔</div><div class="choice-row"><button type="button" class="choice" data-setting="breakMode" data-option="none">无</button><button type="button" class="choice" data-setting="breakMode" data-option="line">细线</button><button type="button" class="choice" data-setting="breakMode" data-option="space">留白</button></div></div><div><div class="setting-row">排版密度</div><div class="choice-row"><button type="button" class="choice" data-setting="density" data-option="original">原稿</button><button type="button" class="choice" data-setting="density" data-option="compact">紧凑</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">05</span><span class="section-label">场景与背景<small>ATMOSPHERE</small></span><span class="mark"></span></summary><div class="panel"><div class="setting-row"><span>动态落雪</span><button class="state-btn" id="snowToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>轻触振动</span><button type="button" class="state-btn" id="hapticToggle" aria-pressed="true">[ ON ]</button></div><details class="minor"><summary><span>背景美化</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>场景背景</span><button class="state-btn" id="bgToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>背景颜色</span><input type="color" aria-label="背景颜色" data-field="paperColor" value="#f7f7f7"></div><div><div class="setting-row"><label for="x-wash">背景柔化</label><output class="small-value" data-read="wash" data-unit="%">92%</output></div><div class="range-line"><input id="x-wash" data-field="wash" type="range" min="0" max="100" step="1" value="92"></div></div><button type="button" class="plain-btn action-link" id="uploadBg">上传图片<span>[ + ]</span></button><input type="file" id="bgFile" accept="image/*" hidden><button type="button" class="plain-btn action-link" id="clearBg">清除背景图<span>[ + ]</span></button></div></details><details class="minor"><summary><span>地点与天气</span><span class="mark"></span></summary><div class="sub-panel"><div><label class="setting-row" for="placeEn">地点 / EN</label><input class="line-input" id="placeEn" value="SAPPORO / CAFE"></div><div><label class="setting-row" for="placeZh">地点 / 中文</label><input class="line-input" id="placeZh" value="札幌 / 咖啡馆"></div><div><label class="setting-row" for="weatherEn">天气 / EN</label><input class="line-input" id="weatherEn" value="-2°C / SNOW"></div><div><label class="setting-row" for="weatherZh">天气 / 中文</label><input class="line-input" id="weatherZh" value="-2℃ / 雪"></div></div></details></div></details><details class="major"><summary><span class="idx">06</span><span class="section-label">角色与头像<small>CHARACTER / PROFILE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>顶部头像与名字</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">头像显示</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarVisible" data-option="yes">显示</button><button type="button" class="choice" data-setting="avatarVisible" data-option="no">隐藏</button></div></div><div><div class="setting-row">头像形状</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarShape" data-option="square">方形</button><button type="button" class="choice" data-setting="avatarShape" data-option="round">圆形</button></div></div><div><div class="setting-row"><label for="x-avatarSize">头像尺寸</label><output class="small-value" data-read="avatarSize" data-unit="px">36px</output></div><div class="range-line"><input id="x-avatarSize" data-field="avatarSize" type="range" min="22" max="60" step="1" value="36"></div></div><div><div class="setting-row"><label for="x-nameSize">角色名字号</label><output class="small-value" data-read="nameSize" data-unit="px">13px</output></div><div class="range-line"><input id="x-nameSize" data-field="nameSize" type="range" min="12" max="20" step="1" value="13"></div></div><div><div class="setting-row"><label for="x-infoGap">信息间距</label><output class="small-value" data-read="infoGap" data-unit="px">12px</output></div><div class="range-line"><input id="x-infoGap" data-field="infoGap" type="range" min="0" max="20" step="1" value="12"></div></div><div class="setting-row"><span>角色名字颜色</span><input type="color" aria-label="角色名字颜色" data-field="nameColor" value="#111111"></div><div class="setting-row"><span>头像边框颜色</span><input type="color" aria-label="头像边框颜色" data-field="frameColor" value="#c0c0c0"></div></div></details><button type="button" class="plain-btn action-link" id="resetAvatar">恢复默认头像与名字<span>[ RESET ]</span></button></div></details></div><footer class="drawer-foot"><span>OFFLINE / 10</span><button id="resetBtn">[ RESET ]</button></footer></aside>
+<button class="scrim" id="scrim" aria-label="关闭侧栏" tabindex="-1"></button><aside class="drawer" id="drawer" aria-label="赴约设置" aria-hidden="true" inert><header class="drawer-head"><div><div class="index-label">SCENE / INDEX</div><h1 class="drawer-title">赴约</h1></div><button id="closeDrawer" class="drawer-close">[ CLOSE ]</button></header><div class="drawer-body"><details class="major"><summary><span class="idx">01</span><span class="section-label">剧情操作<small>STORY / ACTIONS</small></span><span class="mark"></span></summary><div class="panel"><button type="button" class="plain-btn action-link" id="continueBtn">继续剧情<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="rerollBtn">重写回复<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="exportBtn">保存文稿<span>[ + ]</span></button><details class="minor"><summary><span>新开剧情</span><span class="mark"></span></summary><div class="sub-panel"><label class="setting-row">地点（可不填）<input id="newDateStoryPlace" maxlength="64" placeholder="留空也可以开始"></label><button type="button" class="plain-btn action-link" id="createDateStory">开始新剧情<span>[ + ]</span></button></div></details><details class="minor" id="dateStoryPicker"><summary><span>历史剧情</span><span class="mark"></span></summary><div class="sub-panel" id="dateStoryChoices"></div></details><div class="setting-row"><span>本页记录</span><output class="small-value" id="recordCount">02</output></div></div></details><details class="major"><summary><span class="idx">02</span><span class="section-label">生成与叙事<small>NARRATIVE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>生成预设</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">回复预设</div><div class="choice-row"><button type="button" class="choice" data-setting="preset" data-option="均衡">均衡</button><button type="button" class="choice" data-setting="preset" data-option="细腻">细腻</button><button type="button" class="choice" data-setting="preset" data-option="克制">克制</button><button type="button" class="choice" data-setting="preset" data-option="戏剧">戏剧</button></div></div></div></details><details class="minor"><summary><span>回复长度</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">生成篇幅</div><div class="choice-row" id="lengthChoices"><button class="choice" data-length="200">短篇</button><button class="choice" data-length="600">标准</button><button class="choice" data-length="1200">长篇</button></div></div><div class="setting-row"><span>字数基准</span><input id="wordCount" class="line-input number-input" type="number" min="100" max="5000" step="50" value="600"></div><output id="wordRange" class="small-value"></output></div></details><details class="minor"><summary><span>叙述方式</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">我方叙述人称</div><div class="choice-row" id="perspective"><button class="choice" data-value="第一人称">第一人称</button><button class="choice" data-value="第二人称">第二人称</button><button class="choice" data-value="第三人称">第三人称</button></div></div><div><div class="setting-row">角色叙述人称</div><div class="choice-row"><button type="button" class="choice" data-setting="charPerspective" data-option="第一人称">第一人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第二人称">第二人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第三人称">第三人称</button></div></div><div><div class="setting-row">对话主动方</div><div class="choice-row"><button type="button" class="choice" data-setting="initiator" data-option="角色">角色</button><button type="button" class="choice" data-setting="initiator" data-option="我方">我方</button><button type="button" class="choice" data-setting="initiator" data-option="双方">双方</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">03</span><span class="section-label">双方文风<small>MY VOICE / CHARACTER</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>我的回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于 GEN 候选回复。独立保存，最多 30 套。</div><div id="myPresets"></div><button type="button" class="plain-btn action-link" id="addMy">新建预设<span>[ + ]</span></button></div></details><details class="minor"><summary><span>角色回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于角色生成内容，不替换角色人设。</div><div id="charPresets"></div><button type="button" class="plain-btn action-link" id="addChar">新建预设<span>[ + ]</span></button></div></details></div></details><details class="major"><summary><span class="idx">04</span><span class="section-label">文字与排版<small>TYPOGRAPHY</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>字体与字号</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><span>正文字号</span><output class="small-value" id="fontValue">14 px</output></div><div class="range-line"><input id="fontSize" type="range" min="11" max="20" step=".5" value="14"></div></div><div><div class="setting-row">字体</div><div class="choice-row"><button type="button" class="choice" data-setting="family" data-option="serif">宋体</button><button type="button" class="choice" data-setting="family" data-option="sans">黑体</button><button type="button" class="choice" data-setting="family" data-option="kai">楷体</button><button type="button" class="choice" data-setting="family" data-option="book">文学衬线</button><button type="button" class="choice" data-setting="family" data-option="mono">等宽</button></div></div><div><div class="setting-row">粗细</div><div class="choice-row"><button type="button" class="choice" data-setting="weight" data-option="400">常规</button><button type="button" class="choice" data-setting="weight" data-option="500">中等</button><button type="button" class="choice" data-setting="weight" data-option="600">略粗</button></div></div></div></details><details class="minor"><summary><span>文字颜色</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>角色正文</span><input type="color" aria-label="角色正文" data-field="charColor" value="#111111"></div><div class="setting-row"><span>我的正文</span><input type="color" aria-label="我的正文" data-field="userColor" value="#333333"></div><div class="setting-row"><span>旁白</span><input type="color" aria-label="旁白" data-field="narrationColor" value="#999999"></div></div></details><details class="minor"><summary><span>行距与留白</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><label for="x-lineHeight">行距</label><output class="small-value" data-read="lineHeight" data-unit="">2.1</output></div><div class="range-line"><input id="x-lineHeight" data-field="lineHeight" type="range" min="1.4" max="2.5" step="0.05" value="2.1"></div></div><div><div class="setting-row"><label for="x-letterSpacing">字距</label><output class="small-value" data-read="letterSpacing" data-unit="px">1.5px</output></div><div class="range-line"><input id="x-letterSpacing" data-field="letterSpacing" type="range" min="0" max="2.5" step="0.1" value="1.5"></div></div><div><div class="setting-row"><span>段落间距</span><output class="small-value" id="gapValue">35 px</output></div><div class="range-line"><input id="spacing" type="range" min="12" max="70" step="1" value="35"></div></div></div></details><details class="minor"><summary><span>正文对齐与分隔</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">正文对齐</div><div class="choice-row"><button type="button" class="choice" data-setting="align" data-option="justify">原稿</button><button type="button" class="choice" data-setting="align" data-option="left">左对齐</button><button type="button" class="choice" data-setting="align" data-option="center">居中</button></div></div><div><div class="setting-row">段落分隔</div><div class="choice-row"><button type="button" class="choice" data-setting="breakMode" data-option="none">无</button><button type="button" class="choice" data-setting="breakMode" data-option="line">细线</button><button type="button" class="choice" data-setting="breakMode" data-option="space">留白</button></div></div><div><div class="setting-row">排版密度</div><div class="choice-row"><button type="button" class="choice" data-setting="density" data-option="original">原稿</button><button type="button" class="choice" data-setting="density" data-option="compact">紧凑</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">05</span><span class="section-label">场景与背景<small>ATMOSPHERE</small></span><span class="mark"></span></summary><div class="panel"><div class="setting-row"><span>动态落雪</span><button class="state-btn" id="snowToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>轻触振动</span><button type="button" class="state-btn" id="hapticToggle" aria-pressed="true">[ ON ]</button></div><details class="minor"><summary><span>背景美化</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>场景背景</span><button class="state-btn" id="bgToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>背景颜色</span><input type="color" aria-label="背景颜色" data-field="paperColor" value="#f7f7f7"></div><div><div class="setting-row"><label for="x-wash">背景柔化</label><output class="small-value" data-read="wash" data-unit="%">92%</output></div><div class="range-line"><input id="x-wash" data-field="wash" type="range" min="0" max="100" step="1" value="92"></div></div><button type="button" class="plain-btn action-link" id="uploadBg">上传图片<span>[ + ]</span></button><input type="file" id="bgFile" accept="image/*" hidden><button type="button" class="plain-btn action-link" id="clearBg">清除背景图<span>[ + ]</span></button></div></details><details class="minor"><summary><span>地点与天气</span><span class="mark"></span></summary><div class="sub-panel"><div><label class="setting-row" for="placeEn">地点 / EN</label><input class="line-input" id="placeEn" value="SAPPORO / CAFE"></div><div><label class="setting-row" for="placeZh">地点 / 中文</label><input class="line-input" id="placeZh" value="札幌 / 咖啡馆"></div><div><label class="setting-row" for="weatherEn">天气 / EN</label><input class="line-input" id="weatherEn" value="-2°C / SNOW"></div><div><label class="setting-row" for="weatherZh">天气 / 中文</label><input class="line-input" id="weatherZh" value="-2℃ / 雪"></div></div></details></div></details><details class="major"><summary><span class="idx">06</span><span class="section-label">角色与头像<small>CHARACTER / PROFILE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>顶部头像与名字</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">头像显示</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarVisible" data-option="yes">显示</button><button type="button" class="choice" data-setting="avatarVisible" data-option="no">隐藏</button></div></div><div><div class="setting-row">头像形状</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarShape" data-option="square">方形</button><button type="button" class="choice" data-setting="avatarShape" data-option="round">圆形</button></div></div><div><div class="setting-row"><label for="x-avatarSize">头像尺寸</label><output class="small-value" data-read="avatarSize" data-unit="px">36px</output></div><div class="range-line"><input id="x-avatarSize" data-field="avatarSize" type="range" min="22" max="60" step="1" value="36"></div></div><div><div class="setting-row"><label for="x-nameSize">角色名字号</label><output class="small-value" data-read="nameSize" data-unit="px">13px</output></div><div class="range-line"><input id="x-nameSize" data-field="nameSize" type="range" min="12" max="20" step="1" value="13"></div></div><div><div class="setting-row"><label for="x-infoGap">信息间距</label><output class="small-value" data-read="infoGap" data-unit="px">12px</output></div><div class="range-line"><input id="x-infoGap" data-field="infoGap" type="range" min="0" max="20" step="1" value="12"></div></div><div class="setting-row"><span>角色名字颜色</span><input type="color" aria-label="角色名字颜色" data-field="nameColor" value="#111111"></div><div class="setting-row"><span>头像边框颜色</span><input type="color" aria-label="头像边框颜色" data-field="frameColor" value="#c0c0c0"></div></div></details><button type="button" class="plain-btn action-link" id="resetAvatar">恢复默认头像与名字<span>[ RESET ]</span></button></div></details></div><footer class="drawer-foot"><span>OFFLINE / 10</span><button id="resetBtn">[ RESET ]</button></footer></aside>
 <dialog id="presetEdit" aria-label="文风预设">
   <form class="edit-content" id="presetForm">
     <div class="index-label">VOICE / PRESET</div>
@@ -3562,6 +3562,108 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     var sceneAccountScope = window.__MAO_ACCOUNT_SCOPE__;
     var HISTORY_KEY = 'chat_history_' + roleId;
     var _storage = window.PhoneStorage;
+    // The ledger always stays complete. Session identity is used only to select
+    // views and model sources. Originals without an ID remain one legacy story.
+    var storyState=null,leavingStory=false;
+    var storyKey='date_story_index_v1_'+encodeURIComponent(roleId);
+    function storyRowId(m){return String(m.dateSceneSessionId||m.arrivalJourneyId||'');}
+    function readableStoryRow(m){
+        if(!m||m.mode!=='date'||m.hiddenInV21||m.deleted||m.recalled||m.sendFailed||['recalled','group_private','group_game_private'].includes(m.type))return false;
+        if([m.privateRoleId,m.ownerRoleId,m.sourceRoleId].some(function(k){return k!=null&&String(k)!==String(roleId);}))return false;
+        var owner=String(sceneAccountScope?.accountId||'');
+        return [m.accountId,m.ownerAccountId].every(function(k){return k==null||String(k)===owner;});
+    }
+    function storyMember(m){return readableStoryRow(m) && (!storyState || (!storyState.invalid && storyRowId(m)===storyState.id));}
+    function storyIndex(){
+        var manual=[],prefix=storyKey+'|',active=null,raw=localStorage.getItem(storyKey);
+        if(raw!==null){try{var saved=JSON.parse(raw);if(typeof saved==='string')active=saved;}catch(_){}}
+        // One immutable key per new empty story: simultaneous creations in
+        // different tabs cannot replace each other's index. Only the active
+        // pointer is last-choice-wins, never the archived story or its rows.
+        Object.keys(localStorage).forEach(function(k){
+            if(!k.startsWith(prefix))return;
+            var entry;try{entry=JSON.parse(localStorage.getItem(k));}catch(_){return;}
+            if(entry&&entry.id&&k===prefix+entry.id&&entry.role===String(roleId)&&
+               entry.account===String(sceneAccountScope?.accountId||'')&&typeof entry.scene==='string')manual.push(entry);
+        });return {active:active,manual:manual};
+    }
+    function storyCatalog(list,index){
+        var map=new Map();
+        index.manual.forEach(function(item){if(item&&typeof item.id==='string'&&item.id&&typeof item.scene==='string')map.set(item.id,{id:item.id,scene:item.scene,title:item.scene||'新剧情',at:Number(item.at)||0,manual:true,rows:0});});
+        (list||[]).forEach(function(m){
+            if(!readableStoryRow(m)||m.isError||!['user','assistant','sent','received'].includes(m.role))return;
+            var text=String(m.text||m.content||'').trim();if(!text)return;
+            var id=storyRowId(m), at=Number(m.time||m.timestamp)||0,entry=map.get(id)||{id:id,scene:'',at:0,title:id?'赴约剧情':'原有剧情',rows:0,manual:id.startsWith('story-')};
+            if(!entry.scene&&m.scene)entry.scene=String(m.scene);
+            if(!entry.rows){var excerpt=text.replace(/\s+/g,' ').slice(0,22);entry.title=(id?'':'原有剧情 · ')+(entry.scene&&excerpt!==entry.scene?entry.scene+' · ':'')+(excerpt||entry.title);}
+            entry.rows++;entry.at=Math.max(entry.at,at);map.set(id,entry);
+        });
+        return map;
+    }
+    function resolveStory(list){
+        if(isPreview)return null;
+        var index;try{index=storyIndex();}catch(_){return {id:'',invalid:true};}
+        var map=storyCatalog(list,index),explicit=params.has('story'),wanted=params.get('story'),chosen;
+        if(explicit){
+            chosen=map.get(wanted);
+            // No unowned ID can create a session or launder an arrival URL.
+            if(!chosen || arrived&&wanted!==journeyId)return {id:'',invalid:true};
+        } else if(arrived&&journeyId&&!unverifiedDateArrival) {
+            chosen=map.get(journeyId)||{id:journeyId,scene:sceneName,manual:false};
+        } else if(!sceneName&&typeof index.active==='string')chosen=map.get(index.active);
+        if(!chosen){
+            var rows=Array.from(map.values()).filter(function(x){return x.rows&&(!sceneName||x.scene===sceneName);}).sort(function(a,b){return b.at-a.at;});
+            chosen=rows[0]||{id:'',scene:'',manual:false};
+        }
+        return chosen;
+    }
+    function writeStoryChoice(entry,create){
+        try{
+            if(create){
+                var k=storyKey+'|'+entry.id;if(localStorage.getItem(k)!==null)return false;
+                var metadata=JSON.stringify({id:entry.id,role:String(roleId),account:String(sceneAccountScope?.accountId||''),scene:entry.scene,at:Date.now()});
+                localStorage.setItem(k,metadata);if(localStorage.getItem(k)!==metadata)return false;
+            }
+            var active=JSON.stringify(entry.id);localStorage.setItem(storyKey,active);return localStorage.getItem(storyKey)===active;
+        }catch(_){return false;}
+    }
+    function routeStory(entry,create){
+        if(!historyReady||historyMutationPending||leavingStory||!characterExists(roleId)||isPreview||window.__MAO_ACCOUNT_SCOPE__!==sceneAccountScope||(sceneAccountScope&&!sceneAccountScope.ready))return;
+        if(input&&input.value.trim()&&!window.confirm('输入框里还有未发送的内容，仍然切换剧情吗？'))return;
+        try{
+            var index=storyIndex();
+            if(!create&&!storyCatalog(loadHistory(),index).has(entry.id))return toast('这段剧情已不在当前档案中');
+            if(!writeStoryChoice(entry,create))return toast('剧情索引保存失败，原剧情未改动');
+            var url=new URL(location.href);url.searchParams.set('id',roleId);url.searchParams.set('story',entry.id);
+            ['arrived','journey','preview'].forEach(function(k){url.searchParams.delete(k);});
+            if(entry.scene)url.searchParams.set('scene',entry.scene);else url.searchParams.delete('scene');
+            leavingStory=true;sceneRequestEpoch++;location.assign(url.href);
+        }catch(_){toast('无法打开剧情，原记录保留');}
+    }
+    function installStoryActions(){
+        var make=document.getElementById('createDateStory'),picker=document.getElementById('dateStoryPicker'),panel=document.getElementById('dateStoryChoices');
+        if(!make||!picker||!panel)return;
+        if(isPreview){make.closest('details').hidden=true;picker.hidden=true;return;}
+        make.addEventListener('click',function(){
+            var val=document.getElementById('newDateStoryPlace').value.trim().slice(0,64);
+            var id='story-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
+            routeStory({id:id,scene:val},true);
+        });
+        picker.addEventListener('toggle',function(){
+            if(!picker.open)return;panel.replaceChildren();
+            try{
+                var rows=Array.from(storyCatalog(loadHistory(),storyIndex()).values()).sort(function(a,b){return b.at-a.at;});
+                if(!rows.length){panel.textContent='还没有保存的剧情。';return;}
+                rows.forEach(function(row){
+                    var b=document.createElement('button');b.type='button';b.className='plain-btn action-link';
+                    b.textContent=row.title+(row.at?' · '+new Date(row.at).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+' · '+row.rows+' 条';
+                    if(storyState&&!storyState.invalid&&row.id===storyState.id){b.setAttribute('aria-current','true');b.textContent+=' · 当前';}
+                    b.addEventListener('click',function(){routeStory(row,false);});panel.appendChild(b);
+                });
+            }catch(_){panel.textContent='暂时无法读取剧情索引，原记录保留。';}
+        });
+    }
+
     function loadHistory() {
         try {
             var raw = localStorage.getItem(HISTORY_KEY);
@@ -3670,7 +3772,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         // An archived journey may still be reviewed by its exact recorded ID.
         if(dateArrivalRecorded(list))return 'story';
         var j=dateJourneyState();
-        if(j&&j.status==='travelling'&&(!sceneName||String(j.scene||'')===sceneName))return 'travelling';
+        if(j&&j.status==='travelling'&&!(typeof storyState!=='undefined'&&storyState&&(storyState.manual||params.has('story')))&&(!sceneName||String(j.scene||'')===sceneName))return 'travelling';
         // Repeated venue names or old story rows cannot authenticate a new arrival URL.
         if(unverifiedDateArrival)return 'not-started';
         if(list.some(function(m){return m&&m.mode==='date'&&dateHistoryLine(m)&&(!sceneName||String(m.scene||'')===sceneName);} ))return 'story';
@@ -3698,7 +3800,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             return;
         }
         // 短线下到达时，用一次有标记的用户动作开启现场；刷新不会重复插入。
-        if (arrived && !isPreview) {
+        if (arrived && !isPreview && !(typeof storyState!=='undefined' && storyState?.invalid)) {
             var arrivalKey = journeyId;
             if (!arrivalKey) { toast('未确认本次赴约行程，请手动写下到达动作'); return; }
             var alreadyRecordedArrival = dateArrivalRecorded(history);
@@ -3869,7 +3971,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         if (!/[\u3400-\u9fff]/.test(zh)) return;
         var rowIndex = Number(block.getAttribute('data-idx'));
         var row = Number.isSafeInteger(rowIndex) && history[rowIndex];
-        if (!row || row.mode !== 'date' || !['assistant','received'].includes(row.role)) return;
+        if (!storyMember(row) || row.mode !== 'date' || !['assistant','received'].includes(row.role)) return;
         var ordinal = Array.prototype.indexOf.call(block.querySelectorAll('.v10-narration > .narration'), narr);
         var pairs = row.dateNarrationPairs;
         var pair = Array.isArray(pairs) && pairs.length <= 4 ? pairs[ordinal] : null;
@@ -3903,7 +4005,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         storyEl.appendChild(p);
     }
     function appendMessage(msg, idx) {
-        if (!msg) return;
+        if (!msg || !storyMember(msg)) return;
         var text = String(msg.text || msg.content || '').trim();
         if (!text) return;   // 线上卡片类消息（红包/位置等）不进小说排版
         if (msg.isError || msg.role === 'system_error') { appendSys(text); return; }
@@ -3917,7 +4019,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     // Mount the newest forty real story messages; all saved rows keep original IDs and order.
     var DATE_RENDER_PAGE = 40, dateRenderedStart = 0;
     function dateRenderable(m) {
-        return m && m.mode === 'date' && String(m.text || m.content || '').trim() &&
+        return m && storyMember(m) && String(m.text || m.content || '').trim() &&
             (m.isError || m.role === 'system_error' || ['user','sent','assistant','received'].includes(m.role));
     }
     function datePageStart(list, end) {
@@ -3953,6 +4055,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var prefix=datePrefix(list,dateRenderedStart);setDatePrefix(prefix);dateRecordOmitted(prefix);
         for(var i=dateRenderedStart;i<list.length;i++)if(list[i]&&list[i].mode==='date')appendMessage(list[i],i);
         var phase=dateVisitPhase();
+        if(storyState?.invalid){var invalid=document.createElement('p');invalid.className='story-hint';invalid.textContent='这段剧情不在当前角色的档案中。请从「剧情操作」选择历史剧情或新开一段。';storyEl.appendChild(invalid);return;}
         if(phase!=='story'||!list.some(dateRenderable)){
             var hint=document.createElement('p');hint.className='story-hint';hint.textContent=phase==='travelling'?'还在赴约途中，见面后才开始记录新的线下故事。':sceneName?'你们还未赴约。准备好后，从「'+sceneName+'」写下你想开始的第一幕。':'你们还未赴约。准备好时，再写下你们故事的第一幕。';
             if(phase==='travelling'){
@@ -4090,6 +4193,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     function dateSceneIdentity(override){
         if(override && typeof override==='object')return {name:String(override.name||'未指定'),session:String(override.session||'')};
         var name=override||dateEffectiveSceneName(),session='';
+        if(typeof storyState!=='undefined' && storyState && !storyState.invalid)return {name:name,session:storyState.id};
         if((!override||name===dateEffectiveSceneName())&&typeof journeyId!=='undefined'&&journeyId)session=journeyId;
         if(!session){var matched=false;for(var i=(history||[]).length-1;i>=0;i--){var m=history[i];if(!m||m.mode!=='date'||!dateHistoryLine(m))continue;if(m.scene!==name){if(matched)break;continue;}matched=true;session=String(m.dateSceneSessionId||m.arrivalJourneyId||'');if(session)break;}}
         return {name:name,session:session};
@@ -4188,6 +4292,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
 
     function dateHistoryLine(m) {
+        if(typeof storyState!=='undefined' && storyState && (storyState.invalid || (m?.mode==='date' ? !storyMember(m) : storyState.manual)))return null;
         if (!m || m.isError || m.deleted || m.recalled || m.sendFailed || m.hiddenInV21 === true || ['recalled','group_private','group_game_private'].includes(m.type) || (m.privateRoleId && String(m.privateRoleId) !== String(roleId)) || !['user','sent','assistant','received'].includes(m.role)) return null;
         var owner=String(window.__MAO_ACCOUNT_SCOPE__?.accountId||'');
         if([m.accountId,m.ownerAccountId].some(function(value){return value!=null&&String(value)!==owner;}))return null;
@@ -4345,7 +4450,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     /* ---------- 流式请求（send / continue / reroll 共用） ----------
      * opts.nudge：瞬态指令（如「(请继续)」）——只进 AI 上下文，不写入聊天记录 */
     function latestSavedCandidateMatches(candidate, records) {
-        var last = (records || loadHistory()).at(-1);
+        var last = (records || loadHistory()).filter(function(m){return m?.mode!=='date'||storyMember(m);}).at(-1);
         return !!(candidate && last && last.role === 'user' && last.mode === 'date' &&
             last.dateGenCandidate === true && candidate.mid && last.mid === candidate.mid &&
             last.time === candidate.time && last.text === candidate.text);
@@ -4434,6 +4539,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         }) || null;
         var profile = dateActiveUserProfile();
         var rewriteRow=rewriting?baseHistory[rewriteIndex]:null;
+        if(rewriting&&!storyMember(rewriteRow))return;
         var sceneOverride=rewriting&&rewriteRow?{name:rewriteRow.scene||'未指定',session:rewriteRow.dateSceneSessionId||rewriteRow.arrivalJourneyId||''}:null;
         const sourceResolver = window.MAOMAOChatRoleContext;
         const source = currentRole ? buildDateSourceEnvelope(currentRole, promptHistory, nudge, profile, sceneOverride) : {ok:false,code:'role'};
@@ -4621,7 +4727,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     }
 
     var history = loadHistory();
-    confirmDateArrival(history);syncDateVisitPhase();
+    confirmDateArrival(history);storyState=resolveStory(history);
+    if(storyState && !storyState.invalid && storyState.id && (params.has('story')||!sceneName))sceneName=storyState.scene||'';
+    if(storyState?.invalid && composer){composer.hidden=true;composer.style.setProperty('display','none','important');}
+    syncDateVisitPhase();installStoryActions();
     var historyReady = false;
     var historyMutationPending = false;
     var replyOptionsBtn = document.getElementById('replyOptionsBtn');
@@ -4675,7 +4784,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             writingOpts.charPersona,writingOpts.initiator,selectedCharacterStyles()]);
     }
     function replyOwnerIsCurrent() {
-        return !replyPageHidden && window.__MAO_ACCOUNT_SCOPE__ === sceneAccountScope &&
+        return !leavingStory && !storyState?.invalid && !replyPageHidden && window.__MAO_ACCOUNT_SCOPE__ === sceneAccountScope &&
             (!sceneAccountScope || sceneAccountScope.ready) &&
             (isPreview || characterExists(roleId)) &&
             (function(){
@@ -4683,7 +4792,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 var liveId = live.get('id');
                 // Desktop entry resolves and later writes its selected role into the URL.
                 if (liveId !== String(roleId) && !(liveId === null && !hasExplicitRole) && !(isPreview && liveId === params.get('id'))) return false;
-                return ['scene','journey','arrived','preview'].every(function(key){return live.get(key) === params.get(key);});
+                return ['story','scene','journey','arrived','preview'].every(function(key){return live.get(key) === params.get(key);});
             })();
     }
     function replyOptionIsCurrent(key) {
@@ -5000,7 +5109,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         // A failed candidate turn is already saved as the latest user line.
         // Retry only its reply, not another user line or a different role.
         var persisted = loadHistory();
-        var last = persisted.at(-1);
+        var last = persisted.filter(function(m){return m?.mode!=='date'||storyMember(m);}).at(-1);
         var retryCandidate = replyOwnerIsCurrent() && latestSavedCandidateMatches(last, persisted) ? last : null;
         setSending(true);
         requestReply(retryCandidate ? null : '(请继续当前剧情，自然地往下写)', undefined, retryCandidate);
@@ -5008,7 +5117,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     // The shared history can end with an online reply that this page never displayed.
     function actReroll() {
         var idx = history.length - 1;
-        while (idx >= 0 && history[idx]?.mode !== 'date') idx--;
+        while (idx >= 0 && !storyMember(history[idx])) idx--;
         rerollMsg(idx);
     }
     // 保存：把当前线下模式剧情导出为 .txt 文稿下载
@@ -5017,7 +5126,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var lines = ['线下模式 · ' + charName, '导出于 ' + new Date().toLocaleString('zh-CN'), ''];
         var lastSceneSaved = '';
         loadHistory().forEach(function (m) {
-            if (!m || m.mode !== 'date') return;   // 导出的是线下剧情文稿，不混入线上聊天
+            if (!storyMember(m)) return;   // 导出的是线下剧情文稿，不混入线上聊天
             var t = String(m.text || m.content || '').trim();
             if (!t) return;
             if (m.scene && m.scene !== lastSceneSaved) {
@@ -5082,6 +5191,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var idx = Number(p.getAttribute('data-idx'));
         if (isNaN(idx) || idx < 0 || idx >= history.length) return;
         var m = history[idx];
+        if(!storyMember(m))return;
         if (!m || !(m.role === 'assistant' || m.role === 'received')) return;
         p.classList.add('ops-target');
 
@@ -5118,6 +5228,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     function rerollMsg(idx) {
         if (!historyReady || historyMutationPending || sending || generatingReplyOptions || !replyOwnerIsCurrent()) return;
         var m = history[idx];
+        if(!storyMember(m))return;
         if (!m || m.mode !== 'date' || !(m.role === 'assistant' || m.role === 'received')) {
             toast('没有可以重写的回复');
             return;
@@ -5134,6 +5245,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     // 编辑：就地改为可编辑文本，保存后写回聊天记录
     function editMsg(idx) {
         var m = history[idx];
+        if(!storyMember(m))return;
         if (!m) return;
         var ps = storyEl.querySelectorAll('.p-ai[data-idx="' + idx + '"]');
         if (!ps.length) return;
@@ -5187,7 +5299,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     // 删除：从剧情与聊天记录中移除这条回复
     async function deleteMsg(idx) {
         if (!historyReady || historyMutationPending || sending || !replyOwnerIsCurrent()) return;
-        var target=history[idx];
+        var target=history[idx];if(!storyMember(target))return;
         if(!target || target.mode!=='date' || !['assistant','received'].includes(target.role))return;
         if(!confirm('删除这条剧情回复？'))return;
         if(!replyOwnerIsCurrent() || JSON.stringify(loadHistory())!==JSON.stringify(history)){renderAll();toast('聊天记录已更新，请确认后重试');return;}
