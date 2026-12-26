@@ -130,6 +130,12 @@ try {
  assert.equal(await catalog.locator('[data-foreign-license]').evaluate(el=>el.open),false);
  await catalog.locator('[data-pack-download]').tap();
  assert.equal(await catalog.locator('[data-foreign-license]').evaluate(el=>el.open),true);
+ const license=catalog.locator('[data-foreign-license]');
+ assert.equal(await panel.locator('[data-foreign-license]').evaluate(el=>el.open),false,'background page stays closed');
+ await license.locator('summary').tap();
+ assert.equal(await license.evaluate(el=>el.open),false);
+ await catalog.locator('[data-pack-download]').tap();
+ assert.equal(await license.evaluate(el=>el.open),true);
  assert.equal(packRequests.length,0,'opening library and license must not download model assets');
  await catalog.locator('#speechGroup').selectOption('');
  await catalog.locator('[data-back]').tap();
