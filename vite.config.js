@@ -13,6 +13,7 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 let resolvedBase = './';
 const accountEntry = resolve(__dirname, 'account/index.html');
 const isAccountEntry = filename => resolve(filename) === accountEntry;
+const isClockEntry = filename => resolve(filename) === resolve(__dirname,'launch.html');
 // Retain historical sample artwork in source, but do not distribute unused images.
 const retiredMusicSampleArtwork = new Set([
   'music/covers/charcoal.jpg', 'music/covers/deep-blue.jpg',
@@ -108,7 +109,7 @@ export default defineConfig({
       order: 'head-prepend',
       handler(html, ctx) {
         // This isolated entry keeps only the compatibility helper it actually uses.
-        if (isAccountEntry(ctx.filename)) return;
+        if (isAccountEntry(ctx.filename) || isClockEntry(ctx.filename)) return;
         const rel = pathFromRoot(ctx.filename);
         return [{
           tag: 'script',
@@ -123,7 +124,7 @@ export default defineConfig({
       order: 'head',
       handler(html, { filename }) {
         // Credential entry does not call the AI APIs monitored by this UI.
-        if (isAccountEntry(filename)) return;
+        if (isAccountEntry(filename) || isClockEntry(filename)) return;
         // Compute a relative prefix from the consuming HTML page back to root.
         const rel = pathFromRoot(filename);
         return [
@@ -148,7 +149,7 @@ export default defineConfig({
         const page = filename.replaceAll('\\', '/').slice(__dirname.replaceAll('\\', '/').length);
         // Do not re-style login, administrator tools, design originals, or
         // shared HTML fragments. Only formal phone app documents opt in.
-        if (/^(?:admin|design|shared)\//.test(page) ||
+        if (isClockEntry(filename) || /^(?:admin|design|shared)\//.test(page) ||
             /^(?:account\/(?:index|bootstrap))\.html$/.test(page)) return;
         const hasFontLoader = /<script\b[^>]*\bsrc\s*=\s*["'][^"']*\/shared\/js\/font-loader\.js(?:[?#][^"']*)?["']/i;
         if (hasFontLoader.test(html) ||

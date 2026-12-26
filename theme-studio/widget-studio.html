@@ -21,6 +21,7 @@
 <div class="cw-preview-caption" id="cwPreviewControls"><span>SPECIMEN</span><span id="cwSizeMark">02 × 02</span></div>
 <div class="cw-preview-layout"><div class="cw-vertical-label">DESKTOP / ACTUAL STYLE</div><div class="cw-preview" id="cwPreview" aria-label="组件实时样式预览"></div></div>
 </section>
+<div class="cw-quick-style" aria-label="组件外观快捷选择"><button id="cwRound" type="button">[ 圆角 24 ]</button><button id="cwTransparent" type="button">[ 透明无边框 ]</button></div>
 <div class="cw-status-row"><span id="cwEditState">未保存</span><a href="../desktop/widgets.html?from=widget-studio" id="cwPlacementLink">桌面挂件管理</a></div>
 <details class="cw-section" id="cwStyleSection"><summary><span>04</span>AI 样式代码</summary><div class="cw-code">
 <div class="code-primary"><button id="cwStyleCopy" type="button">复制给 AI</button><button id="cwStylePaste" type="button">粘贴代码</button></div>
@@ -31,7 +32,7 @@
 <details class="cw-section"><summary><span>01</span>形式与内容</summary><div class="cw-fields">
 <label for="cwName">作品名</label><input id="cwName" maxlength="30" autocomplete="off">
 <label for="cwTemplate">构图</label><select id="cwTemplate"><optgroup label="图文编排"><option value="split">图文组合</option><option value="text">纯文字</option><option value="photo">照片</option><option value="photo-overlay">照片题签</option></optgroup><optgroup label="文字与记事"><option value="quote">摘句</option><option value="memo">手记</option></optgroup><optgroup label="实时时间"><option value="clock">时钟</option><option value="date">日期</option><option value="calendar">日历</option></optgroup></select>
-<label for="cwCols">尺寸</label><select id="cwCols"><option value="2">小 · 2 × 2</option><option value="4">中 · 4 × 2</option><option value="4x4">大 · 4 × 4</option></select>
+<label for="cwCols">尺寸</label><select id="cwCols"><option value="1x1">迷你 · 1 × 1（照片 / 文字）</option><option value="2">小 · 2 × 2</option><option value="4">中 · 4 × 2</option><option value="4x4">大 · 4 × 4</option></select>
 <label for="cwTitle">标题</label><input id="cwTitle" maxlength="40" placeholder="写下标题" autocomplete="off">
 <label for="cwCaption">标注</label><input id="cwCaption" maxlength="60" placeholder="日期或说明" autocomplete="off">
 <label for="cwBody">文字</label><textarea id="cwBody" maxlength="160" rows="3" placeholder="写下想保留的文字"></textarea>
@@ -47,11 +48,11 @@
 <label for="cwColor">文字颜色</label><input type="color" id="cwColor">
 <label for="cwLine">边缘细线</label><input type="color" id="cwLine">
 <label for="cwBorderWidth">外边框 px</label><input id="cwBorderWidth" type="number" min="0" max="4" step="1" inputmode="numeric">
-<span>透明样式</span><div class="cw-image-actions"><button id="cwTransparent" type="button">[ 透明无边框 ]</button><button id="cwInitial" type="button">[ 恢复初始样式 ]</button></div>
-<p class="cw-help">背景 0% 完全透明，外边框 0px 无边框。上传的透明 PNG 保留原透明区域。</p>
+<span>初始样式</span><div class="cw-image-actions"><button id="cwInitial" type="button">[ 恢复初始样式 ]</button></div>
+<p class="cw-help">背景 0% 完全透明，外边框 0px 无外框。上传的透明 PNG 保留原透明区域。实际圆角不会超过组件半边。</p>
 <label for="cwAlign">文字对齐</label><select id="cwAlign"><option value="left">靠左</option><option value="center">居中</option><option value="right">靠右</option></select>
 <label for="cwTextSize">字号 px</label><input type="number" id="cwTextSize" min="10" max="18" step="1" inputmode="numeric">
-<label for="cwRadius">边角 px</label><input type="number" id="cwRadius" min="0" max="14" step="1" inputmode="numeric">
+<label for="cwRadius">边角 px</label><input type="number" id="cwRadius" min="0" max="40" step="1" inputmode="numeric">
 <label for="cwPadding">留白 px</label><input type="number" id="cwPadding" min="4" max="16" step="1" inputmode="numeric">
 </div></details>
 
