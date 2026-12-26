@@ -2747,8 +2747,10 @@
       if (current.type === 'role' && m.mode === 'date') {
         // R21 hides date rows in the visible conversation, but its persona can remember past meetings.
         // They must be marked as PAST, not current online actions or fresh instructions.
+        var scope = globalThis.window?.__MAO_ACCOUNT_SCOPE__, account = scope && scope.ready ? String(scope.accountId || '') : '';
         if (m.deleted || m.recalled || m.isError || m.sendFailed || m.type === 'group_game_private' ||
-            (m.privateRoleId && String(m.privateRoleId) !== String(current.id)) ||
+            [m.privateRoleId,m.ownerRoleId,m.sourceRoleId].some(function (id) { return id != null && String(id) !== String(current.id); }) ||
+            [m.accountId,m.ownerAccountId].some(function (id) { return id != null && (!account || String(id) !== account); }) ||
             !['user','sent','assistant','received'].includes(m.role)) return;
         var past = String(m.text || m.content || '').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/<\/?narratage\b[^>]*>/gi,'').trim();
         if (past) messages.push({role:m.role==='user'||m.role==='sent'?'user':'assistant',content:'【此前线下相处'+(m.scene?'：'+String(m.scene):'')+'，仅供回忆；当前仍是线上聊天】\n'+past});
