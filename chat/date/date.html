@@ -4144,16 +4144,16 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var zh = innerQuotes(cleanGeneratedSceneText(narration).replace(/\s*\n+\s*/g, ' '));
         var speech = innerQuotes(cleanGeneratedSceneText(dialogue)
             .replace(/^[“"「『]|[”"」』]$/g, '').replace(/\s*\n+\s*/g, ' '));
-        if (!zh || !speech || zh.length > 6500 || speech.length > format.lineLimit) return null;
+        if ((!zh && (format.rounds !== 1 || narration.trim() !== '')) || !speech || zh.length > 6500 || speech.length > format.lineLimit) return null;
         var en = typeof english === 'string'
             ? cleanGeneratedSceneText(english).replace(/\s*\n+\s*/g, ' ') : '';
-        if (en.length > 2400 || !/[A-Za-z]/.test(en)) en = '';
+        if (!zh || en.length > 2400 || !/[A-Za-z]/.test(en)) en = '';
         return { zh: zh, line: speech, en: en };
     }
     function dateSceneResult(rounds) {
         return {
-            text: rounds.map(function (round) { return round.zh + '\n\n“' + round.line + '”'; }).join('\n\n'),
-            pairs: rounds.map(function (round) { return { zh: round.zh, en: round.en }; })
+            text: rounds.map(function (round) { return (round.zh ? round.zh + '\n\n' : '') + '“' + round.line + '”'; }).join('\n\n'),
+            pairs: rounds.filter(function (round) { return !!round.zh; }).map(function (round) { return { zh: round.zh, en: round.en }; })
         };
     }
     function parseDateSceneEnvelope(text, format) {
@@ -4371,7 +4371,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         parts.push('- 边界清晰：线上模式是隔着屏幕的文字交流，只写消息内容与输入时的心理，不写面对面动作；线下模式是同一空间的面对面相处，可写动作、神态、环境与内心独白。两者表达逻辑不混淆。');
         parts.push('- 动作描写原则：只在推进剧情、表现人物情绪、传递关键信息时才添加动作描述；删减无意义的动作与状态描写。');
         parts.push('- 拒绝模板：不要堆砌「动作 + 环境 + 心理」的固定结构，避免机械式的动作衔接。');
-        parts.push('- 允许纯对话：可以只写台词和少量必要的心理，无需每条回复都搭配动作描写。');
+        parts.push(sceneFormat.rounds === 1 ? '- 短篇允许纯对话：角色一句台词就能接住时，不必硬凑旁白。' : '- 中长篇保留选定的叙事轮数，简短旁白也可以，不必反复编造动作。');
         parts.push('- 表达精简：减少「刚刚、此刻、下一秒、就在这时」这类无实义的时间词；日常分享内容要有话题性，避免流水账式的状态汇报。');
 
         parts.push('');
@@ -4379,6 +4379,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var currentScene = dateSceneContext(sceneOverride);
         parts.push('当前场景：' + currentScene.name + '。面对面相处，按小说叙事推进。');
         if (currentScene.detail) parts.push('【用户明确设置的当下场景信息】' + currentScene.detail + '。自然融入剧情，不要机械复述。');
+        if (storyState?.manual && !(promptHistory || []).some(function (m) { return storyMember(m) && !m.isError && ['assistant','received'].includes(m.role); })) parts.push('本篇以用户自己写的第一句话或动作起场，承接其明确目的；只选地点不等于已经抵达，不补写用户如何赴约、说过什么或做了何种决定。');
         parts.push('写作要求：');
         var wo = writingOpts;
         var wb = wo.wordBase || 600;
@@ -4395,9 +4396,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 : '本轮由角色主动推进，你可以先开口、抛出话题或提出邀约，把剧情往前带。'));
         parts.push('5. 剧情推进：给出具体的事件、对话或细微转折，结尾以角色的动作或提问收束，留出对方回应的空间。不要一次写完整个约会。');
         parts.push('6. 严禁输出 <think>、<narratage> 等标记；严禁 [红包][转账][发起语音通话] 等线上功能标记——线下场景中这些不存在。');
-        parts.push('7. 保持人设的性格与说话方式。每一轮先给一段自然融合动作、环境或心理的旁白，再给角色一句或几句自然衔接的台词。不要拆成十几小段、长独白或替用户说话。');
-        parts.push('8. 只输出 JSON 对象 {"dateRounds":[{"narration":"旁白","dialogue":"角色台词"}]}，不用代码围栏。dateRounds 恰好 ' + sceneFormat.rounds + ' 轮；每轮的两个字段都不可空。每段台词不超过 ' + sceneFormat.lineLimit + ' 字，dialogue 字段不要再套引号，界面会统一包中文引号。旁白是连贯一段，必要时才写心理与环境，不要把它们拆开。');
-        if (sceneFormat.bilingual) parts.push('本轮 JSON 的每一个 dateRounds 条目默认都要提供同一段旁白的英文译文，字段顺序为 {"narration":"中文旁白","dialogue":"中文台词","narrationEn":"该段旁白的英文译文"}。narrationEn 逐段忠实翻译相同行动与环境，不翻 dialogue，不换段、不把译文写入中文原文。绝不为译文缩短中文剧情；只有输出余量不足、否则就无法写完所有中文轮次时，才跳过 narrationEn。');
+        parts.push('7. 保持人设的性格与说话方式。' + (sceneFormat.rounds === 1 ? '本轮可只说一句台词；如有自然动作，可先给一段旁白。' : '每轮先给连贯旁白，再接角色台词。') + '不替用户说话、作决定或描写未表达的心理。');
+        parts.push('8. 只输出 JSON 对象 {"dateRounds":[{"narration":"旁白","dialogue":"角色台词"}]}，不用代码围栏。dateRounds 恰好 ' + sceneFormat.rounds + ' 轮；' + (sceneFormat.rounds === 1 ? '纯台词时 narration 填空字符串，不要编译文；dialogue 必填。' : '每轮的两个字段都不可空。') + '每段台词不超过 ' + sceneFormat.lineLimit + ' 字，dialogue 字段不要再套引号，界面会统一包中文引号。旁白是连贯一段，必要时才写心理与环境，不要把它们拆开。');
+        if (sceneFormat.bilingual) parts.push((sceneFormat.rounds === 1 ? '若没有中文旁白则省略译文；以下仅适用于有旁白的条目。' : '') + '本轮 JSON 的每一个 dateRounds 条目默认都要提供同一段旁白的英文译文，字段顺序为 {"narration":"中文旁白","dialogue":"中文台词","narrationEn":"该段旁白的英文译文"}。narrationEn 逐段忠实翻译相同行动与环境，不翻 dialogue，不换段、不把译文写入中文原文。绝不为译文缩短中文剧情；只有输出余量不足、否则就无法写完所有中文轮次时，才跳过 narrationEn。');
 
         parts.push('');
         parts.push('【你的人设】');
