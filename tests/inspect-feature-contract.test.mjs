@@ -216,6 +216,13 @@ test('AI 数据不足或跨板块消费冲突时，原记录不被覆盖',async(
 
   const original=ui.read().sections.wallet;
   const conflicting=JSON.parse(JSON.stringify(original));
+  // Validate against the currently selected role's authoritative fact fixture,
+  // not a merchant invented by the offline sample generator.
+  const expense=original.transactions[1],getCore=ui.window.MaoInspectLife.getDefault;
+  ui.window.MaoInspectLife.getDefault=()=>{const core=getCore(),build=core.context.build;
+    return {...core,context:{...core.context,build:async options=>{const result=await build(options);
+      if(options.inspectSection==='wallet')result.data.inspectSectionFacts=[{id:'verified-local-event',place:expense.merchant,time:expense.time,amount:expense.amount}];
+      return result;}}};};
   conflicting.transactions[1].amount=-999;
   ui.window.PhoneAPI.completeJSON=async()=>({ok:true,data:conflicting});
   ui.action('refresh');

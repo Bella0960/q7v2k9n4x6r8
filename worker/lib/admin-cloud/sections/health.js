@@ -7,7 +7,7 @@
  * observed here is reported as `unavailable` with a reason code.
  */
 
-import { MIGRATIONS } from '../../migrations.js';
+import { MIGRATIONS, runtimeMigrations } from '../../migrations.js';
 import { validateConfig } from '../../scheduler-policy.js';
 import { usesDelegatedIdentity } from '../../identity-bridge.js';
 import { createRepository } from '../repository.js';
@@ -101,7 +101,9 @@ export const healthSection = {
 
     checks.push(runCheck('schema_migrations', '数据库迁移', () => {
       const applied = new Set(repo.listMigrationVersions());
-      const expected = MIGRATIONS.map(migration => migration.version);
+      // The opt-in catalog deliberately does not migrate the isolated identity core.
+      const activeMarket = runtimeMigrations(env).some(m=>m.version==='0023_creator_market');
+      const expected = MIGRATIONS.filter(m=>!['0023_creator_market','0024_creator_market_media'].includes(m.version)||activeMarket||applied.has(m.version)).map(migration => migration.version);
       const expectedSet = new Set(expected);
       const pending = expected.filter(version => !applied.has(version));
       const unknownApplied = [...applied].filter(version => !expectedSet.has(version)).length;
