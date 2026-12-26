@@ -54,9 +54,9 @@ No other scheduled team benchmark ran in the reserved environment. Log each trip
 |3 D|606|511|561|
 |4 A|1247|1569|714|
 |5 D|1374|1427|937|
-|6 A|579|—|457|
-|7 A|1141|—|1046|
-|8 D|687|—|507|
+|6 A|579|648|457|
+|7 A|1141|1574|1046|
+|8 D|687|715|507|
 
 D vs A, four adjacent hot pairs: **+475, −153, +480, −539 ms**. Cold medians A 881 / D 646.5 ms; hot medians A 585.5 / D 702 ms. No consistent direction or proof of a universal regression. Equally, reproducible no-cost behavior was not established; two pairs had roughly half a second of additional wait on the second settings tap. Hot longest-task medians A 65 / D 75 ms. The original product already had an expensive WebKit hot route:
 
