@@ -2189,7 +2189,7 @@
       var turns = callTranscript(transcript).map(function (item) {
         return { role: item.from === 'me' ? 'user' : 'assistant', type: 'text', text: item.text };
       });
-      var recent = loadRaw(id).slice(-12).concat(turns);
+      var recent = loadRaw(id).filter(onlineStorySource).slice(-12).concat(turns);
       var kindLabel = kind === 'video' ? '视频' : '语音';
       var phaseText = phase === 'opening' ? '用户刚主动拨来这次文字' + kindLabel + '通话，现已接通。先按人设和当前关系自然说一句，不用固定问候。' :
         phase === 'ended' ? '用户刚主动挂断这次文字' + kindLabel + '通话。通话已结束，请在原聊天里按人设发一条自然反应，不要拨回，不用固定台词。' : '';
@@ -2643,6 +2643,14 @@
     var count = Number(aiConfig().memoryCount);
     return Number.isInteger(count) && count > 0 ? count : 40;
   }
+  // Only the model's projection changes. Never remove alternate stories from storage or the date page.
+  function onlineStorySource(m) {
+    if (!m || m.mode !== 'date') return true;
+    var scope = global.__MAO_ACCOUNT_SCOPE__, account = scope && scope.ready ? String(scope.accountId || '') : '';
+    return m.dateStoryMemoryScope !== 'story-only' &&
+      [m.accountId,m.ownerAccountId].every(function(id){return id==null || (!!account && String(id)===account);}) &&
+      [m.privateRoleId,m.ownerRoleId,m.sourceRoleId].every(function(id){return id==null || (current && String(id)===String(current.id));});
+  }
   function buildSystemPrompt(speaker, options) {
     options = options || {};
     var user = options.identity || profile(options.group || null);
@@ -2748,7 +2756,7 @@
         // R21 hides date rows in the visible conversation, but its persona can remember past meetings.
         // They must be marked as PAST, not current online actions or fresh instructions.
         var scope = globalThis.window?.__MAO_ACCOUNT_SCOPE__, account = scope && scope.ready ? String(scope.accountId || '') : '';
-        if (m.deleted || m.recalled || m.isError || m.sendFailed || m.type === 'group_game_private' ||
+        if (m.dateStoryMemoryScope === 'story-only' || m.deleted || m.recalled || m.isError || m.sendFailed || m.type === 'group_game_private' ||
             [m.privateRoleId,m.ownerRoleId,m.sourceRoleId].some(function (id) { return id != null && String(id) !== String(current.id); }) ||
             [m.accountId,m.ownerAccountId].some(function (id) { return id != null && (!account || String(id) !== account); }) ||
             !['user','sent','assistant','received'].includes(m.role)) return;
@@ -4087,6 +4095,7 @@
           return String(message.mid || '') !== String(regenTarget.mid || '');
         });
       }
+      promptHistory = promptHistory.filter(onlineStorySource);
       var receiptTarget = null;
       if (!regenTarget && !options.autoChat && !options.retryMid && conversation.type === 'role') {
         var mostRecentRoleCard = history.slice(-12).reverse().find(function (item) {
