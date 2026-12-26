@@ -265,6 +265,7 @@
     window.MAOMAOFontRuntime = {
         recordBlob: recordBlob,
         recordBytes: recordBytes,
+        refresh: function () { loadActiveFontPreset(); },
         applyUrl: function (url, format) {
             applyFontSource(url, format);
             replaceObjectUrl('');

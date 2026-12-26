@@ -10,11 +10,12 @@ const account = 'MAO-ABCDEFGHIJKL';
 const html = '<!doctype html><html lang="zh"><head><meta charset="utf-8">' +
   '<meta name="mao-account-id" content="' + account + '">' +
   '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
-  '<body><button id="push" type="button">开启通知</button>' +
+  '<body><button id="push" type="button">开启通知</button><button id="local" type="button">本机通知自检</button>' +
   '<script src="/shared/js/cloud-push-client.js"></script>' +
   '<script>document.querySelector("#push").addEventListener("click", function () {' +
   'window.__result = window.MaomaoCloud.enablePush().then(() => "unexpected-success",' +
-  'e => String(e && e.message || e)); });</script></body></html>';
+  'e => String(e && e.message || e)); });' +
+  'document.querySelector("#local").addEventListener("click",function(){window.__localResult=window.MaomaoCloud.showLocalTestNotification().then(value=>({value}),e=>({error:String(e&&e.message||e)}));});</script></body></html>';
 
 const server = createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -37,12 +38,18 @@ const scenarios = [
   { name: 'android-chromium', engine: chromium, ua:
     'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36',
     standalone: false, width: 375, permissionCalls: 1, expected: '通知' },
+  { name: 'android-installed-chromium-sim', engine: chromium, ua:
+    'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36',
+    standalone: true, width: 412, permissionCalls: 1, expected: '通知' },
   { name: 'iphone-webkit-safari', engine: webkit, ua:
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
     standalone: false, width: 390, permissionCalls: 0, expected: 'Safari' },
   { name: 'iphone-webkit-home-screen-sim', engine: webkit, ua:
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
-    standalone: true, width: 390, permissionCalls: 1, expected: '通知' }
+    standalone: true, width: 390, permissionCalls: 1, expected: '通知' },
+  { name: 'ipad-webkit-home-screen-sim', engine: webkit, ua:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/18.2 Safari/605.1.15',
+    standalone: true, width: 768, permissionCalls: 1, expected: '通知', maxTouchPoints: 5 }
 ];
 try {
   for (const scenario of scenarios) {
@@ -55,14 +62,18 @@ try {
         viewport: { width: scenario.width, height: 844 }, isMobile: true,
         hasTouch: true, userAgent: scenario.ua
       });
-      await context.addInitScript(({ standalone }) => {
+      await context.addInitScript(({ standalone,maxTouchPoints }) => {
         window.__permissions = [];
+        window.__notices = [];
         window.__result = null;
+        window.__localResult = null;
+        if(maxTouchPoints)Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:maxTouchPoints});
         Object.defineProperty(navigator, 'standalone', {
           configurable: true, value: standalone
         });
+        const registration={active:{},showNotification(title,options){window.__notices.push({title,options});return Promise.resolve();},getNotifications({tag}){return Promise.resolve(window.__notices.filter(n=>n.options.tag===tag));}};
         Object.defineProperty(navigator, 'serviceWorker', {
-          configurable: true, value: { ready: Promise.resolve({}) }
+          configurable: true, value: { ready: Promise.resolve(registration),register(){return Promise.resolve(registration);} }
         });
         Object.defineProperty(window, 'PushManager', {
           configurable: true, value: function PushManager() {}
@@ -76,7 +87,7 @@ try {
             }
           }
         });
-      }, { standalone: scenario.standalone });
+      }, { standalone: scenario.standalone,maxTouchPoints:scenario.maxTouchPoints||0 });
       const page = await context.newPage();
       const pageErrors = [];
       const privateApiRequests = [];
@@ -95,6 +106,21 @@ try {
       }));
       assert.equal(result.count, scenario.permissionCalls);
       assert.ok(result.value.includes(scenario.expected), 'Unexpected permission gating result');
+      assert.doesNotMatch(result.value,/https?:\/\/|127\.0\.0\.1|mao520\.com/);
+      // Exercise the actual diagnostic client with stubs only; no OS notice or remote push.
+      await page.evaluate(()=>{window.Notification.permission='granted';});
+      await page.locator('#local').click();
+      await page.waitForFunction(()=>window.__localResult!==null);
+      const local=await page.evaluate(async()=>({result:await window.__localResult,notices:window.__notices}));
+      if(scenario.permissionCalls===0){assert.match(local.result.error,/主屏幕/);assert.equal(local.notices.length,0);}
+      else{
+        assert.equal(local.result.value.registered,true);
+        assert.match(local.result.value.message,scenario.standalone?/实际设备为准/:/浏览器可能显示网站来源/);
+        assert.equal(local.notices.length,1);
+        assert.equal(local.notices[0].title,'MAO · 本机通知自检');
+        assert.equal(local.notices[0].options.icon,'/assets/mao-launcher-cat-192.png');
+        assert.deepEqual(local.notices[0].options.data,{kind:'test'});
+      }
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(privateApiRequests, [], 'Denied permission must not enroll device');
       await context.close();
