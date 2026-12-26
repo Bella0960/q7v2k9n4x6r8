@@ -231,17 +231,36 @@ function validateScheduleInput(body) {
  */
 /**
  * Build a privacy-safe notification for an already-persisted chat outbox row.
- * Message text is intentionally omitted so lock-screen previews reveal no chat content.
+ * Only sanitized title/body are in the encrypted transport; cloud-inbox rendering
+ * still requires the current device's independently enabled local preview preference.
  */
 export function safePushPreview(value, limit = 100) {
   if (typeof value !== 'string') return '';
-  const clean = value
-    .replace(/(?:https?:\/\/|www\.)[^\s<>]+/gi, ' ')
-    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|app|dev|cn|me|xyz)(?:\/[^\s]*)?/gi, ' ')
-    .replace(/\bMAO-[A-Z0-9]{12,24}\b/g, ' ')
-    .replace(/[\u0000-\u001F\u007F-\u009F<>\u2028\u2029]+/g, ' ')
-    .replace(/\s+/g, ' ').trim();
-  return Array.from(clean).slice(0, limit).join('');
+  // Detect links in a presentation-equivalent shadow, while keeping the
+  // original Chinese punctuation, emoji and wording outside redacted spans.
+  // Browser/OS attribution is independent of these application-owned fields.
+  var source = value.replace(/[\u0000-\u001F\u007F-\u009F<>\u2028\u2029]+/g, ' ');
+  var shadow = '', offsets = [];
+  for (var i = 0; i < source.length; i += 1) {
+    var ch = source.charAt(i);
+    if (/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/.test(ch)) continue;
+    var code = ch.charCodeAt(0);
+    // Fullwidth ASCII is accepted by common URL/IDN parsing; preserve the
+    // original character unless its matched span must be removed.
+    shadow += code >= 0xFF01 && code <= 0xFF5E ? String.fromCharCode(code - 0xFEE0) : ch;
+    offsets.push(i);
+  }
+  var links = /(?:[a-z][a-z0-9+.-]{1,23}:\/\/|www[.\u3002\uFF61]|(?:mailto|tel|data|javascript|intent|weixin|tg):)[^\s<>]+|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}\b|\b(?:[a-z0-9-]+[.\u3002\uFF61])+(?:[a-z]{2,63}|xn--[a-z0-9-]+)(?::\d{1,5})?(?:[/?#][^\s<>]*)?|\b(?:[0-9]{1,3}[.\u3002\uFF61]){3}[0-9]{1,3}(?::\d{1,5})?(?:[/?#][^\s<>]*)?|\blocalhost(?::\d{1,5})(?:[/?#][^\s<>]*)?|\[[a-f0-9:]*:[a-f0-9:]+\](?::\d{1,5})?(?:[/?#][^\s<>]*)?|(?:[a-z0-9\u4e00-\u9fff-]+\.)+[\u4e00-\u9fff]{2,8}(?:[/?#][^\s<>]*)?|\bMAO-[A-Z0-9]{12,24}\b/gi;
+  var cleaned = '', cursor = 0, match;
+  while ((match = links.exec(shadow)) !== null) {
+    var start = offsets[match.index], end = offsets[match.index + match[0].length - 1] + 1;
+    cleaned += source.slice(cursor, start) + ' ';
+    cursor = end;
+  }
+  cleaned += source.slice(cursor);
+  cleaned = cleaned.replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,' ')
+    .replace(/\s+/g,' ').trim();
+  return Array.from(cleaned).slice(0, limit).join('');
 }
 
 export function buildOutboundPushPayload({

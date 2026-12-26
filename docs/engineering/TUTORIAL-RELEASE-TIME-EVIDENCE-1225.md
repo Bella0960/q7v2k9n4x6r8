@@ -75,3 +75,9 @@ Workbench actual deployment 2026-12-25 23:41:45 UTC, deployment 68804c82-5b4f-4f
 | beta-chat-role-initiatives-1226 | 2026-12-26 08:55 | a355c8e175727e75d9f665db9a63fb730fccdbb1 | 51870667927 | same completed deployment, separate chat playbook |
 
 Mobile performance and role-specific conversation controls deployed at 2026-12-26 00:55:48 UTC (Beijing 08:55). Deployment 694ae9ca-8106-4ffd-b719-8ce910af1a7f, version 1be26a1a-ebf9-4763-9cc4-05b67b7d998c at 100%; origin safety at 00:55:51 UTC. Independent read returned HTTP 200 and the exact sourceCommit above. These notices do not announce any features still queued after that commit.
+
+| beta-chat-covers-role-records-1226 | 2026-12-26 10:15 | 880fc62035d677867d822b39f09e7c9f8663a489 | 51879039146 | passed 51/51; independently read exact origin; 100% Worker rollout |
+| beta-reader-page-modes-1226 | 2026-12-26 10:15 | 880fc62035d677867d822b39f09e7c9f8663a489 | 51879039146 | passed 51/51; independently read exact origin; 100% Worker rollout |
+| beta-date-before-meeting-1226 | 2026-12-26 10:15 | 880fc62035d677867d822b39f09e7c9f8663a489 | 51879039146 | passed 51/51; independently read exact origin; 100% Worker rollout |
+
+Second-batch covers, paper reading modes, date phases, memory/record identity and mobile preset saving deployed at 2026-12-26 02:15:30 UTC (Beijing 10:15). Deployment 48d86b86-be91-4a0f-a16e-3edb17db0f34, version d9d1b04c-813e-4655-99b6-54aa9f5e5d6f at 100%. Gate 51 passed at 02:15:10 UTC; private safety and origin passed at 02:15:33 UTC. Independent HTTP 200 contained the exact sourceCommit above. These notices do not announce the next candidate.
