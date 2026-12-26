@@ -240,6 +240,9 @@ sections[0][5].unshift(["聊天 · 自然追问、来电与时刻","单聊 → �
 sections[0][5].unshift(["聊天与角色记录 · 封面和资料修正","聊天 → 我的 →「我的收藏」或「黑名单」，点页面顶部封面就能换图，两处各自保存。旧的记忆链接如果找不到原角色，不会再打开别人的记忆；角色库里打开或删除生活记录，指向你选中的那条。同一批还修正了手机上重命名 API 预设时，底下的设置页滑走、导致点不到保存的问题。","beta-chat-covers-role-records-1226"]);
 sections[0][5].unshift(["阅读 · 四种翻页怎么选","桌面 → 阅读 → 书架，打开一本书，点正文中间呼出工具栏，再点「阅读设置」→「翻页」。\n想连续往下读就选「上下」，用手指上下滚。想一屏一屏看，选「平滑」看横向滑动，或选「仿真」看纸页翻起；不想看动画选「无」，直接换到下一屏。\n在逐屏模式下，点正文右边缘下一屏、左边缘上一屏。长章先读完本章的下一屏，不会一点就跳过整章；想直接跳章用工具栏的「上一章」「下一章」。换的是读法，不会改书的原文。","beta-reader-page-modes-1226","../library/library.html"]);
 sections[0][5].unshift(["赴约 · 未见面、途中和到达","进入角色单聊，点顶部联系人名字，在聊天模式里选「线下 · 赴约」。只在线上聊过、或只是选了个地点，进去会看到「还未赴约」，输入框是空的，不会替你写见面、地点天气或开场白。没有正在进行的行程时，想主动开始，可以自己写下第一幕。\n如果角色的行程已经开始但还没到，页面会显示「赴约途中」。点「继续赴约行程」回到这一次行程；途中不会把草稿记成已经发生的线下故事。\n确认到达后再进入，同一趟的到达只记一次，刷新不会重复写入。原来的聊天和以前的线下记录都保留。","beta-date-before-meeting-1226","../chat/v21/home.html"]);
+sections[0][5].unshift(["聊天与直播 · 通知和图片","聊天读取图片时，屏幕外的旧图不再一起加载，滚回去仍能看原图。直播间切换或删除角色后，不再沿用上一个角色的事件。MAO 发出的角色通知载荷已检查，不夹带网址；安卓或苹果的系统、浏览器是否另外显示站点来源，还要看真机，不能保证所有设备的通知栏都不显示。","beta-media-notify-live-1226"]);
+sections[0][5].unshift(["美化 · 换头像框 CSS、用回原字体","桌面 → 美化工作台 → 聊天设计 →「头像框与动态气泡」。先选「我的头像框」或「对方头像框」，再选「应用范围」。展开「AI 样式代码」点「查看头像框 CSS」，可以复制 CSS 交给其他 AI，也可以导出 CSS 文件。\n把改好的代码粘贴到文本框，或点「导入文件」选 .css。先看预览，满意再点「应用到聊天」。CSS 只带样式，不包含本机图片；换设备时图片要自己重新选。点「恢复初始样式」不会删除已存的头像框图片。\n要还原字体，去桌面设置 → 05 →「字体管理」，点「恢复初始字体」。原文件、字号和颜色保留；想切回来，点「用回上次字体」。","beta-avatar-frame-css-font-1226","../theme-studio/workbench.html?area=chat"]);
+sections[0][5].unshift(["免费语音 · 用自己的话试听","桌面设置 → 03 语音合成 →「自定义声音」，播放方式选「内置声音 · 免费」。在「内置免费语音包」里选普通话或外语：中文有 10 款男声、2 款女声；日语、韩语、英语各有 5 款男声和 5 款女声。\n首次用外语包，点「查看并同意许可」，展开底部「模型来源与许可」阅读完整条款；同意后点「阅读并确认许可」，说明会收起。再点「下载语音包」，进度完成后才能用。建议用 Wi-Fi 并留出本机空间。\n在「试听文字」里打你想听的句子（例如中文的“你好”，最多 120 个字符），选中对应语言的声线，点「试听」。试听不会自动保存角色绑定。免费内置模式在本机合成，不调用付费接口；如果这台设备不支持、空间不足或下载没完成，先看状态提示，不会自动转成收费声音。","beta-free-audition-text-1226","../settings/settings.html?page=03"]);
 const guideAssignments = {
   "api": [
     "minimax-preview",
@@ -286,6 +289,8 @@ const guideAssignments = {
     "beta-couple-archive-1225"
   ],
   "settings": [
+    "beta-free-audition-text-1226",
+    "beta-avatar-frame-css-font-1226",
     "beta-workbench-candy-glass-reset-1226",
     "beta-local-role-speech-1223",
     "beta-beauty-workbench-1223",
@@ -304,6 +309,8 @@ const guideAssignments = {
   ]
 };
 const guideReleaseSummaries = {
+  "beta-free-audition-text-1226": "语音包下载后，可以输入自己的句子试听普通话、日语、韩语或英语。免费模式在本机合成，外语包许可和试听步骤见设置分类。",
+  "beta-avatar-frame-css-font-1226": "我的头像框和对方头像框可分别交换 CSS；自定义字体也能恢复或用回上次选择。具体操作见设置分类。",
   "beta-reader-page-modes-1226": "阅读支持上下连续、平滑横移、仿真翻页和无动画切换。各模式的入口和逐屏手势见应用分类同名教程。",
   "beta-date-before-meeting-1226": "进入角色的线下赴约时，区分未见面、行程途中与确认到达；刷新不重复记录。本次行程的入口和状态见应用分类同名教程。",
   "beta-chat-role-initiatives-1226": "单聊可以按角色选择自动来电、自然追问和角色动态互动，也能直接查看时刻。三个自动开关默认关闭；操作路径、生成费用及隐私范围见聊天分类的同名教程。",
@@ -334,6 +341,9 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
+  "beta-media-notify-live-1226": "2026-12-26 13:21",
+  "beta-avatar-frame-css-font-1226": "2026-12-26 13:21",
+  "beta-free-audition-text-1226": "2026-12-26 13:21",
   "beta-chat-covers-role-records-1226": "2026-12-26 10:15",
   "beta-reader-page-modes-1226": "2026-12-26 10:15",
   "beta-date-before-meeting-1226": "2026-12-26 10:15",

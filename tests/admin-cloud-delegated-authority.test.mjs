@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createHarness, fullEnv } from './fixtures/admin-cloud-harness.mjs';
 
-function authorityHarness(role = 'super_admin') {
+function authorityHarness(role = 'super_admin', overrides = {}, runtimeSchema = false) {
   const id = role === 'super_admin' ? 'MAO-TESTADMIN000001' : 'MAO-TESTUSER0000001';
   const state = { role, active: true, revoked: false, reachable: true, requests: [] };
   const token = randomBytes(32).toString('base64url');
@@ -53,8 +53,10 @@ function authorityHarness(role = 'super_admin') {
       MAO_IDENTITY_AUTHORITY: binding,
       MAO_IDENTITY_CANONICAL_ADMIN_REQUIRED: 'true',
       // Latest QA restricts all admin endpoints to its pre-approved founder ID.
-      MAO_EXPECTED_FOUNDER_ID: id
-    })
+      MAO_EXPECTED_FOUNDER_ID: id,
+      ...overrides
+    }),
+    runtimeSchema
   });
   return { h, state, id };
 }
@@ -69,6 +71,21 @@ async function login(h) {
   assert.match(cookie, /^MAO_SESSION=[A-Za-z0-9_-]{32,128}$/);
   return { cookie, accountId: result.json.account.id };
 }
+
+test('delegated health: opt-in marketplace requires its selected migrations, not the social block', async () => {
+  const { h } = authorityHarness('super_admin', { MAO_SOCIAL_ENABLED: 'true', MAO_QA_AUTHORITY_WORKER: 'maomao-identity-core', MAO_QA_CREATOR_MARKET_ENABLED: 'true' }, true);
+  const session = await login(h);
+  const health = async () => {
+    const result = await h.admin('/api/admin/cloud/health', session);
+    assert.equal(result.status, 200);
+    return result.json.section.checks.find(check => check.id === 'schema_migrations');
+  };
+  assert.deepEqual((await health()).facts, { applied: 22, expected: 22, pending: [], unknownApplied: 0 });
+  h.exec("DELETE FROM schema_migrations WHERE version = '0024_creator_market_media'");
+  const s = await health();
+  assert.equal(s.state, 'degraded');
+  assert.deepEqual(s.facts.pending, ['0024_creator_market_media']);
+});
 
 test('delegated positive: real super_admin account session reads every read-only cloud route', async () => {
   const { h, state, id } = authorityHarness();

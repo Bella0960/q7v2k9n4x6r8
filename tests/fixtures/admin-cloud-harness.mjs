@@ -9,7 +9,7 @@
  * they never appear in any administrator response.
  */
 import { DatabaseSync } from 'node:sqlite';
-import { applyMigrations } from '../../worker/lib/migrations.js';
+import { applyMigrations, runtimeMigrations } from '../../worker/lib/migrations.js';
 import { createStore } from '../../worker/lib/store.js';
 import { createApp } from '../../worker/lib/app.js';
 
@@ -50,7 +50,7 @@ export function fullEnv(overrides = {}) {
   };
 }
 
-export function createHarness({ env = fullEnv(), start = T0 } = {}) {
+export function createHarness({ env = fullEnv(), start = T0, runtimeSchema = false } = {}) {
   const db = new DatabaseSync(':memory:');
   const exec = (sql, ...params) => db.prepare(sql).all(...params).map(row => ({ ...row }));
   const sentEmails = [];
@@ -66,7 +66,7 @@ export function createHarness({ env = fullEnv(), start = T0 } = {}) {
   };
   const clock = { t: start };
   const now = () => clock.t;
-  applyMigrations(exec, now());
+  applyMigrations(exec, now(), null, runtimeSchema ? runtimeMigrations(runtimeEnv) : undefined);
   const store = createStore(exec);
   const handleApi = createApp({ store, env: runtimeEnv, now });
 

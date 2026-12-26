@@ -7,7 +7,7 @@
  * observed here is reported as `unavailable` with a reason code.
  */
 
-import { MIGRATIONS } from '../../migrations.js';
+import { MIGRATIONS, runtimeMigrations } from '../../migrations.js';
 import { validateConfig } from '../../scheduler-policy.js';
 import { usesDelegatedIdentity } from '../../identity-bridge.js';
 import { createRepository } from '../repository.js';
@@ -101,10 +101,21 @@ export const healthSection = {
 
     checks.push(runCheck('schema_migrations', '数据库迁移', () => {
       const applied = new Set(repo.listMigrationVersions());
-      const expected = MIGRATIONS.map(migration => migration.version);
-      const expectedSet = new Set(expected);
+      // Match the inventory actually selected by the Worker. Known optional
+      // migrations from an earlier configuration remain valid ledger entries.
+      const required = new Set(runtimeMigrations(env).map(migration => migration.version));
+      const known = new Set(MIGRATIONS.map(migration => migration.version));
+      // Social migrations are an atomic release unit even after opting out.
+      const social = ['0018_mao_social_encrypted', '0019_mao_social_push_consent'];
+      if (social.some(version => applied.has(version))) {
+        for (const version of social) required.add(version);
+      }
+      // The media migration depends on the original marketplace tables; the
+      // converse is not required for a historical, disabled marketplace.
+      if (applied.has('0024_creator_market_media')) required.add('0023_creator_market');
+      const expected = [...known].filter(version => required.has(version) || applied.has(version));
       const pending = expected.filter(version => !applied.has(version));
-      const unknownApplied = [...applied].filter(version => !expectedSet.has(version)).length;
+      const unknownApplied = [...applied].filter(version => !known.has(version)).length;
       return {
         state: pending.length === 0 && unknownApplied === 0 ? 'ok' : 'degraded',
         facts: {

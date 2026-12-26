@@ -220,7 +220,9 @@ test('health: invalid scheduler values and a tick limit above the executor cap a
 
 test('health: schema drift (pending or unknown migrations) is "degraded"', async () => {
   const { h, admin } = await setup();
-  const rows = h.exec('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1');
+  // Select an always-required version, not the latest optional marketplace migration.
+  const rows = h.exec("SELECT version FROM schema_migrations WHERE version = '0022_foreign_voice_license'");
+  assert.equal(rows.length, 1);
   h.exec('DELETE FROM schema_migrations WHERE version = ?', rows[0].version);
   let s = (await h.admin(BASE + '/health', admin)).json.section;
   assert.equal(checkOf(s, 'schema_migrations').state, 'degraded');
@@ -233,6 +235,45 @@ test('health: schema drift (pending or unknown migrations) is "degraded"', async
   assert.equal(checkOf(s, 'schema_migrations').facts.unknownApplied, 1);
   assert.equal(checkOf(s, 'schema_migrations').state, 'degraded');
   assert.ok(!JSON.stringify(s).includes('9999_from_a_newer_build'), 'unknown DB-supplied version names are not echoed');
+});
+
+test('health: default runtime inventory and historical optional groups are distinguished', async () => {
+  const { h, admin } = await setup({ runtimeSchema: true });
+  const health = async () => checkOf((await h.admin(BASE + '/health', admin)).json.section, 'schema_migrations');
+  const ledger = await health();
+  assert.equal(ledger.state, 'ok');
+  assert.deepEqual(ledger.facts, { applied: 20, expected: 20, pending: [], unknownApplied: 0 });
+  const put = version => h.exec('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', version, 1);
+  const del = version => h.exec('DELETE FROM schema_migrations WHERE version = ?', version);
+  // Disabled social block is healthy when absent, or when retained in full.
+  put('0018_mao_social_encrypted');
+  let s = await health();
+  assert.equal(s.state, 'degraded');
+  assert.deepEqual(s.facts.pending, ['0019_mao_social_push_consent']);
+  put('0019_mao_social_push_consent');
+  assert.equal((await health()).state, 'ok');
+  del('0018_mao_social_encrypted');
+  assert.deepEqual((await health()).facts.pending, ['0018_mao_social_encrypted']);
+  del('0019_mao_social_push_consent');
+  // Historical marketplace v1 may exist without v2 while disabled.
+  put('0023_creator_market');
+  assert.equal((await health()).state, 'ok');
+  put('0024_creator_market_media');
+  assert.equal((await health()).state, 'ok');
+  del('0023_creator_market');
+  s = await health();
+  assert.equal(s.state, 'degraded');
+  assert.deepEqual(s.facts.pending, ['0023_creator_market']);
+});
+
+test('health: enabled local social runtime requires both atomic migrations', async () => {
+  const { h, admin } = await setup({ runtimeSchema: true, env: fullEnv({ MAO_IDENTITY_MODE: 'local', MAO_SOCIAL_ENABLED: 'true' }) });
+  const health = async () => checkOf((await h.admin(BASE + '/health', admin)).json.section, 'schema_migrations');
+  assert.deepEqual((await health()).facts, { applied: 22, expected: 22, pending: [], unknownApplied: 0 });
+  h.exec("DELETE FROM schema_migrations WHERE version IN ('0018_mao_social_encrypted', '0019_mao_social_push_consent')");
+  const s = await health();
+  assert.equal(s.state, 'degraded');
+  assert.deepEqual(s.facts.pending, ['0018_mao_social_encrypted', '0019_mao_social_push_consent']);
 });
 
 test('health: a failing storage probe is reported as "error" without leaking the exception message, and other sections still answer', async () => {
