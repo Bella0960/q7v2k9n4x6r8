@@ -645,7 +645,7 @@
             throw new Error('角色聊天记录无法读取');
         }
         var history = (historyRead ? historyRead.value : Storage.getChatHistory(contactId)) || [];
-        history = history.filter(function (message) { return message && !isPrivateGroupRecord(message) && (!liveOnly || (liveRecordVisible(message,account,contactId)&&liveSpeaker(message))); });
+        history = history.filter(function (message) { return message && !(message.mode === 'date' && message.dateStoryMemoryScope === 'story-only') && !isPrivateGroupRecord(message) && (!liveOnly || (liveRecordVisible(message,account,contactId)&&liveSpeaker(message))); });
 
         // 世界书和聊天使用同一份经过隐私过滤的会话快照。
         {
