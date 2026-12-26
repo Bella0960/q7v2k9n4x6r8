@@ -171,8 +171,23 @@ try {
     await page.waitForTimeout(300);
     assert.equal(await page.locator('#p-contacts [data-v21-contact]').count(), 2, '删除分组不得删除联系人');
 
-    // P0-02 / P0-03：赴约 Header B、角色档案、侧栏选项真实生效与持久化
-    await page.goto(server.origin + '/chat/date/date.html?id=A&from=chat', { waitUntil: 'domcontentloaded' });
+    // P0-02 / P0-03：线上聊天不是线下赴约。未见面先核验中性状态；
+    // 再从同一角色的已确认到达进入，保留后面的全部 Header B / 侧栏断言。
+    const dateUrl = server.origin + '/chat/date/date.html?id=A&from=chat';
+    const beforeVisit = await page.evaluate(() => localStorage.getItem('chat_history_A'));
+    await page.goto(dateUrl, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.documentElement.dataset.dateVisitPhase === 'not-started');
+    assert.equal((await page.locator('#byMeta').textContent()).trim(), 'NOT STARTED');
+    assert.equal((await page.locator('#weatherDisplay').textContent()).trim(), 'NOT MET');
+    assert.equal(await page.evaluate(() => localStorage.getItem('chat_history_A')), beforeVisit, '未赴约不得添加线下消息');
+    const visitStart = await page.evaluate(() => {
+      const startedAt = Date.now() - 2000;
+      localStorage.setItem('chat_journey_state_A', JSON.stringify({status:'arrived', startedAt, scene:'札幌 / 咖啡馆'}));
+      return startedAt;
+    });
+    await page.goto(dateUrl + '&scene=' + encodeURIComponent('札幌 / 咖啡馆') + '&arrived=1&journey=' + visitStart, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.documentElement.dataset.dateVisitPhase === 'story');
+    assert.equal(await page.evaluate(start => JSON.parse(localStorage.getItem('chat_history_A') || '[]').filter(m => m.arrivalStart === true && String(m.arrivalJourneyId) === String(start)).length, visitStart), 1);
     await page.waitForTimeout(600);
     assert.equal((await page.locator('#byName').textContent()).trim(), '林深');
     assert.equal((await page.locator('#byMeta').textContent()).trim(), 'SAPPORO / CAFE');

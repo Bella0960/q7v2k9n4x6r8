@@ -865,7 +865,7 @@ function saveActiveRoleMutation(mutator) {
     const role = roles.find(function (item) { return String(item.id) === String(currentProfileRoleId); });
     if (!role) return false;
     ensureRoleSocialData(role);
-    mutator(role);
+    if (mutator(role) === false) return false;
     return saveRoles(roles);
 }
 
@@ -1451,27 +1451,41 @@ function deleteNpc(npcId) {
     showAppView('relationshipView');
 }
 
+// Older imported/AI drafts may omit IDs or reuse them. Keep stored records untouched on open;
+// bind each row to its original position and exact snapshot, not an ambiguous ID.
+function lifeRecordRows(events) {
+    return (Array.isArray(events)?events:[]).flatMap(function(item,index){
+        return item&&typeof item==='object'&&!Array.isArray(item)?[{item,index,stamp:JSON.stringify(item)}]:[];
+    });
+}
+function resolveLifeRecord(events,selection) {
+    if(!selection||!Number.isInteger(selection.index)||!Array.isArray(events))return null;
+    const item=events[selection.index];
+    return item&&typeof item==='object'&&!Array.isArray(item)&&JSON.stringify(item)===selection.stamp?item:null;
+}
 function renderLifeView() {
     const role = getActiveProfileRole();
     const list = document.getElementById('lifeEventList');
     if (!role || !list) return;
     ensureRoleSocialData(role);
     document.getElementById('roleLifeLine').value = role.lifeLine || '';
-    const events = role.lifeEvents.slice().sort(function (a, b) {
-        return String(b.date || '').localeCompare(String(a.date || '')) || Number(b.createdAt || 0) - Number(a.createdAt || 0);
+    const events = lifeRecordRows(role.lifeEvents).sort(function (a, b) {
+        return String(b.item.date || '').localeCompare(String(a.item.date || '')) || Number(b.item.createdAt || 0) - Number(a.item.createdAt || 0) || a.index-b.index;
     });
+    const selections=new Map(events.map(function(row){return [String(row.index),row]}));
     const statusLabels = { planned: '计划中', ongoing: '进行中', done: '已发生' };
     if (!events.length) {
         list.innerHTML = '<div class="subpage-empty">还没有生活事件记录。<br>可以把角色正在准备的计划、最近遇到的事情，或和朋友家人的日常写在这里。</div>';
     } else {
-        list.innerHTML = events.map(function (item) {
-            return '<article class="life-event"><button class="life-event-open" type="button" data-life-open="' + escapeHtml(String(item.id)) + '">' +
+        list.innerHTML = events.map(function (row) {
+            const item=row.item;
+            return '<article class="life-event"><button class="life-event-open" type="button" data-life-open="' + String(row.index) + '">' +
                 '<span class="life-event-top"><span class="life-event-title">' + escapeHtml(item.title || '未命名事件') +
                 '</span><span class="life-event-date">' + escapeHtml(item.date || '未设日期') + '</span></span>' +
                 (item.detail ? '<span class="life-event-detail life-event-preview">' + escapeHtml(item.detail) + '</span>' : '') +
                 ((item.people || item.status) ? '<span class="life-event-meta">' + escapeHtml([item.people, statusLabels[item.status] || ''].filter(Boolean).join(' · ')) + '</span>' : '') +
                 '<span class="life-event-read">查看详情 <span aria-hidden="true">›</span></span></button>' +
-                '<button class="life-event-delete" type="button" data-life-delete="' + escapeHtml(String(item.id)) + '">删除记录</button></article>';
+                '<button class="life-event-delete" type="button" data-life-delete="' + String(row.index) + '">删除记录</button></article>';
         }).join('');
     }
     const roleId = String(role.id);
@@ -1480,19 +1494,27 @@ function renderLifeView() {
         if (String(currentProfileRoleId) !== roleId || window.__MAO_ACCOUNT_SCOPE__ !== scope) return;
         const read = event.target.closest ? event.target.closest('[data-life-open]') : null;
         if (read) {
-            currentLifeEventId = read.getAttribute('data-life-open');
-            lifeDetailScope = {roleId, scope, trigger: read};
+            const selection=selections.get(read.getAttribute('data-life-open'));
+            const fresh=getActiveProfileRole();
+            if(!fresh||!resolveLifeRecord(fresh.lifeEvents,selection)){
+                renderLifeView();document.getElementById('lifeSaveStatus').textContent='生活记录已更新，请重新打开。';return;
+            }
+            currentLifeEventId=read.getAttribute('data-life-open');
+            lifeDetailScope = {roleId, scope, trigger: read, selection};
             showAppView('lifeRecordView');
             return;
         }
         const button = event.target.closest ? event.target.closest('[data-life-delete]') : null;
         if (!button || !window.confirm('确定删除这条生活记录？')) return;
-        const id = button.getAttribute('data-life-delete');
+        if (String(currentProfileRoleId) !== roleId || window.__MAO_ACCOUNT_SCOPE__ !== scope) return;
+        const selection=selections.get(button.getAttribute('data-life-delete'));
+        let stale=false;
         const ok = saveActiveRoleMutation(function (target) {
-            target.lifeEvents = (target.lifeEvents || []).filter(function (item) { return String(item.id) !== String(id); });
+            if(!resolveLifeRecord(target.lifeEvents,selection)){stale=true;return false;}
+            target.lifeEvents.splice(selection.index,1);
         });
         if (ok) renderLifeView();
-        else document.getElementById('lifeSaveStatus').textContent = '删除失败，请重试。';
+        else {if(stale)renderLifeView();document.getElementById('lifeSaveStatus').textContent = stale?'生活记录已更新，请重新选择。':'删除失败，请重试。';}
     };
 }
 
@@ -1504,9 +1526,9 @@ function renderLifeRecordView() {
         showAppView('listView'); return;
     }
     ensureRoleSocialData(role);
-    const item = role.lifeEvents.find(function (event) { return String(event.id) === currentLifeEventId; });
+    const item=resolveLifeRecord(role.lifeEvents,lifeDetailScope.selection);
     if (!item) {
-        content.innerHTML = '<div class="subpage-empty">这条生活记录已不存在。</div>';
+        content.innerHTML = '<div class="subpage-empty">这条生活记录已更新或不存在，请返回重新打开。</div>';
         return;
     }
     const statusLabels = {planned:'计划中', ongoing:'进行中', done:'已发生'};
@@ -1522,10 +1544,12 @@ function renderLifeRecordView() {
 function backToLifeView() {
     const valid = lifeDetailScope && lifeDetailScope.roleId === String(currentProfileRoleId) &&
         lifeDetailScope.scope === window.__MAO_ACCOUNT_SCOPE__;
-    const trigger = valid && lifeDetailScope.trigger;
+    const fresh=valid&&getActiveProfileRole();
+    const unchanged=!!fresh&&!!resolveLifeRecord(fresh.lifeEvents,lifeDetailScope.selection);
+    const trigger = unchanged && lifeDetailScope.trigger;
     lifeDetailScope = null;
     currentLifeEventId = '';
-    showAppView(valid ? 'lifeView' : 'listView', valid);
+    showAppView(valid&&fresh ? 'lifeView' : 'listView', unchanged);
     if (trigger && trigger.isConnected) trigger.focus({preventScroll:true});
 }
 
