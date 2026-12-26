@@ -1,0 +1,908 @@
+{
+  "reverseWebkit": {
+    "b3": [
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1120
+      }
+    ],
+    "a3": [
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1703
+      }
+    ],
+    "a4": [
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 874
+      }
+    ],
+    "b4": [
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1305
+      }
+    ]
+  },
+  "snow": {
+    "on1": [
+      {
+        "engine": "chromium",
+        "snow": true,
+        "pass": "first",
+        "list": [
+          2024,
+          2496,
+          0
+        ],
+        "chat": [
+          3353,
+          3919,
+          2678,
+          20
+        ],
+        "later": 42,
+        "hide": "[0,0]",
+        "back": [
+          1053,
+          1239
+        ],
+        "desktop": [
+          542,
+          1114,
+          0
+        ],
+        "settings": [
+          1003,
+          1707,
+          0
+        ]
+      },
+      {
+        "engine": "chromium",
+        "snow": true,
+        "pass": "repeat",
+        "list": [
+          1282,
+          1657,
+          0
+        ],
+        "chat": [
+          2405,
+          2761,
+          1826,
+          23
+        ],
+        "later": 51,
+        "hide": "[0,0]",
+        "back": [
+          1256,
+          1695
+        ],
+        "desktop": [
+          1035,
+          1543,
+          0
+        ],
+        "settings": [
+          1085,
+          1713,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": true,
+        "pass": "first",
+        "list": [
+          1000,
+          1219,
+          0
+        ],
+        "chat": [
+          1403,
+          1473,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          339,
+          441
+        ],
+        "desktop": [
+          1159,
+          3411,
+          0
+        ],
+        "settings": [
+          542,
+          1723,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": true,
+        "pass": "repeat",
+        "list": [
+          280,
+          366,
+          0
+        ],
+        "chat": [
+          1523,
+          1655,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          771,
+          961
+        ],
+        "desktop": [
+          1388,
+          1624,
+          0
+        ],
+        "settings": [
+          507,
+          838,
+          0
+        ]
+      }
+    ],
+    "off1": [
+      {
+        "engine": "chromium",
+        "snow": false,
+        "pass": "first",
+        "list": [
+          2071,
+          2548,
+          0
+        ],
+        "chat": [
+          2973,
+          3193,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          1559,
+          1904
+        ],
+        "desktop": [
+          1587,
+          2411,
+          0
+        ],
+        "settings": [
+          1176,
+          1926,
+          0
+        ]
+      },
+      {
+        "engine": "chromium",
+        "snow": false,
+        "pass": "repeat",
+        "list": [
+          1406,
+          1726,
+          0
+        ],
+        "chat": [
+          2035,
+          2293,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          1070,
+          1388
+        ],
+        "desktop": [
+          1280,
+          1552,
+          0
+        ],
+        "settings": [
+          797,
+          1346,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": false,
+        "pass": "first",
+        "list": [
+          871,
+          1096,
+          0
+        ],
+        "chat": [
+          1692,
+          1773,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          458,
+          528
+        ],
+        "desktop": [
+          1524,
+          2151,
+          0
+        ],
+        "settings": [
+          571,
+          1434,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": false,
+        "pass": "repeat",
+        "list": [
+          555,
+          633,
+          0
+        ],
+        "chat": [
+          1361,
+          1471,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          333,
+          374
+        ],
+        "desktop": [
+          517,
+          617,
+          0
+        ],
+        "settings": [
+          417,
+          836,
+          0
+        ]
+      }
+    ],
+    "off2": [
+      {
+        "engine": "chromium",
+        "snow": false,
+        "pass": "first",
+        "list": [
+          2125,
+          2422,
+          0
+        ],
+        "chat": [
+          3054,
+          3299,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          1830,
+          2162
+        ],
+        "desktop": [
+          1411,
+          2355,
+          0
+        ],
+        "settings": [
+          1462,
+          2196,
+          0
+        ]
+      },
+      {
+        "engine": "chromium",
+        "snow": false,
+        "pass": "repeat",
+        "list": [
+          842,
+          1184,
+          0
+        ],
+        "chat": [
+          1193,
+          1372,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          689,
+          1033
+        ],
+        "desktop": [
+          838,
+          1123,
+          0
+        ],
+        "settings": [
+          1162,
+          1708,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": false,
+        "pass": "first",
+        "list": [
+          861,
+          1105,
+          0
+        ],
+        "chat": [
+          3085,
+          3166,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          289,
+          379
+        ],
+        "desktop": [
+          1528,
+          2586,
+          0
+        ],
+        "settings": [
+          896,
+          1885,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": false,
+        "pass": "repeat",
+        "list": [
+          546,
+          621,
+          0
+        ],
+        "chat": [
+          1032,
+          1153,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          338,
+          417
+        ],
+        "desktop": [
+          550,
+          633,
+          0
+        ],
+        "settings": [
+          274,
+          791,
+          0
+        ]
+      }
+    ],
+    "on2": [
+      {
+        "engine": "chromium",
+        "snow": true,
+        "pass": "first",
+        "list": [
+          2087,
+          2391,
+          0
+        ],
+        "chat": [
+          3199,
+          3726,
+          2754,
+          19
+        ],
+        "later": 45,
+        "hide": "[0,0]",
+        "back": [
+          1131,
+          1532
+        ],
+        "desktop": [
+          641,
+          1408,
+          0
+        ],
+        "settings": [
+          1073,
+          1593,
+          0
+        ]
+      },
+      {
+        "engine": "chromium",
+        "snow": true,
+        "pass": "repeat",
+        "list": [
+          1476,
+          1771,
+          0
+        ],
+        "chat": [
+          2946,
+          3408,
+          2059,
+          28
+        ],
+        "later": 53,
+        "hide": "[0,0]",
+        "back": [
+          1298,
+          1832
+        ],
+        "desktop": [
+          1440,
+          1701,
+          0
+        ],
+        "settings": [
+          845,
+          1402,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": true,
+        "pass": "first",
+        "list": [
+          1415,
+          1493,
+          0
+        ],
+        "chat": [
+          1828,
+          1911,
+          null,
+          0
+        ],
+        "later": 0,
+        "hide": "[0,0]",
+        "back": [
+          297,
+          352
+        ],
+        "desktop": [
+          1031,
+          1551,
+          0
+        ],
+        "settings": [
+          680,
+          1442,
+          0
+        ]
+      },
+      {
+        "engine": "webkit",
+        "snow": true,
+        "pass": "repeat",
+        "list": [
+          397,
+          472,
+          0
+        ],
+        "chat": [
+          855,
+          1005,
+          674,
+          2
+        ],
+        "later": 5,
+        "hide": "[0,0]",
+        "back": [
+          427,
+          570
+        ],
+        "desktop": [
+          792,
+          868,
+          0
+        ],
+        "settings": [
+          381,
+          823,
+          0
+        ]
+      }
+    ]
+  },
+  "isolatedEarlyChat": {
+    "a1": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": false,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": null
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 981
+      }
+    ],
+    "b1": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1624
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1350
+      }
+    ],
+    "b2": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 2568
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1333
+      }
+    ],
+    "a2": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": false,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": null
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1109
+      }
+    ]
+  },
+  "earlyChat": {
+    "a1": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": false,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": null
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1381
+      }
+    ],
+    "b1": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 3114
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 1650
+      }
+    ],
+    "b2": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 3556
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 2574
+      }
+    ],
+    "a2": [
+      {
+        "engine": "chromium",
+        "target": "chat",
+        "entered": false,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": null
+      },
+      {
+        "engine": "webkit",
+        "target": "chat",
+        "entered": true,
+        "hit": "loading",
+        "box": {
+          "x": 140.25,
+          "y": 766,
+          "width": 50,
+          "height": 50
+        },
+        "visible": 3136
+      }
+    ]
+  },
+  "earlySettings": [
+    {
+      "engine": "chromium",
+      "target": "settings",
+      "entered": false,
+      "hit": "loading",
+      "box": {
+        "x": 290.5,
+        "y": 183.5,
+        "width": 83.5,
+        "height": 75.75
+      },
+      "visible": null
+    },
+    {
+      "engine": "chromium",
+      "target": "settings",
+      "entered": true,
+      "hit": "loading",
+      "box": {
+        "x": 290.5,
+        "y": 183.5,
+        "width": 83.5,
+        "height": 75.75
+      },
+      "visible": 2237
+    }
+  ],
+  "candidate": [
+    {
+      "engine": "chromium",
+      "snow": true,
+      "pass": "first",
+      "list": [
+        1706,
+        2250,
+        0
+      ],
+      "chat": [
+        2080,
+        2500,
+        1749,
+        19
+      ],
+      "later": 45,
+      "hide": "[0,0]",
+      "back": [
+        1428,
+        1655
+      ],
+      "desktop": [
+        635,
+        1271,
+        0
+      ],
+      "settings": [
+        990,
+        1480,
+        0
+      ]
+    },
+    {
+      "engine": "webkit",
+      "snow": true,
+      "pass": "first",
+      "list": [
+        1178,
+        1431,
+        0
+      ],
+      "chat": [
+        2027,
+        2117,
+        null,
+        0
+      ],
+      "later": 0,
+      "hide": "[0,0]",
+      "back": [
+        462,
+        535
+      ],
+      "desktop": [
+        1012,
+        1669,
+        0
+      ],
+      "settings": [
+        465,
+        864,
+        0
+      ]
+    }
+  ]
+}
