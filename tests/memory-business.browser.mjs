@@ -106,10 +106,11 @@ try {
  assert.match(await page.innerText('#memList'),/此角色的档案不可用/);
  assert.equal(await page.locator('.avatar-strip [data-role].active').count(),0);
  assert.equal(await page.locator('#turnMemory').isDisabled(),true);
- await click('.mao-index-trigger');assert.match(await page.innerText('#library'),/暂无长期记忆/);
+ await manage();assert.match(await page.innerText('#library'),/暂无长期记忆/);
  assert.doesNotMatch(await page.innerText('#library'),/secret-b|奶茶/);
  assert.equal(await page.locator('#addMemory').isDisabled(),true);
  await click('[data-role=b]');assert.match(await page.innerText('#library'),/secret-b/);
+ assert.deepEqual(await page.locator('.avatar-strip [data-role].active').evaluateAll(nodes=>nodes.map(el=>el.dataset.role)),['b']);
  assert.equal(await page.locator('#addMemory').isDisabled(),false);
  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('chat_memories_a'),localStorage.getItem('chat_memories_b')]),savedBefore);
  assert.equal(calls.length,priorCalls);

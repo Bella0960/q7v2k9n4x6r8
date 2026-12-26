@@ -407,7 +407,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     }
     syncAutomatic();
     for(const [i,r] of Object.values(data.roles).entries()){
-      const a=avatar.cloneNode(true);a.dataset.role=r.id;a.onclick=()=>show(r.id);
+      const a=avatar.cloneNode(true);a.classList.remove('active');a.dataset.role=r.id;a.onclick=()=>show(r.id);
       a.querySelector('.strip-name').textContent=String(i+1).padStart(2,'0')+' / '+r.name.toUpperCase();
       const image=a.querySelector('.strip-avatar');
       image.style.backgroundImage=/^(data:image\/|https:\/\/|blob:)/.test(r.avatar)?'url('+JSON.stringify(r.avatar)+')':'none';
