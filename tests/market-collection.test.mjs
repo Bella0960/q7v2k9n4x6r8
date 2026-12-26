@@ -211,7 +211,7 @@ test('Archive V19 storefront renders one active page theme and no retired list-t
     themes,
     nativeArt:t=>'<div class="product-art theme-art-'+t.id+'"></div>',
     listCard:()=>'<div class="chat-list-theme-grid">独立列表主题</div>',
-    market:{renderWallpapers:()=>''}
+    bubbles:()=>'<section>聊天气泡预设</section>'
   });
   const before=JSON.stringify([...x.disk.entries()]);
   const html=win.MAOMAOStorefront.render('themes');
@@ -312,7 +312,7 @@ test('modal focus survives theme apply and favorite re-render without trapping t
   const refresh=()=>{renderCount++;old.isConnected=false;live.isConnected=true;};
   window.MAOMAOStorefront.init({
     themes:[{id:'wechat',name:'微信',desc:'演示主题'}],nativeArt:()=>'<div class="product-art"></div>',
-    render:refresh,applyTheme:id=>{active=id;refresh();return true;},toast(){},market:{renderWallpapers:()=>''}
+    render:refresh,applyTheme:id=>{active=id;refresh();return true;},toast(){},bubbles:()=>'<section>聊天气泡预设</section>'
   });
   const action=(sf,id)=>({dataset:{sf,id},disabled:false,closest(){return this;}});
   const click=target=>clickHandler({target,preventDefault(){}});

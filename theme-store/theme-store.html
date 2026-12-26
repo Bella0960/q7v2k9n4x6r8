@@ -318,8 +318,8 @@
     var VISUAL_KEY='beauty_visual_presets_v1';
     var DELETED_KEY='beauty_visual_presets_deleted_v1';
     var FONT_DB='maomao-font-presets', FONT_STORE='presets';
-    var categories=['discover','themes','categories','mine','bubbles','widgets','wallpapers','fonts'];
-    var categoryNames={discover:'精选',themes:'主题',bubbles:'聊天气泡',widgets:'小组件',wallpapers:'壁纸',fonts:'字体',mine:'我的主题'};
+    var categories=['discover','themes','categories','mine','bubbles','widgets','fonts'];
+    var categoryNames={discover:'精选',themes:'主题',bubbles:'聊天气泡',widgets:'小组件',fonts:'字体',mine:'我的主题'};
     var currentCategory=new URLSearchParams(location.search).get('category')==='mine'?'mine':'discover';
     var market=window.MAOMAOMarketExpansion;
     var mineFilter='all';
@@ -658,13 +658,10 @@
       if(storefrontHTML!==null)content.innerHTML=storefrontHTML;
       else if(currentCategory==='bubbles')content.innerHTML=renderBubbles();
       else if(currentCategory==='widgets')content.innerHTML=market?market.renderWidgets():'';
-      else if(currentCategory==='wallpapers')content.innerHTML=market?market.renderWallpapers():'';
       else if(currentCategory==='fonts')content.innerHTML=renderFonts();
       else content.innerHTML='<p class="sf-empty">这个分类暂不可用，请返回上一页。</p>';
       if(currentCategory==='discover'||currentCategory==='categories'){var sharedEntry=document.createElement('a'), sharedHint=document.createElement('span');sharedEntry.className='creator-market-entry';sharedEntry.href='creator-market.html';sharedEntry.textContent='创作者资源库';sharedHint.textContent='内测共享作品';sharedEntry.append(sharedHint);content.prepend(sharedEntry);}
-      if(market&&(currentCategory==='wallpapers'||currentCategory==='discover'||currentCategory==='mine'))
-        market.loadWallpaper(function(){if(['wallpapers','discover','mine'].indexOf(currentCategory)>=0)render();});
-      if(currentCategory==='bubbles'){fillScope();var byId=new Map(availableBubblePresets().map(p=>[String(p.id),p.data]));content.querySelectorAll('.mao-market-contour-preview').forEach(el=>{var data=byId.get(el.dataset.contourId);if(!data)return;for(const [side,sel] of [['myBubble','.sample-row.mine .sample-bubble'],['partnerBubble','.sample-row:not(.mine) .sample-bubble']]){var b=el.querySelector(sel);if(b)window.MaoChatLayoutDetails?.paintContourSample(b,data,side);}});}
+      if(currentCategory==='bubbles'||currentCategory==='discover'){fillScope();var byId=new Map(availableBubblePresets().map(p=>[String(p.id),p.data]));content.querySelectorAll('.mao-market-contour-preview').forEach(el=>{var data=byId.get(el.dataset.contourId);if(!data)return;for(const [side,sel] of [['myBubble','.sample-row.mine .sample-bubble'],['partnerBubble','.sample-row:not(.mine) .sample-bubble']]){var b=el.querySelector(sel);if(b)window.MaoChatLayoutDetails?.paintContourSample(b,data,side);}});}
 
       if(currentCategory==='mine'){document.querySelectorAll('[data-filter]').forEach(function(button){button.classList.toggle('active',button.dataset.filter===mineFilter);});renderLocalWorks(content);}
 
@@ -828,7 +825,7 @@
       if(!document.hidden&&!storeAway&&(!event.key||[VISUAL_KEY,DELETED_KEY,'beauty_chat_global_v1','maomao_chat_theme_preset','active_font_preset_id',OWN_KEY,CHAT_LIST_THEME_KEY].indexOf(event.key)>=0))refreshAll();
     });
     document.addEventListener('visibilitychange',function(){if(document.hidden)suspendStore();else refreshAll();});
-    window.MAOMAOStorefront.init({themes:defaultThemes, market:market, render:render,
+    window.MAOMAOStorefront.init({themes:defaultThemes, market:market, render:render, bubbles:renderBubbles,
       navigate:setCategory, applyTheme:applyTheme, toast:toast, scope:function(){return bubbleScopeValue;},
       roles:function(){return readRoles().map(function(role){return {id:String(role.id),name:role.name||''};});},
       using:function(){var box=document.createElement('div');box.innerHTML=renderMine();box.querySelectorAll('.mine-item').forEach(function(item){if(item.querySelector('.mine-status').textContent!=='正在使用')item.remove();});box.querySelector('.mine-filter')?.remove();return box.innerHTML;}, nativeArt:themeArt, listCard:renderChatListCard});
