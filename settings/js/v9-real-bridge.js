@@ -1641,15 +1641,16 @@
       checking.add(which);showPack('checking','正在检查本机语音包…',0,which);
       (async()=>{try{
         if(which==='foreign'&&!(await pack.licenseStatus())){showPack('partial','请先同意页面底部的外语模型许可。',0,which);return;}
-        pack.checkPack(which,v=>{checking.delete(which);if(packStates[which].state!=='checking')return;if(v.installed)showPack('installed',which==='foreign'?'已下载 · 日语、韩语、英语可试听。':'已下载 · 12 款普通话可试听。',100,which);else if(v.unsupported)showPack('unsupported','此设备暂不支持内置语音。',0,which);else showPack('partial',v.chunks?'已缓存 '+v.chunks+' 个模型分块，点下载继续。':'先点下载语音包，下载完成再试听。',0,which);});
+        pack.checkPack(which,v=>{checking.delete(which);if(packStates[which].state!=='checking')return;if(v.installed)showPack('installed',which==='foreign'?'外语资源已缓存 · 首次播放仍需校验并初始化本机引擎。':'12 款普通话资源已缓存 · 首次播放仍需校验并初始化本机引擎。',100,which);else if(v.unsupported)showPack('unsupported','此设备暂不支持内置语音。',0,which);else showPack('partial',v.chunks?'已缓存 '+v.chunks+' 个模型分块，点下载继续。':'先点下载语音包，下载完成再试听。',0,which);});
       }finally{if(packStates[which].state!=='checking')checking.delete(which);}})();
     }
     function mirrorPack(state,message,which){
-      which=which||selectedPack;var current=packStates[which],m=String(message||'').match(/正在下载语音包 (\d+)%/);
-      if(m)showPack('pending',message,Number(m[1]),which);
-      else if(state==='playing'&&current.state==='pending')showPack('partial','当前声线已就绪。可下载完整语音包，或直接试听。',100,which);
-      else if(state==='error'&&current.state==='pending')showPack('error',message||'下载或播放失败，请重试。',current.percent,which);
-      else if(state==='idle'&&current.state==='pending'&&!pack?.isPreparing())showPack('partial','试听已停止，可继续下载语音包。',current.percent,which);
+      which=which||selectedPack;var current=packStates[which],m=String(message||'').match(/正在检查与下载语音包 (\d+)%/);
+      if(m&&current.state!=='installed')showPack('pending',message,Number(m[1]),which);
+      else if(state==='playing'&&current.state==='installed')showPack('installed','资源已下载，当前声线已播放。',100,which);
+      else if(state==='playing'&&current.state==='pending')showPack(which==='foreign'?'installed':'partial',which==='foreign'?'外语资源已下载，当前声线已播放。':'当前声线已播放；可点下载校验完整 12 款声线。',100,which);
+      else if(state==='error'&&(current.state==='pending'||(current.state==='installed'&&/校验失败|下载失败/.test(message||''))))showPack('error',message||'下载或播放失败，请重试。',current.percent,which);
+      else if(state==='idle'&&current.state==='pending'&&!pack?.isPreparing())showPack('partial','试听已停止，已校验的分块会保留。',current.percent,which);
     }
     var favoritesKey='mao_local_role_speech_favorites_v1', recentKey='mao_local_role_speech_recent_v1';
     function savedVoices(key){var v=getJSON(key,[]);return Array.isArray(v)?v:[];}

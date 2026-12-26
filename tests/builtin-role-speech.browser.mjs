@@ -43,7 +43,7 @@ try {
  });
 
  await ctx.addInitScript(()=>{
-   window.voiceProof={starts:[],systemCalls:0,spoken:[]};const workerPost=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...args){if(m?.action==='speak')window.voiceProof.spoken.push(m.text);return workerPost.call(this,m,...args);};
+   window.voiceProof={starts:[],systemCalls:0,spoken:[],packEvents:[]};const workerPost=Worker.prototype.postMessage,observedWorkers=new WeakSet();Worker.prototype.postMessage=function(m,...args){if((m?.action==='prepare'||m?.action==='speak')&&!observedWorkers.has(this)){observedWorkers.add(this);this.addEventListener('message',e=>{if(e.data?.kind)window.voiceProof.packEvents.push({kind:e.data.kind,verified:e.data.verified===true});});}if(m?.action==='speak')window.voiceProof.spoken.push(m.text);return workerPost.call(this,m,...args);};
    const t=new EventTarget();
    Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
      getVoices:()=>[],addEventListener:(...a)=>t.addEventListener(...a),removeEventListener:(...a)=>t.removeEventListener(...a),
@@ -95,10 +95,14 @@ try {
  await p.waitForFunction(()=>document.querySelector('.v9-shadow-host[data-v9-page="03"]').shadowRoot.querySelector('#localRoleSpeech03 [data-pack-download]').textContent.includes('检查已下载'),{},{timeout:150000});
  assert.equal(await p.evaluate(()=>voiceProof.starts.length),0,'explicit download must not synthesize or play');
  assert.equal(packRequests.length,6,'explicit download fetches exactly six verified model chunks');
+ const downloadEvents=await p.evaluate(()=>voiceProof.packEvents);
+ assert.ok(downloadEvents.some(x=>x.kind==='installed'&&x.verified));
+ assert.ok(!downloadEvents.some(x=>['initializing','ready','audio'].includes(x.kind)),'verified download does not initialize an inference session or generate audio');
  assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('a').mode),'off','download must not bind role');
  await panel.locator('[data-audition-text]').fill('你好');
  await panel.locator('[data-action="preview"]').tap();
  await p.waitForFunction(()=>window.voiceProof.starts.length===1,{},{timeout:150000});
+ const firstSpeechEvents=await p.evaluate(()=>voiceProof.packEvents.map(x=>x.kind));assert.ok(firstSpeechEvents.includes('initializing')&&firstSpeechEvents.includes('ready')&&firstSpeechEvents.includes('audio'));
  const female=await p.evaluate(()=>window.voiceProof.starts[0]);assert.equal(await p.evaluate(()=>voiceProof.spoken[0]),'你好','typed audition reaches the actual worker');
  assert.ok(female.finite&&female.rms>0.001&&female.frames>0);assert.ok(Math.abs(female.rate-1.02)<.001);assert.equal(female.brightness,-1);assert.ok(Math.abs(female.volume-.94)<.001);
  await panel.locator('[data-action="preview"]').filter({hasText:'试听'}).waitFor({timeout:30000});

@@ -46,7 +46,7 @@ try {
  });
 
  await ctx.addInitScript(()=>{
-   window.voiceProof={starts:[],systemCalls:0,spoken:[]};const workerPost=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...args){if(m?.action==='speak')window.voiceProof.spoken.push({text:m.text,lang:m.lang,voice:m.voice});return workerPost.call(this,m,...args);};
+   window.voiceProof={starts:[],systemCalls:0,spoken:[],packEvents:[]};const workerPost=Worker.prototype.postMessage,observedWorkers=new WeakSet();Worker.prototype.postMessage=function(m,...args){if((m?.action==='prepare'||m?.action==='speak')&&!observedWorkers.has(this)){observedWorkers.add(this);this.addEventListener('message',e=>{if(e.data?.kind)window.voiceProof.packEvents.push({kind:e.data.kind,verified:e.data.verified===true});});}if(m?.action==='speak')window.voiceProof.spoken.push({text:m.text,lang:m.lang,voice:m.voice});return workerPost.call(this,m,...args);};
    const t=new EventTarget();
    Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
      getVoices:()=>[],addEventListener:(...a)=>t.addEventListener(...a),removeEventListener:(...a)=>t.removeEventListener(...a),
@@ -87,9 +87,11 @@ try {
  const debug=setInterval(async()=>{try{console.log('PACK',await panel.locator('.voice-pack-download').first().innerText({timeout:1000}));}catch{}},5000);debug.unref();
  await p.waitForFunction(()=>document.querySelector('.v9-shadow-host[data-v9-page="03"]').shadowRoot.querySelector('#localRoleSpeech03 [data-pack-download]').textContent.includes('检查已下载'),{},{timeout:180000});
  clearInterval(debug);assert.equal(await p.evaluate(()=>voiceProof.starts.length),0);assert.equal(new Set(packRequests).size,12);assert.equal(packRequests.length,12);
+ const downloadEvents=await p.evaluate(()=>voiceProof.packEvents);assert.ok(downloadEvents.some(x=>x.kind==='installed'&&x.verified));assert.ok(!downloadEvents.some(x=>['initializing','ready','audio'].includes(x.kind)),'download does not initialize four foreign ONNX sessions');
  for(const [index,lang,utterance] of [['23','ja','こんにちは。'],['33','ko','안녕하세요.'],['13','en','Hello there.'],['28','ja','おやすみなさい。']]){
   await field('voice').selectOption(index);await panel.locator('[data-audition-text]').fill(utterance);
   const n=await p.evaluate(()=>voiceProof.starts.length);await panel.locator('[data-action="preview"]').tap();await p.waitForFunction(n=>voiceProof.starts.length===n+1,n,{timeout:90000});
+  const eventKinds=await p.evaluate(()=>voiceProof.packEvents.map(x=>x.kind));assert.ok(eventKinds.includes('initializing')&&eventKinds.includes('ready')&&eventKinds.includes('audio'));
   const v=await p.evaluate(()=>({pcm:voiceProof.starts.at(-1),call:voiceProof.spoken.at(-1)}));assert.ok(v.pcm.finite&&v.pcm.rms>0.001&&v.pcm.frames>0);assert.equal(v.call.lang,lang);assert.equal(v.call.text,utterance);assert.equal(v.call.voice,index==='28'?'F1':'M1');
   await panel.locator('[data-action="preview"]').filter({hasText:'试听'}).waitFor({timeout:30000});
  }
