@@ -517,11 +517,12 @@ test('名片：页面打开后角色 ID 变化不能将名片写入另一会话'
 
 /* ---------- 跨页面写入：失败必须显式反馈，且不留下未保存的内存状态 ---------- */
 
-function loadDateSaveHistory(storage, localStorage = createLocalStorage()) {
+function loadDateSaveHistory(storage, localStorage = createLocalStorage(), storyLife = null) {
   const toasts = [];
   const sandbox = {
     window: { ChatHistoryAtomic: storage },
     historyMutationPending: false,
+    storyLife,
     roleId: 'roleA',
     HISTORY_KEY: 'chat_history_roleA',
     localStorage,
@@ -626,6 +627,31 @@ test('赴约历史：成功写入后必须完整读回同一数组才返回成�
 
   assert.equal(await sandbox.save(candidate, []), true);
   assert.deepEqual(persisted, candidate);
+  assert.deepEqual(sandbox.toasts, []);
+});
+
+test('赴约历史：剧情已结束或归属变化时保持写入保护并回滚', async () => {
+  const original = [{ role: 'assistant', text: '旧内容', time: 1 }];
+  const candidate = original.concat([{ role: 'user', text: '不可保存', time: 2 }]);
+  let writes = 0;
+  const sandbox = loadDateSaveHistory({ replaceIfUnchanged: async () => { writes++; return { ok: true }; } }, createLocalStorage(), {
+    guardedHistory: async () => null
+  });
+  assert.equal(await sandbox.save(candidate, original), false);
+  assert.equal(writes, 0);
+  assert.deepEqual(candidate, original);
+  assert.match(sandbox.toasts[0], /保存失败/);
+});
+
+test('赴约历史：有效剧情通过生命周期守卫调用原子写入', async () => {
+  const candidate = [{ role: 'user', text: '新消息', time: 2 }];
+  let guards = 0, writes = 0;
+  const sandbox = loadDateSaveHistory({ replaceIfUnchanged: async () => { writes++; return { ok: true }; } }, createLocalStorage(), {
+    guardedHistory: async commit => { guards++; return commit(); }
+  });
+  assert.equal(await sandbox.save(candidate, []), true);
+  assert.equal(guards, 1);
+  assert.equal(writes, 1);
   assert.deepEqual(sandbox.toasts, []);
 });
 

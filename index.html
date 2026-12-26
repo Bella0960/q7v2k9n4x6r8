@@ -2073,11 +2073,15 @@
 
       // 1. Touch Events
       var pendingGlassTouchTarget = null;
+      // WebKit can deliver compatibility mouse movement during an active touch.
+      // Keep the two input streams from cancelling or ending each other's drag.
+      var dragTouchActive = false;
       function clearPendingGlassTouch() {
         pendingGlassTouchTarget = null;
         if (!isDragging) document.removeEventListener('touchmove', handleActiveDragTouch);
       }
       document.addEventListener('touchstart', function (e) {
+        dragTouchActive = e.touches.length > 0;
         clearPendingGlassTouch();
         if (e.touches.length !== 1) {
           if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
@@ -2157,6 +2161,7 @@
       }
 
       document.addEventListener('touchend', function (e) {
+        dragTouchActive = e.touches.length > 0;
         clearPendingGlassTouch();
         if (pressTimer) {
           clearTimeout(pressTimer);
@@ -2169,6 +2174,7 @@
       });
 
       document.addEventListener('touchcancel', function () {
+        dragTouchActive = false;
         clearPendingGlassTouch();
         if (pressTimer) {
           clearTimeout(pressTimer);
@@ -2181,6 +2187,7 @@
 
       // Interruption outside the page must not leave a hidden source or a ghost.
       function interruptHomeDrag() {
+        dragTouchActive = false;
         cancelEmptyPress();
         homeActionRequest += 1;
         swipeStart = null;
@@ -2200,7 +2207,7 @@
 
       // 2. Mouse Events
       document.addEventListener('mousedown', function (e) {
-        if (e.button !== 0) return;
+        if (dragTouchActive || e.button !== 0) return;
         var t = e.target.closest('[data-drag]');
         if (!t) return;
         if (e.target.classList.contains('ds-del')) return;
@@ -2223,6 +2230,7 @@
       });
 
       document.addEventListener('mousemove', function (e) {
+        if (dragTouchActive) return;
         if (pressTimer) {
           if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
             clearTimeout(pressTimer);
@@ -2236,6 +2244,7 @@
       });
 
       document.addEventListener('mouseup', function (e) {
+        if (dragTouchActive) return;
         if (pressTimer) {
           clearTimeout(pressTimer);
           pressTimer = null;
