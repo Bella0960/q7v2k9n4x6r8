@@ -1414,6 +1414,62 @@
         return R;
     })();
 
+    // One compatibility boundary for the existing R21 and legacy blacklist keys.
+    // No migration on read; malformed records are never overwritten by a toggle.
+    NS.BlockedRoles = (function () {
+        var legacyKey = 'chat_blocked_ids';
+        function read(key, fallback) {
+            var bytes = global.localStorage.getItem(key);
+            return { bytes: bytes, value: bytes === null ? fallback : JSON.parse(bytes) };
+        }
+        function legacy() {
+            var entry = read(legacyKey, []);
+            if (!Array.isArray(entry.value) || entry.value.some(function(id){return typeof id !== 'string' && typeof id !== 'number';})) throw Error('invalid blacklist');
+            return entry;
+        }
+        function settings(id) {
+            var entry=read('v21_chat_settings_'+String(id), {});
+            if (!entry.value || typeof entry.value !== 'object' || Array.isArray(entry.value)) throw Error('invalid role settings');
+            return entry;
+        }
+        function isBlocked(id) {
+            // Either existing explicit block must be respected.
+            try { if (settings(id).value.blocked === true) return true; } catch (_) {}
+            try { return legacy().value.some(function(value){return String(value) === String(id);}); } catch (_) { return false; }
+        }
+        function list(roles) {
+            var ids=legacy().value.map(String);
+            (roles||[]).forEach(function(role){if(role&&role.id!=null&&settings(role.id).value.blocked===true)ids.push(String(role.id));});
+            return Array.from(new Set(ids));
+        }
+        function set(id, blocked) {
+            id=String(id); if (!id) return false;
+            var scope=global.__MAO_ACCOUNT_SCOPE__, account=scope&&scope.accountId;
+            function owns(){return global.__MAO_ACCOUNT_SCOPE__===scope&&(!scope||(scope.ready&&scope.accountId===account));}
+            if(!owns())return false;
+            var old,oldRole,changes=[],written=[];
+            try {
+                old=legacy(); oldRole=settings(id);
+                var next=old.value.filter(function(value){return String(value)!==id;});
+                if(blocked)next.push(id);
+                if(JSON.stringify(next)!==JSON.stringify(old.value))changes.push({key:legacyKey,before:old.bytes,after:JSON.stringify(next)});
+                if(oldRole.value.blocked!==blocked&&(blocked||oldRole.value.blocked===true))changes.push({key:'v21_chat_settings_'+id,before:oldRole.bytes,after:JSON.stringify(Object.assign({},oldRole.value,{blocked:blocked}))});
+                for(var i=0;i<changes.length;i++){
+                    var change=changes[i];
+                    if(!owns()||global.localStorage.getItem(change.key)!==change.before)throw Error('changed');
+                    global.localStorage.setItem(change.key,change.after);written.push(change);
+                    if(!owns()||global.localStorage.getItem(change.key)!==change.after)throw Error('unverified');
+                }
+                return owns()&&isBlocked(id)===blocked;
+            } catch (_) {
+                // Restore only our own bytes, never overwrite another account or concurrent edit.
+                if(owns())for(var j=written.length-1;j>=0;j--){try{var c=written[j];if(global.localStorage.getItem(c.key)===c.after){if(c.before===null)global.localStorage.removeItem(c.key);else global.localStorage.setItem(c.key,c.before);}}catch(ignored){}}
+                return false;
+            }
+        }
+        return { isBlocked:isBlocked, list:list, set:set };
+    })();
+
     // 启动时安全回收旧版本双份保存的聊天/记忆数据，其他内容不作改动。
     try { NS.compactDuplicateData(); } catch (error) {
         console.warn('[PhoneStorage] storage compaction skipped', error);

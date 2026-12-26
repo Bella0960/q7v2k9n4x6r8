@@ -2651,7 +2651,7 @@
       stickerScope: String(raw.stickerScope || '角色表情'),
       soundMode: String(raw.soundMode || global.localStorage.getItem('chat_sound_mode_' + id) || '跟随全局默认'),
       mute: raw.mute === true,
-      blocked: raw.blocked === true,
+      blocked: raw.blocked === true || !!global.PhoneStorage?.BlockedRoles?.isBlocked(id),
       autoChat: raw.autoChat === true,
       autoCall: typeof raw.autoCall === 'boolean' ? raw.autoCall : global.localStorage.getItem('chat_auto_call_' + id) === 'true',
       callMode: String(raw.callMode || global.localStorage.getItem('chat_call_mode_' + id) || '跟随全局设置'),

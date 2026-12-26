@@ -483,7 +483,6 @@ body.r91-v11-profile .profile-content{position:relative!important;inset:auto!imp
             const panel = document.getElementById('archiveBlocked');
             const rows = document.getElementById('blockedRows');
             const status = panel.querySelector('[role=status]');
-            const key = 'chat_blocked_ids';
             function account() {
                 const scope = window.__MAO_ACCOUNT_SCOPE__;
                 const declared = document.querySelector('meta[name="mao-account-id"]')?.content;
@@ -491,21 +490,17 @@ body.r91-v11-profile .profile-content{position:relative!important;inset:auto!imp
                 if (declared && declared !== scope?.accountId) throw Error('account');
                 return scope?.accountId || '';
             }
-            function readIds() {
-                const ids = JSON.parse(localStorage.getItem(key) ?? '[]');
-                if (!Array.isArray(ids) || ids.some(id => !['string','number'].includes(typeof id))) throw Error('invalid');
-                return ids;
-            }
             function render() {
                 rows.replaceChildren();
                 status.textContent = '';
                 try {
                     const owner = account();
-                    const ids = [...new Set(readIds().map(String))];
-                    if (!ids.length) { status.textContent = '暂无黑名单档案。'; return; }
                     const roles = _storage.result.getCharacters();
-                    if (!roles.ok) throw Error('roles');
-                    const names = new Map(roles.value.filter(role => role?.id != null).map(role => [String(role.id),role.name]));
+                    if (!roles.ok && roles.error?.code !== 'NOT_FOUND') throw Error('roles');
+                    const list = roles.ok ? roles.value : [];
+                    const ids = _storage.BlockedRoles.list(list);
+                    if (!ids.length) { status.textContent = '暂无黑名单档案。'; return; }
+                    const names = new Map(list.filter(role => role?.id != null).map(role => [String(role.id),role.name]));
                     ids.forEach((id,index) => {
                         const name = names.get(id) || id;
                         const button = document.createElement('button');
@@ -520,13 +515,7 @@ body.r91-v11-profile .profile-content{position:relative!important;inset:auto!imp
                                 if (owner !== account()) return panel.close();
                                 if (!confirm('解除 ' + name + ' 的黑名单？')) return;
                                 if (owner !== account()) return panel.close();
-                                const current = readIds();
-                                const next = current.filter(value => String(value) !== id);
-                                if (next.length !== current.length) {
-                                    const raw = JSON.stringify(next);
-                                    localStorage.setItem(key,raw);
-                                    if (localStorage.getItem(key) !== raw) throw Error('verify');
-                                }
+                                if (!_storage.BlockedRoles.set(id,false)) throw Error('verify');
                                 render();
                             } catch (_) { status.textContent = '无法确认已解除拉黑，请重新打开核对。'; }
                         };

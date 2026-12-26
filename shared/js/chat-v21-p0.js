@@ -1154,19 +1154,18 @@
     };
     window.v21R4Danger = function () {
       var active = activeConversation(); if (!active) return;
-      var blocked = r4SettingsRaw(active.id).blocked === true;
+      var blocked = runtime.chatSettings(active.id).blocked;
       showOverlay('<div class="sysheader"><span>MANAGE</span><span>ARCHIVE</span></div>' +
         '<button class="setting-row" onclick="closeOverlay();window.v21R4Confirm(\'拉黑该角色？\',\'拉黑只标记关系状态，不会删除聊天记录。\',\'blockRole\')"><span>拉黑 TA</span><span class="value">' + (blocked ? '[ 已拉黑 ]' : '[ SELECT ]') + '</span></button>' +
         '<button class="setting-row" onclick="closeOverlay();window.v21R4Confirm(\'删除该会话？\',\'将清空当前对话的本地聊天记录；角色资料不会被删除。\',\'deleteChat\')"><span>删除会话</span><span class="value">[ SELECT ]</span></button>' +
         '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>');
     };
     window.v21R4BlockRole = function () {
-      var active = activeConversation(); if (!active) return;
-      var saved = r4SettingsRaw(active.id);
-      saved.blocked = saved.blocked !== true;
-      writeJSON(settingStorageKey(active.id), saved);
-      r4EmitChange(active.id, 'blocked', saved.blocked);
-      toast(saved.blocked ? '已拉黑（聊天记录保留）' : '已取消拉黑');
+      var active = activeConversation(); if (!active || active.type !== 'role') return;
+      var target = !runtime.chatSettings(active.id).blocked;
+      if (!window.PhoneStorage?.BlockedRoles?.set(active.id,target)) { toast('黑名单保存失败，请重试'); return; }
+      r4EmitChange(active.id, 'blocked', target);
+      toast(target ? '已拉黑（聊天记录保留）' : '已取消拉黑');
     };
     window.v21R4DeleteChat = function () {
       var active = activeConversation(); if (!active) return;
