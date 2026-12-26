@@ -46,6 +46,8 @@ function showToast(msg) {
         resolvedBg = 'rgba(' + r + ',' + g + ',' + b + ',' + opacity + ')';
       }
     }
+    if (style || customBg || Number.isFinite(opacity)) root.setAttribute('data-mao-icon-finish', '');
+    else root.removeAttribute('data-mao-icon-finish');
     root.style.setProperty('--icon-bg', resolvedBg);
     // 模糊：毛玻璃开 blur，纯净关掉（此前 CSS 写死 none，毛玻璃一直不生效）
     root.style.setProperty('--icon-blur', isClean ? 'none' : 'blur(14px)');

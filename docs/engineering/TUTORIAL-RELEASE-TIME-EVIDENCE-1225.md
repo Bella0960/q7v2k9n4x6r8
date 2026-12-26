@@ -92,3 +92,9 @@ Third batch actually served from 2026-12-26 05:21:53 UTC (Beijing 13:21:53), dep
 | beta-inspect-visible-records-1226 | 2026-12-26 18:41 | 4489f10bf67d3d1c76d91ba0028d770c038551af | 51932337842 | same independently verified live release |
 
 Fourth batch served at 2026-12-26 10:41:18 UTC (Beijing 18:41:18); deployment 95d14e30-ad18-4c28-b56a-5da60717a0e7, version cedd534a-80d0-4c83-ab17-d73c251ef682 at 100%. Job 160564022945 completed the original gates and the origin check at 10:41:20 UTC. Independent anonymous GET on the approved origin returned HTTP 200 with the exact sourceCommit above; the same origin served SW337 (HTTP 200). The guide uses the published closed-cohort resource library, not a future storefront design; no public opening, test content, real member changes, or later-batch release is asserted.
+
+| beta-chat-thought-rhythm-1226 | 2026-12-26 20:05 | 175d7ad0b5241a32b73d7ccfc17d6e6320dc0f8e | 51941449203 | 51/51 passed; actual origin and cache confirmed |
+| beta-bubble-all-restore-1226 | 2026-12-26 20:05 | 175d7ad0b5241a32b73d7ccfc17d6e6320dc0f8e | 51941449203 | 51/51 passed; actual origin and cache confirmed |
+| beta-chat-view-controls-1226 | 2026-12-26 20:05 | 175d7ad0b5241a32b73d7ccfc17d6e6320dc0f8e | 51941449203 | 51/51 passed; actual origin and cache confirmed |
+
+Fifth batch actually deployed at 2026-12-26 12:05:36 UTC (Beijing 20:05:36). Deployment ecd71d99-9e0b-401c-a695-c9feda970317, version 984e7f5e-fddb-4454-a2f7-62f2b4bfa70f at 100%. Run 51941449203 / job 160592806323 successfully completed all 51 gates (gate 49: 1620.479 s); origin check passed 12:05:45 UTC. An independent anonymous GET of the approved origin returned 200 with the exact sourceCommit shown above and 200 for the actual SW338. The guide describes only the published fifth snapshot, not the later voice, scene, desktop, or lock-screen candidates. No private user data or QA URL is included.

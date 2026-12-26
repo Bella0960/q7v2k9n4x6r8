@@ -1668,7 +1668,7 @@
       }finally{if(packStates[which].state!=='checking')checking.delete(which);}})();
     }
     function mirrorPack(state,message,which){
-      which=which||selectedPack;var current=packStates[which],m=String(message||'').match(/正在检查与下载语音包 (\d+)%/);
+      which=which||selectedPack;var current=packStates[which],m=String(message||'').match(/正在(?:检查与下载语音包|检查语音包|读取校验本机语音资源|下载缺失的语音资源) (\d+)%/);
       if(m&&current.state!=='installed')showPack('pending',message,Number(m[1]),which);
       else if(state==='playing'&&current.state==='installed')showPack('installed','资源已下载，当前声线已播放。',100,which);
       else if(state==='playing'&&current.state==='pending')showPack(which==='foreign'?'installed':'partial',which==='foreign'?'外语资源已下载，当前声线已播放。':'当前声线已播放；可点下载校验完整 12 款声线。',100,which);
@@ -1757,7 +1757,7 @@
       refreshPack();
       if(document.hidden||panel?.inert||!details.classList.contains('active')){
         if(unsubscribe){unsubscribe();unsubscribe=null;}
-        if(!document.hidden&&(service.isActive(anchor)||service.isActive(catalog)))service.stop();
+        if(!document.hidden){if(panel?.inert)service.stop(true);else if(service.isActive(anchor)||service.isActive(catalog))service.stop();}
         return;
       }
       if(!unsubscribe){refreshRoles();readRole();unsubscribe=service.listen(()=>{refreshVoices();if(catalog)showCatalog();});}
@@ -1771,7 +1771,7 @@
     voice.addEventListener('change',()=>{var v=list[Number(voice.value)-1];if(v&&mode.value==='builtin')choosePack(pack.packFor(v.voiceURI));});
     role.addEventListener('change',()=>{if(service.isActive(anchor))service.stop();readRole();status.textContent='';});
     mode.addEventListener('change',()=>{
-      if(service.isActive(anchor))service.stop();var from=previousMode;previousMode=mode.value;syncTuning();
+      if(mode.value!=='builtin')service.stop(true);else if(service.isActive(anchor))service.stop();var from=previousMode;previousMode=mode.value;syncTuning();
       if(mode.value==='builtin'&&from==='off'&&Number(field('rate').value)===1)applyPreset('natural');
       list=[];voice.value='0';storedVoice=null;refreshVoices();
       if(mode.value==='builtin'){var recommended=list.findIndex(v=>v.recommended);if(recommended>=0){voice.value=String(recommended+1);choosePack('chinese');}}
@@ -1856,7 +1856,7 @@
         var text = inputValue(root,'previewText').trim();
         if (!text || !global.MaomaoTTS) return toast(root,text ? '语音服务不可用' : '请输入试听文字');
         if (!global.MaomaoTTS.isConfigured(selected)) return toast(root,'请先保存 MiniMax API Key 并开启语音合成');
-        global.MaoRoleSpeech?.stop();
+        global.MaoRoleSpeech?.stop(true);
         btn.disabled = true;
         var shown = false;
         function previewFailed(error) {
