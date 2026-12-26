@@ -33,6 +33,22 @@ try{
  await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_bucket_fixture-role')||'[]').some(x=>x.text==='角色A真实心愿'));
  await b.locator('.todo-item',{hasText:'角色A真实心愿'}).tap();await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_bucket_fixture-role')||'[]').some(x=>x.text==='角色A真实心愿'&&x.done));
  const archive=b.locator('.couple-archive-tools');
+ const anniversaryRow=archive.locator(':scope > .archive-record');
+ await anniversaryRow.scrollIntoViewIfNeeded();
+ assert.equal(await anniversaryRow.count(),1);
+ assert.equal(await anniversaryRow.textContent(),'纪念日 / 尚未设置');
+ const typography=await anniversaryRow.evaluate(row=>{
+   const name=document.querySelector('#drawer .log-item[data-adapter-log="1"] .log-name');
+   const style=el=>{const s=getComputedStyle(el);return Object.fromEntries(['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','color'].map(k=>[k,s[k]]));};
+   const spacing=el=>{const s=getComputedStyle(el);return [s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft];};
+   return {actual:style(row),original:style(name),padding:spacing(row),originalPadding:spacing(name.closest('.log-item')),border:getComputedStyle(row).borderTopWidth};
+ });
+ assert.deepEqual(typography.actual,typography.original,'anniversary typography must match original drawer archive rows');
+ assert.equal(typography.actual.fontSize,'13px');assert.equal(typography.actual.fontWeight,'400');assert.equal(typography.actual.letterSpacing,'1px');
+ assert.match(typography.actual.fontFamily,/Songti SC/);
+ assert.deepEqual(typography.padding,typography.originalPadding);assert.deepEqual(typography.padding,['16px','0px','16px','0px']);
+ assert.equal(typography.border,'0px','no duplicate border after the archive sections');
+ console.log('PASS anniversary row uses original archive typography and spacing');
  await archive.locator('[data-archive-kind=moments] summary').tap();await archive.getByLabel('记录值得记住的事').fill('合成回忆A');await archive.getByText('[ SAVE MEMORY ]',{exact:true}).tap();
  await b.waitForFunction(()=>JSON.parse(localStorage.getItem('maoer_couple_moments_fixture-role')||'[]').some(x=>x.text==='合成回忆A'));
  await archive.locator('[data-archive-kind=whispers] summary').tap();await archive.getByLabel('我的悄悄话（本地记录，不发聊天）').fill('合成悄悄话A');await archive.getByText('[ SAVE WHISPER ]',{exact:true}).tap();

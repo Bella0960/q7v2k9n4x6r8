@@ -534,7 +534,7 @@
     }
     function renderBubbles(){
       var presets=availableBubblePresets(),scopeSelect='<div class="scope-row"><label for="bubbleScope">应用范围</label><select id="bubbleScope" class="scope-select"><option value="global">全部聊天 · 全局</option></select></div>';
-      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>气泡与语音样式独立换装；不改变原聊天页面</p></div>'+scopeSelect+'<div class="helper-row"><p>只还原当前应用范围；收藏和预设不删除。</p><button class="text-link" data-action="bubble-reset-initial" type="button">恢复初始气泡</button></div>';
+      var html='<div class="section-head"><div><h3>聊天气泡预设</h3></div><p>气泡与语音样式独立换装；不改变原聊天页面</p></div>'+scopeSelect+'<div class="helper-row"><p>选「全部聊天」将同时恢复所有角色和群聊；收藏和预设不删除。</p><button class="text-link" data-action="bubble-reset-initial" type="button">恢复初始气泡</button></div>';
       if(!presets.length){
         html+='<div class="empty-state"><strong>这里还没有气泡预设</strong><p>在聊天美化里调好气泡样式，保存为预设后，就会自动出现在这里。</p><button class="action-btn" type="button" data-action="open-beauty">去创建气泡预设</button></div>';
       }else{
@@ -685,6 +685,7 @@
       var scope=bubbleScopeValue,target=bubbleScope(scope);
       if(scope!=='global'&&!readRoles().some(function(r){return String(r.id)===scope;})){toast('角色不存在，请重新选择');return;}
       var active=isBubblePresetActive(preset,scope);
+      if(active&&target.type==='global')return resetMarketBubble();
       if(marketTransitionNeeded(target,!active)){
         pinkBusy=true;try{
           var a=pinkAccount(),api=await loadPinkDependencies();assertPinkAccount(a);
@@ -705,8 +706,13 @@
     }
     async function resetMarketBubble(){
       if(pinkBusy)return;var t=bubbleScope(bubbleScopeValue),a=window.__MAO_ACCOUNT_SCOPE__;
-      if(!confirm(t.type==='global'?'恢复初始气泡？保留所有收藏和预设。':'恢复当前角色跟随全局？保留所有收藏和预设。'))return;
-      pinkBusy=true;try{var mark=pinkMarker(t);if(mark&&mark.mode==='pink'){var api=await loadPinkDependencies();assertPinkAccount(a);var stopped=await api.stopMarketBuiltin(t.type,t.id);assertPinkAccount(a);if(!stopped.ok)throw Error(stopped.error);}
+      if(!confirm(t.type==='global'?'将当前账号所有角色和群聊恢复初始气泡？保留所有收藏和预设。':'恢复当前角色跟随全局？保留所有收藏和预设。'))return;
+      pinkBusy=true;try{
+        if(t.type==='global'){
+          var r=await MaoBubbleStyle.restoreAllInitial(loadPinkDependencies,()=>bubbleScopeValue==='global'&&window.__MAO_ACCOUNT_SCOPE__===a);
+          if(!r.ok)throw Error(r.error);toast(r.warning||'全部聊天已恢复初始气泡，作品保留');render();return;
+        }
+        var mark=pinkMarker(t);if(mark&&mark.mode==='pink'){var api=await loadPinkDependencies();assertPinkAccount(a);var stopped=await api.stopMarketBuiltin(t.type,t.id);assertPinkAccount(a);if(!stopped.ok)throw Error(stopped.error);}
         if(!MaoBubbleStyle.restoreInitial(t.type,t.id))throw Error('恢复失败，原数据保留');
         toast(t.type==='global'?'已恢复初始气泡，预设保留':'已恢复跟随全局，预设保留');render();
       }catch(e){toast(e.message||'气泡恢复未完成');}finally{pinkBusy=false;}
