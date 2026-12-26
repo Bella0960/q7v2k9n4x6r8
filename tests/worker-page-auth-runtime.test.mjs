@@ -88,6 +88,11 @@ test('anonymous private app and admin HTML both redirect before assets are serve
   assert.equal(calls.auth.length, 4);
 });
 
+test('new launch document is private and never bypasses the actual account/invitation check',async()=>{
+ const {env,calls}=makeEnv();const r=await worker.fetch(req('/launch.html'),env);
+ assert.equal(r.status,302);assert.equal(new URL(r.headers.get('location')).pathname,'/account/index.html');assert.equal(calls.assets.length,0);
+ const signed=makeEnv(active());const ok=await worker.fetch(req('/launch.html'),signed.env);assert.equal(ok.status,200);const body=await ok.text();assert.match(body,/meta name="mao-account-id"/);assert.match(ok.headers.get('cache-control'),/private/);
+});
 test('only public account entry is readable without an account session', async () => {
   const { env, calls } = makeEnv();
   for (const path of ['/account/index.html', '/account/bootstrap.html']) {
