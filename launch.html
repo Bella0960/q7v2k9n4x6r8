@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#FFFFFF"><title>MAO</title>
+<style>html,body{margin:0;background:#fff;color-scheme:light}</style>
+<script defer src="shared/js/wallpaper-store.js?v=20261026v2"></script></head><body>
+    <!-- A visual cover inside the authorized document, not an identity or device lock. -->
+    <style>
+      @font-face{font-family:MaoLocalClock;src:local("Helvetica Neue UltraLight"),local("Roboto Thin"),local("Roboto Light"),local("Open Sans Light");font-weight:200;font-style:normal}
+      #maoLaunchFace:not([open]){display:none!important}
+      #maoLaunchFace{position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100vh;height:100dvh;
+        box-sizing:border-box;overflow:hidden;background:#fff;color:#858589;touch-action:none;overscroll-behavior:contain;color-scheme:light;
+        font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Roboto,Arial,sans-serif;text-align:center}
+      #maoLaunchFace::backdrop{background:#fff}
+      #maoLaunchFace .ml-paper{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;user-select:none;pointer-events:none}
+      #maoLaunchFace .ml-paper:not([src]){display:none}
+      #maoLaunchFace .ml-top:focus{outline:0}#maoLaunchFace .ml-top{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + clamp(62px,10.2vh,117px))}
+      #maoLaunchFace .ml-date{display:block;color:#77777b;font-size:clamp(17px,4.55vw,23px);line-height:1.4;font-weight:500;letter-spacing:.015em}
+      #maoLaunchFace .ml-time{display:block;margin-top:2px;color:#848488;font-size:clamp(80px,23.3vw,123px);line-height:1.06;font-family:MaoLocalClock,-apple-system,BlinkMacSystemFont,Roboto,sans-serif;font-weight:200;letter-spacing:-.013em;font-variant-numeric:tabular-nums}
+      #maoLaunchFace .ml-enter{position:absolute;left:50%;bottom:calc(max(17px,3.1vh) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
+        display:block;min-height:48px;min-width:112px;padding:9px 16px;color:#77777b;background:transparent;border:0;border-radius:0;box-shadow:none;
+        font:400 14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Roboto,Arial,sans-serif;letter-spacing:.06em;cursor:pointer}
+      #maoLaunchFace .ml-enter:focus-visible{outline:1px solid #8c8c90;outline-offset:1px}
+      #maoLaunchFace[data-picture] .ml-date,#maoLaunchFace[data-picture] .ml-time,#maoLaunchFace[data-picture] .ml-enter{color:#fff;text-shadow:0 1px 5px #000a,0 0 16px #0006}
+    </style>
+    <dialog id="maoLaunchFace" aria-label="启动页" aria-describedby="maoLaunchHint">
+      <img class="ml-paper" alt="" draggable="false"><div class="ml-top" tabindex="-1" autofocus><time class="ml-date"></time><time class="ml-time"></time></div>
+      <button type="button" class="ml-enter" id="maoLaunchHint" aria-label="进入桌面">滑动进入</button>
+    </dialog>
+    <script>
+    (function(){
+      'use strict';
+      var face=document.getElementById('maoLaunchFace'),scope=window.__MAO_ACCOUNT_SCOPE__,meta=document.querySelector('meta[name="mao-account-id"]');
+      // The Worker/auth shell is authoritative. A query parameter never grants access.
+      var key='mao_launch_seen_v1:'+String(scope&&scope.accountId||'');
+      // Actual signed entry is served by the same Worker as the desktop. A missing/changed identity never grants access.
+      if(!meta||!scope||!scope.ready||scope.accountId!==meta.content||!/^MAO-[A-Z0-9]{12,24}$/.test(scope.accountId)){location.replace('./account/index.html');return;}
+      if(window.top!==window||!face||!face.showModal){location.replace('./index.html');return;}
+      var button=face.querySelector('button'),dt=face.querySelector('.ml-date'),tm=face.querySelector('.ml-time'),pic=face.querySelector('.ml-paper');
+      var timer=0,down=null,off=[],closed=false,label=new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric'}),weekday=new Intl.DateTimeFormat('zh-CN',{weekday:'long'});
+      function owned(){return window.__MAO_ACCOUNT_SCOPE__===scope&&scope.ready&&scope.accountId===meta.content;}
+      function listen(n,k,fn,opts){n.addEventListener(k,fn,opts);off.push(function(){n.removeEventListener(k,fn,opts);});}
+      function tick(){clearTimeout(timer);timer=0;if(closed)return;if(!owned()){exit();return;}if(document.hidden)return;
+        var d=new Date(),pad=function(n){return ('0'+n).slice(-2);},time=pad(d.getHours())+':'+pad(d.getMinutes());
+        dt.textContent=label.format(d)+' '+weekday.format(d);dt.dateTime=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());tm.textContent=time;tm.dateTime=time;
+        timer=setTimeout(tick,60000-(d.getSeconds()*1000+d.getMilliseconds())+12);}
+      function exit(){if(closed)return;closed=true;clearTimeout(timer);down=null;off.splice(0).forEach(function(f){f();});
+        if(face.open)face.close();pic.removeAttribute('src');face.removeAttribute('data-picture');
+        if(owned()){try{sessionStorage.setItem(key,'1');}catch(_){}location.replace('./index.html');}else location.replace('./account/index.html');
+      }
+      try{face.showModal();}catch(_){return;}tick();
+      listen(button,'click',exit);listen(face,'keydown',function(e){if(e.target!==button&&(e.key==='Enter'||e.key===' ')){e.preventDefault();exit();}});listen(face,'cancel',function(e){e.preventDefault();exit();});listen(face,'close',exit);
+      function start(x,y,id){down={x:x,y:y,id:id};}
+      function finish(x,y,id){if(down&&down.id===id&&Math.hypot(x-down.x,y-down.y)>=40){exit();}down=null;}
+      if('PointerEvent' in window){
+        listen(face,'pointerdown',function(e){if(!e.isPrimary){down=null;return;}if(e.button===0){start(e.clientX,e.clientY,e.pointerId);if(!button.contains(e.target)){try{face.setPointerCapture(e.pointerId);}catch(_){}}}});
+        listen(face,'pointerup',function(e){finish(e.clientX,e.clientY,e.pointerId);});listen(face,'pointercancel',function(){down=null;});
+      }else{
+        listen(face,'touchstart',function(e){if(e.touches.length===1){var t=e.touches[0];start(t.clientX,t.clientY,t.identifier);}else down=null;},{passive:true});
+        listen(face,'touchend',function(e){var t=e.changedTouches[0];if(t)finish(t.clientX,t.clientY,t.identifier);},{passive:true});listen(face,'touchcancel',function(){down=null;});
+      }
+      listen(document,'visibilitychange',tick);listen(window,'pagehide',function(e){closed=true;clearTimeout(timer);down=null;off.splice(0).forEach(function(f){f();});if(e.persisted)window.addEventListener('pageshow',function(){location.replace('./index.html');},{once:true});});
+      // Optional, member-scoped local asset; never delay entry for a DB result.
+      function paintPicture(){var images=window.MAOMAOWallpaperStore;if(!closed&&images&&images.readLockPicture)images.readLockPicture().then(function(url){if(url&&!closed&&owned()){pic.src=url;face.setAttribute('data-picture','');}}).catch(function(){});}
+      if(document.readyState==='loading')listen(document,'DOMContentLoaded',paintPicture);else paintPicture();
+    })();
+    </script>
+</body></html>

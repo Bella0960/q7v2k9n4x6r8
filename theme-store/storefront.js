@@ -60,7 +60,7 @@ function discover(){
 const categories=[
  ['整套主题',[['themes','完整主题','聊天外观与适配范围']]],
  ['聊天档案',[['studio','美化工作台','在同一个工作台制作和保存作品'],['bubbles','聊天气泡','预设应用与恢复原稿']]],
- ['桌面美化',[['appearance','桌面美化','桌面外观与照片上传'],['widgets','小组件','时钟、照片墙、待办等 12 项'],['icons','图标','单个图标与整套图标预设']]],
+ ['桌面美化',[['appearance','桌面美化','桌面外观与照片上传'],['lock-picture','锁屏壁纸','只更换启动页的图片'],['widgets','小组件','时钟、照片墙、待办等 12 项'],['icons','图标','单个图标与整套图标预设']]],
  ['文字与字体',[['fonts','字体','系统、文件及链接字体']]]
 ];
 function categoryView(){return heading('分类','从整体到细节，分别搭配')+categories.map(([name,items])=>'<section class="sf-category"><h3>'+name+'</h3>'+items.map(([id,label,sub])=>button('<span><strong>'+label+'</strong><small>'+sub+'</small></span>','category',id,'sf-category-row')).join('')+'</section>').join('');}
@@ -184,7 +184,33 @@ function askBubbleTarget(encoded,item){
   const radios='<div class="sf-scopes">'+[...opts.values()].map(o=>'<label><input type="radio" name="bubble-target" value="'+e(o.scope)+'"'+(o.checked?' checked':'')+'> '+e(o.label)+'</label>').join('')+'</div>';
   modal('确认气泡应用位置','<p class="sf-caption">这套气泡来自「'+e(roleName(source))+'」。请选择写入位置；未勾选的其他范围保持不变。</p>'+radios+'<footer>'+button('取消','close')+button('确认应用','confirm-outfit-apply',encoded,'sf-button primary')+'</footer>');
 }
-async function imageData(file){if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('请选择 PNG、JPEG 或 WebP 图片');if(file.size>20*1024*1024)throw Error('请选择小于 20MB 的图片');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,1600/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.9);}finally{URL.revokeObjectURL(url);}}
+// Existing local media conversion, one private picker, no automatic application.
+function openLockPicture(){
+ const store=global.MAOMAOWallpaperStore,owner=global.__MAO_ACCOUNT_SCOPE__;
+ modal('锁屏壁纸','<p class="sf-caption">只在本机此账号的启动页显示，不改变桌面或公开作品。</p><div id="sfLockPreview" class="sf-caption"></div><label class="sf-field">选择本机图片<input id="sfLockFile" type="file" accept="image/png,image/jpeg,image/webp" disabled></label><p class="sf-caption">PNG、JPEG 或 WebP，最大 8 MB。</p><footer><button type="button" id="sfLockClear" class="sf-button" disabled>恢复纯白</button><button type="button" id="sfLockSave" class="sf-button primary" disabled>保存</button></footer>');
+ const host=overlay,slot=host.querySelector('#sfLockPreview'),file=host.querySelector('#sfLockFile'),clear=host.querySelector('#sfLockClear'),save=host.querySelector('#sfLockSave'),err=host.querySelector('.sf-error');
+ let saved='',draft='',epoch=0,busy=false,ready=false;
+ const live=()=>host===overlay&&host.isConnected&&global.__MAO_ACCOUNT_SCOPE__===owner&&owner?.ready&&owner.accountId===document.querySelector('meta[name="mao-account-id"]')?.content;
+ const draw=()=>{slot.replaceChildren();if(!draft){slot.textContent='纯白';}else{const img=document.createElement('img');img.src=draft;img.alt='待保存的锁屏图片';img.className='sf-image';img.style.maxHeight='24vh';img.style.objectFit='contain';slot.append(img);}file.disabled=!ready||busy;clear.disabled=!ready||busy||!draft;save.disabled=!ready||busy||draft===saved;};
+ if(!store?.readLockPicture||!store?.saveLockPicture||!live()){err.textContent='当前账号或本机存储未就绪';return;}
+ store.readLockPicture().then(v=>{if(live()){saved=draft=v;ready=true;draw();}}).catch(()=>{if(live())err.textContent='无法读取原锁屏，本次未更改';});
+ file.addEventListener('change',async()=>{const f=file.files?.[0];if(!f||!ready||busy||!live())return;
+   const token=++epoch;busy=true;draw();err.textContent='';
+   try{if(f.size>8*1024*1024||f.size<12)throw Error('请选择 8 MB 以内的有效图片');
+    const a=new Uint8Array(await f.slice(0,12).arrayBuffer()),text=(i,n)=>String.fromCharCode(...a.slice(i,i+n));
+    const mime=a[0]===137&&text(1,3)==='PNG'?'image/png':a[0]===255&&a[1]===216&&a[2]===255?'image/jpeg':text(0,4)==='RIFF'&&text(8,4)==='WEBP'?'image/webp':'';
+    if(!mime||mime!==f.type)throw Error('图片格式不匹配');
+    const value=await imageData(f,true);if(value.length>2*1024*1024)throw Error('处理后的图片仍过大，请选择较小的图片');
+    if(live()&&epoch===token)draft=value;
+   }catch(e){if(live())err.textContent=e.message||'图片无法读取';}finally{if(live()&&epoch===token){busy=false;file.value='';draw();}}
+ });
+ clear.addEventListener('click',()=>{if(!live()||!ready||busy)return;draft='';err.textContent='';draw();});
+ save.addEventListener('click',async()=>{if(!live()||!ready||busy||draft===saved)return;busy=true;draw();err.textContent='';
+   try{await store.saveLockPicture(saved,draft);if(live()){close();api.toast(draft?'锁屏图片已保存':'锁屏已恢复纯白');}}
+   catch(e){if(live()){err.textContent=e.message||'未保存';busy=false;draw();}}
+ });
+}
+async function imageData(file,lockOnly){if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('请选择 PNG、JPEG 或 WebP 图片');if(file.size>20*1024*1024)throw Error('请选择小于 20MB 的图片');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(lockOnly&&(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>16*1024*1024))throw Error('图片像素过大，请选择较小图片');const scale=Math.min(1,1600/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.9);}finally{URL.revokeObjectURL(url);}}
 async function handle(action,id){
  if(action==='close')return close();
  if(action==='detail')return detail(id);
@@ -209,6 +235,7 @@ async function handle(action,id){
    return;
  }
  if(action==='confirm-apply-theme'){if(!api.applyTheme(id))throw Error('主题未能保存，请检查存储空间');close();return;}
+ if(action==='category'&&id==='lock-picture'){openLockPicture();return;}
  if(action==='category'){if(['beauty','appearance','icons','studio'].includes(id))return api.market.route(id);api.navigate(id==='list'?'themes':id);if(id==='list')document.querySelector('.chat-list-theme-grid')?.scrollIntoView();return;}
  if(action==='mine-tab'){mineTab=id;api.render();return;}
  if(action==='save-outfit'){modal('保存当前搭配','<label class="sf-field">搭配名称<input id="sfName" maxlength="40" placeholder="例如：周末的留白"></label>'+checkboxes(Object.keys(model.scopes),['theme'])+'<p class="sf-caption">默认只保存当前聊天主题。其他范围按需勾选；气泡使用当前所选角色；图标引用「桌面图标」内已保存的套装.背景、头像、名片不随搭配复制。</p>'+button('保存搭配','confirm-save','','sf-button primary'));return;}
