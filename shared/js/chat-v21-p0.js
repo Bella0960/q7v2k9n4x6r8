@@ -1937,7 +1937,7 @@
           if (titleEl) { m.meta.title = titleEl.value.trim(); m.title = m.meta.title; }
           if (relEl) m.meta.relation = relEl.value.trim();
           if (famEl) {
-            var n = Number(famEl.value);
+            var n = famEl.value.trim() === '' ? NaN : Number(famEl.value);
             m.meta.familiarity = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : '';
           }
         });
