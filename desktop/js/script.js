@@ -47,6 +47,9 @@ function showToast(msg) {
       }
     }
     root.style.setProperty('--icon-bg', resolvedBg);
+    // Only the untouched solid tile fully occludes its backdrop.
+    if (!style && !customBg && resolvedBg === '#C9C9C9') root.setAttribute('data-mao-solid-icons', '');
+    else root.removeAttribute('data-mao-solid-icons');
     // 模糊：毛玻璃开 blur，纯净关掉（此前 CSS 写死 none，毛玻璃一直不生效）
     root.style.setProperty('--icon-blur', isClean ? 'none' : 'blur(14px)');
   } catch (e) {}

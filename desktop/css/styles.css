@@ -478,6 +478,12 @@ button { color: inherit; font: inherit; }
   transition: background-color .2s ease;
 }
 
+/* A custom image installs an inline, potentially transparent background.
+   Keep its original filter, including when presets change without a reload. */
+:root[data-theme="classic"][data-mao-solid-icons] body.maomao-home .app-icon:not([style*="background"]) {
+  --icon-blur: none;
+}
+
 /* 图标 SVG：尺寸 22px，颜色 #111，线条粗细 1.25（Thin） */
 .app-icon svg {
   width: 22px !important;
