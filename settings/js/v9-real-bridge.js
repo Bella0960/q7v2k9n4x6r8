@@ -3006,6 +3006,69 @@
       if (sample) sample.style.fontFamily = '"MAOMAOUserFont", serif';
     });
   }
+  // Only suspend the five overrides controlled by the font picker. Stored
+  // font files, account data, global text size/color and theme presets stay put.
+  function bindFontRestore(root) {
+    var panel=root.getElementById('fontsPage'), upload=root.getElementById('fontFile');
+    if(!panel||!upload||root.getElementById('fontRestoreActive'))return;
+    var keys=['active_font_preset_id','custom_font_url','custom_font_family','custom_font_latin','custom_font_weight'];
+    var previous='mao_font_last_selection_v1', savedKey=function(){return getItem(previous);};
+    var read=function(){return keys.map(getItem);};
+    function active(values){return values.some(function(v){return v!==null&&v!=='';});}
+    function previousSelection(){
+      try{
+        var a=JSON.parse(savedKey());
+        if(!Array.isArray(a)||a.length!==keys.length||!active(a)||a.some(function(v){return v!==null&&typeof v!=='string';}))return null;
+        if(a[0]&&!/^[\w.:-]{1,200}$/.test(a[0]))return null;
+        if(a[1]){var u=new URL(a[1],document.baseURI);if(!/^https?:$/.test(u.protocol)||u.username||u.password)return null;}
+        if(a[2]&&CN_FONTS.indexOf(a[2])<0||a[3]&&LATIN_FONTS.indexOf(a[3])<0||a[4]&&!/^(300|400|500|600)$/.test(a[4]))return null;
+        return a;
+      }catch(_){return null;}
+    }
+    var row=document.createElement('div');row.className='icon-actions';
+    var reset=document.createElement('button');reset.type='button';reset.id='fontRestoreActive';reset.textContent='恢复初始字体';
+    var resume=document.createElement('button');resume.type='button';resume.id='fontResumePrevious';resume.textContent='用回上次字体';
+    row.append(reset,resume);upload.parentNode.insertBefore(row,upload.nextSibling);
+    function buttons(){resume.hidden=!previousSelection()||active(read());}
+    function refresh(){
+      var fr=global.MAOMAOFontRuntime;
+      if(fr&&typeof fr.refresh==='function')fr.refresh();
+      if(global.MAOMAOAppearanceRuntime)global.MAOMAOAppearanceRuntime.apply();
+      ['fontPreviewCn','fontPreviewEn','specimenGlyph'].forEach(function(id){var el=root.getElementById(id);if(el)el.style.removeProperty('font-family');});
+      var cn=root.getElementById('fontPreviewCn');if(cn)cn.style.removeProperty('font-weight');
+      var weight=root.getElementById('fontWeight');if(weight){weight.value=weight.defaultValue;weight.dispatchEvent(new Event('input',{bubbles:true}));if(cn&&!getItem('custom_font_weight'))cn.style.removeProperty('font-weight');}
+      paintSavedFont(root,null);paintFontChoices(root);paintFontWeight(root);hydrateSavedFont(root);buttons();
+    }
+    function applySelection(values,extras){
+      var entries=keys.map(function(k,i){return [k,values[i]];});
+      return writeSelection((extras||[]).concat(entries));
+    }
+    reset.addEventListener('click',function(){
+      if(upload.disabled){toast(root,'字体正在保存，请稍候再恢复。');return;}
+      var was=read(),empty=keys.map(function(){return null;});
+      if(!applySelection(empty,active(was)?[[previous,JSON.stringify(was)]]:[])){toast(root,'未能恢复，原字体设置已保留。');return;}
+      refresh();toast(root,'已恢复初始字体，已存字体文件、字号和颜色不变。');
+    });
+    resume.addEventListener('click',function(){
+      var a=previousSelection(),lease=savedKey(),owner=global.__MAO_ACCOUNT_SCOPE__;
+      if(upload.disabled||!a||active(read())){buttons();return;}
+      function activate(found){
+        if(!resume.isConnected||owner!==global.__MAO_ACCOUNT_SCOPE__||savedKey()!==lease||active(read())||upload.disabled)return;
+        if(!found){toast(root,'上次字体文件已不可用，当前字体未改动。');return;}
+        if(!applySelection(a,[[previous,null]])){toast(root,'未能启用，当前字体未改动。');return;}
+        refresh();toast(root,'已重新启用上次字体。');
+      }
+      if(!a[0]){activate(true);return;}
+      // A key-only lookup avoids copying large fonts and does not recreate
+      // a preset that the user explicitly deleted in another view.
+      fontDbOpen().then(function(db){
+        try{var tx=db.transaction('presets','readonly'),request=tx.objectStore('presets').getKey(a[0]);request.onsuccess=function(){activate(request.result===a[0]);};tx.oncomplete=tx.onabort=tx.onerror=function(){db.close();};}
+        catch(_){db.close();activate(false);}
+      }).catch(function(){activate(false);});
+    });
+    panel.addEventListener('click',function(e){if(e.target.closest('[data-save-close]'))buttons();});
+    buttons();
+  }
   function hydrateSavedFont(root) {
     var id = getItem('active_font_preset_id');
     if (!id || !root.getElementById('fontFileName')) return;
@@ -4675,6 +4738,7 @@
       var fontFooter = root.querySelector('#fontsPage .subsave span');
       if (fontFooter) fontFooter.textContent = 'TYPE SETTINGS / GLOBAL';
       // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费
+      bindFontRestore(root);
       var fontsSave = root.querySelector('#fontsPage [data-save-close]');
       if (fontsSave) fontsSave.textContent = '[ SAVE ]';
       if (fontsSave) fontsSave.addEventListener('click', function (event) {
@@ -4687,6 +4751,7 @@
         }
         var weight = root.getElementById('fontWeight');
         var w = weight && /^(300|400|500|600)$/.test(String(weight.value)) ? String(weight.value) : null;
+        if (!cn && !latin && w === '300' && !getItem('custom_font_weight')) w = null;
         if (!writeSelection([['custom_font_family',cn||null],['custom_font_latin',latin||null],['custom_font_weight',w]])) {
           event.preventDefault();event.stopImmediatePropagation();toast(root,'字体预设未保存，请检查本机存储');
         }
