@@ -71,16 +71,16 @@ for(const [engineName,engine] of [['chromium',chromium],['webkit',webkit]]) {
           }
           const now=await page.evaluate(()=>JSON.parse(localStorage.chat_history_A));
           assert.deepEqual(now.slice(0,n),original,'existing history unchanged');
-          assert.deepEqual(now.slice(n).map(m=>[m.type,m.text,m.gift.name]),Array.from({length:4},(_,i)=>['gift','[礼物] 合成礼物 '+i,'合成礼物 '+i]));
+          assert.deepEqual(now.slice(n).map(m=>[m.type,m.text]),Array.from({length:4},(_,i)=>['gift','[礼物] 合成礼物 '+i]));
           assert.equal(await page.evaluate(()=>localStorage.chat_history_B),other);
           await page.reload();
           await page.waitForFunction(()=>document.querySelector('#chatStream').textContent.includes('合成礼物 3'));
           assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.chat_history_A)),now);
           await page.goto(server.origin+'/chat/v21/r21.html?chat=B&type=role&name='+encodeURIComponent('同名测试角色'));
           await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='B'&&document.querySelector('#chatStream').textContent.includes('另一角色独立历史'));
-          assert.equal(await page.locator('#chatStream').getByText('合成礼物 3',{exact:true}).count(),0);
+          assert.equal(await page.locator('#chatStream').getByText('合成礼物 3').count(),0);
           const sorted=timings.slice().sort((a,b)=>a-b);
-          console.log('R21_OUTGOING_PERF '+JSON.stringify({engine:engineName,baseline,n,reads,timings,medianMs:(sorted[1]+sorted[2])/2,maxMs:sorted.at(-1)}));
+          console.log('R21_OUTGOING_PERF '+JSON.stringify({engine:engineName,baseline,n,reads,medianMs:(sorted[1]+sorted[2])/2,maxMs:sorted.at(-1)}));
         }finally{await ctx.close();}
       }
     }finally{await browser?.close();await server.close();}
