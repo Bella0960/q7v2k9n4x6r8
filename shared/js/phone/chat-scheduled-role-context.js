@@ -22,7 +22,7 @@
     var sourcePermissions=input.sourcePermissions || {};
     var includeWorldbook=sourcePermissions.worldbook!==false, includeMemory=sourcePermissions.memory!==false;
     var group = !!input.groupId;
-    var history = Array.isArray(input.history) ? input.history : [];
+    var history = Array.isArray(input.history) ? input.history.filter(function(m){return !(m && m.mode === 'date' && m.dateStoryMemoryScope === 'story-only');}) : [];
     if (group) {
       if (!Array.isArray(input.groupMembers) ||
           typeof input.roleLoader !== 'function' ||

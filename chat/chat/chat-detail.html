@@ -6487,6 +6487,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 typeof window.MAOMAOChatRoleContext.getModelHistory === 'function'
                 ? window.MAOMAOChatRoleContext.getModelHistory(modelHistoryList, roleForTurn)
                 : modelHistoryList;
+            roleModelHistory = roleModelHistory.filter(m => !(m && m.mode === 'date' && m.dateStoryMemoryScope === 'story-only'));
 
             // ===== R2 字符预算：上下文各段落设上限，超长静默截断降级（防 400 context_length_exceeded） =====
             // 阈值按中文 ≈0.6~1 token/字 估算；最坏组合 ~30k 字，适配主流 32k+ 上下文模型。要调就改这里。
@@ -6765,7 +6766,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         speakerId: String(groupReplyPick && groupReplyPick.id),
                         currentText: String(text || ''),
                         recentMessages: historyList.filter(function(m) {
-                            return m && m.type !== 'group_private' && m.type !== 'group_game_private' &&
+                            return m && !(m.mode === 'date' && m.dateStoryMemoryScope === 'story-only') && m.type !== 'group_private' && m.type !== 'group_game_private' &&
                                 m.visibility !== 'private' && m.visibility !== 'role_only';
                         }),
                         validateAlias: String(aliasRoleId)
