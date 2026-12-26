@@ -234,6 +234,7 @@ sections[0][5].unshift(["聊天 · 角色思考与自然小动作","单聊 → �
 sections[0][5].unshift(["聊天 · 虚拟时间与群通知","单聊 → MENU → 消息偏好 → 时间感知，选择真实时间、关闭或虚拟时间。选虚拟时间后填写 60 字以内的时间情境并保存（例如「故事里的周五傍晚」）；下一次回复才按所选情境理解，不改变真实聊天记录时间。\n群聊 → MENU → 通知，选择消息免打扰、置顶聊天、消息音效；置顶决定聊天首页顺序，静音控制本群消息反馈，不会停止正常收发。","beta-chat-time-group-notify-1226","../chat/v21/home.html"]);
 sections[0][5].unshift(["日记 · 归档与背景","本人日记归档显示本人／SELF，不再写成 UNA；当前角色原名和原记录保留。日记背景灰度关闭时恢复图片原色，透明度可独立调节，不受聊天灰度总开关影响。","beta-diary-own-background-1226","../diary/diary-v19-hidden-functions-v4.html"]);
 sections[0][5].unshift(["阅读 · 纸质页脚修正","纸质阅读的页脚与正文独立排版，底部保留设备安全区，正文不再被页脚覆盖。保留原纸纹、阅读字体与设置；新的仿真翻页模式另行验收，尚不属于这次发布。","beta-reader-folio-clearance-1226","../library/library.html"]);
+sections[0][5].unshift(["美化工作台 · 糖雾双线与恢复初始","桌面 → 主题商城 → 聊天气泡预设，先选择全局或指定角色的应用范围，再选「糖雾双线」预设。若想自行调节，打开美化工作台 → 聊天设计 → 高级参数，展开「气泡形状与描边」，分别调整双方的连体双线、内外线颜色与宽度、透明度和玻璃高光；在「气泡尾巴」选柔弯尖尾，在「排列与间距」与「文字细节」调内距、行高和对齐。预览后再保存和应用，不会替他人换装。\n想恢复默认：在商城点「恢复初始气泡」或工作台的「恢复初始」，先确认当前作用域。全局恢复初始、单角色恢复跟随全局；已保存作品、其他组件、壁纸和素材仍保留。聊天界面、消息组件及桌面组件也可分别恢复初始样式；桌面组件恢复先更新草稿，保存后才应用。","beta-workbench-candy-glass-reset-1226","../beauty/beauty.html"]);
 const guideAssignments = {
   "api": [
     "minimax-preview",
@@ -277,6 +278,7 @@ const guideAssignments = {
     "beta-couple-archive-1225"
   ],
   "settings": [
+    "beta-workbench-candy-glass-reset-1226",
     "beta-local-role-speech-1223",
     "beta-beauty-workbench-1223",
     "beta-beauty-chat-components-1223",
@@ -294,6 +296,7 @@ const guideAssignments = {
   ]
 };
 const guideReleaseSummaries = {
+  "beta-workbench-candy-glass-reset-1226": "糖雾双线可选玻璃气泡与分模块恢复初始，保留已保存作品及默认界面。",
   "beta-chat-human-detail-1226": "角色按人设自然出现错字、更正与自己本轮撤回；可选的角色思考默认关闭，只显示虚构内心独白。",
   "beta-chat-time-group-notify-1226": "单聊虚拟时间输入及群消息免打扰、提示音和置顶实际接线修正。",
   "beta-diary-own-background-1226": "归档名称与独立背景灰度／透明度修正，保留原图和日记。",
@@ -320,6 +323,7 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
+  "beta-workbench-candy-glass-reset-1226": "2026-12-26 07:41",
   "beta-reader-folio-clearance-1226": "2026-12-26 05:32",
   "beta-chat-human-detail-1226": "2026-12-26 04:28",
   "beta-chat-time-group-notify-1226": "2026-12-26 04:28",
