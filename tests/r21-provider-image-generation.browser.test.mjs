@@ -195,9 +195,35 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       assert.ok(failed.every(m=>!m.text?.includes(failureClaim)&&!m.text?.includes('private provider body')),kind);
       assert.deepEqual(await footprint(),full,kind+' writes no media records or references');
     }
+    const requestsBeforeReload={...counts}, historyBeforeReload=await rows();
+    const firstStoredId=successPng.find(m=>m.type==='image'&&m.photoAssetId).photoAssetId;
+    await page.addInitScript(firstId=>{
+      window.__firstStoredImageBlobReads=0;
+      const actual=IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get=function(key){
+        if(this.name==='blobs'&&this.transaction.db.name==='maomao-assets'&&key===firstId)window.__firstStoredImageBlobReads++;
+        return actual.apply(this,arguments);
+      };
+    },firstStoredId);
     await page.reload();
+    await cards.nth(0).waitFor({state:'attached'});
+    // History is restored at the latest message. Offscreen assets are deliberately
+    // not decoded until the reader scrolls back; never eagerly load all history.
+    const firstPosition=await cards.nth(0).evaluate(el=>{
+      const row=el.getBoundingClientRect(),stream=el.closest('#chatStream'),box=stream.getBoundingClientRect();
+      const overscan=Math.min(300,stream.clientHeight*.4);
+      return {outside:row.bottom<box.top-overscan||row.top>box.bottom+overscan,painted:el.style.backgroundImage.includes('data:image/')};
+    });
+    assert.equal(firstPosition.outside,true,'the long fixture must place its first stored image outside the preload window');
+    assert.equal(firstPosition.painted,false,'offscreen image stays deferred until a real scroll');
+    assert.equal(await page.evaluate(()=>window.__firstStoredImageBlobReads),0,'no offscreen read of the first stored blob');
+    await cards.nth(0).scrollIntoViewIfNeeded();
     assert.deepEqual(await pixels(0),pngLook);
+    await cards.nth(1).scrollIntoViewIfNeeded();
     assert.deepEqual(await pixels(1),jpegLook);
+    assert.ok(await page.evaluate(()=>window.__firstStoredImageBlobReads>0),'revealing the image reads its original blob from storage');
+    assert.deepEqual(await rows(),historyBeforeReload,'revealing stored pixels must not alter the persisted history');
+    assert.deepEqual(counts,requestsBeforeReload,'scrolling stored images must not contact either provider or re-download the JPEG');
     assert.equal(await cards.count(),2);
     assert.deepEqual(await footprint(),full);
 

@@ -19,7 +19,16 @@ function encode(kind,draft){var fields=schema(kind),a=api();if(!fields||!record(
 // A single fixed CSS-like rule is an authorable alias for the exact typed
 // local layer. It never gets inserted into a stylesheet. Images remain
 // independently bound by the owner through the verified local picker.
-function cssProps(kind){var a=api();if(!a?.isLayer?.(kind))return null;
+function isFrameKind(kind){return kind==='myAvatarFrame'||kind==='partnerAvatarFrame';}
+function cssProps(kind){var a=api();if(!a)return null;
+ if(isFrameKind(kind))return {
+  '--mao-frame-opacity':['imageOpacity','%'],'--mao-frame-scale':['imageScale','%'],
+  '--mao-frame-x':['imageX','%'],'--mao-frame-y':['imageY','%'],
+  '--mao-avatar-shape':['avatarShape','enum'],'--mao-avatar-scale':['avatarScale','%'],
+  '--mao-frame-hole':['holeMode','enum'],'--mao-frame-hole-size':['holeSize','%'],
+  '--mao-frame-color':['frameColor','enum'],'--mao-frame-width':['frameWidth','px']
+ };
+ if(!a.isLayer?.(kind))return null;
  return a.isSlice(kind)?{
   '--mao-slice-opacity':['imageOpacity','%'],'--mao-slice-cut':['slicePct','%'],
   '--mao-slice-edge':['edgePx','px'],'--mao-slice-outside':['outsidePx','px'],'--mao-slice-fill':['fillMode','enum'],
@@ -27,11 +36,11 @@ function cssProps(kind){var a=api();if(!a?.isLayer?.(kind))return null;
  }:{'--mao-sticker-opacity':['imageOpacity','%'],'--mao-sticker-anchor':['anchor','enum'],
  '--mao-sticker-size':['sizePx','px'],'--mao-sticker-x':['offsetX','px'],'--mao-sticker-y':['offsetY','px']};
 }
-function cssSelector(kind){return '[data-mao-layer-kind="'+kind+'"]';}
+function cssSelector(kind){return '[data-mao-'+(isFrameKind(kind)?'frame':'layer')+'-kind="'+kind+'"]';}
 function encodeCSS(kind,draft){var props=cssProps(kind),a=api(),v=a?.clean(kind,draft);if(!props||!v)return failure('该组件没有独立图层 CSS。');
- return {ok:true,kind:kind,filename:'mao-layer-'+kind+'.css',source:'/* 仅当前本地图层：图片通过上传按钮绑定。 */\n'+cssSelector(kind)+' {\n'+Object.keys(props).map(function(k){var spec=props[k];return '  '+k+': '+v[spec[0]]+(spec[1]==='enum'?'':spec[1])+';';}).join('\n')+'\n}\n'};
+ return {ok:true,kind:kind,filename:'mao-'+(isFrameKind(kind)?'frame':'layer')+'-'+kind+'.css',source:'/* 仅当前本地组件：图片通过上传按钮绑定。 */\n'+cssSelector(kind)+' {\n'+Object.keys(props).map(function(k){var spec=props[k];return '  '+k+': '+v[spec[0]]+(spec[1]==='enum'?'':spec[1])+';';}).join('\n')+'\n}\n'};
 }
-function decodeCSS(kind,source,base){var props=cssProps(kind),a=api();if(!props)return failure('仅独立贴纸、九宫格图层支持此 CSS 格式。');
+function decodeCSS(kind,source,base){var props=cssProps(kind),a=api();if(!props)return failure('仅头像框、独立贴纸及九宫格图层支持此 CSS 格式。');
  var plain=source.replace(/\/\*[\s\S]*?\*\//g,'').trim(),i=plain.indexOf('{'),end=plain.lastIndexOf('}');
  if(i<0||end!==plain.length-1||plain.slice(0,i).trim()!==cssSelector(kind)||/[{}@<>\\]/.test(plain.slice(i+1,end)))return failure('只接受当前图层的固定选择器和参数；不支持任意规则、链接或脚本。');
  var values={},seen=new Set();
@@ -59,5 +68,5 @@ function decode(kind,source,base){var fields=schema(kind),a=api();if(!fields||!r
  var values=a.clean(kind,next);if(!values)return failure('参数格式错误或超出允许范围，未覆盖草稿。');
  return {ok:true,values:values,count:incoming.length};
 }
-g.MaoMessageCardExchange=Object.freeze({FORMAT:FORMAT,VERSION:VERSION,LIMIT:LIMIT,encode:encode,encodeCSS:encodeCSS,decode:decode});
+g.MaoMessageCardExchange=Object.freeze({FORMAT:FORMAT,VERSION:VERSION,LIMIT:LIMIT,encode:encode,encodeCSS:encodeCSS,supportsCSS:function(kind){return !!cssProps(kind);},decode:decode});
 })(typeof window==='undefined'?globalThis:window);

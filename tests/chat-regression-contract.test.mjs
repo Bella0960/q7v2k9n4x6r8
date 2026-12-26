@@ -2173,7 +2173,7 @@ test('MAo uses the cat as its installed app icon and ships no bundled rabbit/cat
 
   assert.ok(manifest.icons.some(icon=>icon.src==='./assets/mao-launcher-cat.svg'&&icon.sizes==='any'&&icon.type==='image/svg+xml'));
   assert.ok(manifest.shortcuts.every(s=>s.icons.every(icon=>icon.src==='./assets/mao-launcher-cat-192.png')));
-  assert.ok(homePage.includes('<title>MAo</title>'));
+  assert.ok(homePage.includes('<title>MAO</title>'));
   assert.match(homePage, /name="apple-mobile-web-app-title" content="MAO"/);
   assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-launcher-cat-192.png'));
 

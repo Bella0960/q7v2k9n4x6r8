@@ -57,12 +57,13 @@
   worker.onerror=e=>{console.warn('Voice worker initialization failed:',e.message);if(active)fail(active,'内置语音引擎未能启动。');else releaseWorker();};
   worker.onmessage=e=>{
    const item=active,d=e.data||{};if(!item||item.epoch!==epoch)return;if(item.preparing&&!item.isCurrent()){stop();return;}
-   if(d.kind==='progress'){const percent=Math.min(100,Math.round(d.bytes/d.total*100));item.onState('pending','正在下载语音包 '+percent+'% · '+Math.floor(d.bytes/1048576)+' / '+Math.ceil(d.total/1048576)+' MiB',{percent});return;}
-   if(d.kind==='ready'){item.onState('pending',item.preparing?(item.pack==='foreign'?'外语模型已校验，正在完成安装…':'模型已校验，正在准备12 款声线…'):'语音引擎已准备，正在合成…',{percent:100});return;}
-   if(d.kind==='voice-progress'&&item.preparing){item.onState('pending','正在准备声线 '+d.count+' / '+d.total,{percent:100});return;}
-   if(d.kind==='installed'&&item.preparing){active=null;clearIdle();idle=root.setTimeout(()=>{if(!active)stop();},30000);item.onState('installed',item.pack==='foreign'?'外语包已下载，日语、韩语、英语可试听。':'语音包已下载，12 款声线可试听。',{percent:100});return;}
+   if(d.kind==='progress'){const percent=Math.min(100,Math.round(d.bytes/d.total*100));item.onState('pending','正在检查与下载语音包 '+percent+'% · '+Math.floor(d.bytes/1048576)+' / '+Math.ceil(d.total/1048576)+' MiB'+(percent===100?' · 校验中':''),{percent,phase:'resources'});return;}
+   if(d.kind==='initializing'&&!item.preparing){item.onState('pending','正在初始化本机引擎'+(d.components?' '+d.component+' / '+d.components:'')+'（首次可能较慢）…',{phase:'initializing'});return;}
+   if(d.kind==='ready'&&!item.preparing){item.onState('pending','本机引擎已准备，正在合成声音…',{phase:'synthesis'});return;}
+   if(d.kind==='voice-progress'&&item.preparing){const percent=Math.min(100,Math.round(d.bytes/d.modelTotal*100));item.onState('pending','正在校验声线 '+d.count+' / '+d.total,{percent,phase:'resources'});return;}
+   if(d.kind==='installed'&&item.preparing){if(d.verified!==true){fail(item,'语音包未返回完整校验结果，请重新检查。');return;}active=null;clearIdle();idle=root.setTimeout(()=>{if(!active)stop();},30000);item.onState('installed',item.pack==='foreign'?'外语资源已下载并校验（日语、韩语、英语）。首次试听需初始化本机引擎。':'普通话资源已下载并校验（12 款声线）。首次试听需初始化本机引擎。',{percent:100,phase:'verified'});return;}
    if(d.kind==='error'){
-    const reason={ 'license-required':'请先在外语声线页确认使用许可。','cache-unavailable':'设备无法保存语音包，可能存储不足或浏览器限制。','pack-fetch':'语音包下载失败，请检查网络后重试。','pack-integrity':'语音包校验失败，已拒绝播放。','unknown-phoneme':'当前中文包暂不能朗读这段文字。','silent-audio':'声线合成异常，请重试。','nonfinite-audio':'声线合成异常，请重试。' };
+    const reason={ 'license-required':'请先在外语声线页确认使用许可。','cache-unavailable':'设备无法保存语音包，可能存储不足或浏览器限制。','pack-fetch':'语音包下载失败，请检查网络后重试。','pack-integrity':'语音包校验失败，已拒绝播放。','engine-init':'本机语音引擎初始化失败，已校验的资源仍保留。关闭其他页面后重试，或选择免费本机声线。','unknown-phoneme':'当前中文包暂不能朗读这段文字。','silent-audio':'声线合成异常，请重试。','nonfinite-audio':'声线合成异常，请重试。' };
     fail(item,reason[d.reason]||'内置音色暂不可用，未调用付费服务。');return;
    }
    if(d.kind!=='audio'||!ctx)return;

@@ -114,10 +114,21 @@ test('Opera site permission flow keeps browser and website grants separate', asy
   assert.equal(alreadyGranted.count(), 0, 'do not re-prompt an authorized site');
 
   const denied = environment('denied', 'granted');
-  await assert.rejects(denied.api.requestNotificationPermissionFromGesture(), /Opera.*通知|Opera.*应用通知/);
+  await assert.rejects(denied.api.requestNotificationPermissionFromGesture(), err => {
+    assert.match(err.message, /Opera.*通知|Opera.*应用通知/);
+    assert.match(err.message, /MAO.*网站通知.*拒绝/);
+    assert.doesNotMatch(err.message, /https?:\/\/|preview\.|mao520\.com/i);
+    return true;
+  });
   assert.equal(denied.count(), 0, 'a rejected site cannot be re-prompted');
 
   const dismissed = environment('default', 'default');
-  await assert.rejects(dismissed.api.requestNotificationPermissionFromGesture(), /preview\.mao520\.com/);
+  await assert.rejects(dismissed.api.requestNotificationPermissionFromGesture(), err => {
+    assert.match(err.message, /MAO.*尚未获得网站通知授权/);
+    assert.match(err.message, /允许.*Opera.*本站通知权限/);
+    assert.match(err.message, /应用通知.*网站授权/);
+    assert.doesNotMatch(err.message, /https?:\/\/|preview\.|mao520\.com/i);
+    return true;
+  });
   assert.equal(dismissed.count(), 1);
 });
