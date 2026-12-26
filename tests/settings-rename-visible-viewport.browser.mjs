@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
-const apple=process.env.ENGINE==='webkit',browser=await(apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']})),server=await startPwaBuiltServer();
+const apple=process.env.ENGINE==='webkit',browser=await(apple?webkit.launch({executablePath:process.env.WEBKIT_PATH}):chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']})),server=await startPwaBuiltServer();
 async function tap(p,loc){
  const b=await loc.boundingBox();assert.ok(b&&b.width>0&&b.height>0);
  const [x,y]=[b.x+b.width/2,b.y+b.height/2];
@@ -31,6 +31,22 @@ try{
  async function fit(top,h){await p.waitForFunction(({top,h})=>{const e=document.querySelector('[data-v9-page="02"]')?.shadowRoot?.getElementById('profileRenameGlass'),r=e?.querySelector('.glass-panel')?.getBoundingClientRect();return e?.classList.contains('open')&&Math.abs((r.top+r.bottom)/2-(top+h/2))<=2},{top,h},{timeout:1500,polling:35});const g=await glass.evaluate(e=>{const r=e.getBoundingClientRect(),q=e.querySelector('.glass-panel').getBoundingClientRect(),z=e.querySelector('[type=submit]').getBoundingClientRect();return {open:e.classList.contains('open'),back:r.toJSON(),panel:q.toJSON(),save:z.toJSON(),vw:innerWidth,vh:innerHeight}});
  assert.ok(g.open&&Math.abs((g.panel.top+g.panel.bottom)/2-(top+h/2))<=2,JSON.stringify(g));assert.ok(g.panel.top>=top-1&&g.panel.bottom<=top+h+1&&g.panel.left>=0&&g.panel.right<=width+1,JSON.stringify(g));assert.equal(g.back.top,0);assert.equal(g.back.height,g.vh);return g;}
  await fit(0,height);await tap(p,glass.locator('#profileRenameInput'));await glass.locator('#profileRenameInput').fill('新方案');
+ // A mobile browser's automatic reveal may move the underlying scroll deck by
+ // a full screen; it must keep the *same* editor alive, without disabling its
+ // own scroll area. Apple virtual-page mode has no native deck scroll to test.
+ const nativeBefore=await p.evaluate(()=>{
+   if(window.__MAO_APPLE_VIEWPORT__)return null;
+   const d=document.getElementById('deck'),phone=document.getElementById('phone');
+   const was=[d.scrollLeft,phone.scrollTop,phone.scrollLeft];
+   d.scrollLeft+=d.clientWidth;phone.scrollTop+=240;
+   return was;
+ });
+ if(nativeBefore){
+   await p.waitForFunction(a=>{const d=document.getElementById('deck'),h=document.getElementById('phone');return Math.abs(d.scrollLeft-a[0])<=1&&h.scrollTop===a[1]&&h.scrollLeft===a[2];},nativeBefore,{timeout:2000});
+   await fit(0,height);
+   assert.equal(await glass.locator('#profileRenameInput').inputValue(),'新方案');
+ }
+
  // Partial keyboard reduction can exceed the old 74% heuristic. The
  // active text field is in the signed shadow-hosted API rename layer; its
  // panel follows the visible area while the backdrop/outer shell do not.
