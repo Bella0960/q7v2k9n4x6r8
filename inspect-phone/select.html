@@ -39,9 +39,10 @@ body{display:grid;place-items:center;background:#f7f7f9;color:#333;overflow:hidd
   var box=document.getElementById('roles');
   function canGoBack() {
     try {
-      return history.length > 1 && document.referrer &&
-        new URL(document.referrer).origin === location.origin &&
-        new URL(document.referrer).pathname !== location.pathname;
+      var previous = new URL(document.referrer);
+      var inspectBase = new URL('./', location.href).pathname;
+      return history.length > 1 && previous.origin === location.origin &&
+        previous.pathname.indexOf(inspectBase) !== 0;
     } catch (e) {
       return false;
     }

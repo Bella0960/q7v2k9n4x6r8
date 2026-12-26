@@ -888,6 +888,7 @@
       '.couple-archive-tools button { font:10px var(--mono); background:none; border:0; color:var(--accent); text-align:right; padding:8px 0; cursor:pointer; }',
       '.couple-archive-tools button:disabled { color:var(--faint); cursor:default; }',
       '.couple-archive-tools .archive-record { white-space:pre-wrap; overflow-wrap:anywhere; border-top:1px solid var(--line); padding-top:8px; }',
+      '.couple-archive-tools > .archive-record { font:13px var(--serif); color:var(--body); letter-spacing:1px; border:0; padding:16px 0; }',
       'html.couple-motion-paused .blob-1, html.couple-motion-paused .blob-2, html.couple-motion-paused .ecg-svg, html.couple-motion-paused .pulse-dot, html.couple-motion-paused .cursor, html.couple-motion-paused .invite-btn.waiting { animation-play-state: paused !important; }',
       '@media (max-width: 767px) {',
       '  html, body { background: #ffffff !important; }',

@@ -173,3 +173,21 @@ test('chat detail wires speaker identity, verified saves, scoped reads, and the 
   assert.match(serviceWorker, /phone-app-pwa-v\d+/);
   assert.ok(packageJson.scripts['test:chat:v19-contract'].includes('tests/chat-heart-policy.test.mjs'));
 });
+
+
+test('independent fictional-aside channels never surface avatar notes or provider reasoning; preserve ordinary action strings',()=>{
+  const p=createPolicy();
+  const v=p.extractMarkers('<thinking>[角色思考:内部测试值]</thinking><role_thought>我听见窗外有雨。</role_thought>说吧。［心：我（其实）还记得。］');
+  assert.equal(v.text,'说吧。');assert.deepEqual(Array.from(v.thoughts),['我听见窗外有雨。']);assert.deepEqual(Array.from(v.hearts),['我（其实）还记得。']);
+  const wrapped=p.extractMarkers(JSON.stringify({text:'再等一会。',roleThought:'我有点犹豫。',innerVoice:'我想把礼物收好。',reasoning_content:{roleThought:'不应读取',heart:'不应读取'}}));
+  assert.deepEqual(Array.from(wrapped.thoughts),['我有点犹豫。']);assert.deepEqual(Array.from(wrapped.hearts),['我想把礼物收好。']);
+  const array=p.extractMarkers(JSON.stringify([{text:'好。',heart:'另一段真正的私语'}]));assert.deepEqual(Array.from(array.hearts),['另一段真正的私语']);
+  for(const tag of ['[心:只有头像能看到]','【角色想法：我打算早点回去。】','<role_thought>我认出了她。</role_thought>','<analysis>测试私有元数据</analysis>']){
+    for(let i=1;i<=tag.length;i++)assert.equal(p.stripMarkers('已读。'+tag.slice(0,i)),'已读。',i+' '+tag.slice(0,i));
+  }
+  assert.deepEqual(Array.from(p.extractMarkers('正文。 [角色思考:未闭合').thoughts),[]);
+  const long='长'.repeat(325);assert.equal(p.extractMarkers('甲[心:'+long+']乙').text,'甲乙');assert.equal(p.extractMarkers('甲[心:'+long+']乙').hearts[0].length,200);
+  const quoted='{"type":"gift","innerVoice":"[心:私有动作字段]","text":"普通礼物"}';
+  assert.equal(p.extractMarkers(quoted,true).text,quoted);assert.equal(p.extractMarkers('正文。\n'+quoted+'\n[角色思考:我想见她。]',true).text,'正文。\n'+quoted);
+  assert.equal(p.privateEnvelope('{"reasoning_content":"模型字段"}'),true);assert.equal(p.privateEnvelope('ordinary text'),false);
+});

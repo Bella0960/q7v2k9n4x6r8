@@ -243,6 +243,8 @@ sections[0][5].unshift(["赴约 · 未见面、途中和到达","进入角色单
 sections[0][5].unshift(["聊天与直播 · 通知和图片","聊天读取图片时，屏幕外的旧图不再一起加载，滚回去仍能看原图。直播间切换或删除角色后，不再沿用上一个角色的事件。MAO 发出的角色通知载荷已检查，不夹带网址；安卓或苹果的系统、浏览器是否另外显示站点来源，还要看真机，不能保证所有设备的通知栏都不显示。","beta-media-notify-live-1226"]);
 sections[0][5].unshift(["美化 · 换头像框 CSS、用回原字体","桌面 → 美化工作台 → 聊天设计 →「头像框与动态气泡」。先选「我的头像框」或「对方头像框」，再选「应用范围」。展开「AI 样式代码」点「查看头像框 CSS」，可以复制 CSS 交给其他 AI，也可以导出 CSS 文件。\n把改好的代码粘贴到文本框，或点「导入文件」选 .css。先看预览，满意再点「应用到聊天」。CSS 只带样式，不包含本机图片；换设备时图片要自己重新选。点「恢复初始样式」不会删除已存的头像框图片。\n要还原字体，去桌面设置 → 05 →「字体管理」，点「恢复初始字体」。原文件、字号和颜色保留；想切回来，点「用回上次字体」。","beta-avatar-frame-css-font-1226","../theme-studio/workbench.html?area=chat"]);
 sections[0][5].unshift(["免费语音 · 用自己的话试听","桌面设置 → 03 语音合成 →「自定义声音」，播放方式选「内置声音 · 免费」。在「内置免费语音包」里选普通话或外语：中文有 10 款男声、2 款女声；日语、韩语、英语各有 5 款男声和 5 款女声。\n首次用外语包，点「查看并同意许可」，展开底部「模型来源与许可」阅读完整条款；同意后点「阅读并确认许可」，说明会收起。再点「下载语音包」，进度完成后才能用。建议用 Wi-Fi 并留出本机空间。\n在「试听文字」里打你想听的句子（例如中文的“你好”，最多 120 个字符），选中对应语言的声线，点「试听」。试听不会自动保存角色绑定。免费内置模式在本机合成，不调用付费接口；如果这台设备不支持、空间不足或下载没完成，先看状态提示，不会自动转成收费声音。","beta-free-audition-text-1226","../settings/settings.html?page=03"]);
+sections[0][5].unshift(["查手机 · 聊天和备忘的来源","角色手机里，聊天不再把已撤回或隐藏的原消息重新显示；在角色手机内手写的消息仍保留。备忘卡只显示本次许可范围内的公开内容，不会把独立私密笔记或日记当成公开卡片。","beta-inspect-visible-records-1226"]);
+sections[0][5].unshift(["主题商城 · 投稿、审核与导入","桌面 → 主题商城 →「创作者资源库」。只对手动授权的内测成员开放，含创始人最多 10 位。\n想分享自己的作品：点「发布」，选资源类型，填作品名称和公开署名。以气泡为例，点「读取可选项目」，只选这件作品，点「放入预览」→「校验并预览」。检查没有私人信息，并确认你原创或已得到分享许可，再勾选授权、点「提交审核」。这不等于授权公开转卖。\n到「我的发布」看进度。待审核时只有你和创始人能看；创始人在「审核」里查看预览、填写审核意见并点「审核通过」后，其他已授权成员才能看到。\n想使用别人的作品：打开作品看完整预览，点「导入我的本机」→「查看已导入内容」。主题和气泡先存入作品档案，不会自动换装；想换上再选应用。作者点「撤回作品」后不能再下载，别人已有的本机副本不会被删除。","beta-creator-market-rights-1226","../theme-store/creator-market.html"]);
 const guideAssignments = {
   "api": [
     "minimax-preview",
@@ -278,6 +280,7 @@ const guideAssignments = {
     "beta-novel-archive-plan"
   ],
   "apps": [
+    "beta-creator-market-rights-1226",
     "beta-date-before-meeting-1226",
     "beta-reader-page-modes-1226",
     "beta-date-native-four-round-gen",
@@ -309,6 +312,7 @@ const guideAssignments = {
   ]
 };
 const guideReleaseSummaries = {
+  "beta-creator-market-rights-1226": "授权成员可以在创作者资源库投稿、审核后分享，或把喜欢的作品导入本机。内测仍限 10 位，主题和气泡不会自动套用。分步操作见应用分类同名教程。",
   "beta-free-audition-text-1226": "语音包下载后，可以输入自己的句子试听普通话、日语、韩语或英语。免费模式在本机合成，外语包许可和试听步骤见设置分类。",
   "beta-avatar-frame-css-font-1226": "我的头像框和对方头像框可分别交换 CSS；自定义字体也能恢复或用回上次选择。具体操作见设置分类。",
   "beta-reader-page-modes-1226": "阅读支持上下连续、平滑横移、仿真翻页和无动画切换。各模式的入口和逐屏手势见应用分类同名教程。",
@@ -341,6 +345,8 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
+  "beta-creator-market-rights-1226": "2026-12-26 18:41",
+  "beta-inspect-visible-records-1226": "2026-12-26 18:41",
   "beta-media-notify-live-1226": "2026-12-26 13:21",
   "beta-avatar-frame-css-font-1226": "2026-12-26 13:21",
   "beta-free-audition-text-1226": "2026-12-26 13:21",

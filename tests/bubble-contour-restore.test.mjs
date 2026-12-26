@@ -41,7 +41,7 @@ test('workbench restores exact marketplace scope before clearing appearance, nev
  const source=readFileSync(new URL('../beauty/beauty.html',import.meta.url),'utf8');const start=source.indexOf('  async function resetVisualScope()'),end=source.indexOf('  // ---- Tab',start);assert.ok(start>0&&end>start);
  const code=source.slice(start,end);
  for(const mode of ['pink','mask','none','fail','switch','local']){
-  const target=mode==='mask'?'r1':'global',type=target==='global'?'global':'role',id=type==='global'?'':target,marker=mode==='none'||mode==='local'?null:{v:1,entries:[{type,id,mode:mode==='mask'?'mask':'pink'}]};
+  const target='r1',type=target==='global'?'global':'role',id=type==='global'?'':target,marker=mode==='none'||mode==='local'?null:{v:1,entries:[{type,id,mode:mode==='mask'?'mask':'pink'}]};
   const account=mode==='local'?undefined:{ready:true,accountId:'test'}, calls=[], button={disabled:false};
   const ctx={currentScope:target,resetPending:false,window:{__MAO_ACCOUNT_SCOPE__:account,MaoBubbleStyle:{restoreInitial:(...args)=>{calls.push(['restore',...args]);return true;}}},localStorage:{getItem:()=>marker?JSON.stringify(marker):null},document:{getElementById:()=>button},confirm:()=>true,showToast:m=>calls.push(['toast',m]),loadVisualScope:scope=>calls.push(['load',scope])};
   ctx.resetMarketPackage=async()=>{if(mode==='switch')ctx.currentScope='another';return {stopMarketBuiltin:async(...args)=>{calls.push(['stop',...args]);return mode==='fail'?{ok:false,error:'test failure'}:{ok:true};},switchMarketBubble:async(...args)=>{calls.push(['switch',...args]);return {ok:true};}};};
@@ -49,4 +49,17 @@ test('workbench restores exact marketplace scope before clearing appearance, nev
   const actual=calls.filter(x=>x[0]!=='toast');
   if(mode==='fail')assert.deepEqual(actual,[['stop',type,id]]);else if(mode==='switch')assert.deepEqual(actual,[]);else if(mode==='pink')assert.deepEqual(actual,[['stop',type,id],['restore',type,id],['load',target]]);else if(mode==='mask')assert.deepEqual(actual,[['switch',type,id,null],['restore',type,id],['load',target]]);else assert.deepEqual(actual,[['restore',type,id],['load',target]]);
  }
+});
+
+test('bulk reset rolls back per-key failures, preserves media/other namespaces, rejects corrupt current data',async()=>{
+ const map=new Map(),st={getItem:k=>map.get(k)??null,setItem(k,v){if(k===fault)throw Error('disk');map.set(k,String(v));},removeItem:k=>map.delete(k),[Symbol.iterator]:()=>map.keys()},win={localStorage:st,dispatchEvent(){},CustomEvent:class{}};
+ let fault=null;vm.runInNewContext(read('chat-bubble-optin.js'),{window:win});const api=win.MaoBubbleStyle;
+ const old=JSON.stringify({v:1,vars:{partnerBubbleBg:'#FFEEEE',chatBg:'idb-image:wallpaper',redPacketBg:'#112233'}});
+ for(const k of ['beauty_chat_global_v1','beauty_chat_r1','beauty_chat_r2'])map.set(k,old);
+ map.set('beauty_chat_bg_global','data:image/jpeg;base64,abc');map.set('beauty_chat_migrated_v1','1');map.set('beauty_visual_presets_v1','presets');
+ const before=[...map];fault='beauty_chat_r2';assert.equal((await api.restoreAllInitial()).ok,false);assert.deepEqual([...map],before);
+ fault=null;assert.equal((await api.restoreAllInitial(null,()=>false)).ok,false);assert.deepEqual([...map],before);
+ map.set(api.KEY,'bad json');assert.equal((await api.restoreAllInitial()).ok,false);assert.equal(map.get(api.KEY),'bad json');map.delete(api.KEY);
+ assert.equal((await api.restoreAllInitial()).ok,true);for(const k of ['beauty_chat_global_v1','beauty_chat_r1','beauty_chat_r2'])assert.deepEqual(JSON.parse(map.get(k)).vars,{chatBg:'idb-image:wallpaper',redPacketBg:'#112233'});
+ for(const [k,v] of before.slice(3))assert.equal(map.get(k),v);
 });

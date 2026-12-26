@@ -7,6 +7,21 @@ try{
  await c.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});
  if(!u.pathname.endsWith('.html'))return r.continue();const resp=await r.fetch({maxRetries:2});const tags='<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/account/account-scope.js?v=2" data-mao-account-scope></script><script src="/shared/js/mao-account-scope.js?v=4&mao_rev='+server.release+'" data-mao-account-scope></script>';return r.fulfill({response:resp,body:(await resp.text()).replace(/<head\b[^>]*>/i,h=>h+tags)});});
  const p=await c.newPage();p.setDefaultTimeout(20000);
+ // Reset is global and destructive to active overrides, not to saved works.
+ // Exercise the dialog a real user sees; Playwright otherwise dismisses it.
+ async function chooseGlobalReset(accept){
+  const [observed]=await Promise.all([
+   p.waitForEvent('dialog').then(async dialog=>{
+    const result={kind:dialog.type(),message:dialog.message()};
+    if(accept&&result.kind==='confirm'&&result.message.includes('所有角色和群聊'))await dialog.accept();else await dialog.dismiss();
+    return result;
+   }),
+   p.locator('#disableButton').tap()
+  ]);
+  assert.equal(observed.kind,'confirm');assert.match(observed.message,/所有角色和群聊/);assert.match(observed.message,/保留已保存的作品/);
+  if(accept)await p.waitForFunction(()=>MaoBubbleStyle.resolve('global','')===null&&document.querySelector('#previewSurface')?.getAttribute('data-native-messages')==='true');
+ }
+
  await p.goto(server.origin+'/theme-studio/workbench.html?area=overview');await p.locator('[data-select-area="chat"].object').tap();
  await p.locator('[data-workbench-panel="chat-list"]').tap();await p.waitForURL('**/theme-studio/theme-studio.html?**');
  await p.locator('#edit-nameAlign').waitFor({state:'attached'});
@@ -57,7 +72,14 @@ try{
  assert.equal(await p.evaluate(()=>MaoBubbleStyle.resolve('global','')),null,'preview draft is not persisted');
  await p.locator('#applyButton').tap();assert.equal(await p.evaluate(()=>MaoBubbleStyle.resolve('global','').myBubbleOpacity),42);
  await p.reload();await p.locator('[data-tab="bubble"]').tap();assert.equal(await p.locator('#edit-myBubbleOpacity').inputValue(),'42');assert.match((await previewStyle()).mine.background,/0\.42/);
- await p.locator('#disableButton').tap();assert.equal(await p.locator('#previewSurface').getAttribute('data-native-messages'),'true');assert.deepEqual(await previewStyle(),native);
+ const snapshot=()=>p.evaluate(()=>({
+  applied:MaoBubbleStyle.resolve('global',''),
+  entries:Object.fromEntries(Object.keys(localStorage).filter(k=>/^(?:beauty_|maomao_theme_|mao_theme_|chat_history_)/.test(k)).sort().map(k=>[k,localStorage.getItem(k)])),
+  saved:window.MAOMAOThemeStudio.read().presets
+ }));
+ const kept=await snapshot(),beforeCancel=await previewStyle();
+ await chooseGlobalReset(false);assert.deepEqual(await snapshot(),kept,'cancel must preserve styles, saved work and history');assert.deepEqual(await previewStyle(),beforeCancel);assert.equal(await p.locator('#previewSurface').getAttribute('data-native-messages'),'false');
+ await chooseGlobalReset(true);assert.deepEqual((await snapshot()).saved,kept.saved,'restoring styles is not deleting saved works');assert.equal(await p.locator('#previewSurface').getAttribute('data-native-messages'),'true');assert.deepEqual(await previewStyle(),native);
  // Compare clean native editor with the actual R21 chat, then verify scoped
  // custom preview persists to the real rendered text bubble without touching messages.
  await p.evaluate(()=>{localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'r7-role',name:'合成测试',persona:'synthetic'}]));localStorage.setItem('chat_history_r7-role',JSON.stringify([{mid:'r7-in',role:'assistant',type:'text',text:'你看窗外，今天很安静。',time:1700000000000},{mid:'r7-out',role:'user',type:'text',text:'嗯，阳光刚刚好。',time:1700000001000}]))});
@@ -69,7 +91,7 @@ try{
  await p.locator('#editSectionRail [data-section-target="我的气泡"]').tap();await p.locator('#edit-myBubbleOpacity').fill('42');await p.locator('#applyButton').tap();
  await p.goto(server.origin+'/chat/v21/r21.html?chat=r7-role');await p.waitForFunction(()=>document.querySelector('#p-chat[data-mao-bubble-custom]')&&document.querySelector('#chatStream .msg.me > [data-mao-text-bubble]'));
  assert.match(await p.locator('#chatStream .msg.me > [data-mao-text-bubble]').evaluate(e=>getComputedStyle(e).backgroundColor),/0\.42/);
- await p.goto(editorURL);await p.locator('[data-tab="bubble"]').tap();await p.locator('#disableButton').tap();
+ await p.goto(editorURL);await p.locator('[data-tab="bubble"]').tap();await chooseGlobalReset(true);assert.deepEqual(await previewStyle(),native);
 
  await p.locator('.wb-preview-float-toggle').tap();await p.locator('.wb-float-window #previewSurface').waitFor();await p.locator('.wb-preview-float-restore').tap();await p.locator('.preview-area #previewSurface').waitFor();
  await p.locator('a.back').tap();await p.waitForURL(u=>u.pathname==='/theme-studio/workbench.html');assert.equal(await p.locator('[data-area="chat"]').getAttribute('aria-pressed'),'true');

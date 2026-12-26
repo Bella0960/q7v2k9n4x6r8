@@ -408,10 +408,14 @@
     if($('cssExchange').open)exchangeStatus('已应用到聊天。');
     try{window.dispatchEvent(new CustomEvent('maomao:chat-theme-change',{detail:{source:'theme-studio',tab:tab,scope:scope}}));}catch(e){}
   }
-  function disableCurrent() {
+  async function disableCurrent() {
     if(tab==='bubble'){
       if(!window.MaoBubbleStyle){toast('聊天美化模块未加载');return;}
-      if(!window.MaoBubbleStyle.clear(scope==='global'?'global':'role',scope==='global'?'':scope)){toast('恢复失败，请检查存储空间');return;}
+      if(scope==='global'){
+        if(!confirm('将当前账号所有角色和群聊恢复为最初的气泡？保留已保存的作品。'))return;
+        var r=await window.MaoBubbleStyle.restoreAllInitial(null,()=>tab==='bubble'&&scope==='global');
+        if(!r.ok){toast(r.error);return;}
+      }else if(!window.MaoBubbleStyle.clear('role',scope)){toast('恢复失败，请检查存储空间');return;}
       loadBubble();drawFields();drawPreview();toast(scope==='global'?'已恢复原有气泡默认值':'已恢复跟随全局气泡');
     }else{
       var next=api.read();next.enabled[tab]=false;next.liveEnabled[tab]=false;next.updatedAt=Date.now();

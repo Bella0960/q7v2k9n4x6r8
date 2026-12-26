@@ -150,6 +150,63 @@
   function clear(type,id){return update(type,id,null);}
   // Restore only active bubble appearance, preserving saved works, wallpaper
   // assets, card styles, fonts and unrelated configuration bytes.
+  function bubbleField(k){
+    return SIDES.some(function(side){return k.startsWith(side);})||/^(?:avatar(?:Size|Radius|BorderColor|BorderWidth)|bubble(?:Gap|GapX|MaxWidth|Padding)|messageTime\w*|messageReadPosition|messageShowDate)$/.test(k);
+  }
+  // Build from this account's logical key namespace, not just the active role list.
+  // Keep every non-bubble field (including wallpaper and special-card styles).
+  function planAllInitial(){
+    var state=load(),st=global.localStorage,records={},changes=[];
+    if(!state)throw Error('当前气泡配置无法读取，未恢复');
+    function plan(key,raw,next){
+      records[key]={raw:raw};
+      if(raw!==next)changes.push({key:key,next:next});
+    }
+    plan(KEY,state.raw,state.raw===null?null:JSON.stringify({v:1,entries:[]}));
+    var names=typeof st[Symbol.iterator]==='function'?Array.from(st):Array.from({length:st.length},function(_,i){return st.key(i);});
+    names.forEach(function(key){
+      if(typeof key!=='string'||!key.startsWith('beauty_chat_')||key==='beauty_chat_migrated_v1')return;
+      var raw=st.getItem(key);if(!raw||raw[0]!=='{')return; // Never parse image data or storage markers.
+      var cfg=JSON.parse(raw);if(!object(cfg)||cfg.v!==1||!object(cfg.vars))return;
+      var fields=Object.keys(cfg.vars).filter(bubbleField);if(!fields.length)return;
+      fields.forEach(function(k){delete cfg.vars[k];});plan(key,raw,JSON.stringify(cfg));
+    });
+    return {records:records,changes:changes};
+  }
+  var scriptBase=global.document&&global.document.currentScript&&global.document.currentScript.src;
+  async function resetDependencies(){
+    // Only old package layers need the package broker; normal resets load nothing.
+    for(var pair of [['MaoMessageCardStyle','message-card-style.js'],['PhoneStorage','phone/phone_storage.js'],['media','phone/storage/media-repository.js'],['MaoThemePackage','theme-package.js']]){
+      if(pair[0]==='media'?global.PhoneStorage?.MediaRepository:global[pair[0]])continue;
+      var url=new URL(pair[1],scriptBase);url.search=new URL(scriptBase).search;
+      await new Promise(function(ok,no){var el=document.createElement('script');el.src=url.href;el.onload=ok;el.onerror=function(){el.remove();no(Error('美化组件加载失败'));};document.head.appendChild(el);});
+    }
+    return global.MaoThemePackage;
+  }
+  async function restoreAllInitial(loader,valid){
+    var a=global.__MAO_ACCOUNT_SCOPE__,st=global.localStorage,written=[],plan;
+    function current(){return global.__MAO_ACCOUNT_SCOPE__===a&&ready()&&(!valid||valid());}
+    try{
+      if(!current())throw Error('账号或应用范围已变化');
+      var marker=JSON.parse(st.getItem('maomao_theme_market_builtin_v1')||'{"v":1,"entries":[]}'),cards=JSON.parse(st.getItem('maomao_theme_message_cards_v1')||'{"v":1,"entries":[]}');
+      if(marker.v!==1||cards.v!==1||!Array.isArray(marker.entries)||!Array.isArray(cards.entries))throw Error('已有美化配置异常，未修改');
+      if(marker.entries.length||cards.entries.some(function(row){return /^(my|partner)Bubble(Sticker[12]|Slice)$/.test(row.kind);})){
+        if(!a?.ready)throw Error('请在当前账号就绪后恢复');
+        var pkg=await (loader||resetDependencies)();if(!current())throw Error('账号或应用范围已变化');
+        return await pkg.restoreAllBubbles(current);
+      }
+      plan=planAllInitial();
+      for(var row of plan.changes){
+        if(!current()||st.getItem(row.key)!==plan.records[row.key].raw)throw Error('作用域已变化，未完成恢复');
+        written.push(row);if(!restore(row.key,row.next))throw Error('保存失败');
+      }
+      try{global.dispatchEvent(new global.CustomEvent('mao:bubble-optin-change'));global.dispatchEvent(new global.CustomEvent('maomao:chat-theme-change'));}catch(_){}
+      return {ok:true};
+    }catch(e){
+      for(var row of written.reverse()){try{if(current()&&st.getItem(row.key)===row.next)restore(row.key,plan.records[row.key].raw);}catch(_){}}
+      return {ok:false,error:e.message||'恢复失败'};
+    }
+  }
   function restoreInitial(type,id){
     var t=scope(type,id);if(!t||!ready())return false;
     if(t.type==='group')return clear(type,id);
@@ -160,7 +217,7 @@
       if(oldLegacy!==null){
         var cfg=JSON.parse(oldLegacy);if(!object(cfg)||cfg.v!==1||!object(cfg.vars))return false;
         var next=Object.assign({},cfg,{vars:Object.assign({},cfg.vars)});
-        for(var k of Object.keys(next.vars))if(SIDES.some(function(side){return k.startsWith(side);})||/^(?:avatar(?:Size|Radius|BorderColor|BorderWidth)|bubble(?:Gap|GapX|MaxWidth|Padding)|messageTime\w*|messageReadPosition|messageShowDate)$/.test(k))delete next.vars[k];
+        for(var k of Object.keys(next.vars))if(bubbleField(k))delete next.vars[k];
         var serialized=JSON.stringify(next);
         if(!restore(legacyKey,serialized))throw Error('legacy readback');
       }
@@ -169,5 +226,5 @@
       return true;
     }catch(_){try{if(oldLegacy!==undefined)restore(legacyKey,oldLegacy);}catch(e){}try{if(oldTyped!==undefined)restore(KEY,oldTyped);}catch(e){}return false;}
   }
-  global.MaoBubbleStyle=Object.freeze({KEY:KEY,normalize:normalize,normalizeExtras:normalizeExtras,entry:entry,selected:selected,canRestore:canRestore,resolve:resolve,draft:draft,prepareDraft:prepareDraft,applyDraft:applyDraft,apply:apply,clear:clear,restoreInitial:restoreInitial,ready:ready});
+  global.MaoBubbleStyle=Object.freeze({KEY:KEY,normalize:normalize,normalizeExtras:normalizeExtras,entry:entry,selected:selected,canRestore:canRestore,resolve:resolve,draft:draft,prepareDraft:prepareDraft,applyDraft:applyDraft,apply:apply,clear:clear,restoreInitial:restoreInitial,restoreAllInitial:restoreAllInitial,planAllInitial:planAllInitial,ready:ready});
 })(typeof window==='undefined'?globalThis:window);

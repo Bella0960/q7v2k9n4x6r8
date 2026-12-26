@@ -514,6 +514,11 @@ html[data-inspect-look=white] .home-clock-face{width:clamp(42px,calc(var(--inspe
 html[data-inspect-look=white] .memo-widget .memo-copy{-webkit-line-clamp:2}
 @media(max-height:760px){html[data-inspect-look=white] .home{grid-template-rows:22px repeat(6,var(--inspect-row)) minmax(10px,1fr) 68px}}
 @media(min-width:500px){html[data-inspect-look=white] .home{grid-template-rows:28px repeat(6,var(--inspect-row)) minmax(18px,1fr) 88px}}
+/* Explicit, quiet exit controls; do not change the approved phone grid. */
+.lock-exit{position:absolute;z-index:7;top:max(12px,env(safe-area-inset-top,0px));left:12px;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;color:#4b5054;font:12px/1.4 system-ui,sans-serif;text-decoration:none;touch-action:manipulation}
+.lock.hide + .lock-exit{display:none}
+html[data-inspect-look=white] .home-switch{position:relative;display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:52px;padding:0 7px;gap:3px;border-radius:14px;font-size:10px;white-space:nowrap}
+html[data-inspect-look=white] .home-switch::before{content:"";position:absolute;inset:-8px -2px}
 </style>
 </head>
 <body>
@@ -528,6 +533,7 @@ html[data-inspect-look=white] .memo-widget .memo-copy{-webkit-line-clamp:2}
         <span>轻触或上滑解锁</span>
       </div>
     </div>
+    <a class="lock-exit" id="lockExit" data-inspect-exit href="select.html" aria-label="退出查手机，返回角色选择">‹ 返回角色</a>
     <section class="phone" id="phone">
       <header class="statusbar" data-maomao-system-statusbar>
         <span id="clock">--:--</span>
@@ -542,7 +548,7 @@ html[data-inspect-look=white] .memo-widget .memo-copy{-webkit-line-clamp:2}
         <section class="home">
           <div class="home-heading">
             <div class="home-role" id="homeOwner"></div>
-            <a class="home-switch" href="select.html" aria-label="切换角色" title="切换角色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/></svg></a>
+            <a class="home-switch" data-inspect-exit href="select.html" aria-label="退出查手机，返回角色选择" title="返回角色选择"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>返回角色</span></a>
           </div>
           <div class="home-widgets">
             <section class="widget calendar-widget" aria-label="本地日期">
@@ -604,6 +610,18 @@ html[data-inspect-look=white] .memo-widget .memo-copy{-webkit-line-clamp:2}
 </main>
 <script>
 (function(){
+  // Go back to the original role picker instead of pushing a duplicate that
+  // would send its own back button straight back into this phone.
+  function exitInspect(event){
+    event.preventDefault();
+    var target=new URL('select.html',location.href);
+    try{
+      var previous=new URL(document.referrer);
+      if(history.length>1&&previous.origin===target.origin&&previous.pathname===target.pathname){history.back();return;}
+    }catch(_){}
+    location.replace(target.href);
+  }
+  document.querySelectorAll('[data-inspect-exit]').forEach(function(link){link.addEventListener('click',exitInspect);});
   // ---- 初始化：角色解析 ----
   var params=new URLSearchParams(location.search);
   var requestedId=params.get('id')||'';

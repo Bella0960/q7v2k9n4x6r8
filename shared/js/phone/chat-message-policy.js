@@ -209,6 +209,54 @@
     } };
   }
 
+  // The new-generation path may recognize deliberately independent single-line
+  // speech and a clear change of topic inside a long paragraph. The old stored
+  // message reader still uses splitReplySegments alone, and explicit single /
+  // multi modes keep their existing behavior.
+  function splitNaturalAuto(text) {
+    var topic = /^(?:对了(?:[，、：]|$)|另外(?:[，、：]|$)|还有(?:[，、：]|$)|换个话题|说起来(?:[，、：]|$)|By the way\b|On another note\b|One more thing\b)/i;
+    var continuation = /^(?:因为|所以|但是|不过|因此|如果|虽然|尽管|而且|并且|或者|也就是|比如|例如|这意味着|and\b|but\b|because\b|so\b|or\b)/i;
+    var structuredLine = /^\s*(?:\u0000MAO_BLOCK_|[>]|#{1,6}\s|[-+*]\s|\d+[.)、]\s*|[一二三四五六七八九十]+[、.]\s*)/;
+    var terminal = /[。！？!?…][”’」』】）"]*$/;
+    var paired = /[“”‘’「」『』《》()[\]{}]|https?:\/\/|www\.|[‘’]/;
+    var isTranslation = /^\s*\[中译[:：]/;
+    var out = [];
+    text.split(/\n\n+/).forEach(function (paragraph) {
+      var lines = paragraph.split('\n'), current = '';
+      var structural = lines.some(function(line){return structuredLine.test(line);});
+      function emit(part) {
+        // No punctuation-only fragmentation. Only accept a clearly signalled
+        // change of topic when the paragraph already contains a substantial,
+        // independently finished speech unit. Quotes/URLs/code keep their unit.
+        if (!structural && part.length >= 72 && !paired.test(part) && part.indexOf('\u0000') < 0) {
+          var p=0;
+          for(var i=0;i<part.length;i++){
+            if(i-p<28||part.length-i<10||!/[。！？!?]/.test(part.charAt(i)))continue;
+            var tail=part.slice(i+1).replace(/^\s+/,'');
+            if(!topic.test(tail))continue;
+            out.push(part.slice(p,i+1));
+            p=i+1;
+          }
+          if(p){if(part.slice(p).trim())out.push(part.slice(p));return;}
+        }
+        out.push(part);
+      }
+      for (var j=0;j<lines.length;j++) {
+        var line=lines[j], prior=j?lines[j-1].trim():'', next=line.trim();
+        if (isTranslation.test(prior) && j>1) prior=lines[j-2].trim();
+        // A single line break in a poem, list, quote or protected block is not
+        // evidence of a new chat bubble. Keep translations with their speech.
+        var independent=j>0 && !structural && !isTranslation.test(next) && !isTranslation.test(prior) &&
+          !paired.test(prior) && !paired.test(next) && !continuation.test(next) &&
+          (terminal.test(prior)||topic.test(next));
+        if(independent && current.trim()){emit(current);current=line;}
+        else current += (j?'\n':'') + line;
+      }
+      if(current)emit(current);
+    });
+    return out;
+  }
+
   function parseNaturalReply(raw, mode) {
     var protectedText = protectReplyBlocks(raw);
     var text = stripInternalReasoning(protectedText.text);
@@ -217,7 +265,8 @@
       if (body.trim()) narrations.push(body.trim());
       return '';
     });
-    var segments = splitReplySegments(text.replace(/\r\n/g, '\n'), mode);
+    text = text.replace(/\r\n/g, '\n');
+    var segments = mode === 'auto' ? splitNaturalAuto(text) : splitReplySegments(text, mode);
     var bubbles = [], translations = [];
     segments.forEach(function (segment) {
       var parts = [];
@@ -246,7 +295,7 @@
     var common = '按角色人设、当前情绪与语义决定长短；简短回应可以只有几个字，复杂表达可以是多句完整一条。不要按标点每句拆开，不要机械凑数或统一字数；同一想法、引语、链接、代码及译文应保持完整。';
     if (mode === 'single') return common + ' 本轮只发一条完整消息。';
     if (mode === 'multi') return common + ' 有自然独立的发言节点时以换行分隔多条消息，最多5条；没有则一条即可。';
-    return common + ' 仅在自然独立的发言节点用空行（双换行）分隔消息，最多5条；普通单换行仍属同一条。';
+    return common + ' 自动节奏没有固定条数：一个完整想法自然说完就是一条；若当前角色先回应、另起一个话题、再问一个独立问题等，可按实际需要分成两条、三条或更多，最多5条。每个独立话语用空行分隔；同一想法的补充、引号内文字、链接和代码保留在原条内。没有独立话语就不拆，不为凑数补问或改写人设。';
   }
 
   // 把一次 AI 回复拆成逐条消息：一个气泡 = 一条消息，身份各自稳定。

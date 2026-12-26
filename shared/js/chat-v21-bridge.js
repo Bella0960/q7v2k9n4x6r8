@@ -301,19 +301,44 @@
 
     var style = document.createElement('style');
     style.textContent = [
-      '.phone[data-v21-keyboard="open"]{',
+      '.phone[data-v21-keyboard="open"]:not([data-v21-chat-ime]){',
       'position:fixed!important;left:50%!important;top:var(--v21-vv-offset,0px)!important;',
       'transform:translateX(-50%)!important;width:100%!important;max-width:430px!important;',
-      'height:var(--v21-vh,100dvh)!important;max-height:none!important;',
-      '}',
-      // resizes-content keyboards shrink both viewports. Keep the wallpaper shell stable; reserve only the obscured chat space.
-      '.phone:not([data-v21-keyboard="open"]) #p-chat.active:focus-within{padding-bottom:max(0px,calc(var(--mao-viewport-height,100dvh) - var(--mao-vv-height,100dvh)))}',
-      '.phone[data-v21-keyboard="open"] .scroll,.phone[data-v21-keyboard="open"] .stream{',
-      'padding-bottom:12px!important;',
-      '}'
+      'height:var(--v21-vh,100dvh)!important;max-height:none!important;}',
+      '.phone[data-v21-keyboard="open"]:not([data-v21-chat-ime]) .scroll,.phone[data-v21-keyboard="open"]:not([data-v21-chat-ime]) .stream{padding-bottom:12px!important;}',
+      // Keep the approved chat canvas/wallpaper full size. Only its inner flex
+      // layout follows the actual visible bounds, even if the browser pans.
+      '.phone[data-v21-chat-ime]{position:fixed!important;top:0!important;left:0!important;right:0!important;margin-inline:auto!important;height:var(--v21-chat-shell-height)!important;}',
+      '.phone[data-v21-chat-ime] #p-chat.active{padding-top:var(--v21-chat-inset-top,0px);padding-bottom:var(--v21-chat-inset-bottom,0px);}',
+      '.phone[data-v21-chat-ime] #p-chat.active .composer{padding-bottom:4px;}'
     ].join('');
     document.head.appendChild(style);
 
+    var lastWidth = window.innerWidth, shellHeight = phone.getBoundingClientRect().height || window.innerHeight;
+    var followTail = false, pinnedOnFocus = false;
+    function atTail(stream) { return stream && stream.scrollHeight - stream.scrollTop - stream.clientHeight < 64; }
+    function metric(key, px) {
+      var value = Math.round(px) + 'px';
+      if (phone.style.getPropertyValue(key) !== value) phone.style.setProperty(key, value);
+    }
+    function clearChatIme() {
+      if (!phone.hasAttribute('data-v21-chat-ime')) return;
+      phone.removeAttribute('data-v21-chat-ime');
+      ['--v21-chat-shell-height','--v21-chat-inset-top','--v21-chat-inset-bottom'].forEach(function(key){phone.style.removeProperty(key);});
+      phone.removeAttribute('data-v21-keyboard');
+      phone.style.removeProperty('--v21-vv-offset');
+      phone.style.removeProperty('--v21-vh');
+    }
+    phone.addEventListener('focusin', function(e) {
+      if (e.target.id === 'messageInput') {
+        followTail = atTail(document.getElementById('chatStream')); pinnedOnFocus = true;
+      }
+    });
+    function browsingStream(e) {
+      if (e.target.closest && e.target.closest('#chatStream')) followTail = false;
+    }
+    phone.addEventListener('touchstart',browsingStream,{passive:true});
+    phone.addEventListener('wheel',browsingStream,{passive:true});
     var restoreTimer = 0;
     var revealTimer = 0;
     var pending = false;
@@ -332,6 +357,34 @@
       if (!viewport) return;
       var keyboardHeight = window.innerHeight - viewport.height;
       var open = keyboardHeight > 80 && (!viewport.scale || viewport.scale === 1);
+      var chat = document.getElementById('p-chat'), input = document.getElementById('messageInput');
+      var wasChat = phone.hasAttribute('data-v21-chat-ime'), active = document.activeElement;
+      var widthChanged = Math.abs(window.innerWidth - lastWidth) > 2;
+      lastWidth = window.innerWidth;
+      if (widthChanged) shellHeight = window.innerHeight;
+      var chatActive = chat && chat.classList.contains('active') && !document.querySelector('#overlay.active');
+      var composerFocused = input && active === input;
+      var reduced = shellHeight - viewport.height > 80;
+      if (chatActive && (!viewport.scale || Math.abs(viewport.scale-1)<0.02) &&
+          (open || (reduced && (composerFocused || wasChat)))) {
+        var stream = document.getElementById('chatStream');
+        if (!wasChat && !pinnedOnFocus) followTail = atTail(stream);
+        if (!wasChat) phone.setAttribute('data-v21-chat-ime','');
+        metric('--v21-chat-shell-height',shellHeight);
+        if (phone.getAttribute('data-v21-keyboard') !== 'open') phone.setAttribute('data-v21-keyboard','open');
+        metric('--v21-vv-offset',viewport.offsetTop || 0);
+        var frame = phone.getBoundingClientRect(), top = (viewport.offsetTop || 0) - frame.top;
+        metric('--v21-chat-inset-top',Math.max(0,top));
+        metric('--v21-chat-inset-bottom',Math.max(0,frame.height - top - viewport.height));
+        if (followTail && stream) stream.scrollTop = stream.scrollHeight;
+        return;
+      }
+      if (wasChat) {
+        clearChatIme();
+        if (chatActive && followTail) { var oldStream=document.getElementById('chatStream'); if(oldStream)oldStream.scrollTop=oldStream.scrollHeight; }
+        pinnedOnFocus = false;
+      }
+      if (!open && (!reduced || !composerFocused && !wasChat) && (!viewport.scale || Math.abs(viewport.scale-1)<0.02)) shellHeight=phone.getBoundingClientRect().height || window.innerHeight;
       if (open) {
         if (phone.getAttribute('data-v21-keyboard') !== 'open') phone.setAttribute('data-v21-keyboard', 'open');
         phone.style.setProperty('--v21-vh', viewport.height + 'px');
@@ -359,6 +412,10 @@
       viewport.addEventListener('scroll', scheduleKeyboardSync);
     }
     window.addEventListener('resize', scheduleKeyboardSync);
+    window.addEventListener('scroll',function(){if(phone.hasAttribute('data-v21-chat-ime'))scheduleKeyboardSync();},{passive:true});
+    window.addEventListener('mao:conversation-open',scheduleKeyboardSync);
+    var chatPage = document.getElementById('p-chat');
+    if (chatPage && window.MutationObserver) new MutationObserver(scheduleKeyboardSync).observe(chatPage,{attributes:true,attributeFilter:['class']});
     document.addEventListener('focusin', function () { window.setTimeout(scheduleKeyboardSync, 60); });
     document.addEventListener('focusout', function () { window.setTimeout(scheduleKeyboardSync, 160); });
 
