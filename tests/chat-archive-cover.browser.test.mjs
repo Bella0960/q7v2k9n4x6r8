@@ -8,7 +8,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('each 
   browser=await engine.launch(name==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
   const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
   let account='MAO-AAAAAAAAAAAA';
-  const p=await ctx.newPage(),url=server.origin+'/chat/v21/r21.html';p.setDefaultTimeout(20000);
+  const p=await ctx.newPage(),url=server.origin+'/chat/v21/r21.html?page=me';p.setDefaultTimeout(20000);
   await p.route('**/*',async r=>{const u=new URL(r.request().url());if(['blob:','data:'].includes(u.protocol))return r.continue();if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});if(!u.pathname.endsWith('.html'))return r.continue();const resp=await r.fetch({maxRetries:2}),html=await resp.text(),tags='<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>';const injected=html.replace(/<head\b[^>]*>/i,h=>h+tags);assert.notEqual(injected,html,"account fixture must inject before page scripts");return r.fulfill({response:resp,body:injected});});
   async function open(){
    await p.bringToFront();await p.goto(url,{waitUntil:'domcontentloaded'});
