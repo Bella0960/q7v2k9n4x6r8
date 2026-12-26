@@ -26,13 +26,36 @@ async function chunk(c,progress){let b=await dbOp('readonly','get',key(c));if(b&
  const a=new Uint8Array(c.bytes);let n=0,last=0;
  if(r.body?.getReader){const reader=r.body.getReader();try{while(true){const {done,value}=await reader.read();if(done)break;if(n+value.length>a.length)throw Error('pack-integrity');a.set(value,n);n+=value.length;if(performance.now()-last>200||n===a.length){last=performance.now();progress(n);}}}finally{reader.releaseLock();}}else{const b=new Uint8Array(await r.arrayBuffer());if(b.length!==a.length)throw Error('pack-integrity');a.set(b);n=a.length;progress(n);}
  if(n!==c.bytes||await sha(a)!==c.sha256)throw Error('pack-integrity');await dbOp('readwrite','put',key(c),a.buffer);return a;}
+async function verifiedFile(f,tracker){
+ const a=new Uint8Array(f.bytes);let pos=0;
+ for(const c of f.chunks){const value=await chunk(c,n=>postMessage({kind:'progress',bytes:tracker.bytes+n,total:TOTAL}));a.set(value,pos);pos+=value.length;tracker.bytes+=value.length;postMessage({kind:'progress',bytes:tracker.bytes,total:TOTAL});}
+ if(pos!==f.bytes||await sha(a)!==f.sha256)throw Error('pack-integrity');
+ return a;
+}
+async function prepare(){
+ if(busy)throw Error('busy');busy=true;
+ try{
+  const m=await manifest(),tracker={bytes:0};postMessage({kind:'progress',bytes:0,total:TOTAL});
+  // The manifest's chunk digests are checked by chunk(); additionally verify
+  // EACH complete file against its pinned upstream digest before reporting
+  // installed. Retain no ONNX sessions or all-model aggregate in download mode.
+  for(const f of m.files)await verifiedFile(f,tracker);
+  if(tracker.bytes!==TOTAL)throw Error('pack-integrity');
+  postMessage({kind:'installed',verified:true});
+ }finally{busy=false;}
+}
 async function load(){if(tts)return;if(loading)return loading;
- loading=(async()=>{const m=await manifest();let total=0;postMessage({kind:'progress',bytes:0,total:TOTAL});
-  async function file(f){const a=new Uint8Array(f.bytes);let pos=0;for(const c of f.chunks){const value=await chunk(c,n=>postMessage({kind:'progress',bytes:total+n,total:TOTAL}));a.set(value,pos);pos+=value.length;total+=value.length;}if(await sha(a)!==f.sha256)throw Error('pack-integrity');return a;}
-  const sessions=[];for(let i=0;i<4;i++){let b=await file(m.files[i]);sessions.push(await ort.InferenceSession.create(b,{executionProviders:['wasm']}));b=null;}
-  const cfg=JSON.parse(new TextDecoder().decode(await file(m.files[4]))),index=new Int32Array((await file(m.files[5])).buffer);
-  const style=await file(m.files[6]),view=new DataView(style.buffer);if([10,50,256,10,8,16].some((n,i)=>view.getBigUint64(i*8,true)!==BigInt(n)))throw Error('pack-integrity');
+ loading=(async()=>{const m=await manifest(),tracker={bytes:0};postMessage({kind:'progress',bytes:0,total:TOTAL});
+  const sessions=[];
+  for(let i=0;i<4;i++){
+   let b=await verifiedFile(m.files[i],tracker);
+   postMessage({kind:'initializing',component:i+1,components:4,bytes:tracker.bytes,total:TOTAL});
+   try{sessions.push(await ort.InferenceSession.create(b,{executionProviders:['wasm']}));}catch(_){throw Error('engine-init');}
+   b=null;
+  }
+  const cfg=JSON.parse(new TextDecoder().decode(await verifiedFile(m.files[4],tracker))),index=new Int32Array((await verifiedFile(m.files[5],tracker)).buffer);
+  const style=await verifiedFile(m.files[6],tracker),view=new DataView(style.buffer);if([10,50,256,10,8,16].some((n,i)=>view.getBigUint64(i*8,true)!==BigInt(n)))throw Error('pack-integrity');
   styleBytes=new Float32Array(style.buffer,48);tts=new TextToSpeech(cfg,new UnicodeProcessor(index),...sessions);postMessage({kind:'ready'});})();try{await loading;}finally{loading=null;}}
 async function status(){const m=await dbOp('readonly','get',manifestKey);if(!valid(m)){postMessage({kind:'status',installed:false,chunks:0,voices:0});return;}let count=0,needed=0;for(const f of m.files)for(const c of f.chunks){needed++;if(await dbOp('readonly','getKey',key(c))!==undefined)count++;}postMessage({kind:'status',installed:count===needed,chunks:count,total:needed,voices:count===needed?10:0});}
 async function speak(message){if(busy)throw Error('busy');busy=true;try{await load();const v=/^([FM])([1-5])$/.exec(message.voice),lang=message.lang;if(!v||!LANGS.includes(lang))throw Error('unknown-voice');const sid=Number(v[2])-1+(v[1]==='M'?5:0);const ttl=styleBytes.slice(sid*50*256,(sid+1)*50*256),dp=styleBytes.slice(128000+sid*128,128000+(sid+1)*128),style=new Style(new ort.Tensor('float32',ttl,[1,50,256]),new ort.Tensor('float32',dp,[1,8,16]));const value=String(message.text||'').trim();if(!value||value.length>120)throw Error('sentence-too-long');const started=performance.now(),r=await tts.call(value,lang,style,4,Math.max(.5,Math.min(2,Number(message.speed)||.95))),pcm=Float32Array.from(r.wav);let power=0;for(const x of pcm){if(!Number.isFinite(x))throw Error('nonfinite-audio');power+=x*x;}const rms=Math.sqrt(power/pcm.length);if(!pcm.length||rms<1e-5)throw Error('silent-audio');postMessage({kind:'audio',voice:message.voice,pcm,sampleRate:tts.sampleRate,ms:Math.round(performance.now()-started),rms},[pcm.buffer]);}finally{busy=false;}}
-self.onmessage=async e=>{try{const m=e.data||{};if(m.action==='status')await status();else if(m.action==='prepare'){await load();postMessage({kind:'installed'});}else if(m.action==='speak')await speak(m);else throw Error('invalid-action');}catch(e){postMessage({kind:'error',reason:String(e.message||'failed')});}};
+self.onmessage=async e=>{try{const m=e.data||{};if(m.action==='status')await status();else if(m.action==='prepare')await prepare();else if(m.action==='speak')await speak(m);else throw Error('invalid-action');}catch(e){postMessage({kind:'error',reason:String(e.message||'failed')});}};

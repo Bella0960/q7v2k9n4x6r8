@@ -115,6 +115,31 @@ try {
 
 
  const catalog=host.locator('#speechCatalog');
+ // An unbound role may browse the built-in library immediately. Its pack
+ // download/permission controls must be present even before any role binding.
+ const packRequests=[];p.on('request',request=>{const u=new URL(request.url());if(/\/shared\/(?:foreign-)?voice-pack\/(?:pack|voices)\//.test(u.pathname))packRequests.push(u.pathname);});
+ await field('mode').selectOption('off');
+ await panel.locator('#openSpeechCatalog').tap();
+ await catalog.locator('h2').waitFor({state:'visible'});
+ assert.equal(await catalog.locator('#speechCatalogList .bind-item').count(),42);
+ await catalog.locator('[data-pack-download]').waitFor({state:'visible'});
+ assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('a').mode),'off');
+ await catalog.locator('#speechGroup').selectOption('lang:ja-JP');
+ assert.equal(await catalog.locator('#speechCatalogList .bind-item').count(),10);
+ await catalog.locator('[data-foreign-license]').waitFor({state:'visible'});
+ assert.equal(await catalog.locator('[data-foreign-license]').evaluate(el=>el.open),false);
+ await catalog.locator('[data-pack-download]').tap();
+ assert.equal(await catalog.locator('[data-foreign-license]').evaluate(el=>el.open),true);
+ const license=catalog.locator('[data-foreign-license]');
+ assert.equal(await panel.locator('[data-foreign-license]').evaluate(el=>el.open),false,'background page stays closed');
+ await license.locator('summary').tap();
+ assert.equal(await license.evaluate(el=>el.open),false);
+ await catalog.locator('[data-pack-download]').tap();
+ assert.equal(await license.evaluate(el=>el.open),true);
+ assert.equal(packRequests.length,0,'opening library and license must not download model assets');
+ await catalog.locator('#speechGroup').selectOption('');
+ await catalog.locator('[data-back]').tap();
+ assert.equal(await catalog.getAttribute('aria-hidden'),'true');
  // Device voices remain an explicit fallback alongside built-in voices.
  await field('mode').selectOption('local');
  await panel.locator('#openSpeechCatalog').tap();
@@ -181,7 +206,11 @@ try {
  // named local-speech timer, without changing any Settings UI schedule).
  await p.evaluate(()=>{
    const clock=window.setTimeout;
-   window.setTimeout=function(fn,ms,...args){return clock(fn,fn.name==='roleSpeechStartDeadline'?60:ms,...args);};
+   window.setTimeout=function(fn,ms,...args){
+     if(fn.name!=='roleSpeechStartDeadline')return clock(fn,ms,...args);
+     window.setTimeout=clock; // Only shorten this one missing-device-callback scenario.
+     return clock(fn,60,...args);
+   };
  });
  await play.tap();await play.tap();
  await panel.locator('[data-state]').getByText('设备没有开始播放',{exact:false}).waitFor();
@@ -216,6 +245,23 @@ try {
  await p.evaluate(()=>mm.calls.at(-1).options.onState('error',{code:'AUDIO_DECODE'}));
  await panel.locator('[data-state]').getByText('MiniMax 未能播放',{exact:false}).waitFor();
  assert.match(await play.textContent(),/试听/);
+ // A free draft audition must not dispatch the still-saved paid role mode.
+ const paidBefore=await p.evaluate(()=>mm.calls.length),localBefore=await p.evaluate(()=>fixture.spoken.length);
+ assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('b').mode),'minimax');
+ await field('mode').selectOption('local');await field('voice').selectOption('1');
+ await panel.locator('[data-audition-text]').fill('你好，这是免费试听。');await field('rate').fill('1.25');
+ await play.tap();
+ assert.equal(await p.evaluate(()=>mm.calls.length),paidBefore);
+ assert.equal(await p.evaluate(()=>fixture.spoken.length),localBefore+1);
+ assert.deepEqual((await inspect()).at(-1),['os:b','en-US',1.25,1,1,'你好，这是免费试听。']);
+ assert.equal(await p.evaluate(()=>MaoRoleSpeech.read('b').mode),'minimax','audition does not persist the draft');
+ await p.evaluate(()=>fixture.spoken.at(-1).onstart());
+ await play.tap();
+ assert.equal(await p.evaluate(()=>fixture.spoken.length),localBefore+1,'stop must not restart a draft');
+ await field('mode').selectOption('off');await play.tap();
+ assert.equal(await p.evaluate(()=>mm.calls.length),paidBefore);
+ assert.equal(await p.evaluate(()=>fixture.spoken.length),localBefore+1);
+ assert.match(await panel.locator('[data-state]').textContent(),/已关闭播放/);
  await panel.locator('[data-back=localRoleSpeech03]').tap();
  assert.equal(await panel.getAttribute('aria-hidden'),'true');
  await p.waitForFunction(()=>fixture.listeners===0);
