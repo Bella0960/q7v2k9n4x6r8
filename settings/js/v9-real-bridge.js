@@ -480,6 +480,27 @@
     }
     var renameViewportListening = false;
     var renameViewport = global.visualViewport;
+    // Chromium can scroll both shell ancestors when revealing a focused or tapped
+    // control in this fixed shadow dialog. That is not a swipe to the next page.
+    // Only pin those two ancestors while renaming; never pin the dialog's own
+    // scroll area, alter the keyboard viewport, or leave the ordinary deck locked.
+    var releaseRenameShell = null;
+    function lockRenameShell() {
+      if (releaseRenameShell || global.__MAO_APPLE_VIEWPORT__) return;
+      var deck = profileHost.closest && profileHost.closest('#deck');
+      var phone = deck && deck.closest('#phone');
+      if (!phone || !deck.clientWidth) return;
+      var column = deck.scrollLeft / deck.clientWidth, x = phone.scrollLeft, y = phone.scrollTop;
+      function restore(event) {
+        if ((event.target !== deck && event.target !== phone) || deck.inert || !glass.classList.contains('open')) return;
+        var left = Math.round(column * deck.clientWidth);
+        if (Math.abs(deck.scrollLeft - left) > 1) deck.scrollLeft = left;
+        if (phone.scrollLeft !== x) phone.scrollLeft = x;
+        if (phone.scrollTop !== y) phone.scrollTop = y;
+      }
+      phone.addEventListener('scroll', restore, {capture:true, passive:true});
+      releaseRenameShell = function () { phone.removeEventListener('scroll', restore, true); };
+    }
     function syncRenameViewport() {
       if (!glass.classList.contains('open') || document.hidden || !renameViewport) return;
       if (renameViewport.scale && Math.abs(renameViewport.scale - 1) > .02) return;
@@ -495,6 +516,7 @@
       });
     }
     function stopRenameViewport() {
+      if (releaseRenameShell) { releaseRenameShell(); releaseRenameShell = null; }
       if (renameViewportListening) {
         renameViewportListening = false;
         renameViewport.removeEventListener('resize', syncRenameViewport);
@@ -523,6 +545,7 @@
       error.textContent = '';
       glass.classList.add('open');
       glass.setAttribute('aria-hidden', 'false');
+      lockRenameShell();
       startRenameViewport();
       try { input.focus({ preventScroll: true }); input.select(); } catch (_) {}
       stabilizeScroll();
