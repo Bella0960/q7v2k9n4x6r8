@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v334';
+const CACHE_NAME = 'phone-app-pwa-v335';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -878,7 +878,7 @@ async function showUnlinkedTestNotification() {
     body: '测试通知已送达，打开小手机查看。',
     tag: 'maomao-test',
     data: { kind: 'test' },
-    icon: './assets/mao-cat-192.png',
+    icon: './assets/mao-launcher-cat-192.png',
     badge: './assets/icon-192.png',
     renotify: false,
     silent: false
@@ -887,15 +887,30 @@ async function showUnlinkedTestNotification() {
 
 function visiblePushText(value, limit) {
   if (typeof value !== 'string') return '';
-  var cleaned = value
-    .replace(/(?:[a-z][a-z0-9+.-]{1,23}:\/\/|www\.|(?:mailto|tel|data|javascript|intent|weixin|tg):)[^\s<>]+/gi, ' ')
-    .replace(/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}\b/gi, ' ')
-    .replace(/\b(?:[a-z0-9-]+\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]+)(?::\d{1,5})?(?:[/?#][^\s<>]*)?/gi, ' ')
-    .replace(/\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::\d{1,5})?(?:[/?#][^\s<>]*)?/g, ' ')
-    .replace(/(?:[a-z0-9\u4e00-\u9fff-]+\.)+[\u4e00-\u9fff]{2,8}(?:[/?#][^\s<>]*)?/gi, ' ')
-    .replace(/\bMAO-[A-Z0-9]{12,24}\b/g, ' ')
-    .replace(/[\u0000-\u001F\u007F-\u009F<>\u2028\u2029]+/g, ' ')
-    .replace(/\s+/g, ' ').trim();
+  // Detect links in a presentation-equivalent shadow, while keeping the
+  // original Chinese punctuation, emoji and wording outside redacted spans.
+  // Browser/OS attribution is independent of these application-owned fields.
+  var source = value.replace(/[\u0000-\u001F\u007F-\u009F<>\u2028\u2029]+/g, ' ');
+  var shadow = '', offsets = [];
+  for (var i = 0; i < source.length; i += 1) {
+    var ch = source.charAt(i);
+    if (/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/.test(ch)) continue;
+    var code = ch.charCodeAt(0);
+    // Fullwidth ASCII is accepted by common URL/IDN parsing; preserve the
+    // original character unless its matched span must be removed.
+    shadow += code >= 0xFF01 && code <= 0xFF5E ? String.fromCharCode(code - 0xFEE0) : ch;
+    offsets.push(i);
+  }
+  var links = /(?:[a-z][a-z0-9+.-]{1,23}:\/\/|www[.\u3002\uFF61]|(?:mailto|tel|data|javascript|intent|weixin|tg):)[^\s<>]+|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}\b|\b(?:[a-z0-9-]+[.\u3002\uFF61])+(?:[a-z]{2,63}|xn--[a-z0-9-]+)(?::\d{1,5})?(?:[/?#][^\s<>]*)?|\b(?:[0-9]{1,3}[.\u3002\uFF61]){3}[0-9]{1,3}(?::\d{1,5})?(?:[/?#][^\s<>]*)?|\blocalhost(?::\d{1,5})(?:[/?#][^\s<>]*)?|\[[a-f0-9:]*:[a-f0-9:]+\](?::\d{1,5})?(?:[/?#][^\s<>]*)?|(?:[a-z0-9\u4e00-\u9fff-]+\.)+[\u4e00-\u9fff]{2,8}(?:[/?#][^\s<>]*)?|\bMAO-[A-Z0-9]{12,24}\b/gi;
+  var cleaned = '', cursor = 0, match;
+  while ((match = links.exec(shadow)) !== null) {
+    var start = offsets[match.index], end = offsets[match.index + match[0].length - 1] + 1;
+    cleaned += source.slice(cursor, start) + ' ';
+    cursor = end;
+  }
+  cleaned += source.slice(cursor);
+  cleaned = cleaned.replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,' ')
+    .replace(/\s+/g,' ').trim();
   return Array.from(cleaned).slice(0, limit).join('');
 }
 
@@ -979,7 +994,7 @@ self.addEventListener('push', event => {
       body: cloudInbox ? (localName ? visiblePushText(payload.body,120)||'发来一条新消息' : '打开查看新消息') : visiblePushText(payload.body, 120) || '发来一条新消息',
       tag: tag,
       data: { kind: 'chat_message', roleId: roleId, accountId: accountId, ...(cloudInbox ? { cloudInbox: true } : {}) },
-      icon: './assets/mao-cat-192.png',
+      icon: './assets/mao-launcher-cat-192.png',
       badge: './assets/icon-192.png',
       renotify: false, silent: false
     });

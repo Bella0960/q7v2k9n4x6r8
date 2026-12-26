@@ -495,15 +495,23 @@ const $=id=>document.getElementById(id);
 
 /* ========== 数据读取：当前角色 ========== */
 const explicitRole=(()=>{try{const p=new URLSearchParams(location.search);return p.has('roleId')?p.get('roleId'):p.has('id')?p.get('id'):null;}catch(e){return null;}})();
+let liveRosterRaw=null,liveRosterAccount=null,liveRoster=[];
+function readRoomRoleList(){
+  try{
+    const scope=window.__MAO_ACCOUNT_SCOPE__,meta=document.querySelector('meta[name="mao-account-id"]')?.content||'';
+    if((scope||meta)&&(!scope||scope.ready!==true||String(scope.accountId||'')!==meta))return [];
+    const account=meta||'local',raw=localStorage.getItem('ai_custom_characters')||'[]';
+    if(raw!==liveRosterRaw||account!==liveRosterAccount){
+      const parsed=JSON.parse(raw);liveRoster=window.PhoneContext?.liveRoomRoleRows(parsed,account)||[];liveRosterRaw=raw;liveRosterAccount=account;
+    }
+    return liveRoster;
+  }catch(e){return [];}
+}
 function readCurrentCharacter(){
   try{
     const cid=explicitRole!==null?explicitRole:localStorage.getItem('phone_current_contact')||'';
-    const list=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');
-    if(Array.isArray(list)&&list.length){
-      const me=list.find(x=>String(x.id||'')===String(cid));
-      if(!me)return {id:'',name:'TA',avatar:''};
-      return {id:String(me.id),name:me.name||'TA',avatar:me.avatar||''};
-    }
+    const role=readRoomRoleList().find(x=>String(x.id)===String(cid));
+    if(role)return {id:String(role.id),name:role.name||'TA',avatar:role.avatar||''};
   }catch(e){}
   return {id:'',name:'TA',avatar:''};
 }
@@ -536,7 +544,7 @@ function readRoomState(){
   }catch(e){return fallback}
 }
 function writeRoomState(patch){
-  if(!liveIdentityCurrent()||!me.id)return false;
+  if(!roomVisible())return false;
   try{
     const raw=JSON.parse(localStorage.getItem(ROOM_STATE_KEY)||'{}');
     const all=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
@@ -581,7 +589,7 @@ function renderHost(){
   $('roomTitle').textContent=roomSettings.topic||me.name+' 的直播间';$('viewerNum').hidden=!roomSettings.showViewerCount;$('viewerNum').textContent=roomSettings.audienceMode==='private'?1:viewerBase;
 }
 if(liveIdentityCurrent())renderHost();
-if(!me.id||!liveIdentityCurrent()){const chooser=$('chooseHost');chooser.hidden=!liveIdentityCurrent();chooser.append(new Option('选择主播角色',''));let roles=[];try{if(liveIdentityCurrent())roles=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');}catch(e){}for(const role of Array.isArray(roles)?roles:[])if(role?.id)chooser.append(new Option(role.name||'未命名角色',String(role.id)));chooser.addEventListener('change',()=>{if(chooser.value){const u=new URL(location.href);u.searchParams.set('roleId',chooser.value);u.searchParams.delete('id');location.replace(u.href);}});for(const id of ['followBtn','likeBtn','giftBtn','messageInput','bgBtn','shareBtn','roomSettingsBtn'])$(id).disabled=true;$('roomTitle').textContent=liveIdentityCurrent()?'先选择一个角色进入直播间':'登录状态已变化，请返回重新进入';$('hostNameTop').textContent='选择主播';}
+if(!me.id||!liveIdentityCurrent()){const chooser=$('chooseHost');chooser.hidden=!liveIdentityCurrent();chooser.append(new Option('选择主播角色',''));const roles=liveIdentityCurrent()?readRoomRoleList():[];for(const role of roles)chooser.append(new Option(role.name||'未命名角色',String(role.id)));chooser.addEventListener('change',()=>{if(chooser.value){const u=new URL(location.href);u.searchParams.set('roleId',chooser.value);u.searchParams.delete('id');location.replace(u.href);}});for(const id of ['followBtn','likeBtn','giftBtn','messageInput','bgBtn','shareBtn','roomSettingsBtn'])$(id).disabled=true;$('roomTitle').textContent=liveIdentityCurrent()?'先选择一个角色进入直播间':'登录状态已变化，请返回重新进入';$('hostNameTop').textContent='选择主播';}
 /* ========== 弹幕渲染 ========== */
 const stream=$('chatStream');
 const NAME_COLORS=['#ffb199','#9bd1ff','#c9b1ff','#a8e6a1','#ffd98a','#ff9ec6'];
@@ -717,9 +725,9 @@ function renderLikeCount(){
 renderLikeCount();
 $('likeBtn').addEventListener('click',()=>{
   if(!roomVisible())return;
-  likeTotal++;
+  const next=likeTotal+1;if(!writeRoomState({likes:next})){if(roomVisible())toast('点赞未保存，请稍后重试');return;}
+  likeTotal=next;
   renderLikeCount();
-  writeRoomState({likes:likeTotal});
   const b=$('likeBtn');b.classList.remove('liked');void b.offsetWidth;b.classList.add('liked');
   spawnHeart(likeTotal%5===0);
 });
@@ -732,9 +740,9 @@ function renderFollowState(){
 renderFollowState();
 $('followBtn').addEventListener('click',()=>{
   if(!roomVisible())return;
-  followed=!followed;
+  const next=!followed;if(!writeRoomState({followed:next})){if(roomVisible())toast('关注未保存，请稍后重试');return;}
+  followed=next;
   renderFollowState();
-  writeRoomState({followed:followed});
   if(followed){
     pushBubble({text:'你 关注了 '+esc(me.name),type:'system'});
     toast('已关注');
@@ -765,11 +773,30 @@ function tickViewer(){
 /* ========== 路人自动发言调度 ========== */
 // Only synthetic room visuals pause; real user interactions and replies retain
 // their existing lifecycle. One viewer interval and one passerby timeout maximum.
-let viewerTimer=null,passerbyTimer=null,roomPageHidden=false,bgReady=false;
+let viewerTimer=null,passerbyTimer=null,roomPageHidden=false,bgReady=false,roomOwnerLost=false;
 let pendingTurn=null,pausedReply=false;
 function cancelHostReply(){if(!pendingTurn)return;const turn=pendingTurn;pendingTurn=null;clearTimeout(turn.timer);turn.controller?.abort();pausedReply=true;}
 
-function roomVisible(){return !!me.id&&liveIdentityCurrent()&&!roomPageHidden&&document.visibilityState!=='hidden';}
+function invalidateRoomOwner(){
+  if(roomOwnerLost)return;roomOwnerLost=true;
+  if(viewerTimer!==null)clearInterval(viewerTimer);viewerTimer=null;
+  if(passerbyTimer!==null)clearTimeout(passerbyTimer);passerbyTimer=null;
+  clearEphemeralVisuals();cancelHostReply();pausedReply=false;
+  if(bgReady)stopBackgroundVisuals();
+  document.documentElement.classList.add('live-suspended');stream.replaceChildren();
+  for(const id of ['followBtn','likeBtn','giftBtn','messageInput','bgBtn','shareBtn','roomSettingsBtn'])$(id).disabled=true;
+  closeRoomSettings();closeGiftSheet();closeBgSheet();
+  $('hostNameTop').textContent='直播间已退出';$('roomTitle').textContent='角色或登录状态已变化，请返回重新进入';
+  for(const id of ['hostAvatarTop','hostPortrait']){const image=$(id);image.textContent='';image.style.backgroundImage='none';image.style.backgroundColor='#dedede';}
+  $('viewerNum').hidden=true;$('chooseHost').hidden=true;
+  $('followBtn').textContent='+ 关注';$('followBtn').classList.remove('followed');$('likeCount').textContent='0';$('messageInput').value='';$('liveTopic').value='';$('mutedViewers').replaceChildren();$('muteViewer').replaceChildren();
+  liveRoster=[];liveRosterRaw=null;liveRosterAccount=null;
+}
+function roomVisible(){
+  if(roomOwnerLost)return false;
+  if(!liveIdentityCurrent()||(me.id&&readCurrentCharacter().id!==me.id)){invalidateRoomOwner();return false;}
+  return !!me.id&&!roomPageHidden&&document.visibilityState!=='hidden';
+}
 function schedulePasserby(){
   if(!roomVisible()||passerbyTimer!==null||roomSettings.audienceMode==='private')return;
   passerbyTimer=setTimeout(()=>{
@@ -801,6 +828,9 @@ function syncRoomVisuals(){
   if(bgReady){if(active)applyBg(readBg());else stopBackgroundVisuals();}
 }
 document.addEventListener('visibilitychange',syncRoomVisuals);
+// Revalidate the true room owner on same-account edits and native cross-tab role changes.
+window.addEventListener('storage',e=>{if(!e.key||/(?:^|__)(?:ai_custom_characters|phone_current_contact)$/.test(e.key))roomVisible();});
+window.addEventListener('mao:local-notifier-dirty',e=>{if(e.detail?.accountId===entryAccount&&e.detail?.keys?.includes('ai_custom_characters'))roomVisible();});
 window.addEventListener('pagehide',()=>{roomPageHidden=true;syncRoomVisuals();});
 window.addEventListener('pageshow',()=>{roomPageHidden=false;syncRoomVisuals();});
 syncRoomVisuals();
@@ -929,7 +959,7 @@ function renderBgGrid(){
   $('bgUploadBtn').addEventListener('click',()=>$('bgUpload').click());
 }
 function readBg(){try{const all=JSON.parse(localStorage.getItem(BG_SCOPED_KEY)||'{}');return all[liveRoomId()]||JSON.parse(localStorage.getItem(BG_KEY)||'{}');}catch(e){return{};}}
-function saveBg(b){try{const all=JSON.parse(localStorage.getItem(BG_SCOPED_KEY)||'{}');all[liveRoomId()]=b;const raw=JSON.stringify(all);localStorage.setItem(BG_SCOPED_KEY,raw);return localStorage.getItem(BG_SCOPED_KEY)===raw;}catch(e){return false;}}
+function saveBg(b){if(!roomVisible())return false;try{const all=JSON.parse(localStorage.getItem(BG_SCOPED_KEY)||'{}');all[liveRoomId()]=b;const raw=JSON.stringify(all);localStorage.setItem(BG_SCOPED_KEY,raw);return localStorage.getItem(BG_SCOPED_KEY)===raw;}catch(e){return false;}}
 function openBgSheet(){if(!roomVisible())return;$('messageInput').blur();closeGiftSheet();closeRoomSettings();syncLiveOverlay();renderBgGrid();setLiveSheet('bgSheet',true)}
 function closeBgSheet(){setLiveSheet('bgSheet',false)}
 $('bgBtn').addEventListener('click',openBgSheet);
@@ -939,7 +969,7 @@ $('bgUpload').addEventListener('change',e=>{const file=e.target.files[0];e.targe
 bgReady=true;applyBg(readBg());
 
 /* ========== 开场 ========== */
-if(me.id)pushBubble({text:'欢迎来到 '+esc(me.name)+' 的直播间',type:'system'});
+if(roomVisible())pushBubble({text:'欢迎来到 '+esc(me.name)+' 的直播间',type:'system'});
 
 })();
 </script>

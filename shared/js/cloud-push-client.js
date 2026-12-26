@@ -259,17 +259,17 @@
 
   function canShowLocalNotification() {
     return Boolean(global.isSecureContext !== false &&
-      'serviceWorker' in navigator && 'Notification' in global);
+      'serviceWorker' in navigator && 'Notification' in global &&
+      (!isAppleMobile() || isStandaloneApp()));
   }
 
   function notificationPermissionMessage(permission) {
-    var host = global.location && global.location.hostname || '当前网站';
     var isOpera = /(?:OPR|OPT)\/|Opera/i.test(String(navigator.userAgent || ''));
     var browser = isOpera ? 'Opera' : '浏览器';
     if (permission === 'denied') {
-      return host + ' 的网站通知已被' + browser + '拒绝。请打开地址栏旁的网站权限设置，将「通知」改为允许；仅开启手机里的' + browser + '应用通知还不够。';
+      return 'MAO 的网站通知已被' + browser + '拒绝。请打开地址栏旁的网站权限设置，将「通知」改为允许；仅开启手机里的' + browser + '应用通知还不够。';
     }
-    return host + ' 尚未获得网站通知授权。点击推送开关并在弹窗选择「允许」；如果没有弹窗，请检查' + browser + '的本站通知权限。手机应用通知开关与网站授权是两回事。';
+    return 'MAO 尚未获得网站通知授权。点击推送开关并在弹窗选择「允许」；如果没有弹窗，请检查' + browser + '的本站通知权限。手机应用通知开关与网站授权是两回事。';
   }
 
   async function requestNotificationPermissionFromGesture() {
@@ -320,19 +320,24 @@
       throw new Error('当前浏览器的 Service Worker 没有正常激活');
     }
     var tag = 'maomao-local-' + Date.now();
-    await registration.showNotification('MAOMAO · 本机通知自检', {
+    await registration.showNotification('MAO · 本机通知自检', {
       body: '这条通知由当前浏览器生成，不依赖云端服务器。',
       tag: tag,
       data: { kind: 'test' },
+      icon: apiPath('/assets/mao-launcher-cat-192.png'),
+      badge: apiPath('/assets/icon-192.png'),
       silent: false
     });
     var listed = [];
     if (typeof registration.getNotifications === 'function') {
       try { listed = await registration.getNotifications({ tag: tag }); } catch (error) {}
     }
+    var attributionHint = isStandaloneApp()
+      ? '请在通知栏核实 MAO 来源，系统展示仍以实际设备为准。'
+      : '当前浏览器可能显示网站来源；请从已安装的 MAO 应用图标启动后再自检。';
     return { registered: listed.length > 0, message: listed.length > 0
-      ? '浏览器已登记本机系统通知。请查看手机通知栏；系统展示仍需实际确认。'
-      : '本机显示请求已提交，但未能确认系统登记通知；请检查浏览器通知渠道。' };
+      ? '浏览器已登记本机系统通知。' + attributionHint
+      : '本机显示请求已提交，但未能确认系统登记通知。' + attributionHint };
   }
 
   async function fetchPublicKey() {
