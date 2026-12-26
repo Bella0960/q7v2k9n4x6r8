@@ -122,7 +122,7 @@ try {
     assert.ok(info.build && info.build.git, 'build info present');
     assert.equal(info.sw, 'activated');
     assert.ok(info.tiles >= 30, 'desktop tiles rendered: ' + info.tiles);
-    assert.match(info.title, /MAo/);
+    assert.equal(info.title, 'MAO');
     await shot('desktop-first-open');
     return `git=${info.build.gitShort} release=${info.build.release} tiles=${info.tiles} dots=${info.dots} title=${info.title}`;
   });
