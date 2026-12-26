@@ -580,15 +580,46 @@
             source:JSON.stringify([identity, enabled('memory'), memories, enabled('worldbook'), books])};
     }
 
+    // The simulated live room is an owner-only one-to-one interaction. Imported
+    // duplicate IDs and explicitly foreign records are not valid identity evidence.
+    function liveOwned(record, account) {
+        return !!record && typeof record === 'object' && !Array.isArray(record) &&
+            [record.accountId, record.ownerAccountId].every(function(id){return id == null || String(id) === String(account);});
+    }
+    NS.liveRoomRoleRows = function (rows, account) {
+        if (!Array.isArray(rows)) return [];
+        var counts=new Map();
+        rows.forEach(function(role){if(role&&role.id!=null&&String(role.id))counts.set(String(role.id),(counts.get(String(role.id))||0)+1);});
+        return rows.filter(function(role){
+            return liveOwned(role,account)&&role.id!=null&&String(role.id)&&counts.get(String(role.id))===1&&
+                role.type!=='group'&&role.isGroup!==true&&!role.deleted&&!role.hidden&&!role.quarantined&&role.enabled!==false;
+        });
+    };
+    function liveSpeaker(record) {
+        var declared=['user','sent'].includes(record.role)?'user':['assistant','received','char','character','ai'].includes(record.role)?'assistant':'';
+        var hint=record.isMe===true||record.from==='me'?'user':record.from==='them'?'assistant':'';
+        return declared&&hint&&declared!==hint?'':declared||hint;
+    }
+    function liveRecordVisible(record, account, roleId) {
+        return liveOwned(record,account) &&
+            [record.sourceRoleId, record.roleId, record.characterId].every(function(id){return id == null || String(id) === String(roleId);}) &&
+            !record.deleted&&!record.hidden&&!record.hiddenInV21&&!record.recalled&&!record.sendFailed&&!record.error&&!record.isError&&
+            !record.privateRoleId&&!record.roleTypingSlip&&!record.silent&&!record.quarantined&&record.enabled!==false&&
+            !isPrivateGroupRecord(record)&&!['private','role_only','hidden'].includes(record.visibility)&&
+            !['deleted','recalled'].includes(record.status)&&!['recalled','group_private','group_game_private'].includes(record.type);
+    }
+
     NS.buildPhoneRoleContext = function (contactId, currentAppId, splitForBudget) {
         if (!Storage) throw new Error('角色上下文存储不可用');
         if (!currentAccount()) throw new Error('账号作用域未就绪');
 
         var parts = [];
-        var role = findCharacter(contactId);
+        var liveOnly=currentAppId==='companion-live',account=currentAccount();
+        var role=liveOnly?NS.liveRoomRoleRows(Storage.getCharacters(),account).find(function(item){return String(item.id)===String(contactId);}):findCharacter(contactId);
         if (!role) {
             throw new Error('未找到角色，无法构建上下文');
         }
+        if(liveOnly)role=Object.assign({},role,{npcCharacters:(Array.isArray(role.npcCharacters)?role.npcCharacters:[]).filter(function(item){return liveRecordVisible(item,account,contactId);}),lifeEvents:(Array.isArray(role.lifeEvents)?role.lifeEvents:[]).filter(function(item){return liveRecordVisible(item,account,contactId);})});
 
         // 1. 角色人设
         var persona = [];
@@ -614,7 +645,7 @@
             throw new Error('角色聊天记录无法读取');
         }
         var history = (historyRead ? historyRead.value : Storage.getChatHistory(contactId)) || [];
-        history = history.filter(function (message) { return message && !isPrivateGroupRecord(message); });
+        history = history.filter(function (message) { return message && !isPrivateGroupRecord(message) && (!liveOnly || (liveRecordVisible(message,account,contactId)&&liveSpeaker(message))); });
 
         // 世界书和聊天使用同一份经过隐私过滤的会话快照。
         {
@@ -627,7 +658,11 @@
             if (!global.RoleWorldbookBindings) throw new Error('WORLD_BOOK_BINDINGS_UNAVAILABLE');
             var selection = global.RoleWorldbookBindings.filterBooks(contactId, wbs, role);
             if (!selection?.ok) throw new Error('WORLD_BOOK_BINDINGS_UNAVAILABLE');
-            wbs = selection.books;
+            wbs = liveOnly?selection.books.filter(function(book){return liveOwned(book,account)&&!book.hidden&&!book.deleted&&!book.quarantined;}).map(function(book){
+                if(!Array.isArray(book.entries)||!book.entries.length)return book;
+                var entries=book.entries.filter(function(entry){return liveOwned(entry,account)&&!entry.hidden&&!entry.deleted&&!entry.quarantined&&entry.enabled!==false;});
+                return entries.length?Object.assign({},book,{entries:entries}):null;
+            }).filter(Boolean):selection.books;
 
             var wbText = NS.buildWorldbookInjectionText(wbs, {
                 recentMessages: history.slice(-8),
@@ -642,6 +677,7 @@
         }
 
         var memories = readRoleMemories(contactId);
+        if(liveOnly)memories=memories.filter(function(memory){return typeof memory==='string'?!!memory.trim():liveRecordVisible(memory,account,contactId)&&!memory.dailyArchived&&(memory.status==null||memory.status==='fixed'||memory.status==='confirmed');});
         if (memories.length) {
             var memText = memories.slice(0, 15).map(function (memory) {
                 if (typeof memory === 'string') return memory;
@@ -652,8 +688,8 @@
         }
         if (history.length) {
             var recent = history.slice(-30).map(function (message) {
-                var who = message.role === 'assistant' ? (role.name || 'TA') : '我';
-                return who + '：' + (message.content || message.text || '');
+                var who = (liveOnly?liveSpeaker(message)==='assistant':message.role==='assistant') ? (role.name || 'TA') : '我';
+                return who + '：' + (liveOnly&&message.type==='voice'&&message.transcript?message.transcript:(message.content || message.text || ''));
             }).join('\n');
             parts.push(section('近期聊天', recent));
         }
