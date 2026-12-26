@@ -35,6 +35,28 @@ try {
    // A direct/reloaded phone entry has no usable picker in history. Its
    // fallback must still lead to the picker and then the main desktop.
    const direct=await ctx.newPage();await direct.goto(origin+'/inspect-phone/phone.html?id=role-1');await direct.locator('#lockExit').tap();await direct.waitForURL('**/inspect-phone/select.html');await direct.locator('#backHome').tap();await direct.waitForURL('**/index.html');
+   // A same-origin non-desktop referrer (e.g. a link opened from another app)
+   // must not override the explicit 返回桌面 destination.
+   await direct.goto(origin+'/profile/profile.html');
+   await direct.evaluate(()=>{location.href='../inspect-phone/select.html';});
+   await direct.waitForURL('**/inspect-phone/select.html');
+   await direct.locator('#backHome').tap();
+   await direct.waitForURL('**/index.html',{timeout:5000});
+   // A damaged role-list record must not disable the existing desktop exit.
+   await direct.evaluate(()=>localStorage.setItem('ai_custom_characters','{}'));
+   await direct.goto(origin+'/inspect-phone/select.html');
+   await direct.locator('.empty').waitFor({timeout:5000});
+   assert.match(await direct.locator('.empty').innerText(),/角色记录暂不可读取/);
+   assert.equal(await direct.evaluate(()=>localStorage.getItem('ai_custom_characters')),'{}');
+   await direct.locator('#backHome').tap();await direct.waitForURL('**/index.html');
+   // Restore the test fixture; external image values are treated as values,
+   // not markup or executable attributes.
+   await direct.evaluate(roles=>localStorage.setItem('ai_custom_characters',JSON.stringify(roles)),roleList.map((r,i)=>i? r : {...r,avatar:'https://example.invalid/a" data-probe="injected'}));
+   await direct.goto(origin+'/inspect-phone/select.html');
+   assert.equal(await direct.locator('.role').count(),2);
+   assert.equal(await direct.locator('.role img[data-probe]').count(),0);
+   assert.equal(await direct.locator('.role img').first().getAttribute('src'),'https://example.invalid/a" data-probe="injected');
+   await direct.evaluate(roles=>localStorage.setItem('ai_custom_characters',JSON.stringify(roles)),roleList);
    console.log('PASS inspect exit',apple?'WebKit':'Chromium',width);
   }finally{await ctx.close();}
  }
