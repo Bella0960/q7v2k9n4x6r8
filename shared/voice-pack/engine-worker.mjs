@@ -3,9 +3,9 @@ import {phonemizeMandarin} from './mandarin-phonemize.mjs';
 let session=null,loading=null,manifest=null,vocab=null,voiceCache=new Map(),busy=false;
 ort.env.wasm.numThreads=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||1):1;
 ort.env.wasm.wasmPaths=new URL('./runtime/',import.meta.url).href;
-const MODEL_SHA='05d793700b0b507f760c183c0e39bdd6a97b43d32fdc7bf7b54a5179f1b11222';
-const CACHE='mao-builtin-voice-kokoro-05d793700b0b-v1';
-const CHUNK_SHA=["8f8fc9d039ad286bf5ce3ee2fe23bbcf2c80769623813ed7132a69707e4779c4","cfab3c52e29da778a8cb087b60b2a9ba07c6161880113d7c7625fcde1a8ffe1a","57e0588d5c9796c0d4aa4c356b34757162628d9f02dbc22cef83616fbb49f18c","e44b5b86751d861ae4e26f4374b130c35286992cce8f6e57511fe5999017dbf4","5d38035b8032c830e98028e60c11092656774d2523bdc273ca001dfb7c1b32b9","48eb41bcba23f701f1319ec6ea8970da5edc3a7c8e43f817b746988d66397360"];
+const MODEL_SHA='6fecfd4acbca77f759df4236dfd67b029942147cc04c033999e794d950cad467';
+const CACHE='mao-builtin-voice-kokoro-6fecfd4acbca-v1';
+const CHUNK_SHA=["f6b0bc247a2e9b5c6e76be2d21c9123a5dcc31a91507ed18b78734d1f0140147", "1ab1c5b100e398932c1efbca367e0e525a72c814ac3c18231ce567dc0ea1a989", "83dad0299262c9caadac342405632fe309f6a24bf940f989a2e6cd27fbaeff6d", "5b2520552140d86086692fedbf58b5214b9395dcab491d4126ddb84c634e734d", "07690786c6ccc44d08388f91008f801f399949408fbcefc7d5fd5f64791fa1e7", "fc1bc15cf149d00990b03aeedfa11b2095d7695fbc3d1195240a014251857955"];
 const VOICE_SHA={zf_001:'0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8',zf_002:'452f96e1e3c20b14b228b5336a8d7e833b105f837d98ef53b4ddfce18eed39bf',zm_010:'73b088f7e0dc47adca4d6a642ee68843df90ff56ec2800c29d96609989d6de0a',zm_011:'ec4d7d934b9aa47e0e98e6ec802bb7b0a221be6f1b67d923d33b7082d9bbfe9f',zm_029:'ff78cb9f64d43fe6179c9479257775bea94dc31eade9362b0c630749025d8ecd',zm_095:'4d4dac7245ea4c4c4740137fca229932055e376aed2b1ad7cd0e3e3859a13b75',zm_012:'50d1986f71ea1a2b3ab1bfc0c95bedc59e8de45e650bc5bde87fd99ceb83cdfb',zm_025:'cbb4cd1df85b5dde4cf742c61d9b93e179574935c1162d06604bc4be6a8e990d',zm_037:'535ec47cb6ed66c203f61ace51eddbc7a13ecaca2458c1d8d5a928fb3db4b315',zm_054:'4f7aeb1627fa1d406bcc1a83e4eeb8b014509dca492dec0ae7dd4d0d1cdbe8b3',zm_064:'6e712d18758f2d8654c97fb274c23b5148dbafc1027ee6539446d4c8aff308cd',zm_091:'6ab4a21b702ec57161f48e350de3fa0b0bd1d13a890657398cfa21452d85a9b3'};
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 // Public model bytes only: use versioned IndexedDB rather than CacheStorage.
@@ -54,8 +54,8 @@ const VOCAB_ITEM={bytes:4944,sha256:'5715a60b09d5e4b9074435d68c6ccd5675b9d48b220
 async function readVocab(onProgress){const b=await bytes('phoneme-vocab.json',VOCAB_ITEM,onProgress);const parsed=JSON.parse(new TextDecoder().decode(b));if(!parsed?.model?.vocab||typeof parsed.model.vocab!=='object')throw Error('pack-integrity');return parsed.model.vocab;}
 function validManifest(m){
  const ids=Object.keys(VOICE_SHA);
- return m?.modelSha256===MODEL_SHA&&m.modelBytes===114203914&&m.sampleRate===24000&&Array.isArray(m.chunks)&&m.chunks.length===6&&
-   m.chunks.every((x,i)=>x.name==='model-'+String(i).padStart(2,'0')+'.bin'&&x.bytes===(i<5?20*1024*1024:114203914-5*20*1024*1024)&&x.sha256===CHUNK_SHA[i])&&
+ return m?.modelSha256===MODEL_SHA&&m.modelBytes===114261456&&m.sampleRate===24000&&Array.isArray(m.chunks)&&m.chunks.length===6&&
+   m.chunks.every((x,i)=>x.name==='model-'+String(i).padStart(2,'0')+'.bin'&&x.bytes===(i<5?20*1024*1024:114261456-5*20*1024*1024)&&x.sha256===CHUNK_SHA[i])&&
    Array.isArray(m.voices)&&m.voices.length===ids.length&&m.voices.every((v,i)=>v.id===ids[i]&&VOICE_SHA[v.id]===v.sha256&&v.bytes===522240);
 }
 async function getManifest(){

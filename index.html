@@ -1455,6 +1455,7 @@
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', '主屏幕操作');
         menu.innerHTML =
+          '<button type="button" class="home-action-item" role="menuitem" data-home-action="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><span>恢复默认布局</span></button>' +
           '<button type="button" class="home-action-item" role="menuitem" data-home-action="widgets">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>添加小组件</span></button>' +
           '<button type="button" class="home-action-item" role="menuitem" id="homeActionCustomize">' +
@@ -1471,6 +1472,22 @@
           event.preventDefault();
           event.stopPropagation();
           var action = item.getAttribute('data-home-action');
+          if (action === 'reset') {
+            if (!item.dataset.confirm) {
+              item.dataset.confirm = '1';
+              item.querySelector('span').textContent = '再次点击确认恢复';
+              return;
+            }
+            var initial = getDefaultLayout();
+            var known = new Set(initial.pages.flat().concat(initial.dock, initial.removed));
+            currentLayout.pages.flat().concat(currentLayout.dock || [], currentLayout.removed || []).forEach(function (id) {
+              if (!known.has(id)) { initial.removed.push(id); known.add(id); }
+            });
+            closeHomeActionMenu();
+            if (!saveLayout(initial)) return showTip('布局未保存，请刷新后重试');
+            location.reload();
+            return;
+          }
           if (item.id === 'homeActionCustomize') {
             closeHomeActionMenu();
             if (typeof window.MAOMAOOpenIconCustomize === 'function') {

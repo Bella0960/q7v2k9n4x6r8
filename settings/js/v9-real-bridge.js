@@ -355,6 +355,40 @@
     addAction.className = 'profile-add-action';
     addAction.textContent = '[ ＋ 新增预设 ]';
     holo.insertBefore(addAction, closeBtn || null);
+    var removeAction = addAction.cloneNode(false);
+    removeAction.id = 'profileRemoveAction';
+    addAction.style.right = '50%';
+    removeAction.style.left = '50%';
+    removeAction.style.whiteSpace = 'nowrap';
+    var pendingRemoval = null;
+    function resetRemoval() {
+      pendingRemoval = null;
+      removeAction.textContent = '[ 删除当前预设 ]';
+    }
+    resetRemoval();
+    addAction.after(removeAction);
+    removeAction.addEventListener('click', function () {
+      if (!profileStillCurrent(root)) return resetRemoval();
+      var state = apiSelectionState();
+      if (pendingRemoval !== state.raw) {
+        pendingRemoval = state.raw;
+        removeAction.textContent = '[ 再点确认删除 ]';
+        return;
+      }
+      resetRemoval();
+      var rows = state.rows.filter(function (row) { return String(row.id) !== state.activeId; });
+      var next = rows[0];
+      if (!writeSelection([['api_profiles_v1',next ? JSON.stringify(rows) : null],
+          ['api_settings',next ? JSON.stringify(next) : null],
+          ['api_active_profile',next ? String(next.id) : null]])) {
+        return toast(root,'删除失败，请检查存储');
+      }
+      stableClose();
+      hydrate02(root,controls);
+      root.getElementById('pingStatus').textContent = 'AWAITING TEST';
+      root.getElementById('pingStatus').className = 'ping-status';
+      toast(root,next ? '已删除，已切换至 ' + next.name : '已删除，已恢复空白方案');
+    });
     var draftRow = document.createElement('div');
     draftRow.className = 'row';
     draftRow.id = 'profileDraftRow';
@@ -456,6 +490,7 @@
       stabilizeScroll();
     }
     function stableClose(restoreFocus) {
+      resetRemoval();
       clearTimeout(pressTimer);
       pressTimer = 0;
       if (!isOpen) {
@@ -854,7 +889,7 @@
     }
     displayedProfiles.set(root,profileIdentity());
     bindProfiles(root,endpointControls.get(root));
-    toast(root, 'CONFIG SAVED');
+    toast(root, '配置已保存 · CONFIG SAVED');
     return true;
   }
 
@@ -4614,6 +4649,24 @@
       bind08(root);
     }
     if (key === '02') {
+      var translations = {
+        'SYSTEM TERMINAL':'系统终端','AI ENDPOINT':'AI 接口','SWITCH':'切换预设',
+        'ACTIVE PROFILE':'当前预设','MULTI PROVIDER':'多服务商','CONNECTION':'连接',
+        'ENDPOINT CONFIG':'接口配置','BASE URL':'服务地址','SECURED':'密钥已隐藏',
+        'DEFAULT MODEL':'默认模型','PARAMETERS':'参数','GENERATION CONTROL':'生成控制',
+        'TEMPERATURE':'采样温度，越高回复越随机','RANDOMNESS':'随机程度',
+        'MAX TOKENS':'最大输出长度','TOKENS':'词元','DIAGNOSTICS':'诊断',
+        'TEST GENERATION':'测试生成','NETWORK TEST':'网络测试','PING':'测试连接','AWAITING TEST':'等待测试',
+        'PING / LIVE API REQUEST':'测试将发送真实接口请求','SAVE CONFIG':'保存配置',
+        'KEYS STAY ON THIS DEVICE · CONNECTION TESTS SEND REAL REQUESTS':'密钥保存在本机，连接测试会发送真实请求',
+        'SELECT PROVIDER / API PROFILE':'选择服务商或预设','CLOSE':'关闭'
+      };
+      root.addEventListener('click', function (event) {
+        var label = event.target.closest('span,button,small,p,div');
+        if (!label || label.children.length || label.closest('.holo-option,.provider-name,#toast')) return;
+        var key = label.textContent.toUpperCase().replace(/[\[\]]/g,'').trim().replace(/^\d+\s*\/\s*/, '');
+        if (Object.hasOwn(translations,key)) toast(root,translations[key]);
+      },true);
       // 捕获阶段接管：签收页的 PING 是本地假计时器，保存只弹预览提示；改为真实接口。
       root.addEventListener('click', function (event) {
         var target = event.target;

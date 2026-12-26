@@ -41,7 +41,7 @@ test('cached Mandarin manifest still validates pinned fields and all distinct vo
  const constants=section(zh,'const MODEL_SHA=','const hex=');
  const valid=section(zh,'function validManifest(m){','async function getManifest(){');
  const fixture=runInNewContext(constants+valid+'\n({valid:validManifest,model:MODEL_SHA,chunks:CHUNK_SHA,voices:VOICE_SHA})',{});
- const m={modelSha256:fixture.model,modelBytes:114203914,sampleRate:24000,chunks:Array.from(fixture.chunks,(sha256,i)=>({name:'model-'+String(i).padStart(2,'0')+'.bin',bytes:i<5?20*1024*1024:114203914-5*20*1024*1024,sha256})),voices:Object.entries(fixture.voices).map(([id,sha256])=>({id,sha256,bytes:522240}))};
+ const m={modelSha256:fixture.model,modelBytes:114261456,sampleRate:24000,chunks:Array.from(fixture.chunks,(sha256,i)=>({name:'model-'+String(i).padStart(2,'0')+'.bin',bytes:i<5?20*1024*1024:114261456-5*20*1024*1024,sha256})),voices:Object.entries(fixture.voices).map(([id,sha256])=>({id,sha256,bytes:522240}))};
  assert.equal(fixture.valid(m),true);
  assert.equal(fixture.valid({...m,voices:Array.from({length:12},()=>m.voices[0])}),false);
  assert.equal(fixture.valid({...m,sampleRate:48000}),false);
