@@ -52,14 +52,18 @@
     synth?.addEventListener?.('voiceschanged',handler);
     return () => synth?.removeEventListener?.('voiceschanged',handler);
   }
-  function stop() {
+  function stop(forceRelease) {
+    const haltBuiltin=()=>{
+      const pack=root.MaoBuiltinSpeech;
+      if(forceRelease===true||!pack?.stopPlayback)pack?.stop?.();else pack.stopPlayback();
+    };
     const item = active;
     epoch++;active=null;
-    if (!item) { root.MaoBuiltinSpeech?.stop?.();return; }
+    if (!item) { haltBuiltin();return; }
     item.observer?.disconnect();
     root.clearTimeout(item.startTimer);
     if (item.mode === 'local') { try { synth.cancel(); } catch (_) {} }
-    if (item.mode === 'builtin') root.MaoBuiltinSpeech?.stop?.();
+    if (item.mode === 'builtin') haltBuiltin();
     if (item.mode === 'minimax') root.MaomaoTTS?.stop?.();
     item.update('idle');
   }
@@ -87,7 +91,7 @@
     var item = active = {owner,roleId:id,mode:p.mode,background:p.background,update,started:false,anchor:opt.anchor,observer:null,startTimer:0};
     if (opt.watchRoot && opt.anchor && typeof root.MutationObserver === 'function') {
       item.observer = new root.MutationObserver(()=>{
-        if (active===item && !opt.anchor.isConnected) stop();
+        if (active===item && !opt.anchor.isConnected) stop(true);
       });
       // One observer only while this user-initiated turn is active. A tail
       // append that preserves the button must not interrupt its playback.
@@ -96,7 +100,7 @@
     const current = () => {
       if (idEpoch!==epoch || !active) return false;
       if (account()!==owner || (opt.isCurrent && !opt.isCurrent()) ||
-          (doc.hidden && !((p.mode==='local'||p.mode==='builtin') && p.background && active.started))) {stop();return false;}
+          (doc.hidden && !((p.mode==='local'||p.mode==='builtin') && p.background && active.started))) {stop(true);return false;}
       return true;
     };
     function finish(message) {
@@ -155,12 +159,12 @@
       ['pitch','rate','volume','pause','brightness','background'].every(k=>saved[k]===p[k]);
     return speak(roleId,text,{...opt,localPreview:p,allowPreviewBackground:!!sameLocal&&p.background});
   }
-  root.addEventListener('pagehide',stop);
-  root.addEventListener('mao:conversation-open',stop);
-  root.addEventListener('storage',()=>{if(active && account()!==active.owner)stop();});
+  root.addEventListener('pagehide',()=>stop(true));
+  root.addEventListener('mao:conversation-open',()=>stop(true));
+  root.addEventListener('storage',()=>{if(active && account()!==active.owner)stop(true);});
   doc.addEventListener('visibilitychange',()=>{
     if (!active) return;
-    if (account()!==active.owner || (doc.hidden && !((active.mode==='local'||active.mode==='builtin') && active.started && active.background && read(active.roleId).background))) stop();
+    if (account()!==active.owner || (doc.hidden && !((active.mode==='local'||active.mode==='builtin') && active.started && active.background && read(active.roleId).background))) stop(true);
   });
   root.MaoRoleSpeech={read,save,voices,identity,matches,listen,speak,audition,stop,isActive:anchor=>!!active&&active.anchor===anchor};
 })(window);

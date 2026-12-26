@@ -50,13 +50,13 @@ test('cached Mandarin manifest still validates pinned fields and all distinct vo
  assert.equal(Buffer.byteLength(vocab),Number(digest[1]));assert.equal(sha(vocab),digest[2]);
 });
 function clientFixture(){
- const workers=[],states=[];let contexts=0;
+ const workers=[],states=[],sources=[],listeners=new Map(),timers=new Map();let contexts=0,nextTimer=0;
  class Worker{constructor(){workers.push(this);}postMessage(m){this.sent=m;}terminate(){this.terminated=true;}emit(data){this.onmessage?.({data});}}
- class AudioContext{constructor(){contexts++;this.state='running';this.destination={};}createGain(){return {gain:{value:0},connect(){}};}createBiquadFilter(){return {gain:{value:0},frequency:{value:0},connect(){}};}resume(){return Promise.resolve();}close(){}}
- const document={hidden:false,addEventListener(){}};
- const window={Worker,AudioContext,document,WebAssembly,BigInt,crypto:{subtle:{}},clearTimeout(){},setTimeout(){return 1;},addEventListener(){},console};
+ class AudioContext{constructor(){contexts++;this.state='running';this.destination={};}createGain(){return {gain:{value:0},connect(){}};}createBiquadFilter(){return {gain:{value:0},frequency:{value:0},connect(){}};}createBuffer(){return {copyToChannel(){}};}createBufferSource(){const s={playbackRate:{},connect(){},start(){},stop(){}};sources.push(s);return s;}resume(){return Promise.resolve();}close(){this.state='closed';}}
+ const document={hidden:false,addEventListener(name,fn){listeners.set(name,fn);}};
+ const window={Worker,AudioContext,document,WebAssembly,BigInt,crypto:{subtle:{}},clearTimeout(id){timers.delete(id);},setTimeout(fn,ms){const id=++nextTimer;timers.set(id,{fn,ms});return id;},addEventListener(name,fn){listeners.set(name,fn);},console};
  runInNewContext(client,{window,console});const api=window.MaoBuiltinSpeech,observe=(state,message,info)=>states.push({state,message,info});
- return {api,workers,states,observe,contexts:()=>contexts};
+ return {api,workers,states,sources,listeners,timers,document,observe,contexts:()=>contexts};
 }
 test('download success requires explicit complete verification and does not create AudioContext',()=>{
  const f=clientFixture();assert.equal(f.api.prepare({onState:f.observe}),true);
@@ -78,4 +78,34 @@ test('first playback initialization is distinct from downloading/playing and fai
  assert.ok(worker.terminated);assert.equal(f.api.speak('你好',{voice:{uri:voice.voiceURI},onState:f.observe}),true);
  await new Promise(r=>setImmediate(r));assert.equal(f.workers.at(-1).sent.action,'speak');
  assert.ok(!f.states.some(s=>s.state==='playing'),'no fake playback success without PCM');
+});
+
+
+test('foreground stop reuses only a ready PCM-complete engine; an in-flight stop rejects late callbacks',async()=>{
+ const f=clientFixture(),voice=f.api.voices().find(v=>v.lang==='zh-CN'),opts={voice:{uri:voice.voiceURI},onState:f.observe};
+ const begin=async()=>{assert.equal(f.api.speak('你好',opts),true);await new Promise(r=>setImmediate(r));return f.workers.at(-1);};
+ const audio={kind:'audio',pcm:new Float32Array([.02,.03]),sampleRate:24000};
+ const w=await begin();w.emit({kind:'ready'});w.emit(audio);assert.equal(f.states.at(-1).state,'playing');
+ f.api.stopPlayback();assert.equal(w.terminated,undefined);assert.equal(f.timers.size,1);assert.equal([...f.timers.values()][0].ms,30000);
+ // A second stop while idle must not extend the bounded 30s window.
+ const timer=[...f.timers.keys()][0];f.api.stopPlayback();assert.deepEqual([...f.timers.keys()],[timer]);
+ assert.equal(await begin(),w);assert.equal(f.timers.size,0);f.api.stopPlayback();assert.ok(w.terminated,'in-flight synthesis is not reusable');
+ const next=await begin();assert.notEqual(next,w);const prior=f.states.length;w.emit(audio);assert.equal(f.states.length,prior,'late PCM cannot start the next voice');
+ next.emit({kind:'ready'});next.emit(audio);f.api.stopPlayback();const idle=[...f.timers.values()][0];idle.fn();assert.ok(next.terminated);assert.equal(f.timers.size,0);
+});
+
+test('natural completion and warm explicit stops both release immediately on pagehide or hidden document',async()=>{
+ const f=clientFixture(),voice=f.api.voices().find(v=>v.lang==='zh-CN'),opts={voice:{uri:voice.voiceURI},onState:f.observe};
+ const begin=async()=>{assert.equal(f.api.speak('你好',opts),true);await new Promise(r=>setImmediate(r));return f.workers.at(-1);};
+ const audio={kind:'audio',pcm:new Float32Array([.02,.03]),sampleRate:24000};
+ const w=await begin();w.emit({kind:'ready'});w.emit(audio);f.sources.at(-1).onended();assert.equal(f.states.at(-1).state,'ended');assert.equal(w.terminated,undefined);
+ f.document.hidden=true;f.listeners.get('visibilitychange')();assert.ok(w.terminated);assert.equal(f.timers.size,0);
+ f.document.hidden=false;const w2=await begin();w2.emit({kind:'ready'});w2.emit(audio);f.api.stopPlayback();f.listeners.get('pagehide')();assert.ok(w2.terminated);assert.equal(f.timers.size,0);
+});
+
+test('progress labels distinguish verified local reads from actual missing-resource network transfer',()=>{
+ const f=clientFixture();f.api.prepare({onState:f.observe});const w=f.workers.at(-1);
+ w.emit({kind:'progress',source:'cache',bytes:10,total:20});assert.match(f.states.at(-1).message,/读取校验本机/);assert.doesNotMatch(f.states.at(-1).message,/下载/);
+ w.emit({kind:'progress',source:'network',bytes:15,total:20});assert.match(f.states.at(-1).message,/下载缺失/);
+ f.api.stopPlayback();assert.ok(w.terminated,'preparation cannot retain a session');assert.equal(f.states.at(-1).state,'cancelled');
 });

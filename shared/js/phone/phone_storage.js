@@ -603,7 +603,8 @@
         if (!contactId) return [];
         var hidden = new Set(NS.getMemoryArchive(contactId).hidden);
         return archiveEntries(history || NS.getChatHistory(contactId)).filter(function (entry) {
-            return !hidden.has(entry.key);
+            var m = entry.message;
+            return !hidden.has(entry.key) && !(m && m.mode === 'date' && m.dateStoryMemoryScope === 'story-only');
         });
     };
 
