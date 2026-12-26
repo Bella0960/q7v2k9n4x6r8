@@ -66,3 +66,7 @@ Chat and diary actual deployment: 2026-12-25 20:28:11 UTC; deployment e1a1ae6b-b
 | beta-reader-folio-clearance-1226 | 2026-12-26 05:32 | c28d8ff5c5249312432fb601eda707644cb13651 | 51847421992 | passed 51/51; independent exact origin; 100% Worker rollout |
 
 Paper folio clearance and dated playbook actually deployed at 2026-12-25 21:32:45 UTC. Deployment 2c97e14a-8cdb-452d-8869-a002610aa88b, version 6379fdd1-0f40-40b2-97e5-855b2ee54117 100%, origin confirmed at 21:32:49 UTC and independent browser exact source. The simulation page turns and workbench remain unannounced.
+
+| beta-workbench-candy-glass-reset-1226 | 2026-12-26 07:41 | a0adcdb47bd70ae20cebe92040a7969651f78bc9 | 51862486848 | passed 51/51; independent exact origin; 100% Worker rollout |
+
+Workbench actual deployment 2026-12-25 23:41:45 UTC, deployment 68804c82-5b4f-4f86-8f5d-996dffa5ead7, version 67303e3d-ebbd-4c26-ab34-10068365a1c0 100%, origin and safety at 23:41:47 UTC and independent online exact source; verified Beijing time above. The reader simulation modes and performance candidate are not announced as live.

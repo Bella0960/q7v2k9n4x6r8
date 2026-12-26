@@ -1,16 +1,16 @@
 /**
- * P0 增量 8：群聊统一上下文协调的真实 Chromium 验证。
+ * P0 增量 8：群聊统一上下文协调的真实 Chromium 和 WebKit 验证。
  *
  * 场景（真实页面真实发送链路，拦截 /chat/completions 计数）：
  *   G1 正常群聊（@林晚 → role_x 发言）：恰好 1 次请求；请求体含发言角色人设/
  *      人物关系、其私设与群共享书、群公开共同记忆；不含其他成员私设。
  *   G2 @指定成员（@陈屿 → role_y 发言）：恰好 1 次请求；上下文切换为 role_y，
  *      其私设进入、role_x 私设不得进入。
- *   G3 协调模块缺失：context-assembler.js 加载失败 → 0 次请求 + 用户可见
- *      失败闭口 toast，禁止回退页面旧算法。
+ *   G3 协调模块缺失：chat-role-context.js 加载失败 → 0 次请求 + 用户可见
+ *      错误提示，禁止回退页面旧算法。
  *
  * 服务：node http 静态服务 repo 根目录（同 chat-atomic-multipage 模式），
- * 服务 chat-detail.html 时注入 mao-account-id meta（super_admin 合规 ID）。
+ * 服务 chat-detail.html 和 r21.html 时注入 mao-account-id meta（super_admin 合规 ID）。
  * 发言者选择走既有机制（@提及定向），不测协调层的选择职责。
  */
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { writeFileSync } from 'node:fs';
 
 const repo = process.env.GROUP_REPO
@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, BASE);
   let filePath = path.join(repo, decodeURIComponent(url.pathname));
   if (!filePath.startsWith(repo)) { res.writeHead(403); res.end(); return; }
-  if (filePath.endsWith('chat-detail.html')) {
+  if (filePath.endsWith('chat-detail.html') || filePath.endsWith('/chat/v21/r21.html')) {
     const html = fs.readFileSync(filePath, 'utf8')
       .replace('<head>', '<head><meta name="mao-account-id" content="MAO-PROBEACCOUNT01">');
     res.writeHead(200, { 'Content-Type': MIME['.html'] });
@@ -114,24 +114,25 @@ async function runScenario(browser, name, { mention, abortAssembler }) {
         body: JSON.stringify({ choices: [{ message: { content: '（群聊验证回复）好呀。' } }] })
       });
     }
-    if (abortAssembler && /context-assembler\.js/.test(url)) return route.abort();
-    return route.continue();
+    if (abortAssembler && /chat-role-context\.js/.test(url)) return route.abort();
+    if (url === BASE + '/api/accounts/me') return route.fulfill({ json: { ok: true, account: { id: 'MAO-PROBEACCOUNT01', role: 'super_admin', status: 'active' } } });
+    return url.startsWith(BASE + '/') ? route.continue() : route.abort();
   });
 
   await page.addInitScript(INIT_SCOPE);
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=g1`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#chat-input', { timeout: 20000 });
+  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=g1&type=group`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#messageInput', { timeout: 20000 });
   await page.waitForTimeout(900);
 
   if (mention) {
-    await page.fill('#chat-input', mention);
-    await page.press('#chat-input', 'Enter');
+    await page.fill('#messageInput', mention);
+    await page.press('#messageInput', 'Enter');
     await page.waitForTimeout(7000);
   }
 
   const toastText = await page.evaluate(() => {
-    const els = Array.from(document.querySelectorAll('.toast, [class*="toast"]'));
-    return els.map(e => e.textContent.trim()).filter(Boolean);
+    const els = Array.from(document.querySelectorAll('.toast, [class*="toast"], #overlay'));
+    return els.filter(e => e.getClientRects().length).map(e => e.textContent.trim()).filter(Boolean);
   });
 
   await ctx.close();
@@ -140,7 +141,7 @@ async function runScenario(browser, name, { mention, abortAssembler }) {
 
 async function main() {
   await new Promise(resolve => server.listen(PORT, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await (process.env.ENGINE === 'webkit' ? webkit : chromium).launch({ headless: true });
   const results = [];
   try {
     results.push(await runScenario(browser, 'G1-normal-role_x', { mention: '@林晚 今天画了什么呀？' }));
@@ -171,6 +172,7 @@ async function main() {
 
   check('G1: 恰好 1 次模型请求', g1.completions.length === 1, 'count=' + g1.completions.length);
   check('G1: 发言角色 role_x 人设进入请求', bodyOf(g1).includes('自由插画师'), '');
+  check('G1: 不带入另一成员人设', !bodyOf(g1).includes('船舶维修师'), '');
   check('G1: role_x 私设进入', bodyOf(g1).includes('画具必须按颜色排列'), '');
   check('G1: 群共享书进入', bodyOf(g1).includes('每周三聚餐'), '');
   check('G1: 群公开共同记忆进入', bodyOf(g1).includes('群聊上周三一起聚餐了'), '');
@@ -179,13 +181,14 @@ async function main() {
 
   check('G2: 恰好 1 次模型请求', g2.completions.length === 1, 'count=' + g2.completions.length);
   check('G2: 发言角色 role_y 人设进入请求', bodyOf(g2).includes('船舶维修师'), '');
+  check('G2: 不带入另一成员人设', !bodyOf(g2).includes('自由插画师'), '');
   check('G2: role_y 私设进入', bodyOf(g2).includes('只在船坞工作'), '');
   check('G2: role_x 私设不得进入', !bodyOf(g2).includes('画具必须按颜色排列'), '');
   check('G2: 群公开共同记忆进入', bodyOf(g2).includes('群聊上周三一起聚餐了'), '');
   check('G2: 页面无未捕获异常', g2.errors.length === 0, JSON.stringify(g2.errors));
 
   check('G3: 协调模块缺失 → 0 次模型请求', g3.completions.length === 0, 'count=' + g3.completions.length);
-  check('G3: 用户可见失败闭口 toast', g3.toastText.some(t => t.includes('上下文协调模块不可用')),
+  check('G3: 用户可见上下文错误提示', g3.toastText.some(t => t.includes('上下文协调模块不可用')),
     JSON.stringify(g3.toastText));
   check('G3: 页面无未捕获异常', g3.errors.length === 0, JSON.stringify(g3.errors));
 

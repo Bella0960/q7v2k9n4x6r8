@@ -308,7 +308,8 @@ test('automatic notification candidate reader refuses corrupt, missing and unava
 
 test('automatic paid AI schedulers check Web Locks before starting a request', () => {
     assert.match(notifierSource, /async function checkProactiveContacts\(\) \{\s*if \(!automaticStorageReady\(\)\) return;/);
-    assert.match(notifierSource, /async function checkFollowUpTasks\(\) \{\s*if \(!automaticStorageReady\(\)\) return;/);
+    assert.match(notifierSource, /async function checkFollowUpTasks\(\) \{\s*if \(!automaticStorageReady\(\) \|\| !scheduledAllowed\(\) \|\| followUpRequestPending \|\| proactiveRequestPending \|\|\s*document.visibilityState==='hidden'\) return;/);
+    assert.match(notifierSource, /navigator\.locks\.request\('mao-followup-scheduler:'\+account,\{ifAvailable:true\},async function\(lock\)\{\s*if\(lock && automaticStorageReady\(\) && scheduledAllowed\(\)\) await checkFollowUpTasksLocked\(\);/);
     assert.match(notifierSource, /var history = readAutomaticHistory\(id\);\s*if \(!history\) return;/);
     assert.match(notifierSource, /var history = readAutomaticHistory\(entry\.contact\.id\);\s*if \(!history\) return;/);
 });
