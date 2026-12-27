@@ -14,14 +14,14 @@ try{
  assert.equal((await fetch(new URL('/fixture-seed',base))).status,204);
  assert.equal((await (await fetch(new URL('/fixture-schema',base))).json()).market,true);
  assert.equal((await (await fetch(new URL('/fixture-authority-schema',base))).json()).market,false,'identity core is not migrated for catalog');
- for(const [path,expected] of [['/api/admin/cloud/health',22],['/fixture-authority-health',20]]){
+ for(const [path,expected] of [['/api/admin/cloud/health',23],['/fixture-authority-health',21]]){
   const response=await fetch(new URL(path,base),{headers:{cookie:'MAO_SESSION='+token(F),'x-mao-account-context':F}});
   assert.equal(response.status,200,path);
   const schema=(await response.json()).section.checks.find(check=>check.id==='schema_migrations');
   assert.equal(schema.state,'ok',path);
   assert.deepEqual(schema.facts,{applied:expected,expected,pending:[],unknownApplied:0},path);
  }
- console.log('PASS real Workerd health: gateway 22/22, isolated identity core 20/20');
+ console.log('PASS real Workerd health: gateway 23/23, isolated identity core 21/21');
  async function call(actor,path,method='GET',body){
   const r=await fetch(new URL('/api/creator-market'+path,base),{method,headers:{...(actor?{cookie:'MAO_SESSION='+token(actor),'x-mao-account-context':actor}:{}),...(method==='POST'?{origin:base.origin,'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   return {status:r.status,data:await r.json()};

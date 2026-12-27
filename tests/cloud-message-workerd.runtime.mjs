@@ -229,7 +229,7 @@ try {
   await page.locator('[name=start]').fill(hour(-2));await page.locator('[name=end]').fill(hour(2));
   await page.locator('[name=autoDaily]').check();
   await page.getByRole('button',{name:'仅保存授权'}).click();
-  await page.getByText('角色云端简介已保存。没有安排立即问候，也没有立即调用模型。').waitFor();
+  await page.getByText('后台授权已保存，将按角色作息运行。').waitFor();
   assert.equal((await call('/fixture-state')).modelCalls,1);
   assert.equal((await call('/api/characters/test-role-daily/cloud-context')).autoDaily,true);
   await page.close();assert.equal(context.pages().length,0);

@@ -170,7 +170,8 @@ test('upgrading the full 0020 ledger adds daily policy exactly once and preserve
   t.after(() => db.close());
   const exec = (sql, ...args) => db.prepare(sql).all(...args);
   const ledger = () => exec('SELECT version, applied_at FROM schema_migrations ORDER BY rowid');
-  assert.equal(MIGRATIONS.length, 24);
+  assert.equal(MIGRATIONS.length, 25);
+  assert.equal(MIGRATIONS[24].version, '0025_role_social');
   assert.equal(MIGRATIONS[23].version, '0024_creator_market_media');
   assert.equal(MIGRATIONS[21].version, '0022_foreign_voice_license');
   assert.equal(MIGRATIONS[19].version, '0020_cloud_role_context');
@@ -182,7 +183,7 @@ test('upgrading the full 0020 ledger adds daily policy exactly once and preserve
   const before = ledger();
   assert.equal(before.length, 20);
   assert.deepEqual(exec("PRAGMA table_info('cloud_role_daily_policy')"), []);
-  assert.deepEqual(applyMigrations(exec, 200), [VERSION, '0022_foreign_voice_license', '0023_creator_market', '0024_creator_market_media']);
+  assert.deepEqual(applyMigrations(exec, 200), [VERSION, '0022_foreign_voice_license', '0023_creator_market', '0024_creator_market_media', '0025_role_social']);
   assert.deepEqual(ledger().slice(0, 20), before);
   assert.deepEqual({...ledger()[20]}, {version: VERSION, applied_at: 200});
   assert.deepEqual({...ledger()[21]}, {version: '0022_foreign_voice_license', applied_at: 200});

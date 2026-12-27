@@ -908,7 +908,11 @@ test('商店和外卖：交易成功但聊天通知失败时显示合并后的�
   assert.match(shopPageSource, /订单已完成，但聊天通知未保存/);
   assert.match(takeoutPageSource, /var chatNoticeFailed = \(await Promise\.all\(chatNotices\)\)\.includes\(false\)/);
   assert.match(takeoutPageSource, /下单成功，但聊天通知未保存/);
-  assert.match(takeoutPageSource, /if \(!forwarded\)[\s\S]*?return;[\s\S]*?toast\('已转发给 '/);
+  // The request card now uses the guarded wallet/atomic-history service.
+  // Successful append is still required before the success notification.
+  assert.match(takeoutPageSource, /await window\.MaoTakeoutRequest\.send\(roleId,[\s\S]*?toast\('已向 ' \+ roleName \+ ' 发出代付卡片'\);[\s\S]*?catch\(error\) \{[\s\S]*?toast\(error\.message \|\| '代付请求没有保存，请重试'\)/);
+  const requestSource = read('shared/js/phone/takeout-request.js');
+  assert.match(requestSource, /await w\.ChatHistoryAtomic\.appendIf\(id,card,guard,\[\]\);[\s\S]*?if\(!result\?\.ok\)throw Error/);
 });
 
 

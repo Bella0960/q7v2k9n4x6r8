@@ -242,7 +242,7 @@ test('health: default runtime inventory and historical optional groups are disti
   const health = async () => checkOf((await h.admin(BASE + '/health', admin)).json.section, 'schema_migrations');
   const ledger = await health();
   assert.equal(ledger.state, 'ok');
-  assert.deepEqual(ledger.facts, { applied: 20, expected: 20, pending: [], unknownApplied: 0 });
+  assert.deepEqual(ledger.facts, { applied: 21, expected: 21, pending: [], unknownApplied: 0 });
   const put = version => h.exec('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', version, 1);
   const del = version => h.exec('DELETE FROM schema_migrations WHERE version = ?', version);
   // Disabled social block is healthy when absent, or when retained in full.
@@ -269,7 +269,7 @@ test('health: default runtime inventory and historical optional groups are disti
 test('health: enabled local social runtime requires both atomic migrations', async () => {
   const { h, admin } = await setup({ runtimeSchema: true, env: fullEnv({ MAO_IDENTITY_MODE: 'local', MAO_SOCIAL_ENABLED: 'true' }) });
   const health = async () => checkOf((await h.admin(BASE + '/health', admin)).json.section, 'schema_migrations');
-  assert.deepEqual((await health()).facts, { applied: 22, expected: 22, pending: [], unknownApplied: 0 });
+  assert.deepEqual((await health()).facts, { applied: 23, expected: 23, pending: [], unknownApplied: 0 });
   h.exec("DELETE FROM schema_migrations WHERE version IN ('0018_mao_social_encrypted', '0019_mao_social_push_consent')");
   const s = await health();
   assert.equal(s.state, 'degraded');
