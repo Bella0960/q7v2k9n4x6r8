@@ -263,7 +263,7 @@
 <div class="view active" id="viewShops">
   <div class="header">
     <div class="header-left">
-      <button class="back-btn" onclick="history.back()">
+      <button class="back-btn" onclick="returnFromTakeout()" aria-label="返回">
         <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
       <div class="brand-title">外卖<small>TAKEOUT</small></div>
@@ -545,6 +545,18 @@
     document.getElementById('viewShops').classList.remove('active');
     document.getElementById('viewDishes').classList.add('active');
     renderDishes();
+  }
+  function returnFromTakeout() {
+    // A direct PWA launch may not have a same-app back entry at all.
+    // Preserve in-app history (including family cards), never jump unrelated tabs.
+    try {
+      if (history.length > 1 && document.referrer &&
+          new URL(document.referrer).origin === location.origin) {
+        history.back();
+        return;
+      }
+    } catch (_) { /* invalid/no referrer falls back to the app desktop */ }
+    location.replace('../index.html');
   }
   function backToShops() {
     document.getElementById('viewDishes').classList.remove('active');

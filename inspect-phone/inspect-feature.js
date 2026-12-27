@@ -690,6 +690,29 @@
       next.sections.chat=projectPlayerContact(latest.sections.chat,null,latest.sections.chat,actual);
       if(save(next))data=next;
     }
+    function accountStillCurrent(){
+      if(!accountGuard)return true; // Legacy unguarded fixtures only.
+      var scope=accountGuard.state();
+      return scope.mode==='authenticated'&&scope.accountId===mountedAccountId;
+    }
+    function userPortrait(){
+      if(!accountStillCurrent()||!permission||selected.indexOf('chat')<0)return '';
+      try {
+        var reader=global.PhoneStorage?.result?.getMyProfile;
+        var result=typeof reader==='function'?reader():null;
+        var profile=result?.ok?result.value:null;
+        if(!reader)profile=global.PhoneStorage?.getMyProfile?.();
+        return String(profile?.avatar||profile?.avatarUrl||'');
+      }catch(_){return '';}
+    }
+    function avatarMarkup(value){
+      var url=String(value||'').trim();
+      if(!/^(https?:\/\/|\/(?!\/)|\.\.\/|\.\/|blob:|data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,)/i.test(url))return '';
+      try{
+        if(global.PhoneStorage?.isRetiredBuiltinAvatar?.(url)||/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(url))return '';
+      }catch(_){return '';}
+      return '<img src="'+url.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];})+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">';
+    }
     function currentSource(){
       var source=data.source[current]==='ai'?'AI 角色生活记录':current==='chat'&&arr(data.sections.chat?.contacts?.[0]?.messages).some(m=>m.origin==='real_chat_projection')?'真实聊天投影 · 其他未生成的内容为样例':data.source[current]==='offline-sample'?'离线预置剧情 · 非AI生成':'本地剧情样例 · 未调用 AI';
       return source+(data.carriedFrom?' · 含 '+data.carriedFrom+' 的历史记录':'');
@@ -815,12 +838,16 @@
       accessType=d.decision;
       open('请求查看','<div class="inspect-intro"><b>'+html(role.name)+'</b><p>想看看手机吗？先征得同意。</p></div>'+
         '<div class="inspect-label">'+html(d.decision)+' · '+html(d.reason)+'</div>'+
-        '<p class="inspect-muted">私密内容仍需单独解锁。此功能仅展示角色剧情，不读取真实设备。</p>'+
+        '<p class="inspect-muted">私密内容仍按角色愿意分享的范围展示。此功能仅展示角色剧情，不读取真实设备。</p>'+
         (notice?'<p class="inspect-alert">'+html(notice)+'</p>':'')+
         '<div class="inspect-actions">'+button(d.decision==='拒绝'?'尊重决定':'确认继续',d.decision==='拒绝'?'deny':'grant','primary')+
         button('返回桌面','close')+'</div>');
     }
     function render(){
+      if(!accountStillCurrent()){
+        permission=null;unlockedNotes=false;unlockedAlbum=false;view=null;
+        open('账号会话隔离异常','<p class="inspect-alert">账号已变更，请重新打开角色手机。</p>');return;
+      }
       if(current==='choose'){chooseScreen();return;}
       if(current==='request'){requestScreen();return;}
       if(current==='caught'){open('角色反应','<div class="inspect-intro"><b>被发现了</b><p>'+html(notice||role.name+'注意到了你试图打开锁定内容。')+'</p></div>'+
@@ -840,8 +867,8 @@
           app:current,view:view,section:section,roleName:role.name,
           unlockedNotes:unlockedNotes,unlockedAlbum:unlockedAlbum,
           revealCount:revealCount,pinView:pinView,hiddenPin:hiddenPin(roleId,role),
-          pinForm:pinForm,button:button,pendingChat:pendingChat,
-          source:currentSource(),roleAvatar:role.avatar||role.photo||'',roleId:roleId,
+          pinForm:function(){return button('查看已允许的内容',current==='album'?'albumPin':'notesPin');},button:button,pendingChat:pendingChat,
+          source:currentSource(),roleAvatar:role.avatar||role.avatarUrl||role.photo||'',userAvatar:userPortrait(),roleId:roleId,
           personaWeb:personaWeb,persona:personaWeb&&personaWeb.persona?personaWeb.persona(role):null
         });
         if(!nativeScreen&&view){
@@ -850,8 +877,8 @@
             app:current,view:null,section:section,roleName:role.name,
             unlockedNotes:unlockedNotes,unlockedAlbum:unlockedAlbum,
             revealCount:revealCount,pinView:pinView,hiddenPin:hiddenPin(roleId,role),
-            pinForm:pinForm,button:button,pendingChat:pendingChat,
-            source:currentSource(),roleAvatar:role.avatar||role.photo||'',roleId:roleId,
+            pinForm:function(){return button('查看已允许的内容',current==='album'?'albumPin':'notesPin');},button:button,pendingChat:pendingChat,
+            source:currentSource(),roleAvatar:role.avatar||role.avatarUrl||role.photo||'',userAvatar:userPortrait(),roleId:roleId,
             personaWeb:personaWeb,persona:personaWeb&&personaWeb.persona?personaWeb.persona(role):null
           });
         }
@@ -872,12 +899,13 @@
           if(!c){view=null;return render();}
           body='<div class="inspect-label">'+html(c.relationship||'联系人')+' · '+html(c.name)+'</div><div class="bubbles">'+arr(c.messages).map(function(m){
             if(m.side==='system')return '<p class="inspect-system">'+html(m.text)+'</p>';
-            return '<div class="row '+(m.side==='me'?'me':'ai')+'"><div class="bubble">'+html(m.text)+'</div></div>'+
+            return '<div class="row '+(m.side==='me'?'me':'ai')+'">'+
+              '<span class="inspect-avatar">'+avatarMarkup(m.side==='me'?(role.avatar||role.avatarUrl||role.photo):(isPlayerContact(c)?userPortrait():c.avatar))+'</span><div class="bubble">'+html(m.text)+'</div></div>'+
               (m.status==='read_no_reply'?'<small class="inspect-status">对方已读，暂未回复</small>':'');
           }).join('')+'</div><form class="inspect-compose" id="inspectCompose"><input name="message" maxlength="200" placeholder="以角色身份发送消息" autocomplete="off" aria-label="发送消息">'+
             '<button type="submit" '+(pendingChat?'disabled':'')+'>'+(pendingChat?'回复中':'发送')+'</button></form>';
         }else body='<div class="list">'+arr(section.contacts).map(function(c,i){
-          var m=arr(c.messages).slice(-1)[0]||{};var avRaw=String(c.avatar||'').trim();try{if(avRaw&&((window.PhoneStorage&&typeof PhoneStorage.isRetiredBuiltinAvatar==='function'&&PhoneStorage.isRetiredBuiltinAvatar(avRaw))||/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(avRaw)))avRaw='';}catch(e){avRaw='';}var avHtml=avRaw?'<img src="'+html(avRaw)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">':'';return '<button class="item inspect-contact" data-detail="chat" data-index="'+i+'"><span class="inspect-avatar">'+avHtml+'</span><span><strong>'+html(c.name)+'</strong><small>'+html(c.relationship||'')+' · '+html(dateTime(c.lastTime))+' · '+html(m.text||'暂无消息')+'</small></span>'+
+          var m=arr(c.messages).slice(-1)[0]||{};var avHtml=avatarMarkup(isPlayerContact(c)?userPortrait():c.avatar);return '<button class="item inspect-contact" data-detail="chat" data-index="'+i+'"><span class="inspect-avatar">'+avHtml+'</span><span><strong>'+html(c.name)+'</strong><small>'+html(c.relationship||'')+' · '+html(dateTime(c.lastTime))+' · '+html(m.text||'暂无消息')+'</small></span>'+
             (num(c.unread,0)>0?'<i class="inspect-unread" aria-label="未读"></i>':'')+'</button>';
         }).join('')+'</div>';
       } else if(current==='moments'){
@@ -889,10 +917,8 @@
       } else if(current==='notes'){
         body=block('未锁定',arr(section.notes).map(function(x){return line(x.title,x.text+' · '+dateTime(x.updatedAt));}).join(''))+
           block('锁定备忘录',unlockedNotes?
-            (revealCount?arr(section.locked).slice(0,revealCount).map(function(x){return line(x.title,x.text+' · '+dateTime(x.updatedAt));}).join(''):'<p class="inspect-muted">角色暂时不愿分享这些私人记录。</p>')+
-            (revealCount?'<p class="inspect-muted">下一处线索：虚构相册密码 '+html(hiddenPin(roleId,role))+'（仅供剧情解谜）。</p>':''):
-          '<p class="inspect-muted">需要剧情密码（默认111111），内容还受到角色关系进度影响。密码不是数据加密。</p>'+
-            (pinView==='notes'?pinForm():button('输入密码','notesPin')));
+            (revealCount?arr(section.locked).slice(0,revealCount).map(function(x){return line(x.title,x.text+' · '+dateTime(x.updatedAt));}).join(''):'<p class="inspect-muted">角色暂时不愿分享这些私人记录。</p>'):
+          '<p class="inspect-muted">仅查看角色愿意分享的内容。</p>'+button('查看已允许的内容','notesPin'));
       } else if(current==='wallet'){
         var tx=arr(section.transactions),month=new Date(),categoryTotals={};
         var spent=tx.filter(function(x){var d=new Date(x.time);return num(x.amount,0)<0&&d.getFullYear()===month.getFullYear()&&d.getMonth()===month.getMonth();})
@@ -915,8 +941,7 @@
             arr(section.hidden).slice(0,revealCount).map(function(x){return line(dateTime(x.time),x.description);}).join('')+
               (revealCount<arr(section.hidden).length?'<p class="inspect-muted">其余内容仍由角色保留，需要更深的信任。</p>':''):
 
-            '<p class="inspect-muted">需额外的虚构相册密码，线索藏在已解锁的备忘录中。</p>'+
-            (pinView==='album'?pinForm():button('输入相册密码','albumPin')))+
+            '<p class="inspect-muted">仅查看角色愿意分享的相簿。</p>'+button('查看已允许的相簿','albumPin'))+
           '<p class="inspect-muted">共 '+num(section.total,0)+' 张 · 最近7天新增 '+num(section.newSevenDays,0)+' 张 · 最近拍摄 '+html(dateTime(Math.max.apply(null,arr(section.photos).map(function(x){return num(x.time,0)}))))+'</p>';
       } else if(current==='device'){
         body='<div class="inspect-summary"><small>今日屏幕使用</small><strong>'+Math.floor(num(section.screenMinutes,0)/60)+'小时'+(num(section.screenMinutes,0)%60)+'分</strong><small>23:00–06:00 '+num(section.nightMinutes,0)+' 分钟</small></div>'+
@@ -932,19 +957,19 @@
         '<p class="inspect-muted">'+html(currentSource())+' · 同一角色的已生成记录会保留</p>';
       open(item?item.name:'查手机',header+(notice?'<p class="inspect-alert">'+html(notice)+'</p>':'')+(body||empty()));
     }
-    function pinForm(){return '<form class="inspect-pin" id="inspectPinForm"><input type="password" name="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="输入六位剧情密码" aria-label="剧情密码"><button type="submit">解锁</button></form>';}
-    function exposeOrNotice(kind,pin) {
-      lockedAttempts++;
-      pin=String(pin||'').trim();
+    // Fictional access still requires role consent and the current selected
+    // section. Remove guessing numeric PINs; reveal only the existing trust tier.
+    function revealPrivate(kind){
+      if(!accountStillCurrent()||!permission||selected.indexOf(kind)<0||current!==kind)return;
       pinView='';
-      if(kind==='notes'&&pin==='111111'){unlockedNotes=true;notice='已验证剧情密码，角色愿意分享的部分已显示。';render();return;}
-      if(kind==='album'&&pin===hiddenPin(roleId,role)){
-        if(affection<55){hint('密码正确，但角色当前还不愿意公开隐藏照片。');return;}
-        unlockedAlbum=true;notice='已解锁角色愿意分享的剧情相册。';render();return;
-      }
-      var danger=detection((Date.now()-sessionStarted)/1000,permission&&permission.decision==='犹豫',lockedAttempts,switches);
-      if(danger.caught){current='caught';notice='角色发现有人尝试进入锁定内容，收回了查看许可。';permission=null;commit();render();}
-      else hint('密码不正确。角色似乎注意到了这次尝试。');
+      if(kind==='notes'){
+        if(revealCount<=0){hint('角色暂时不愿分享这些私人记录。');return;}
+        unlockedNotes=true;
+      }else if(kind==='album'){
+        if(affection<55){hint('角色当前还不愿意公开隐藏照片。');return;}
+        unlockedAlbum=true;
+      }else return;
+      notice='已显示角色愿意分享的内容。';render();
     }
     // Offline fixture mode is deliberately labeled as such. It makes diary/post
     // refresh testable on a phone without silently pretending that an AI ran.
@@ -1433,6 +1458,7 @@
     }
     updateGrid();
     function openDesktopApp(id){
+      if(!accountStillCurrent()){render();return;}
       if(!permission){requestScreen();return;}
       if(selected.indexOf(id)<0){chooseScreen();return;}
       current=id;view=null;notice='';switches++;
@@ -1481,16 +1507,20 @@
       var id=cb.dataset.choose;
       var before=selected.slice();
       if(cb.checked&&selected.indexOf(id)<0)selected.push(id);
-      if(!cb.checked)selected=selected.filter(function(x){return x!==id;});
+      if(!cb.checked){
+        selected=selected.filter(function(x){return x!==id;});
+        if(id==='notes')unlockedNotes=false;
+        if(id==='album')unlockedAlbum=false;
+      }
       if(!commit()){
         selected=before;data.selected=before;
         chooseScreen();
       }
     });
     appBody.addEventListener('submit',function(e){
+      if(!accountStillCurrent()){e.preventDefault();render();return;}
       if(e.target.id==='inspectPinForm'){
-        e.preventDefault();var pin=e.target.querySelector('[name=pin]');
-        exposeOrNotice(current,pin&&pin.value);return;
+        e.preventDefault();revealPrivate(current);return;
       }
       if(e.target.id==='inspectCompose'){
         e.preventDefault();var inp=e.target.querySelector('[name=message]');
@@ -1519,6 +1549,7 @@
       });
     });
     appBody.addEventListener('click',function(e){
+      if(!accountStillCurrent()){render();return;}
       if(e.target.classList&&e.target.classList.contains('nv-options-overlay')){e.target.remove();return;}
       var tab=e.target.closest('[data-native-tab]');
       if(tab&&current==='chat'){
@@ -1540,6 +1571,9 @@
         if(current==='browser'&&/^browser-/.test(kind)){
           browserOpen(kind,index);return;
         }
+        if(!accountStillCurrent()||!permission||selected.indexOf(current)<0)return;
+        if(kind==='locked-note'&&(current!=='notes'||!unlockedNotes||index<0||index>=revealCount))return;
+        if(kind==='hidden-photo'&&(current!=='album'||!unlockedAlbum||index<0||index>=revealCount))return;
         listScroll=scrollContainer().scrollTop;
         view={kind:kind,index:index};notice='';render();return;
       }
@@ -1604,8 +1638,8 @@
         view=view&&view.index>=0?{kind:'note',index:view.index}:null;notice='';render();return;
       }
       if(a==='chatAboutNote'||a==='chatAboutMoment'||a==='chatAboutForum'){openRealChat();return;}
-      if(a==='notesPin'){pinView='notes';render();return;}
-      if(a==='albumPin'){pinView='album';render();return;}
+      if(a==='notesPin'){revealPrivate('notes');return;}
+      if(a==='albumPin'){revealPrivate('album');return;}
       if(a==='stop'){close();return;}
     });
     global.InspectPhoneFeature={mount:mount,valid:valid,promptFor:promptFor,storyKey:storyKey,access:access,detection:detection,hiddenPin:hiddenPin,defaultItems:ITEMS};

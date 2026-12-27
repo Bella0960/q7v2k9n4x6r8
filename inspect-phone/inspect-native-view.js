@@ -18,10 +18,16 @@
   function displayName(name){var full=String(name||'');return full.replace(/^(高中好友|社团伙伴|同事|室友|表姐|表哥|表弟|表妹|好友|邻居)/,'')||full;}
   function avatar(name,size,image){
     var url=String(image||'').trim();
-    var safe=/^(https?:\/\/|\/(?!\/)|\.\.\/|\.\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(url);
+    var safe=/^(https?:\/\/|\/(?!\/)|\.\.\/|\.\/|blob:|data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,)/i.test(url);
+    try {
+      if (global.PhoneStorage?.isRetiredBuiltinAvatar?.(url)||/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(url)) safe=false;
+    } catch (_) { safe=false; }
+    // Do not use the 6000-character plain-text esc() limit for uploaded image URLs.
+    var attr=safe?url.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}):'';
     return '<span class="nv-avatar '+(size||'')+'"'+(safe?'':' style="background:#dedede"')+'>'+
-      (safe?'<img src="'+esc(url)+'" alt="" loading="lazy">':'')+'</span>';
+      (safe?'<img src="'+attr+'" alt="" loading="lazy">':'')+'</span>';
   }
+  function contactAvatar(c,o){return c.id==='user'?o.userAvatar:c.avatar;}
   function group(title,body){return '<section class="nv-group">'+(title?'<h3>'+esc(title)+'</h3>':'')+body+'</section>';}
   function sourceLine(source){return '<p class="nv-source">'+esc(source||'本地虚构剧情')+' · 不读取真实设备记录</p>';}
   function entry(kind,index,title,subtitle,mark){return tap(kind,index,'<span class="nv-line-copy"><strong>'+esc(title)+'</strong><small>'+esc(subtitle||'')+'</small></span>'+(mark?'<span class="nv-line-mark">'+esc(mark)+'</span>':''),'nv-row');}
@@ -41,7 +47,7 @@
             if(m.side==='system')return '<div class="nv-recall">'+esc(m.text)+'</div>';
             var owner=m.side==='me';
             return '<div class="nv-message '+(owner?'owner':'guest')+'">'+
-              (owner?'':avatar(c.name,'small',c.avatar))+
+              (owner?avatar(name,'small',o.roleAvatar):avatar(c.name,'small',contactAvatar(c,o)))+
               '<div class="nv-message-body"><div class="nv-bubble">'+esc(m.text)+'</div>'+
               (m.status==='read_no_reply'?'<small class="nv-read">已读 · 暂未回复</small>':'')+'</div></div>';
           }).join('')+'</div></div>'+
@@ -49,7 +55,7 @@
       } else if(v&&v.kind==='chatTab'&&v.tab==='contacts') {
         title='通讯录';tab='contacts';
         body=searchbar('搜索联系人')+group('联系人',arr(s.contacts).map(function(c,i){
-          return tap('chat',i,avatar(c.name,'',c.avatar)+'<span class="nv-line-copy"><strong>'+esc(displayName(c.name))+'</strong><small>'+esc(c.relationship||'朋友')+'</small></span>','nv-contact');
+          return tap('chat',i,avatar(c.name,'',contactAvatar(c,o))+'<span class="nv-line-copy"><strong>'+esc(displayName(c.name))+'</strong><small>'+esc(c.relationship||'朋友')+'</small></span>','nv-contact');
         }).join(''));
       } else if(v&&v.kind==='chatTab'&&v.tab==='discover') {
         title='发现';tab='discover';
@@ -75,7 +81,7 @@
         var list=arr(s.contacts).map(function(c,i){return {c:c,i:i};}).sort(function(a,b){return Number(b.c.id==='user')-Number(a.c.id==='user')||n(b.c.lastTime)-n(a.c.lastTime);});
         body=searchbar('搜索')+'<div class="nv-chat-list">'+list.map(function(p){
           var c=p.c,last=arr(c.messages).slice(-1)[0]||{},unread=n(c.unread);
-          return tap('chat',p.i,avatar(c.name,'',c.avatar)+
+          return tap('chat',p.i,avatar(c.name,'',contactAvatar(c,o))+
             '<span class="nv-line-copy"><strong>'+esc(displayName(c.name))+'</strong><small>'+esc(last.text||'暂无消息')+'</small></span>'+
             '<span class="nv-chat-meta"><time>'+esc(hm(c.lastTime))+'</time>'+(unread?'<em>'+unread+'</em>':'')+'</span>','nv-contact');
         }).join('')+'</div>';
@@ -97,6 +103,7 @@
           '<textarea name="text" maxlength="4000" rows="12" placeholder="在这里写点什么..." aria-label="备忘录内容">'+esc(editing.text)+'</textarea>'+
           '<div class="nv-edit-actions"><button type="button" data-action="cancelNoteEdit">取消</button><button type="submit">保存</button></div></form>';
       } else if(v&&(v.kind==='note'||v.kind==='locked-note'||v.kind==='archived-note')) {
+        if(v.kind==='locked-note'&&!o.unlockedNotes)return null;
         var note=(v.kind==='note'?publicNotes:v.kind==='archived-note'?arr(s.archive):locked)[v.index];if(!note)return null;
         title='备忘录';
         var text=String(note.text||'');
@@ -113,9 +120,8 @@
           (o.unlockedNotes?
             locked.map(function(x,i){return tap('locked-note',i,'<span class="nv-lock">▤</span><span class="nv-note-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.text).slice(0,45)+'</small></span>','nv-note-row');}).join('')+
               (o.revealCount< arr(s.locked).length?'<p class="nv-hint">其余日记暂未解锁</p>':''):
-            '<div class="nv-locked"><span>▣　私密备忘录</span><small>输入密码后查看</small>'+
-            (o.pinView==='notes'?o.pinForm():o.button('输入密码','notesPin'))+'</div>')+
-          (o.unlockedNotes&&o.revealCount?'<p class="nv-hint">相册密码线索：'+esc(o.hiddenPin)+'</p>':'')+
+            '<div class="nv-locked"><span>▣　私密备忘录</span><small>仅查看角色愿意分享的内容</small>'+
+            o.button('查看已允许的内容','notesPin')+'</div>')+
           (arr(s.archive).length?'<div class="nv-folder-label">往期记录</div>'+arr(s.archive).map(function(x,i){return tap('archived-note',i,'<span class="nv-note-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.text).slice(0,60)+'</small></span>','nv-note-row');}).join(''):'')+'</div>';
       }
     } else if(app==='moments') {
@@ -275,6 +281,7 @@
       title='照片';
       var images=arr(s.photos),hidden=arr(s.hidden).slice(0,o.revealCount||0);
       if(v&&(v.kind==='photo'||v.kind==='hidden-photo')){
+        if(v.kind==='hidden-photo'&&!o.unlockedAlbum)return null;
         var photo=(v.kind==='photo'?images:hidden)[v.index];if(!photo)return null;
         body='<div class="nv-photo-full"><div class="nv-photo-scene nv-photo-description"><span>'+esc(photo.description)+'</span></div>'+
           '<div class="nv-photo-caption"><strong>'+esc(photo.type||'隐藏照片')+'</strong><small>'+esc(when(photo.time))+'</small>'+
@@ -285,7 +292,7 @@
         '<div class="nv-gallery-hidden"><span>▣　已隐藏 <small>'+arr(s.hidden).length+' 项</small></span>'+
         (o.unlockedAlbum?hidden.map(function(x,i){return tap('hidden-photo',i,
           '<span class="nv-photo-thumb tiny scene-'+(i%5)+'"></span><span class="nv-line-copy">'+esc(x.description)+'</span>','nv-row');}).join(''):
-          (o.pinView==='album'?o.pinForm():o.button('解锁相簿','albumPin')))+'</div>'+
+          o.button('查看已允许的相簿','albumPin'))+'</div>'+
         '<p class="nv-hint">照片记录目前仅有文字描述。</p></div>';
     } else if(app==='device'){
       title='设置';

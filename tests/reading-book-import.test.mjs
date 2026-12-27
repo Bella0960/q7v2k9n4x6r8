@@ -27,3 +27,12 @@ test('malformed BOM, binary and replacement character rejected',()=>{
 test('English wrapped lines preserve word boundary',()=>{
  assert.equal(ctx.parseTxtBook('Chapter 1\nhello\nworld','book').chapters[0].paras[0],'hello world');
 });
+
+test('short TXT respects unindented explicit paragraph breaks and numeric section markers',()=>{
+ const b=ctx.parseTxtBook('第一段结束。\n第二段结束。\n1\n第三段开头。','短篇');
+ assert.deepEqual(Array.from(b.chapters[0].paras),['第一段结束。','第二段结束。','1','第三段开头。']);
+});
+test('sentence wrapping stays intact and no paragraph is fabricated inside a line',()=>{
+ const b=ctx.parseTxtBook('第一段在句子中\n间硬换行。\n「这是下一句。」\n还有一句。另一句也在同一行。','短篇');
+ assert.deepEqual(Array.from(b.chapters[0].paras),['第一段在句子中间硬换行。','「这是下一句。」','还有一句。另一句也在同一行。']);
+});

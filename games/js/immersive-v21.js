@@ -322,7 +322,9 @@
   function render() {
     var root = document.createElement('div');
     root.id = 'immRoot';
-    root.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:0;overflow-y:auto;overflow-x:hidden;background:#13131a;color:#f2f1ee;font-family:Georgia,"Songti SC",serif;-webkit-font-smoothing:antialiased;';
+    // A viewport-fixed scroll owner keeps the case full-screen even when
+    // the preceding archive is short or Safari resolves body height to content.
+    root.style.cssText = 'position:fixed;inset:0;z-index:100;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#13131a;color:#f2f1ee;font-family:Georgia,"Songti SC",serif;-webkit-font-smoothing:antialiased;';
     if (IMM.step !== 0) root.appendChild(renderPartnerBar());
     root.appendChild(renderStep());
 
@@ -399,9 +401,9 @@
     var wrap = document.createElement('div');
     var openingImg = sceneImageFor(IMM.caseIndex);
     var openingBg = openingImg
-      ? 'url("' + openingImg + '") center/cover no-repeat fixed'
+      ? 'url("' + openingImg + '") center/cover no-repeat'
       : 'rgba(10,10,16,.6)';
-    wrap.style.cssText = 'position:absolute;top:0;left:0;width:100%;min-height:100%;color:#f2f1ee;display:flex;flex-direction:column;justify-content:space-between;padding:40px 28px 40px;box-sizing:border-box;background:linear-gradient(180deg,rgba(10,10,16,.55) 0%,rgba(10,10,16,.75) 50%,rgba(10,10,16,.92) 100%),' + openingBg + ';';
+    wrap.style.cssText = 'position:relative;width:100%;min-height:100%;color:#f2f1ee;display:flex;flex-direction:column;justify-content:space-between;padding:40px 28px 40px;box-sizing:border-box;background:linear-gradient(180deg,rgba(10,10,16,.55) 0%,rgba(10,10,16,.75) 50%,rgba(10,10,16,.92) 100%),' + openingBg + ';';
     wrap.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;">' +
       '  <span style="font-size:10px;letter-spacing:.35em;color:#9a9aa2;">CASE FILE / NO.' + caseNo + '</span>' +

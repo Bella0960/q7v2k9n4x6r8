@@ -365,20 +365,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 
 /* ===== 信件详情最终布局修复：正常文档流 + 三折内容自适应 ===== */
-#detailView.paper-opened{
+/* Do not resurrect a hidden detail view when the user edits a letter.
+   Keep a single bounded scroll owner for the opened paper on iOS/Android. */
+#detailView.active.paper-opened{
   display:block !important;
   width:100%;
-  height:auto !important;
+  height:100vh !important;
+  height:100dvh !important;
   min-height:0 !important;
   max-height:none !important;
-  overflow:visible !important;
+  overflow:hidden !important;
   flex:none !important;
 }
-#detailView.paper-opened #detailMain{
+#detailView.active.paper-opened #detailMain{
   position:relative;
   display:block !important;
   width:100%;
-  height:auto !important;
+  height:100% !important;
   min-height:0 !important;
   max-height:none !important;
   margin:0;
@@ -387,9 +390,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     0
     calc(100px + env(safe-area-inset-bottom,0px)) !important;
   flex:none !important;
-  overflow:visible !important;
+  overflow-y:auto !important;
+  overflow-x:hidden !important;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-y pinch-zoom;
   box-sizing:border-box;
 }
+#composeView .topbar{flex-shrink:0}
+#composeView .topbar-title{min-width:0;overflow-wrap:anywhere;line-height:1.3}
+#composeView .topbar-action{flex-shrink:0;white-space:nowrap}
 #detailView.paper-opened #detailMain .letter-stage{
   position:relative !important;
   left:auto !important;
@@ -1332,6 +1341,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     cancelPaperAnimation();          /* 上一封信的展开/折叠必须立刻停手 */
     activeLetterId=id;
     var main=$('detailMain');
+    main.scrollTop=0;
     $('detailView').classList.remove('paper-opened');
     main.classList.remove('envelope-open','paper-rising','envelope-retiring','paper-opened');
     $('detailEnvelope').style.setProperty('--env',letterColor(letter));

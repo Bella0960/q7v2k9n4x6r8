@@ -692,6 +692,12 @@
         .form-input { min-height:42px; padding:7px 0; }
         .form-textarea { min-height:120px; padding:12px; line-height:1.65; background:#F5F5F5; }
         .form-textarea.tone { min-height:92px; }
+        #editorView .editor-text-label { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+        #editorView .editor-text-label .field-label { margin:0; }
+        #editorView .editor-text-expand { border:0; padding:4px 0 4px 12px; min-height:26px; background:none; color:#777; font:inherit; font-size:11px; cursor:pointer; flex:none; }
+        #editorView .form-textarea { resize:vertical; }
+        #editorView .form-textarea.is-editor-expanded { height:clamp(240px,60vh,520px); height:clamp(240px,60dvh,520px); }
+
         .btn-save-fixed { margin-top:14px; min-height:48px; }
         .save-status { margin-top:9px; }
         .portrait-studio { background:#F7F7F7; }
@@ -1369,7 +1375,7 @@
 
                 <!-- 3. 人设设定 -->
                 <div class="editor-field-group">
-                    <label class="field-label" for="editRolePersona">人设设定</label>
+                    <div class="editor-text-label"><label class="field-label" for="editRolePersona">人设设定</label><button class="editor-text-expand" type="button" aria-expanded="false" aria-controls="editRolePersona">展开</button></div>
                     <textarea
                         class="form-textarea"
                         id="editRolePersona"
@@ -1380,7 +1386,7 @@
 
                 <!-- 4. 聊天语气 -->
                 <div class="editor-field-group">
-                    <label class="field-label" for="editRoleTone">聊天语气</label>
+                    <div class="editor-text-label"><label class="field-label" for="editRoleTone">聊天语气</label><button class="editor-text-expand" type="button" aria-expanded="false" aria-controls="editRoleTone">展开</button></div>
                     <textarea
                         class="form-textarea tone"
                         id="editRoleTone"
@@ -1390,7 +1396,7 @@
 
                 <!-- 5. 生图身份：与角色人设分开保存，作为每次生图的稳定外貌前缀 -->
                 <div class="editor-field-group">
-                    <label class="field-label" for="editRoleAppearance">固定外貌描述</label>
+                    <div class="editor-text-label"><label class="field-label" for="editRoleAppearance">固定外貌描述</label><button class="editor-text-expand" type="button" aria-expanded="false" aria-controls="editRoleAppearance">展开</button></div>
                     <textarea
                         class="form-textarea"
                         id="editRoleAppearance"
@@ -1400,7 +1406,7 @@
                 </div>
 
                 <div class="editor-field-group">
-                    <label class="field-label" for="editRoleStyleKeywords">画风关键词</label>
+                    <div class="editor-text-label"><label class="field-label" for="editRoleStyleKeywords">画风关键词</label><button class="editor-text-expand" type="button" aria-expanded="false" aria-controls="editRoleStyleKeywords">展开</button></div>
                     <textarea
                         class="form-textarea tone"
                         id="editRoleStyleKeywords"

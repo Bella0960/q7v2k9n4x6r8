@@ -633,6 +633,7 @@
 @media (max-width:768px) {
   body.shell-page { min-height:var(--mao-viewport-height,100dvh); padding:0!important; align-items:flex-start!important; }
   .phone { height:var(--mao-viewport-height,100dvh)!important; }
+  #page-search .search-box input { font-size:16px; min-width:0; }
 }
 </style>
 <style id="mao-music-archive-proposal">/* Comfort edition: original audio/data/controls, no decorative box, line, or default artwork. */
@@ -2478,6 +2479,10 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     if(renderMusicCollectionSearch(q)&&!matched.length)searchResults.replaceChildren();
   }
   function doSearch() { applySearchFilter(); }
+  document.getElementById('searchInput').addEventListener('keydown',function(event){
+    if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
+    event.preventDefault();this.blur();
+  });
 
   // ===== Chip 标签 =====
   function setChip(el) {

@@ -824,7 +824,25 @@ let personaDocumentEpoch = 0;
 let currentLifeEventId = "";
 let lifeDetailScope = null;
 let encounterHistoryFromDeepLink = false;
+// Expansion affects only the editor geometry, never draft text or model requests.
+function resetCharacterTextExpansion() {
+    document.querySelectorAll('#editorView .editor-text-expand').forEach(function(button){
+        const target=document.getElementById(button.getAttribute('aria-controls'));
+        if(target){target.classList.remove('is-editor-expanded');target.style.removeProperty('height');}
+        button.setAttribute('aria-expanded','false');button.textContent='展开';
+    });
+}
+document.querySelectorAll('#editorView .editor-text-expand').forEach(function(button){
+    button.addEventListener('click',function(){
+        const target=document.getElementById(button.getAttribute('aria-controls'));
+        if(!target)return;
+        const expanded=button.getAttribute('aria-expanded')!=='true';
+        target.style.removeProperty('height');target.classList.toggle('is-editor-expanded',expanded);
+        button.setAttribute('aria-expanded',String(expanded));button.textContent=expanded?'收起':'展开';
+    });
+});
 function showAppView(viewId, preserveLifeView) {
+    if(viewId!=='editorView')resetCharacterTextExpansion();
     personaDocumentEpoch++;
     if (viewId !== 'profileView') {
         avatarPairDraftIds = [];

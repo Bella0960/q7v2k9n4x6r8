@@ -1593,7 +1593,14 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
         current = { label: heading.label, title: heading.title, paras: [] };
         return;
       }
-      if (/^(?:\u3000{1,}|[ \t]{2,})\S/.test(raw)) flushParagraph();
+      // A short TXT may have single-newline paragraph boundaries instead of
+      // indentation/empty lines. Respect explicit lines after completed prose
+      // or a standalone section marker; do not invent boundaries inside a line.
+      var previous = paragraphLines[paragraphLines.length - 1] || '';
+      var sectionMarker = /^\d{1,4}$/.test(line);
+      if (/^(?:\u3000{1,}|[ \t]{2,})\S/.test(raw) ||
+          (previous && (/[。！？!?；;…](?:[”’」』）】》"'])*$/.test(previous) ||
+            /[.]$/.test(previous) || /^\d{1,4}$/.test(previous) || sectionMarker))) flushParagraph();
       paragraphLines.push(line);
     });
     flushParagraph();

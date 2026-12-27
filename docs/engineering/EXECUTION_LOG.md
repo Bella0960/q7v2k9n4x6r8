@@ -1791,3 +1791,9 @@ Reproduced gate 49 cross-module-contract:34 on f5902507b. Updated stale footprin
 
 ## 2026-12-27 · Safari double tap · F3 · qa/safari-double-tap-1227
 Based on QA 464. Set touch-action manipulation at zero specificity in phone entry heads, preserving explicit gestures and existing viewport settings. Build and postbuild passed. WebKit: 118 HTML files checked, eight rapid-tap cases (390/768 desktop, R21, reading, settings), desktop-return-page and reading-settings-typography passed. Node 70/70. Physical iOS Safari and installed PWA not verified. No data changes. Roll back by reverting the patch.
+
+## 2026-12-27 · 内测反馈第一批（QA-only 候选交接）
+
+- 精确已发布父 `8b570700985723611fda40a9871846e3db13b956`（17:31 北京时间，正式 51/51）；保留先前 Cat 的修复，不改生产或产品 main。用户要求简单项目先集中发布、复杂项目后续单批。
+- 第一批仅集成独立修复：`e6bd00a681452b1c8ffde011eb6d617bcdd208bf`（音乐搜索键盘及角色长文本展开）、`715209b62cc2c13f80f933d4920d41aa32fe51ba`（查手机双头像、时间截断、虚拟剧情密码改为原角色许可与关系范围，教程同步）、`73d9a96a63e3de55f49ab9f8b9a9fc8340f2fede`（TXT 原始段落保留、信件滚动和编辑重叠、咖啡馆底栏、侦探社视口、外卖返回）、`c3ae039b4d9d162d89e7dd58f3b0d7b1dba7322d`（三处诊断中文原排版、密钥长按误跳、测试仅一次真实模拟请求、字号即时示例）。均已在各自精确工作树执行定向测试；Chromium/WPE WebKit 模拟真实应用入口通过。角色和账号隔离、旧数据非破坏性保留。原始 TXT 换行若先前已丢失，不能凭空恢复，应重新导入源文件。
+- 功能批次二另行集成复杂聊天 API、人设/群聊、全局字体和导航性能、媒体控制；不把模拟浏览器验收当作真机，也不承诺跨 HTML 文档持续音乐播放。合并树独立复测、固定完整门禁和真实在线回执待确认。无真实用户密钥和付费模型调用。

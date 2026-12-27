@@ -9,7 +9,7 @@ const phone=readFileSync(new URL('../inspect-phone/phone.html',import.meta.url),
 const skin=readFileSync(new URL('../inspect-phone/inspect-native.css',import.meta.url),'utf8');
 const personaWeb=readFileSync(new URL('../inspect-phone/inspect-persona-web.js',import.meta.url),'utf8');
 
-function boot(role={id:'native-1',name:'小叶',description:'在校大学生',relationship:'朋友'}) {
+function boot(role={id:'native-1',name:'小叶',description:'在校大学生',relationship:'朋友'}, profile={}) {
   const handlers={},saved=new Map();
   function elem(id) {
     return {innerHTML:'',textContent:'',scrollTop:0,scrollHeight:660,
@@ -26,7 +26,7 @@ function boot(role={id:'native-1',name:'小叶',description:'在校大学生',re
     getItem:k=>saved.has(k)?saved.get(k):null,
     setItem(k,v){saved.set(k,String(v));}
   };
-  const window={PhoneStorage:{getApiConfig(){return {};}}};
+  const window={PhoneStorage:{getApiConfig(){return {};},result:{getMyProfile(){return {ok:true,value:profile};}}}};
   const ctx={window,document,localStorage:storage,Date,Math,JSON,Number,String,Array,Object,console};
   vm.runInNewContext(native,ctx);vm.runInNewContext(personaWeb,ctx);vm.runInNewContext(feature,ctx);
   window.InspectPhoneFeature.mount({role,requestedId:role.id,appLayer:layer,appBody:body,appTitle:title});
@@ -168,4 +168,46 @@ test('inspect shell precaches the same script and stylesheet revisions as phone.
   for (const [, path] of phone.matchAll(/(?:src|href)="(\.[^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)) {
     assert.ok(entries.has(new URL(path, 'https://app.test/inspect-phone/phone.html').href), path);
   }
+});
+
+test('查手机用已授权角色和当前用户头像，包括超过6000字符的上传图片；不写回剧情缓存',()=>{
+  const roleAvatar='data:image/png;base64,'+'A'.repeat(12000);
+  const userAvatar='data:image/png;base64,'+'B'.repeat(12000);
+  const u=boot({id:'avatar-a',name:'甲',relationship:'朋友',avatarUrl:roleAvatar},{avatar:userAvatar});
+  u.unlockAll();u.app('chat');
+  assert.ok(u.body.innerHTML.includes('src="'+userAvatar+'"'));
+  u.detail('chat',0);
+  assert.match(u.body.innerHTML,/nv-message owner[^>]*><span class="nv-avatar/);
+  assert.ok(u.body.innerHTML.includes('src="'+roleAvatar+'"'));
+  assert.ok(u.body.innerHTML.includes('src="'+userAvatar+'"'));
+  u.back();u.tab('me');
+  assert.ok(u.body.innerHTML.includes('src="'+roleAvatar+'"'));
+  assert.ok(!JSON.stringify(u.read()).includes(userAvatar));
+  const other=boot({id:'avatar-b',name:'乙',relationship:'朋友',avatar:'javascript:alert(1)'},{avatar:'javascript:alert(1)'});
+  other.unlockAll();other.app('chat');other.detail('chat',0);
+  assert.doesNotMatch(other.body.innerHTML,/src="javascript:|AAAAAA|BBBBBB/);
+});
+
+test('私密备忘和相册经角色许可后不再要求猜剧情密码，仍保留关系限制和私密详情门槛',()=>{
+  const u=boot({id:'private-a',name:'甲',relationship:'朋友',affection:85});
+  u.unlockAll();u.app('notes');
+  assert.doesNotMatch(u.body.innerHTML,/输入密码|剧情密码|inspectPinForm/);
+  const direct=u.window.InspectPhoneNative.render({app:'notes',view:{kind:'locked-note',index:0},section:u.read().sections.notes,unlockedNotes:false,revealCount:3});
+  assert.equal(direct,null);
+  u.action('notesPin');assert.match(u.body.innerHTML,/data-detail="locked-note"/);
+  u.detail('locked-note',0);assert.match(u.body.innerHTML,/nv-note-editor/);
+  u.back();u.app('album');
+  assert.doesNotMatch(u.body.innerHTML,/输入.*密码|inspectPinForm/);
+  u.action('albumPin');assert.match(u.body.innerHTML,/data-detail="hidden-photo"/);
+  u.detail('hidden-photo',0);assert.match(u.body.innerHTML,/nv-photo-full/);
+  const noAlbum=u.window.InspectPhoneNative.render({app:'album',view:{kind:'hidden-photo',index:0},section:u.read().sections.album,unlockedAlbum:false,revealCount:3});
+  assert.equal(noAlbum,null);
+  const limited=boot({id:'private-b',name:'乙',relationship:'朋友',affection:40});
+  limited.unlockAll();limited.app('album');limited.action('albumPin');
+  assert.doesNotMatch(limited.body.innerHTML,/data-detail="hidden-photo"/);
+});
+
+test('备忘录时间不可被左侧内容挤压，右列不截断且允许必要时折行',()=>{
+  assert.match(skin,/\.nv-note-time\{[^}]*flex:0 0 auto[^}]*white-space:nowrap/);
+  assert.match(skin,/\.nv-note-row[^}]*\{[^}]*flex-wrap:wrap/);
 });

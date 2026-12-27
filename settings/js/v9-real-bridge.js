@@ -909,9 +909,9 @@
       // state: 'connected' | 'failed' | 'caution' | 'routing'
       status.className = 'ping-status' + (state ? ' ' + state : '');
     }
-    if (button) { button.textContent = '[ PING ]'; button.disabled = false; }
+    if (button) { button.textContent = '[ 测试连接 ]'; button.disabled = false; }
     var gen = root.getElementById('genTestButton');
-    if (gen) { gen.textContent = '[ TEST GENERATION ]'; gen.disabled = false; }
+    if (gen) { gen.textContent = '[ 测试生成 ]'; gen.disabled = false; }
   }
 
   function errorLabel(error) {
@@ -959,7 +959,7 @@
     var button = root.getElementById('pingButton');
     var isCurrent = requestTicket02(root, 'probe', cfg);
     setPingState(root, 'CHECKING /MODELS…', 'routing');
-    if (button) { button.disabled = true; button.textContent = '[ TESTING ]'; }
+    if (button) { button.disabled = true; button.textContent = '[ 测试中 ]'; }
     var gen = root.getElementById('genTestButton');
     if (gen) gen.disabled = true;
     var result = await Api.fetchModelIds(cfg);
@@ -1015,7 +1015,7 @@
       return;
     }
     setPingState(root, 'REQUESTING GENERATION…', 'routing');
-    if (genButton) { genButton.disabled = true; genButton.textContent = '[ TESTING… ]'; }
+    if (genButton) { genButton.disabled = true; genButton.textContent = '[ 测试中… ]'; }
     var pingButton = root.getElementById('pingButton');
     if (pingButton) pingButton.disabled = true;
 
@@ -1028,7 +1028,11 @@
       if (!isCurrent()) return;
       if (typeof reply === 'string' && reply.trim()) {
         setPingState(root, 'GENERATION OK · REAL REPLY RECEIVED', 'connected');
-        toast(root, '鉴权、模型与生成均可用');
+        var saved = currentApiMirror();
+        var normalizedSaved = Api ? Api.normalizeBaseUrl(saved.baseUrl) : String(saved.baseUrl || '').trim();
+        var matchesSaved = !profileDrafts.has(root) && normalizedSaved === cfg.baseUrl && String(saved.apiKey || '').trim() === cfg.apiKey && String(saved.model || '').trim() === cfg.model;
+        // The diagnostic tests the fields on-screen, not an unsaved draft's actual chat route.
+        toast(root, matchesSaved ? '鉴权、模型与生成均可用' : '当前输入测试通过；请先保存配置，聊天才会使用这套设置。');
       } else {
         classified = { code: 'EMPTY_CHOICES', zh: '服务已响应，但未返回生成结果，不能认定生成可用' };
       }
@@ -1046,7 +1050,7 @@
         classified = { code: 'GENERATION_FAILED', zh: message || '生成测试失败' };
       }
     } finally {
-      if (genButton && isCurrent()) { genButton.disabled = false; genButton.textContent = '[ TEST GENERATION ]'; }
+      if (genButton && isCurrent()) { genButton.disabled = false; genButton.textContent = '[ 测试生成 ]'; }
     }
     if (classified && isCurrent()) {
       setPingState(root, errorLabel(classified), 'failed');
@@ -1269,6 +1273,11 @@
     if (!modelRow) return;
     enhanced02.add(root);
     injectEnhanceStyle(root);
+    var connectionNotice = root.querySelector('.save-line > span');
+    if (connectionNotice) connectionNotice.textContent = '连接测试 / 实际 API 请求';
+    var diagnosisStyle = document.createElement('style');
+    diagnosisStyle.textContent = '#pingButton,#genTestButton,.save-line>span{font-family:var(--serif,serif)!important}';
+    root.appendChild(diagnosisStyle);
     ['baseUrl', 'apiSecret'].forEach(function (id) {
       root.getElementById(id).addEventListener('input', function () {
         resetProbe02(root);
@@ -1288,7 +1297,7 @@
     genButton.type = 'button';
     genButton.className = 'mao-gen-btn';
     genButton.id = 'genTestButton';
-    genButton.textContent = '[ TEST GENERATION ]';
+    genButton.textContent = '[ 测试生成 ]';
     genButton.addEventListener('click', function () { generation02(root); });
     genRow.appendChild(genButton);
     pingRow.insertAdjacentElement('afterend', genRow);
@@ -3329,13 +3338,27 @@
         if (dirty) setJSON('appearance_settings', stored);
       }
     }
-    if (size) {
+    if (root.getElementById('fontSize')) {
       var range = root.getElementById('fontSize');
+      size = size || range.value;
+      function updateSizePreview() {
+        var n = Number(range.value);
+        if (!Number.isFinite(n)) return;
+        var specimenText = root.querySelector('.specimen-cn');
+        if (specimenText) specimenText.style.fontSize = n + 'px';
+        var previewCn = root.getElementById('fontPreviewCn');
+        if (previewCn) previewCn.style.fontSize = n + 'px';
+      }
+      if (!range.dataset.maoSizePreviewBound) {
+        range.dataset.maoSizePreviewBound = '1';
+        range.addEventListener('input', updateSizePreview);
+      }
       if (range) range.value = String(size);
       var label = root.getElementById('fontSizeValue');
       if (label) label.textContent = String(size) + ' PT';
       var specimen = root.getElementById('specimenFont');
-      if (specimen) specimen.textContent = 'SONGTI · ' + String(size) + ' PT';
+      if (specimen) specimen.textContent = 'SONGTI · ' + String(range.value) + ' PT';
+      updateSizePreview();
     }
     paintFontChoices(root);
     hydrateSavedFont(root);
@@ -4674,7 +4697,7 @@
         if (target.closest('#pingButton')) {
           event.stopImmediatePropagation();
           event.preventDefault();
-          ping02(root);
+          if (!target.closest('#pingButton').disabled) ping02(root);
           return;
         }
         if (target.closest('#saveConfig')) {
@@ -4973,7 +4996,9 @@
     ensureShellHeaderClearance: ensureShellHeaderClearance,
     saveAppearance05: function (data) {
       if (!data || COLOR_MODES.indexOf(data.theme)<0 || !/^\d+$/.test(String(data.fontSize))) return false;
-      return writeSelection([['appearance_settings',JSON.stringify(data)],['font_size_global',String(data.fontSize)],['maomao_color_mode',data.theme]]);
+      var saved = writeSelection([['appearance_settings',JSON.stringify(data)],['font_size_global',String(data.fontSize)],['maomao_color_mode',data.theme]]);
+      if (saved) global.MAOMAOFontRuntime?.refreshSize?.();
+      return saved;
     },
     experience09: readExperience09,
     commitExperience09: commitExperience09,
