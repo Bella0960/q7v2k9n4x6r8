@@ -1228,9 +1228,15 @@ test('footprint follows the local current date and keeps week, calendar and gene
   assert.match(footprint, /model\.context\(role, requestDate\)/);
   assert.match(footprint, /model\.prompts\(role,requestDate\)/);
   assert.match(footprint, /model\.writeDay\(localStorage,requestRoleId,requestDate,entries,originalFootprintRaw\)/);
-  assert.match(footprint, /String\(currentRoleId\)===requestRoleId && currentDate===requestDate/);
+  assert.match(footprint, /const stillSelected = currentRoleId === requestRoleId && currentDate === requestDate &&\s*window\.__MAO_ACCOUNT_SCOPE__ === requestScope && requestScope\?\.accountId === requestAccountId/);
+  assert.match(footprint, /if \(!stillSelected \|\| !latest \|\| JSON\.stringify\(model\.context\(latest,requestDate\)\)!==fingerprint\)/);
+  assert.ok(footprint.indexOf('if (!stillSelected || !latest') < footprint.indexOf('const saved = model.writeDay'));
   assert.doesNotMatch(footprint, /generateDefaultFootprint|const DATA =/);
-  assert.match(footprint, /function findItem\(id\)/);
+  assert.match(footprint, /function detailSelection\(id\)/);
+  assert.match(footprint, /function readDetail\(selection\)/);
+  assert.match(footprint, /selection\.roleId !== currentRoleId \|\| selection\.date !== currentDate/);
+  assert.match(footprint, /selection\.scope !== window\.__MAO_ACCOUNT_SCOPE__/);
+  assert.match(footprint, /itemsOf\(selection\.roleId, selection\.date\)\.find\(row => String\(row\.id\) === selection\.id\)/);
   assert.doesNotMatch(footprint, /currentDate = '2025-04-16'/);
   assert.doesNotMatch(footprint, /currentDate = '2025-04-' \+/);
 });
