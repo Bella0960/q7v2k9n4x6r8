@@ -91,3 +91,20 @@ test('founder alone can author/moderate; pending approval not automatic, rejecte
  assert.equal((await x.call(A,'/items/'+id)).status,404);
  assert.equal((await x.call(F,'/mine')).data.items[0].status,'rejected');
 });
+
+test('market accepts prior full v1 themes and new labels without relaxing the publish boundary',async t=>{
+ const x=await fixture();t.after(()=>x.db.close());await grant(x,A);await grant(x,B);
+ const api=globalThis.MAOMAOThemeStudio,full=api.defaults('list');
+ const old=Object.fromEntries(Object.entries(full).filter(([k])=>!api.homeOptional.includes(k)));
+ for(const list of [old,{...full,navChats:'🌸'.repeat(24),desktopLabel:'回到桌面'}]){
+   const r=await apply(x,A,submission('theme',{list}));assert.equal(r.status,200,JSON.stringify(r.data));
+   const id=r.data.item.id;assert.equal((await x.call(B,'/items/'+id+'/install')).status,404);
+   await verdict(x,id,'approve');const installed=(await x.call(B,'/items/'+id+'/install')).data.payload;
+   assert.deepEqual(installed.list,api.clean('list',list));
+ }
+ for(const value of ['🌸'.repeat(25),'邮箱: demo@example.com','MAO-AAAAAAAAAAAA','https://example.test','<b>','\u202e隐藏',7]){
+   const r=await apply(x,A,submission('theme',{list:{...full,navChats:value}}));assert.equal(r.status,400);
+ }
+ const missing={...old};delete missing.headerBg;
+ for(const list of [missing,{...full,unexpected:'hi'},{...full,indexRail:'unknown'}])assert.equal((await apply(x,A,submission('theme',{list}))).status,400);
+});

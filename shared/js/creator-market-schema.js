@@ -15,12 +15,14 @@ function text(v,max,required=true) {
 }
 function scalarStyle(part,v){
   const api=g.MAOMAOThemeStudio, spec=api&&api.SPECS[part];
-  if(!spec||!keys(v,Object.keys(spec),Object.keys(spec)))throw Error('主题仅接收完整的已支持样式参数');
+  const fields=spec?Object.keys(spec):[], optional=part==='list'?api?.homeOptional||[]:[];
+  if(!spec||!keys(v,fields,fields.filter(k=>!optional.includes(k))))throw Error('主题仅接收完整的已支持样式参数');
   for(const [k,x] of Object.entries(v)){
     const f=spec[k];
     if(f[0]==='color'&&typeof x==='string'&&/^#[\da-f]{6}$/i.test(x))continue;
     if(f[0]==='number'&&typeof x==='number'&&Number.isFinite(x)&&x>=f[2]&&x<=f[3])continue;
     if(f[0]==='choice'&&f[2].includes(x))continue;
+    if(f[0]==='label'&&api.labelValue(k,x)!==null){text(x,2*f[2],false);continue;} // runtime limits Unicode code points; market also rejects identifying text
     if(f[0]==='asset'&&x==='')continue;
     throw Error('主题含无效字段或附件；此阶段仅接收纯样式');
   }
