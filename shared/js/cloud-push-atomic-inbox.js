@@ -27,11 +27,15 @@
         scope.accountId === accountId);
     }
 
-    function active() {
+    function foreground() {
       return !stopped && accountReady() &&
         (typeof opts.isActive !== 'function' || opts.isActive() === true) &&
         global.document.visibilityState !== 'hidden' &&
         global.navigator && global.navigator.onLine !== false;
+    }
+
+    function active() {
+      return foreground() && !global.PhoneStorage?.BlockedRoles?.isBlocked(roleId);
     }
 
     function inspectPersisted(messageId, expectedText) {
@@ -89,7 +93,7 @@
         // by existing local writers and performs byte-for-byte readback.
         // Never nest it inside a second Web Lock (locks are not reentrant).
         result = await global.ChatHistoryAtomic.appendManyIf(roleId, [message], function (latest) {
-          return accountReady() && Array.isArray(latest);
+          return active() && Array.isArray(latest);
         }, opts.allowInitialize === true ? [] : undefined);
       } catch (error) { return false; }
       if (!result || result.ok !== true || !active() ||
@@ -120,7 +124,7 @@
     }
 
     function onActivity() {
-      if(!active()){if(timer!=null)global.clearInterval(timer);timer=null;return;}
+      if(!foreground()){if(timer!=null)global.clearInterval(timer);timer=null;return;}
       if(timer==null)timer=global.setInterval(sync,15000);
       sync();
     }

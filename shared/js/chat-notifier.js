@@ -180,6 +180,7 @@
                     id: String(g.id),
                     name: g.name || '群聊',
                     avatar: g.avatar || '',
+                    groupMuted: !!(g.preferences && g.preferences.muted === true),
                     isGroup: true
                 };
             }
@@ -268,10 +269,7 @@
 
     function isMuted(contact) {
         if (safeGet('chat_mute_' + contact.id) === 'true') return true;
-        if (!contact.isGroup) return false;
-        var groups = readGroups();
-        var group = groups.find(function (item) { return item && String(item.id) === String(contact.id); });
-        return !!(group && group.preferences && group.preferences.muted === true);
+        return contact.isGroup && contact.groupMuted;
     }
 
     /* ---------- 聊天详情页调用：打开会话 = 全部已读 ---------- */
@@ -486,7 +484,7 @@
             unreadSummary = {contacts:Object.create(null), rows:new Map()};
             Object.keys(contacts).forEach(function (id) {
                 var c = contacts[id];
-                unreadSummary.contacts[id] = {id:c.id,name:c.name,isGroup:c.isGroup};
+                unreadSummary.contacts[id] = {id:c.id,name:c.name,isGroup:c.isGroup,groupMuted:c.groupMuted};
                 refreshUnreadSummaryEntry(id);
             });
         } else {
@@ -711,19 +709,23 @@
         return null;
     }
 
+    function proactiveRoleAllowed(id) {
+        if (safeGet('chat_proactive_contact_' + id) !== 'true') return false;
+        var settings = safeJsonParse(safeGet('v21_chat_settings_' + id));
+        return !(settings && settings.blocked === true) && !getBlockedIds().includes(String(id));
+    }
+
     function chooseProactiveCandidate(now) {
         if (!scheduledAllowed(now)) return null;
         var globalAttemptAt = Number(safeGet('chat_proactive_global_attempt_at')) || 0;
         if (globalAttemptAt && now - globalAttemptAt >= 0 &&
             now - globalAttemptAt < PROACTIVE_GLOBAL_COOLDOWN_MS) return null;
 
-        var blocked = getBlockedIds();
         var contacts = buildContactIndex();
         var candidates = [];
         Object.keys(contacts).forEach(function (id) {
             var contact = contacts[id];
-            if (!contact || contact.isGroup || safeGet('chat_proactive_contact_' + id) !== 'true') return;
-            if (blocked.indexOf(String(id)) !== -1) return;
+            if (!contact || contact.isGroup || !proactiveRoleAllowed(id)) return;
 
             var history = readAutomaticHistory(id);
             if (!history) return;
@@ -866,7 +868,7 @@
                 content: '请判断现在是否真的有值得主动分享的一件事。若没有，请明确返回 send=false。只按系统要求输出 JSON。'
             });
 
-            if (!scheduledAllowed(undefined,policy.stamp)) return;
+            if (!scheduledAllowed(undefined,policy.stamp) || !proactiveRoleAllowed(candidate.contact.id)) return;
             var result = await global.PhoneAPI.completeJSON({
                 messages: messages,
                 usageContext:{feature:'notification',roleId:candidate.contact.id,conversationId:candidate.contact.id},
@@ -878,7 +880,7 @@
             var content = cleanProactiveMessage(result.data.text);
             if (!scheduledAllowed(undefined,policy.stamp)) return;
             if (!content || !scheduledReplyMatchesIdentity(scheduled.role, content, false, candidate.latest.text) ||
-                safeGet('chat_proactive_contact_' + candidate.contact.id) !== 'true') return;
+                !proactiveRoleAllowed(candidate.contact.id)) return;
             if (document.visibilityState === 'hidden') return;
 
             // 只在同一会话独占锁内复核历史锚点与开关，绝不覆盖其他标签页刚写入的消息。
@@ -892,7 +894,7 @@
             var saved = await global.ChatHistoryAtomic.appendIf(candidate.contact.id, newMessage, function (latest) {
                 if (!scheduledAllowed(undefined,policy.stamp)) return false;
                 if (document.visibilityState === 'hidden' ||
-                    safeGet('chat_proactive_contact_' + candidate.contact.id) !== 'true') return false;
+                    !proactiveRoleAllowed(candidate.contact.id)) return false;
                 var last = newestMeaningfulMessage(latest);
                 return !!last && last.time === candidate.latest.time && last.text === candidate.latest.text;
             });

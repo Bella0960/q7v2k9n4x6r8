@@ -155,7 +155,7 @@ function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first
       values.set(k, String(v));
     }
   };
-  const docEvents=new Map(),windowEvents=new Map();let interval=0,cleared=0;
+  const docEvents=new Map(),windowEvents=new Map();let interval=0,cleared=0,tick;
   const document = {
     visibilityState: 'visible',
     querySelector: q => q === 'meta[name="mao-account-id"]' ? { content: account } : null,
@@ -179,7 +179,7 @@ function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first
   const win = {
     document, navigator, localStorage: storage, BroadcastChannel: BroadcastChannelStub,
     __MAO_ACCOUNT_SCOPE__: scope ? { accountId: account, ready: true } : undefined,
-    setInterval: () => ++interval, clearInterval() {cleared++;},
+    setInterval(fn) { tick=fn;return ++interval; }, clearInterval() {tick=null;cleared++;},
     addEventListener(k,f){windowEvents.set(k,f);},removeEventListener(k){windowEvents.delete(k);}
   };
   runInNewContext(atomicSource, { window: win });
@@ -204,9 +204,9 @@ function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first
     onSaved: () => rendered++
   });
   return {
-    inbox, storage, locks, values,
+    inbox, storage, locks, values, win,
     setVisibility(value){document.visibilityState=value;docEvents.get('visibilitychange')?.();},
-    get interval(){return interval;},get cleared(){return cleared;},
+    tick(){return tick();},get interval(){return interval;},get cleared(){return cleared;},
     get acked() { return acked; },
     get rendered() { return rendered; },
     quota(value) { quota = value; },
@@ -358,4 +358,35 @@ test('notification branding uses the confirmed MAO manifest name and launcher ca
   assert.match(page,/仅创建网页快捷方式/);
   assert.match(page,/作为 Web App 打开/);
   assert.match(page,/此栏由浏览器／系统管理，应用不能隐藏/);
+});
+
+test('a block while waiting for the history lock prevents cloud write and ACK until unblocked', async () => {
+  const f=localHarness();
+  let blocked=false;
+  f.win.PhoneStorage={BlockedRoles:{isBlocked:id=>id===ROLE && blocked}};
+  const request=f.locks.request.bind(f.locks);
+  f.locks.request=(...args)=>{blocked=true;return request(...args);};
+  await f.inbox.sync();
+  assert.equal(f.acked,0);
+  assert.equal(f.rendered,0);
+  assert.equal(JSON.parse(f.storage.getItem('chat_history_'+ROLE)).length,1);
+  f.locks.request=request;
+  blocked=false;
+  await f.inbox.sync();
+  assert.equal(f.acked,1);
+  assert.equal(f.rendered,1);
+});
+
+test('opening a blocked role resumes inbox on the first timer tick after unblocking', async () => {
+  const f=localHarness();
+  let blocked=true;
+  f.win.PhoneStorage={BlockedRoles:{isBlocked:()=>blocked}};
+  f.inbox.start();
+  assert.equal(f.interval,1);
+  await f.tick();
+  assert.equal(f.acked,0);
+  blocked=false;
+  await f.tick();
+  assert.equal(f.acked,1);
+  f.inbox.stop();
 });

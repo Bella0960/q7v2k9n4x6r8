@@ -4139,6 +4139,8 @@
     }
     try {
       var history = loadRaw(conversation.id);
+      // Another tab or a cloud delivery can supersede a queued continuation.
+      if (options.continuationMid && history.at(-1)?.mid !== options.continuationMid) return null;
       var regenTarget = null;
       if (options.regenTargetMid) {
         var regenIndex = history.findIndex(function (message) {
@@ -4911,6 +4913,19 @@
       } else if (!transactional && !replies.length) {
         throw Error('EMPTY_REPLY');
       }
+      // Suppress only a literal echo of the triggering bubble in an automatic continuation.
+      // Manual repeats, multi-part turns, pokes and transactions are independent.
+      if (options.autoChat && options.continuationMid && !group && !transactional &&
+          !actionSelections.length && !parsedRoleSticker.stickers.length && replies.length === 1 &&
+          (!replies[0].type || replies[0].type === 'text')) {
+        var previous = loadRaw(generationCid).at(-1);
+        if (previous?.mid !== options.continuationMid ||
+            (previous.role === 'assistant' && (!previous.type || previous.type === 'text') &&
+             String(previous.text).trim() === String(replies[0].text).trim())) {
+          clearPaint(conversation, false);
+          return null;
+        }
+      }
       if (parsedHeartMarkers.hearts.length) {
         var heartText = parsedHeartMarkers.hearts.join('\n').slice(0, 200);
         for (var hi = replies.length - 1; hi >= 0; hi--) {
@@ -5134,7 +5149,7 @@
       var value=JSON.stringify(recent);storage.setItem(key,value);return storage.getItem(key)===value;
     }catch(_){return false;}
   }
-  function scheduleRoleAutoChat(conversation, account, token, pokeMid) {
+  function scheduleRoleAutoChat(conversation, account, token, pokeMid, replyMid) {
     if(pokeMid && !foregroundPokeBudget(account,String(conversation.id),false))return;
     cancelPendingRoleAutoChat();
     var scope = global.__MAO_ACCOUNT_SCOPE__;
@@ -5151,7 +5166,7 @@
         if (!last || last.mid!==pokeMid || last.type!=='poke' || last.poke?.actorId!=='user' || String(last.poke?.targetId)!==pending.id) return;
         if(!foregroundPokeBudget(account,pending.id,true))return;
       }
-      runGeneration({text:'',autoChat:true,pokeMid:pokeMid || ''}).catch(function(){});
+      runGeneration({text:'',autoChat:true,pokeMid:pokeMid || '',continuationMid:replyMid}).catch(function(){});
 
     }, 1500);
   }
@@ -5412,7 +5427,7 @@
       if (reply && !reply.coupleInvitationTurn && current && current.type === 'role' && String(current.id) === conversationId &&
           NS.chatSettings(conversationId).autoChat === true) {
         // 自动聊天：用户发送后若开启自动聊天，自动补一轮角色主动延续（不递归、可被新发送/切换会话取消）。
-        scheduleRoleAutoChat(conversation, account, chainToken);
+        if (reply.mid) scheduleRoleAutoChat(conversation, account, chainToken, null, reply.mid);
       }
       return { ok: true, persisted: true, reply: reply, groupFollowups: groupFollowups };
     } catch (error) {

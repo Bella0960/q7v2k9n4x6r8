@@ -173,3 +173,18 @@ test('hidden polling and storage events do not absorb a new notification; resume
     f.tick();
     assert.equal(f.popups.length, 1);
 });
+
+test('one group snapshot per unread refresh even with many muted groups',()=>{
+    const data=new Map();
+    const groups=Array.from({length:50},(_,i)=>({id:'g'+i,preferences:{muted:true}}));
+    set(data,'phone_groups',groups);
+    for(const g of groups)set(data,'chat_history_'+g.id,[msg(1)]);
+    let reads=0;
+    data.get=function(key){if(key==='phone_groups')reads++;return Map.prototype.get.call(this,key);};
+    const f=fixture(data);
+    reads=0;
+    f.tick();
+    assert.equal(reads,1);
+    assert.equal(f.popups.length,0);
+    assert.equal(f.badge.textContent,'50');
+});

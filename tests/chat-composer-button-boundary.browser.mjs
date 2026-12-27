@@ -14,7 +14,7 @@ try {
   if(u.origin===server.origin){if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});if(/^\/api\//.test(u.pathname))return r.fulfill({json:{ok:false}});return r.continue();}
   if(u.origin!==new URL(model).origin)return r.abort();
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
-  posts.push(r.request().postDataJSON());const text='合成回复序号 '+posts.length;
+  posts.push(r.request().postDataJSON());const text='合成回复序号 '+(posts.length===10?9:posts.length);
   return r.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Content-Type':'text/event-stream'},body:'data: '+JSON.stringify({choices:[{delta:{content:text},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n'});
  });
  await ctx.addInitScript(({model})=>{
@@ -49,7 +49,18 @@ try {
   await page.evaluate(()=>{const key='v21_chat_settings_A',x=JSON.parse(localStorage.getItem(key));x.autoChat=true;localStorage.setItem(key,JSON.stringify(x));});
   await input.fill('允许自动聊天时保持一次追问');await send.tap();await after(4);await after(5);await page.waitForTimeout(1900);assert.equal(posts.length,5);
   await input.fill('手动继续不应重复自动接话');await send.tap();await after(6);await gen.tap();await after(7);await page.waitForTimeout(1900);assert.equal(posts.length,7);
-  await input.fill('离开聊天时停止自动接话');await send.tap();await after(8);await page.locator('#p-chat .chat-head button').filter({hasText:'MENU'}).tap();await page.waitForFunction(()=>window.__MAO_V21_R21_STATE__.page==='chatSettings');await page.waitForTimeout(1900);assert.equal(posts.length,8);
+  await input.fill('其他窗口已接话');await send.tap();await after(8);
+  await page.evaluate(()=>{
+    const rows=JSON.parse(localStorage.getItem('chat_history_A'));
+    rows.push({mid:'cloud_7',role:'assistant',type:'text',text:'其他设备的新回复',time:Date.now()});
+    localStorage.setItem('chat_history_A',JSON.stringify(rows));
+  });
+  await page.waitForTimeout(2100);await idle();
+  assert.equal(posts.length,8,'a newer cloud reply supersedes queued continuation');
+  await input.fill('自动追问重复原文');await send.tap();await after(9);
+  await page.waitForTimeout(2300);await idle();assert.equal(posts.length,10);
+  assert.equal((await rows()).filter(x=>x.text==='合成回复序号 9').length,1);
+  await input.fill('离开聊天时停止自动接话');await send.tap();await after(11);await page.locator('#p-chat .chat-head button').filter({hasText:'MENU'}).tap();await page.waitForFunction(()=>window.__MAO_V21_R21_STATE__.page==='chatSettings');await page.waitForTimeout(1900);assert.equal(posts.length,11);
   console.log('PASS explicitly enabled auto chat still one, manual GEN replaces queued automatic follow-up, leaving chat cancels follow-up');
  }
  await ctx.close();
