@@ -1807,3 +1807,7 @@ Based on QA 464. Set touch-action manipulation at zero specificity in phone entr
 ## 2026-12-27 · PERF-NAV-1227
 
 基于 08569f71cb16ab6974eeac989dc0c2c1d98caf53，分支 perf/mobile-nav-1227。新版聊天首页、单聊与设置不再同时运行两套视口测量。旧聊天详情的键盘处理保持原样。双引擎本地验证、原始指标口径、路径重叠及回滚范围见 [PERF-NAV-1227](PERF-NAV-1227.md)。当前为独立性能实验，仍需协调者审核、真实设备与正式门禁，不改发布请求。
+
+## 2026-12-27 · PERF-NAV-1227 设置目录
+
+perf/settings-ready-1227 接在 2da4fecf1dc3b8e9c0b00be247e866900a403ea2 之后。进入与返回的交互锁随实际界面开放而释放，旧动画回调不可影响新导航。两轮各 5 次连续进入和返回，Chromium 返回中位数 933 → 179 ms，WebKit 935 → 230 ms，WebKit 进入 285 → 313 ms。详见 [实测与门禁限制](PERF-NAV-1227.md)。未触碰发布队列。
