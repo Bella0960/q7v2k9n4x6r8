@@ -28,9 +28,10 @@
       if(f[0]==='color'&&typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))return;
       if(f[0]==='number'&&typeof v==='number'&&Number.isFinite(v)&&v>=f[2]&&v<=f[3])return;
       if(f[0]==='choice'&&f[2].includes(v))return;
+      if(f[0]==='label'&&api.labelValue(k,v)!==null)return;
       if(f[0]==='asset'&&typeof v==='string'&&(v===''||validAsset(v)))return;
       fail('美化字段无效：'+k);
-    });if(complete&&Object.keys(data).length!==Object.keys(spec).length)fail('列表或详情样式不完整');return api.clean(part,data);}
+    });if(complete&&Object.keys(spec).some(function(k){return !OWN.call(data,k)&&!(part==='list'&&api.homeOptional&&api.homeOptional.includes(k));}))fail('列表或详情样式不完整');return api.clean(part,data);}
   function studio(){var api=requireApi('MAOMAOThemeStudio',STUDIO),rec=parse(STUDIO,null);if(rec.raw===null){rec.data=api.normalize(null);return rec;}
     var v=rec.data;if(!obj(v)||v.v!==1||!obj(v.list)||!obj(v.detail)||!obj(v.enabled)||(v.liveEnabled!==undefined&&!obj(v.liveEnabled))||!Array.isArray(v.presets))fail('现有工作台配置异常，未覆盖原稿');
     ['list','detail'].forEach(function(k){studioValues(k,v[k],false);if(v.enabled[k]!==undefined&&typeof v.enabled[k]!=='boolean'||v.liveEnabled&&v.liveEnabled[k]!==undefined&&typeof v.liveEnabled[k]!=='boolean')fail('现有工作台状态无效');});return rec;}

@@ -15,9 +15,9 @@ try{const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],
  await p.locator('button[data-tab="list"]').tap();assert.match(await p.locator('#mockNativeHeader').innerText(),/CHATS.*CONTACTS.*MOMENTS/s);assert.equal(await p.locator('#mockCover').isVisible(),true);
  assert.equal(await p.locator('.mock-music-card,.mock-profile-avatar').count(),0);
  assert.equal(await p.locator('#previewSwitch').isVisible(),false);assert.equal(await p.locator('#mockWechatHeader').isVisible(),false);assert.equal(await p.locator('#mockNativeHeader').isVisible(),true);assert.equal(await p.locator('#edit-headerSubText,#edit-headerTitleSize,#edit-musicBg,#edit-musicText').count(),0);
- await p.locator('#edit-headerBg').fill('#7b8c9d');assert.equal(await p.locator('#mockNativeHeader').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(123, 140, 157)');
+ await p.locator('[data-section-target="标题与封面"]').tap();await p.locator('#edit-headerBg').fill('#7b8c9d');assert.equal(await p.locator('#mockNativeHeader').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(123, 140, 157)');
  await p.locator('button[data-tab="detail"]').tap();assert.match(await p.locator('#mockDetail').innerText(),/ARCHIVE \/ CHAT/);assert.match(await p.locator('.mock-composer').innerText(),/GEN\s*\|\s*SEND/);
  await p.locator('button[data-tab="bubble"]').tap();assert.equal(await p.locator('.mock-detail-header').isVisible(),false);assert.equal(await p.locator('.mock-bubble').first().isVisible(),true);
- await p.locator('#edit-myBubbleColor').fill('#123456');assert.equal(await p.locator('.mock-bubble-row.mine .mock-bubble').evaluate(e=>getComputedStyle(e).color),'rgb(18, 52, 86)');
+ await p.locator('[data-section-target="我的气泡"]').tap();await p.locator('#edit-myBubbleColor').fill('#123456');assert.equal(await p.locator('.mock-bubble-row.mine .mock-bubble').evaluate(e=>getComputedStyle(e).color),'rgb(18, 52, 86)');
  console.log('PASS 3 independent editorial compositions, current native structure, live preview colors and 8 viewport sizes',apple?'WebKit':'Chromium');await ctx.close();
 }finally{await browser.close();await server.close()}

@@ -33,6 +33,74 @@
       chatImage: ['asset','']
     }
   };
+  // Optional, version-one extensions. An empty label means use the original
+  // displayed text; old packages need not contain any of these fields.
+  var HOME_LABELS = {
+    navChats:['CHATS',24], navContacts:['CONTACTS',24], navMoments:['MOMENTS',24], navMe:['ME',24],
+    actionSearch:['[ SEARCH ]',24], actionAdd:['[ ADD ]',24],
+    coverPlace:['TOKYO',40], coverCoordinate:['35.68°N',40], coverDate:['2026.12',32],
+    coverQuote:['“ 降り積もる、静寂 ”',96], desktopLabel:['[ RETURN TO DESKTOP ]',48]
+  };
+  var HOME_LAYOUT = {
+    listStructure:['inherit','archive','flat','card'],
+    indexRail:['show','hide'], portraitId:['show','hide'],
+    avatarSide:['right','left'], textFlow:['nameFirst','summaryFirst','nameLeft','summaryLeft'],
+    summaryAlign:['left','center','right'], timePosition:['inline','leading','trailing','below'],
+    dividerStyle:['auto','none','solid','dashed','dotted']
+  };
+  var homeOptional = Object.keys(HOME_LABELS).concat(Object.keys(HOME_LAYOUT));
+  Object.keys(HOME_LABELS).forEach(function(k){SPECS.list[k]=['label','',HOME_LABELS[k][1]];});
+  Object.keys(HOME_LAYOUT).forEach(function(k){SPECS.list[k]=['choice',HOME_LAYOUT[k][0],HOME_LAYOUT[k]];});
+  function labelValue(key,value){
+    if (!Object.hasOwn(HOME_LABELS,key) || typeof value!=='string' || Array.from(value).length>HOME_LABELS[key][1] ||
+        /[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(value) ||
+        /(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|\b(?:javascript|data|blob|file):|\bwww\.)/i.test(value))return null;
+    return value.trim();
+  }
+  var originalText=new WeakMap(), originalsByNode=new WeakMap();
+  function putText(el,text){
+    if(!el)return;
+    if(!text){
+      if(!originalText.has(el))return;
+      var orig=originalText.get(el);
+      el.textContent=orig.text;
+      if(orig.aria===null)el.removeAttribute('aria-label');else el.setAttribute('aria-label',orig.aria);
+      if(orig.title===null)el.removeAttribute('title');else el.setAttribute('title',orig.title);
+      originalText.delete(el);return;
+    }
+    if(!originalText.has(el))originalText.set(el,{text:el.textContent,aria:el.getAttribute('aria-label'),title:el.getAttribute('title')});
+    if(el.textContent!==text)el.textContent=text;
+    if(el.tagName==='BUTTON')el.setAttribute('aria-label',text);
+    el.setAttribute('title',text);
+  }
+  function homePresentation(node,values,preview){
+    if(!node)return;
+    // Preserve listeners and routes. Only fixed, text-only nodes are edited;
+    // no contact, message, timestamp, badge or private record is read/written.
+    var vals=values||{},q=function(s){return node.querySelector(s);};
+    var nav=node.querySelectorAll(preview?'.mock-archive-tabs>span':'.rootnav .tabs>button');
+    var actions=node.querySelectorAll(preview?'.mock-archive-actions>span':'.rootnav .rootactions>button');
+    var navKeys=['navChats','navContacts','navMoments','navMe','actionSearch','actionAdd'];
+    navKeys.forEach(function(k,i){putText(i<4?nav[i]:actions[i-4],vals[k]||'');});
+    var place=q(preview?'.mock-cover-place':'.homebanner .caption .mono>span:first-child');
+    if(place && !originalsByNode.has(place)){
+      originalsByNode.set(place,place.textContent.split(/\s+\/\s+/));
+    }
+    var orig=place && originalsByNode.get(place)||[];
+    putText(place,vals.coverPlace||vals.coverCoordinate?
+      (vals.coverPlace||orig[0]||HOME_LABELS.coverPlace[0])+' / '+(vals.coverCoordinate||orig[1]||HOME_LABELS.coverCoordinate[0]):'');
+    putText(q(preview?'.mock-cover-date':'.homebanner .caption .mono>span:last-child'),vals.coverDate||'');
+    putText(q(preview?'.mock-cover-quote':'.homebanner .caption .serif'),vals.coverQuote||'');
+    putText(q(preview?'.mock-conversation-heading':'.r21-desktop-return'),vals.desktopLabel||'');
+    var nodeFlags=Object.keys(HOME_LAYOUT);
+    nodeFlags.forEach(function(k){
+      var a='data-mao-home-'+cssKey(k),v=vals[k],def=HOME_LAYOUT[k][0];
+      if(v&&v!==def&&HOME_LAYOUT[k].includes(v))node.setAttribute(a,v);else node.removeAttribute(a);
+    });
+    node.toggleAttribute('data-mao-home-nav-labels',navKeys.some(function(k){return !!vals[k];}));
+    node.toggleAttribute('data-mao-home-cover-labels',['coverPlace','coverCoordinate','coverDate','coverQuote'].some(function(k){return !!vals[k];}));
+    node.toggleAttribute('data-mao-home-return-label',!!vals.desktopLabel);
+  }
   function defaults(group) {
     var out = {};
     Object.keys(SPECS[group] || {}).forEach(function (key) { out[key] = SPECS[group][key][1]; });
@@ -46,6 +114,8 @@
       var value = input[key], field = spec[key];
       if (field[0] === 'color') {
         if (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)) out[key] = value;
+      } else if (field[0] === 'label') {
+        var label=labelValue(key,value);if(label!==null)out[key]=label;
       } else if (field[0] === 'choice') {
         if (typeof value==='string' && field[2].includes(value)) out[key]=value;
       } else if (field[0] === 'asset') {
@@ -157,7 +227,8 @@
   global.MAOMAOThemeStudio = {
     KEY: KEY, SPECS: SPECS, defaults: defaults, clean: clean, normalize: normalize,
     read: read, save: save, cssKey: cssKey, apply: apply,
-    EXTENSION_FIELDS: EXTENSION_FIELDS, registerField: registerField
+    EXTENSION_FIELDS: EXTENSION_FIELDS, registerField: registerField,
+    HOME_LABELS: HOME_LABELS, homeOptional: homeOptional, labelValue: labelValue, homePresentation: homePresentation
   };
   if (global.document) {
     if (global.document.readyState === 'loading') {
