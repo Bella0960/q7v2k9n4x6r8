@@ -1,6 +1,7 @@
 // P0-05 群聊设置运行时接线回归：正式 phone_groups 设置、秘密身份、旁观模式、私聊、共享历史、自动轮转≤3、记忆空间、管理员/禁言。
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
+import { installChatAccountFixture } from './helpers/r8-chat-ext.mjs';
 import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
 const MOCK_BASE = 'https://mock-maomao.test/v1';
@@ -15,8 +16,9 @@ function sseFor(text) {
 const server = await startPwaBuiltServer({ root: 'dist' });
 let browser;
 try {
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
+  browser = process.env.ENGINE === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await installChatAccountFixture(context, server.origin, true);
   const requests = [];
   const replyQueue = [];
   let defaultReplyIndex = 0;
@@ -159,6 +161,7 @@ try {
   };
 
   await openGroup();
+  assert.equal(await page.evaluate(() => window.__MAO_ACCOUNT_SCOPE__?.ready && window.__MAO_ACCOUNT_SCOPE__.accountId), 'MAO-FOUNDER000001');
 
   // 1) 旧 r21 独立设置键兼容展示，切换后写入正式 phone_groups.group.settings 并镜像旧键。
   await openMechanism();

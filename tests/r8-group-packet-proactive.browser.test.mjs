@@ -16,7 +16,8 @@ const responses = [
   '今天大家辛苦了。',
   JSON.stringify({ type: 'packet', amount: 6, shares: 2, text: '请大家喝奶茶' })
 ];
-await withChatExt({ characters, groups, chatId: 'P', chatName: '主动群', chatType: 'group', responses, defaultTextSnow: false, timeout: 15000 }, async ({ page, send }) => {
+await withChatExt({ authenticatedFixture: true, engine: process.env.ENGINE, characters, groups, chatId: 'P', chatName: '主动群', chatType: 'group', responses, defaultTextSnow: false, timeout: 15000 }, async ({ page, send }) => {
+  assert.equal(await page.evaluate(() => window.__MAO_ACCOUNT_SCOPE__?.ready && window.__MAO_ACCOUNT_SCOPE__.accountId), 'MAO-FOUNDER000001');
   const getHistory = () => page.evaluate(() => JSON.parse(localStorage.chat_history_P || '[]'));
   const getWallet = () => page.evaluate(() => JSON.parse(localStorage.workData || '{"balance":1000,"history":[]}'));
   const w0 = await getWallet();

@@ -2589,7 +2589,7 @@
     var previous = null;
     for (var i = history.length - 1; i >= 0; i -= 1) {
       var m = history[i];
-      if (m && (m.role === 'assistant' || m.role === 'received') && (m.memberId || m.name)) {
+      if (m && m.type !== 'group_private' && (m.role === 'assistant' || m.role === 'received') && (m.memberId || m.name)) {
         previous = m.memberId || m.name;
         break;
       }
@@ -3226,7 +3226,7 @@
       toast('私聊已保存，但群聊中的私聊入口没有保存成功');
       return false;
     }
-    return true;
+    return pointer.mid;
   }
 
   function applyQueuedGroupActions(groupId, speaker, actions) {
@@ -5105,9 +5105,10 @@
       if (!couplePlan && !regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === 'role' && !group && !transactional && actionSource && !explicitPlan) {
         scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);
       }
+      var ownGroupReceiptMid = null;
       if (groupDirective) {
         if (groupDirective.privateMessage) {
-          await saveGroupPrivateMessage(group, speaker, groupDirective.privateMessage);
+          ownGroupReceiptMid = await saveGroupPrivateMessage(group, speaker, groupDirective.privateMessage);
         }
         if (groupDirective.actions.length) {
           applyQueuedGroupActions(group.id, speaker, groupDirective.actions);
@@ -5127,6 +5128,7 @@
         } catch (_) { /* 心声历史为增量索引，失败不阻塞已落库正文 */ }
       }
       var lastReply = replies[replies.length - 1];
+      if (ownGroupReceiptMid && lastReply) groupReceiptAfterReply.set(lastReply, ownGroupReceiptMid);
       if (!ownerStillActive) {
         // 不刷新当前会话：A 的后台落库不能清掉 B 正在显示的流式草稿。
         clearPaint(conversation, false);
@@ -5277,14 +5279,27 @@
     return 800;
   }
 
-  async function runGroupAutoFollowups(conversationId, token, sourceMid, firstReplyMid) {
+  // A role DM writes one metadata-only group receipt immediately after its public reply.
+  // Trust only the receipt this exact generation committed, never another tab's append.
+  // Keep this association in memory; no new field enters stored messages or prompts.
+  var groupReceiptAfterReply = new WeakMap();
+  function groupContinuationAnchor(rows, reply) {
+    var tail = rows[rows.length - 1];
+    if (!tail || !reply || !reply.mid) return null;
+    if (tail.mid === reply.mid) return tail.mid;
+    if (tail.type === 'group_private' && tail.mid === groupReceiptAfterReply.get(reply) &&
+        rows[rows.length - 2]?.mid === reply.mid) return tail.mid;
+    return null;
+  }
+
+  async function runGroupAutoFollowups(conversationId, token, sourceMid, firstReply) {
     var generated = 0;
     var group = current && current.id === conversationId ? current.entity : findGroup(conversationId);
     var initialHistory = loadRaw(conversationId);
     var lastUser = initialHistory.slice().reverse().find(function (m) { return m && m.role === 'user'; });
-    var anchor = initialHistory[initialHistory.length - 1]?.mid;
+    var anchor = groupContinuationAnchor(initialHistory, firstReply);
     var account = accountIdNow();
-    if (!lastUser || String(lastUser.mid) !== String(sourceMid) || !anchor || String(anchor) !== String(firstReplyMid) || !account) return 0;
+    if (!lastUser || String(lastUser.mid) !== String(sourceMid) || !anchor || !account) return 0;
     // Named members are explicit user requests, not speculative background
     // calls. Honor them even with autonomous chat off, within the existing limit.
     for (var depth = 1; depth < GROUP_AUTO_TOTAL_HARD_LIMIT; depth++) {
@@ -5323,8 +5338,8 @@
         if (!followup || followup.backgrounded) break;
         generated += 1;
         var acceptedRows = loadRaw(conversationId);
-        anchor = acceptedRows[acceptedRows.length - 1]?.mid;
-        if (!anchor || String(anchor) !== String(followup.mid) || accountIdNow() !== account) break;
+        anchor = groupContinuationAnchor(acceptedRows, followup);
+        if (!anchor || accountIdNow() !== account) break;
         NS.refresh();
       } catch (error) {
         // 自动接话失败时保留此前已生成消息并停止连锁，不重复写用户消息。
@@ -5502,7 +5517,7 @@
       }
       var groupFollowups = 0;
       if (reply && current && current.type === 'group' && chainToken === groupChainToken) {
-        groupFollowups = await runGroupAutoFollowups(conversationId, chainToken, userMessage.mid, reply.mid);
+        groupFollowups = await runGroupAutoFollowups(conversationId, chainToken, userMessage.mid, reply);
       }
       if (reply && !reply.coupleInvitationTurn && current && current.type === 'role' && String(current.id) === conversationId &&
           NS.chatSettings(conversationId).autoChat === true) {
