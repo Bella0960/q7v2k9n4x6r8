@@ -31,7 +31,13 @@ test('cached font presets bypass repeated IndexedDB Blob reads on controlled app
 test('font fetching and decoding starts during document parsing', () => {
   assert.match(loader, /rel = 'preload'/);
   assert.match(loader, /document\.fonts\.load\('14px "MAOMAOUserFont"'/);
-  assert.match(loader, /font-display:swap/);
+  assert.match(loader, /font-display:block/);
+  assert.match(loader, /window\.setTimeout\(abandonInitialFontPaint, INITIAL_FONT_DEADLINE\)/);
+  assert.match(loader, /var INITIAL_FONT_DEADLINE = 1500/);
+  assert.match(loader, /-webkit-text-fill-color:transparent!important/);
+  assert.doesNotMatch(loader, /data-mao-font-pending\] body\{visibility:hidden/);
+  assert.match(loader, /skipWarmWrite/);
+  assert.match(loader, /applySavedSize\(\)/);
 });
 
 test('font settings waits for the cache warm-up before reporting success', () => {

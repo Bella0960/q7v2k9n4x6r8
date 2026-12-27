@@ -88,9 +88,13 @@
       if (doneButton) doneButton.click();
     }
 
+    if (typeof window.MAOMAOSelectDesktopPage === 'function') {
+      window.MAOMAOSelectDesktopPage(0);
+      return;
+    }
     var homeScreen = document.getElementById('homeScreen');
     if (homeScreen) {
-      if (typeof homeScreen.scrollTo === 'function') homeScreen.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+      if (typeof homeScreen.scrollTo === 'function') homeScreen.scrollTo({ left: 0, top: 0, behavior: 'instant' });
       else { homeScreen.scrollLeft = 0; homeScreen.scrollTop = 0; }
     }
   }

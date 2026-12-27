@@ -892,6 +892,9 @@
             layoutConflict = true;
             return false;
           }
+          // The creator-shortcut normalization runs on every desktop entry.
+          // No write is needed if the CAS-verified bytes are already current.
+          if (serialized === layoutSnapshot) return true;
           localStorage.setItem(LS_KEY, serialized);
           if (localStorage.getItem(LS_KEY) !== serialized) {
             layoutConflict = true;
@@ -1303,15 +1306,24 @@
       }
 
       function restoreDesktopPage() {
-        if (!homeScreen || !homeScreen.clientWidth || isDragging || editing) return;
+        if (!homeScreen || isDragging || editing) return;
+        var pageWidth = homeScreen.clientWidth;
+        if (!pageWidth) return;
         var pages = getPages();
         if (!pages.length) return;
         var next = Math.min(pages.length - 1, Math.max(0, maoDesktopPageMemory.read()));
         activePageIndex = next;
         // Restore immediately after final layout, not with a smooth animation
         // across several pages. BFCache return uses the same guarded path.
-        homeScreen.scrollTo({ left: next * homeScreen.clientWidth, behavior: 'instant' });
-        updateDotsUI();
+        var targetLeft = next * pageWidth;
+        if (Math.abs(homeScreen.scrollLeft - targetLeft) > 0.5) {
+          homeScreen.scrollTo({ left: targetLeft, behavior: 'instant' });
+        }
+        // restoreLayout already built the indicator controls. Reuse their
+        // existing listeners and DOM nodes unless the page count changed.
+        var dots = document.querySelectorAll('.page-dots .dot');
+        if (dots.length !== pages.length) updateDotsUI();
+        else dots.forEach(function(dot,i){dot.classList.toggle('active',i===next);});
         maoDesktopPageMemory.write(next);
         maoDesktopPageMemory.arrived();
       }
@@ -1326,24 +1338,45 @@
           dot.className = 'dot' + (i === activePageIndex ? ' active' : '');
           dot.dataset.page = String(i);
           dot.addEventListener('click', function () {
-            goToPage(i);
+            // A dot is a direct selection, not a drag/swipe. WebKit can drop
+            // a compositor smooth scroll after an initial document tap even
+            // though the click and active indicator were successfully set.
+            goToPage(i, true);
           });
           dotsContainer.appendChild(dot);
         });
       }
 
-      function goToPage(index) {
+      function goToPage(index, directSelection) {
         pendingFallback = null;
         var pages = getPages();
         if (index < 0 || index >= pages.length) return;
         activePageIndex = index;
         var pw = homeScreen.clientWidth || 360;
-        homeScreen.scrollTo({ left: index * pw, behavior: 'smooth' });
+        homeScreen.scrollTo({ left: index * pw, behavior: directSelection ? 'instant' : 'smooth' });
         var dots = document.querySelectorAll('.page-dots .dot');
         dots.forEach(function (d, i) {
           d.classList.toggle('active', i === index);
         });
+        if (directSelection) {
+          // Some WebKit instant scrolls arrive without a scroll event. Persist
+          // the physically confirmed dot selection even in that case; a later
+          // user navigation/edit/drag owns state and cancels this bounded check.
+          var confirmSelection = function (attempt) {
+            if (activePageIndex !== index || editing || isDragging || maoDesktopPageMemory.pending()) return;
+            var actualWidth = homeScreen.clientWidth;
+            if (actualWidth && Math.abs(homeScreen.scrollLeft - index * actualWidth) < 2) {
+              maoDesktopPageMemory.write(index);
+            } else if (attempt < 4) {
+              requestAnimationFrame(function () { confirmSelection(attempt + 1); });
+            }
+          };
+          confirmSelection(0);
+        }
       }
+      // Shared Home Indicator uses the same confirmed selection path instead
+      // of starting another compositor scroll that might not emit a callback.
+      window.MAOMAOSelectDesktopPage = function (index) { goToPage(index, true); };
 
       // 动态新建页面（最多 4 页）
       function createPageIfNeeded() {

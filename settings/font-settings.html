@@ -359,7 +359,7 @@
 (function () {
     'use strict';
 
-    var MIN = 12, MAX = 20, DEFAULT = 14, DEFAULT_COLOR = '#111111';
+    var MIN = 12, MAX = 24, DEFAULT = 14, DEFAULT_COLOR = '#111111';
     var DB_NAME = 'maomao-font-presets', DB_VERSION = 1, STORE_NAME = 'presets';
     var FALLBACK_STACK = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', sans-serif";
 
@@ -547,6 +547,7 @@
         plusBtn.disabled = n >= MAX;
         document.documentElement.style.setProperty('--base-font-size', n + 'px');
         document.documentElement.style.setProperty('--global-font-scale', String(Math.round(n / 14 * 1000) / 1000));
+        if (window.MAOMAOFontRuntime && window.MAOMAOFontRuntime.refreshSize) window.MAOMAOFontRuntime.refreshSize();
     }
 
     function changeSize(delta) {

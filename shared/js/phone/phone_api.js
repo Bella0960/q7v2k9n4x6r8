@@ -259,6 +259,15 @@
     }
 
     var NS = global.PhoneAPI = {};
+    // Match the diagnostics endpoint rules without rewriting saved profiles.
+    // Only remove known OpenAI-compatible suffixes; keep custom reverse proxy paths.
+    NS.normalizeChatBaseUrl = function (value) {
+        var original = String(value || '').trim();
+        if (original.length>2048 || !/^https?:\/\/[^/\s?#]+(?:[/?#]|$)/i.test(original) || /^https?:\/\/[^/\s?#]*@/i.test(original) || /[?#]/.test(original)) return original;
+        var normalized = original.replace(/\/+$/, '').replace(/\/(?:chat\/completions|images\/generations|models)\/?$/i, '');
+        if (/^https:\/\/api\.openai\.com$/i.test(normalized)) normalized += '/v1';
+        return normalized;
+    };
 
     function byteLength(value) {
         var bytes = 0;
@@ -427,7 +436,7 @@
             return Promise.reject(err);
         }
 
-        var baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
+        var baseUrl = NS.normalizeChatBaseUrl(config.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
         var model = (opts.model || config.model || 'gpt-3.5-turbo').trim();
         var temperature = opts.temperature != null ? opts.temperature : (config.temperature != null ? config.temperature : 0.8);
         var timeoutMs = opts.timeoutMs || DEFAULT_TIMEOUT;

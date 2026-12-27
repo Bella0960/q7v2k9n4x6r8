@@ -1402,7 +1402,12 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     musicRefreshThumbs();musicCoverUrlCache.forEach(function(_record,id){musicForgetCoverUrl(id);});
   }
   function musicResumeArtwork(){if(musicStopAfterExternalClear())return;musicRefreshThumbs();musicApplyCurrentCover().catch(function(){});musicApplyBackground().catch(function(){});musicSyncPlaybackUI();}
-  window.addEventListener('pagehide',function(){saveState();musicThumbParked=true;musicCancelArtwork();});
+  window.addEventListener('pagehide',function(){
+    // A document navigation destroys its native audio element; do not advertise stale playback.
+    // visibilitychange (switching apps / locking the device) does NOT take this path.
+    if(playing||playPending){stopPlayback();musicEmitPlayback('pause');}else saveState();
+    musicThumbParked=true;musicCancelArtwork();musicSyncPlatformSession(true);
+  });
   window.addEventListener('pageshow',function(event){musicThumbParked=false;if(event.persisted){renderRecent();applySearchFilter();renderFav();}musicResumeArtwork();});
   if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',function(){if(document.hidden)musicCancelArtwork();else musicResumeArtwork();});
   if(!musicThumbnailObserver&&typeof document.addEventListener==='function')document.addEventListener('scroll',function(){if(!document.hidden)musicRefreshThumbs();},{capture:true,passive:true});
@@ -1433,6 +1438,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
       if (localStorage.getItem(MUSIC_PLAYBACK_STATE_KEY) !== raw)
         throw new Error('播放状态存储校验失败');
     } catch (err) { toast('播放正常，但共享状态未能保存：' + err.message); }
+    musicSyncPlatformSession(true);
     window.dispatchEvent(new CustomEvent('maomao:music:playback', { detail: state }));
   }
   // 事件只反映浏览器真实播放状态；订阅方必须自己完成角色/多人权限和送达 ACK。
@@ -2033,6 +2039,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     playPending = false;
     playing = !!ok;
     updatePlayIcon();
+    musicSyncPlatformSession(true);
     return true;
   }
   function playAudioRequest(requestId) {
@@ -2053,6 +2060,59 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     playing = false;
     updatePlayIcon();
     saveState();
+    musicSyncPlatformSession(true);
+  }
+  // MediaSession controls the existing native HTMLAudioElement, never a second player.
+  // Native playback while the document is hidden is allowed; the OS may still suspend it.
+  // MPA navigation discards this document, so there is intentionally no fake background loop.
+  var musicPlatformTrackId='', musicPlatformPositionAt=0;
+  var musicPlatformScope=musicDurationScope();
+  function musicPlatformAccess(){
+    var scope=musicDurationScope();
+    return scope.scope===musicPlatformScope.scope&&scope.id===musicPlatformScope.id&&
+      (!scope.scope||scope.scope.ready===true)&&!musicClearBlocked()&&!musicExternalResetting;
+  }
+  function musicSyncPlatformSession(force){
+    var session=navigator.mediaSession;
+    if(!session)return;
+    var t=tracks[currentIdx], audio=window.audio;
+    if(!musicPlatformAccess()||!t||loadedTrackId!==t.id){
+      try{session.playbackState='none';session.metadata=null;}catch(_){}
+      musicPlatformTrackId='';return;
+    }
+    if(musicPlatformTrackId!==t.id){
+      try{if(typeof MediaMetadata==='function')session.metadata=new MediaMetadata({title:String(t.name||'音乐'),artist:String(t.artist||'')});}catch(_){}
+      musicPlatformTrackId=t.id;
+    }
+    try{session.playbackState=audio.paused||audio.ended?'paused':'playing';}catch(_){}
+    var duration=audio.duration, rate=audio.playbackRate, now=Date.now();
+    if(typeof session.setPositionState==='function'&&(force||now-musicPlatformPositionAt>=1000)&&Number.isFinite(duration)&&duration>0&&Number.isFinite(rate)&&rate>0){
+      try{session.setPositionState({duration:duration,playbackRate:rate,position:Math.min(duration,Math.max(0,audio.currentTime||0))});musicPlatformPositionAt=now;}catch(_){}
+    }
+  }
+  function musicPlatformInstall(){
+    var session=navigator.mediaSession;
+    function action(name,handler){if(!session||typeof session.setActionHandler!=='function')return;try{session.setActionHandler(name,function(details){if(musicPlatformAccess()&&!musicStopAfterExternalClear())handler(details||{});});}catch(_){} }
+    // Only explicit OS/user commands start audio. Never autoplay on visibility or page restore.
+    action('play',function(){if(tracks[currentIdx]&&!playing&&!playPending)togglePlay();});
+    action('pause',function(){if(playing||playPending){stopPlayback();musicEmitPlayback('pause');}});
+    action('stop',function(){stopPlayback();musicEmitPlayback('pause');});
+    action('previoustrack',function(){if(tracks[currentIdx])prevTrack();});
+    action('nexttrack',function(){if(tracks[currentIdx])nextTrack();});
+    function seek(value){var duration=window.audio.duration;if(loadedTrackId&&Number.isFinite(duration)&&duration>0&&Number.isFinite(value)){window.audio.currentTime=Math.max(0,Math.min(duration,value));musicSyncPlatformSession(true);}}
+    action('seekbackward',function(d){seek(window.audio.currentTime-(Number.isFinite(d.seekOffset)?d.seekOffset:10));});
+    action('seekforward',function(d){seek(window.audio.currentTime+(Number.isFinite(d.seekOffset)?d.seekOffset:10));});
+    action('seekto',function(d){seek(d.seekTime);});
+    // OS calls, headphones, and audio focus interruptions can pause/resume native audio.
+    // Track-switch events must never override an in-flight request's state.
+    ['play','pause'].forEach(function(eventName){window.audio.addEventListener(eventName,function(){
+      if(!musicPlatformAccess()||playPending||!loadedTrackId||!tracks[currentIdx]||loadedTrackId!==tracks[currentIdx].id)return;
+      var active=!window.audio.paused&&!window.audio.ended;
+      if(active!==playing){playing=active;updatePlayIcon();saveState();musicEmitPlayback(active?'resume':'pause');}
+      else musicSyncPlatformSession(true);
+    });});
+    ['loadedmetadata','durationchange','seeked','ratechange'].forEach(function(name){window.audio.addEventListener(name,function(){musicSyncPlatformSession(true);});});
+    window.audio.addEventListener('timeupdate',function(){musicSyncPlatformSession(false);});
   }
   function prepareTrackSwitch() {
     try { window.audio.pause(); } catch (e) {}
@@ -2061,6 +2121,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     try { window.audio.currentTime = 0; } catch (e) {}
     revokeCurrentUrl();
     loadedTrackId = '';
+    musicSyncPlatformSession(true);
     playing = false;
     updatePlayIcon();
     var curTime = document.getElementById('curTime');
@@ -3558,7 +3619,9 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
       recoverMusicClear().then(function(recovered){if(recovered)location.reload();else{musicClearLocked=false;if(phone)phone.inert=false;}}).catch(function(err){toast('音乐清理尚未恢复：'+err.message+'。原数据不会继续被删除');});
       return;
     }
+    musicPlatformInstall();
     loadState();
+    musicSyncPlatformSession(true);
     var listenId = new URLSearchParams(location.search).get('listenTrack');
     if (listenId) {
       var selected = getTrackById(listenId);

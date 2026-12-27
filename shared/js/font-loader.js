@@ -32,39 +32,60 @@
         + 'html { font-size: calc(var(--base-font-size, 14px) / 14 * 16); }';
     var fontOnly = !!(loaderScript && loaderScript.hasAttribute('data-mao-font-only'));
     if (!fontOnly) {
-    document.head.appendChild(rootStyle);
+        document.head.appendChild(rootStyle);
     }
 
     /* 2. 字号：读取 + 迁移 + 应用 */
-    function clamp(n) { return Math.min(20, Math.max(12, n)); }
+    function clamp(n) { return Math.min(24, Math.max(12, n)); }
     function validColor(c) { return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c); }
     var size = null;
     var color = '';
-    // Newly wired pages keep their original size, color, and legacy storage.
-    if (!fontOnly) {
-    try {
-        var raw = localStorage.getItem('font_size_global');
-        if (raw === null) {
-            var old = parseInt(localStorage.getItem('font_size'), 10);
-            if (!isNaN(old)) {
-                size = clamp(old);
-                try { localStorage.setItem('font_size_global', String(size)); } catch (e) {}
+    // All app pages consume the same saved size variable. Font-only pages
+    // preserve their existing root geometry and custom color behavior.
+    function readSize() {
+        size = null;
+        try {
+            var raw = localStorage.getItem('font_size_global');
+            if (raw === null) {
+                var old = parseInt(localStorage.getItem('font_size'), 10);
+                if (!isNaN(old)) {
+                    size = clamp(old);
+                    try { localStorage.setItem('font_size_global', String(size)); } catch (e) {}
+                }
+            } else {
+                var n = parseInt(raw, 10);
+                if (!isNaN(n)) size = clamp(n);
             }
-        } else {
-            var n = parseInt(raw, 10);
-            if (!isNaN(n)) size = clamp(n);
-        }
-        var c = (localStorage.getItem('custom_font_color') || '').trim();
-        if (validColor(c)) color = c;
-    } catch (e) {}
-
+            if (!fontOnly) {
+                var c = (localStorage.getItem('custom_font_color') || '').trim();
+                if (validColor(c)) color = c;
+            }
+        } catch (e) {}
     }
     var root = document.documentElement;
-    if (!fontOnly) {
-    if (size !== null) {
-        root.style.setProperty('--base-font-size', size + 'px');
-        root.style.setProperty('--global-font-scale', String(Math.round(size / 14 * 1000) / 1000));
+    // Scope scaling to text, not the phone shell/controls. Keep role-specific
+    // bubble CSS (custom important rules) authoritative over this default size.
+    var sizeStyle = document.createElement('style');
+    sizeStyle.id = 'mao-global-content-size';
+    sizeStyle.textContent = 'html[data-mao-font-size] #p-chat .stream .msg-body{font-size:calc(14px * var(--global-font-scale,1));}'
+        + 'html[data-mao-font-size][data-inspect-look] .native-surface .nv-note-copy strong,html[data-mao-font-size][data-inspect-look] .native-surface .nv-paper-body{font-size:calc(15px * var(--global-font-scale,1));}'
+        + 'html[data-mao-font-size][data-inspect-look] .native-surface .nv-bubble{font-size:calc(13.5px * var(--global-font-scale,1));}'
+        + 'html[data-mao-font-size][data-inspect-look] .native-surface .nv-line-copy strong{font-size:calc(14px * var(--global-font-scale,1));}';
+    document.head.appendChild(sizeStyle);
+    function applySavedSize() {
+        readSize();
+        if (size !== null) {
+            root.style.setProperty('--base-font-size', size + 'px');
+            root.style.setProperty('--global-font-scale', String(Math.round(size / 14 * 1000) / 1000));
+            root.setAttribute('data-mao-font-size', String(size));
+        } else {
+            root.style.removeProperty('--base-font-size');
+            root.style.removeProperty('--global-font-scale');
+            root.removeAttribute('data-mao-font-size');
+        }
     }
+    applySavedSize();
+    if (!fontOnly) {
     if (color) {
         root.style.setProperty('--global-font-color', color);
         var applyBodyColor = function () {
@@ -86,6 +107,52 @@
     var lastLoadedFontKey = null;
     var fontLoadGeneration = 0;
     var fontLoadScheduled = false;
+    var prepaintTimer = null;
+    var prepaintSourceKey = null;
+    var INITIAL_FONT_DEADLINE = 1500;
+
+    // Only suppress glyph paint while the explicitly selected local font is
+    // restored and decoded. Do not hide the body, icons, layout, or interactive
+    // controls: text-fill-color leaves currentColor SVG strokes/backgrounds
+    // intact and preserves normal pointer/accessibility behavior. The desktop
+    // icon's separate non-interactive label can also remain hidden in place.
+    function holdInitialFontPaint() {
+        var source = readActiveFontSource();
+        if (document.readyState !== 'loading' || !source.activeId) return;
+        var hold = document.createElement('style');
+        hold.id = 'maomao-font-initial-paint';
+        hold.textContent = 'html[data-mao-font-pending] body,html[data-mao-font-pending] body *'
+            + '{-webkit-text-fill-color:transparent!important;-webkit-text-stroke-color:transparent!important;text-shadow:none!important;}'
+            + 'html[data-mao-font-pending] .app-tile .app-name{visibility:hidden!important}';
+        document.head.appendChild(hold);
+        root.setAttribute('data-mao-font-pending', '');
+        prepaintSourceKey = source.key;
+        prepaintTimer = window.setTimeout(abandonInitialFontPaint, INITIAL_FONT_DEADLINE);
+    }
+    function releaseInitialFontPaint() {
+        if (prepaintTimer !== null) window.clearTimeout(prepaintTimer);
+        prepaintTimer = null;
+        prepaintSourceKey = null;
+        root.removeAttribute('data-mao-font-pending');
+        var hold = document.getElementById('maomao-font-initial-paint');
+        if (hold) hold.remove();
+    }
+    function abandonInitialFontPaint() {
+        if (prepaintTimer === null) return;
+        var sourceKey = prepaintSourceKey;
+        if (readActiveFontSource().key !== sourceKey) {
+            releaseInitialFontPaint();
+            return;
+        }
+        // A stalled/corrupt storage/cache/font cannot blank text indefinitely.
+        // Freeze only this document's automatic restoration after the finite
+        // deadline, so a late IDB/FontFace callback cannot flash default ->
+        // custom. The selected ID is unchanged; a new navigation or explicit
+        // font application can load it normally.
+        ++fontLoadGeneration;
+        window.MAOMAOFontRuntime.clear();
+        lastLoadedFontKey = sourceKey;
+    }
 
     function getFontStyle() {
         var tag = document.getElementById(fontStyleId);
@@ -198,18 +265,38 @@
         var safeUrl = safeFontUrl(url);
         var fontFormat = format || 'woff';
         preloadFont(safeUrl, fontFormat);
-        tag.textContent = '@font-face{font-family:"MAOMAOUserFont";src:url("' + safeUrl + '") format("' + fontFormat + '");font-style:normal;font-display:swap;}'
+        tag.textContent = '@font-face{font-family:"MAOMAOUserFont";src:url("' + safeUrl + '") format("' + fontFormat + '");font-style:normal;font-display:block;}'
             + 'body,body h1,body h2,body h3,body h4,body h5,body h6,body p,body span:not([class*="icon"]):not([class*="Icon"]),body a,body button,body input,body textarea,body select,body label,body small,body strong,body b,body em,body li,body td,body th'
             + '{font-family:' + globalFontStack + ' !important;}';
         tag.textContent += '#p-chat .stream .msg-body,#p-chat .stream .translated,#p-chat .stream .r13-voice-transcript,#p-chat .stream .quoted-message{font-family:' + globalFontStack + ' !important;}';
+        // Inspect-phone surfaces intentionally set their own native font family.
+        // On explicit uploaded-font use, inherit the chosen typeface in nested
+        // app roots too. Keep icon symbols and original default styling intact.
+        tag.textContent += 'html[data-mao-uploaded-font]{--nativefont:' + globalFontStack + ' !important;}'
+            + 'html[data-mao-uploaded-font] .app-layer,html[data-mao-uploaded-font] .app-body,html[data-mao-uploaded-font] .native-surface .nv-app,html[data-mao-uploaded-font] .native-surface .nv-app div:not([class*=\"icon\"]):not([class*=\"Icon\"]):not([class*=\"symbol\"])'
+            + '{font-family:' + globalFontStack + ' !important;}';
         notifyScopedFont(true);
         /* Start fetching and decoding while the page is still parsing, not after the user taps an app. */
+        var generation = fontLoadGeneration, sourceKey = readActiveFontSource().key;
         try {
             if (document.fonts && typeof document.fonts.load === 'function') {
                 var warmPromise = document.fonts.load('14px "MAOMAOUserFont"', '小手机 MAOMAO Aa 0123456789');
-                if (warmPromise && typeof warmPromise.catch === 'function') warmPromise.catch(function () {});
+                if (warmPromise && typeof warmPromise.then === 'function') {
+                    warmPromise.then(function (faces) {
+                        // The source CSS itself is not proof of decoded glyphs.
+                        // Wait for the matching actual loaded face, not a timer.
+                        if (generation === fontLoadGeneration && sourceKey === readActiveFontSource().key &&
+                            faces && Array.prototype.some.call(faces, function (face) { return face.status === 'loaded'; })) {
+                            releaseInitialFontPaint();
+                        }
+                    }, function () {});
+                    return;
+                }
             }
         } catch (e) {}
+        // Old engines without FontFaceSet.load still use font-display:block;
+        // no promise is available to observe the face decoding.
+        releaseInitialFontPaint();
     }
 
     function readActiveFontSource() {
@@ -265,13 +352,14 @@
     window.MAOMAOFontRuntime = {
         recordBlob: recordBlob,
         recordBytes: recordBytes,
-        refresh: function () { loadActiveFontPreset(); },
+        refreshSize: applySavedSize,
+        refresh: function () { applySavedSize(); loadActiveFontPreset(); },
         applyUrl: function (url, format) {
             applyFontSource(url, format);
             replaceObjectUrl('');
             lastLoadedFontKey = readActiveFontSource().key;
         },
-        applyBlob: function (blob, format) {
+        applyBlob: function (blob, format, skipWarmWrite) {
             if (!blob || !window.URL || !URL.createObjectURL) return Promise.resolve(false);
             var objectUrl = '';
             try { objectUrl = URL.createObjectURL(blob); } catch (e) {}
@@ -280,7 +368,7 @@
             replaceObjectUrl(objectUrl);
             var source = readActiveFontSource();
             lastLoadedFontKey = source.key;
-            if (!source.activeId) return Promise.resolve(false);
+            if (!source.activeId || skipWarmWrite) return Promise.resolve(false);
             return cacheFontBlob(source.activeId, blob, format || 'truetype').then(function (url) {
                 return !!url;
             });
@@ -313,6 +401,7 @@
             replaceObjectUrl('');
             lastLoadedFontKey = 'none';
             notifyScopedFont(false);
+            releaseInitialFontPaint();
         }
     };
 
@@ -359,7 +448,7 @@
                 };
                 try {
                     if (document.fonts && typeof document.fonts.load === 'function') {
-                        cacheLoadDeadline = window.setTimeout(loadFromDisk, 2200);
+                        cacheLoadDeadline = window.setTimeout(loadFromDisk, prepaintTimer !== null ? 650 : 2200);
                         document.fonts.load('14px "MAOMAOUserFont"', 'A').then(function (faces) {
                             window.clearTimeout(cacheLoadDeadline);
                             if (!faces || !faces.length) loadFromDisk();
@@ -396,7 +485,12 @@
                     var localBlob = recordBlob(record);
                     if (localBlob) {
                         /* 文件字节仅在恢复活动字体时重建 Blob，兼容已有旧 Blob 预设。 */
-                        window.MAOMAOFontRuntime.applyBlob(localBlob, record.format || 'truetype');
+                        // Without a controlling SW, an already warmed preset still
+                        // needs a local Blob URL. Do not rewrite its large cache entry
+                        // on every document; a later SW cache miss will repair it.
+                        var skipWarmWrite = !hasFontServiceWorker() &&
+                            cachedFormat && cachedFormat === (record.format || 'truetype');
+                        window.MAOMAOFontRuntime.applyBlob(localBlob, record.format || 'truetype', skipWarmWrite);
                     } else if (record.type === 'url' && record.url) {
                         window.MAOMAOFontRuntime.applyUrl(record.url, record.format || 'woff');
                     } else {
@@ -427,9 +521,10 @@
         else window.setTimeout(run, 0);
     }
 
+    holdInitialFontPaint();
     scheduleFontLoad();
     window.addEventListener('pageshow', function (event) {
-        if (event && event.persisted) scheduleFontLoad();
+        if (event && event.persisted) { applySavedSize(); scheduleFontLoad(); }
     });
     window.addEventListener('storage', function (event) {
         // Account scope guards events but leaves the native key prefixed.
@@ -439,6 +534,8 @@
              event.key === ordinaryAccountStoragePrefix + 'custom_font_url')) {
             scheduleFontLoad();
         }
+        var logicalKey = ordinaryAccountStoragePrefix && event.key && event.key.indexOf(ordinaryAccountStoragePrefix) === 0 ? event.key.slice(ordinaryAccountStoragePrefix.length) : event.key;
+        if (!logicalKey || logicalKey === 'font_size_global' || logicalKey === 'font_size') applySavedSize();
         if (!event.key || event.key === 'active_font_preset_id' || event.key === 'custom_font_url') {
             scheduleFontLoad();
         }

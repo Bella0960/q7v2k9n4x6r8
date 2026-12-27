@@ -14,7 +14,7 @@ let count=0;
 try{
  const engines=process.env.MAO_ENGINE==='webkit'?[['webkit',webkit]]:process.env.MAO_ENGINE==='chromium'?[['chromium',chromium]]:[['chromium',chromium],['webkit',webkit]];
  for(const [name,engine] of engines){
-  const browser=await engine.launch({headless:true,...(name==='chromium'?{args:['--no-sandbox']}: {})});
+  const browser=await engine.launch({headless:true,...(name==='chromium'?{args:['--no-sandbox'],executablePath:process.env.CHROMIUM_PATH||undefined}: {})});
   try{
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
    await context.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());

@@ -215,7 +215,7 @@
             }
 
             /* ---------- 入参防御 ---------- */
-            var baseUrl = String(opts.baseUrl || '').trim().replace(/\/+$/, '');
+            var baseUrl = String(global.PhoneAPI?.normalizeChatBaseUrl?.(opts.baseUrl) ?? opts.baseUrl ?? '').trim().replace(/\/+$/, '');
             var apiKey = String(opts.apiKey || '').trim();
             if (!apiKey || !baseUrl) {
                 finish({ kind: 'config', detail: !apiKey ? '未配置 API Key' : '未配置 Base URL' });
@@ -386,6 +386,7 @@
                 reader = response.body.getReader();
                 var decoder = new TextDecoder('utf-8');
                 var buffer = '';
+                var bodyMode = ''; // sniff once; compatible providers can mislabel MIME
 
                 // 响应头已到达：解除连接超时，切换为「无数据看门狗 + 总上限」
                 enterStreamMode();
@@ -443,6 +444,22 @@
                         if (settled || chunk.done) return;
                         armWatchdog();   // 收到新数据：重置 30s 无数据看门狗
                         buffer += decoder.decode(chunk.value, { stream: true });
+                        // Some compatible providers ignore stream:true and return one JSON
+                        // completion. Preserve mislabeled SSE and never reissue a billable request.
+                        if (!bodyMode) {
+                            var first = buffer.trimStart()[0];
+                            if (first) bodyMode = first === '{' || first === '[' ? 'json' : 'sse';
+                            else if (buffer.length < 8192) return pump();
+                            else bodyMode = 'sse';
+                        }
+                        if (bodyMode === 'json') {
+                            if (buffer.length > 8 * 1024 * 1024) {
+                                var oversized = new Error('服务商返回的聊天正文过大');
+                                oversized.__streamError = true;
+                                throw oversized;
+                            }
+                            return pump();
+                        }
                         var lines = buffer.split('\n');
                         buffer = lines.pop() || '';
                         for (var i = 0; i < lines.length; i++) {
@@ -458,6 +475,26 @@
                     if (!active()) return stop('caller');
                     if (settled) return;
                     clearAllTimers();
+                    if (bodyMode === 'json') {
+                        // Full JSON must parse to a completed message. Reject provider
+                        // error/reasoning-only/tool-call/partial text, never paint raw data.
+                        var json;
+                        try { json = JSON.parse(buffer + decoder.decode()); }
+                        catch (_) { json = null; }
+                        if (json?.usage && typeof json.usage === 'object') usage = json.usage;
+                        var choice = json?.choices?.[0];
+                        var content = choice?.message?.content;
+                        var reason = choice?.finish_reason;
+                        if (!json || json.error || (reason != null && reason !== 'stop') || typeof content !== 'string' || !content.trim()) {
+                            var invalid = new Error('服务商没有返回完整的聊天正文');
+                            invalid.__streamError = true;
+                            throw invalid;
+                        }
+                        fullText = content;
+                        if (typeof opts.onCheckpoint === 'function') opts.onCheckpoint(fullText);
+                        if (typeof opts.onPaint === 'function') opts.onPaint(fullText);
+                        return;
+                    }
                     // R5：残留 buffer 收尾——服务器最后一条 data 行可能不带换行，
                     // 不补处理会静默丢字
                     if (!streamDone) {
@@ -526,7 +563,7 @@
     NS.complete = async function (opts) {
         opts = opts || {};
         var config = opts.apiConfig || opts;
-        var baseUrl = String(config.baseUrl || '');
+        var baseUrl = String(global.PhoneAPI?.normalizeChatBaseUrl?.(config.baseUrl) ?? config.baseUrl ?? '').trim().replace(/\/+$/, '');
         if (!baseUrl) return { ok: false, fullText: '', error: { kind: 'config', detail: '缺少 API 地址' } };
         var url = /\/chat\/completions$/i.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
         var messages = Array.isArray(opts.messages) ? opts.messages : [];
