@@ -10,6 +10,9 @@ import { createWalletLifeTimeline } from './life-timeline-runtime.js';
   const pageData = window.__MAO_TAKEOUT_PAGE__;
   // 与购物页一致：默认主入口继续使用旧支付链路，角色隔离模式启用 Life 服务。
   if (!pageData || !scope.scoped) return;
+  // This checkout belongs to the inspected role, not the personal cart.
+  const requestButton=document.querySelector('#checkoutOverlay [onclick="openForward()"]');
+  if(requestButton)requestButton.hidden=true;
 
   let timeline = null;
   let timelineError = null;

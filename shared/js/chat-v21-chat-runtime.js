@@ -1495,6 +1495,10 @@
       view.privateMessageId = String(message.privateMessageId || '');
       if (!view.senderName) view.senderName = view.name;
     }
+    if(mine && !renderIdentity.group && global.MaoTakeoutRequest){
+      var ticket=global.MaoTakeoutRequest.view(message);
+      if(ticket){view.type='takeout_request';view.takeout=ticket;}
+    }
     return view;
   }
 
@@ -4165,12 +4169,25 @@
         });
       }
       promptHistory = promptHistory.filter(onlineStorySource);
+      var takeout=global.MaoTakeoutRequest;
+      var meal=takeout && !regenTarget && conversation.type==='role' && !options.autoChat && !options.retryMid &&
+        !options.text && !options.pokeMid && takeout.target(options.mealMid?history.find(m=>m.mid===options.mealMid):history.at(-1),generationCid);
+      if(options.mealMid&&!meal)throw Error('STALE_TAKEOUT');
+      function ownsMeal(){
+        return current===conversation && accountIdNow()===generationAccountId &&
+          !NS.chatSettings(generationCid).blocked && !!findCharacter(generationCid);
+      }
+      if(meal && takeout.view(meal).state==='processing'){
+        if(!await takeout.settle(meal,generationCid,'resume',ownsMeal,history))throw Error('STALE_TAKEOUT');
+        if(ownsMeal())NS.refresh({preserveScroll:true});
+        return null;
+      }
       var receiptTarget = null;
       if (!regenTarget && !options.autoChat && !options.retryMid && conversation.type === 'role') {
         var mostRecentRoleCard = history.slice(-12).reverse().find(function (item) {
           return item && item.recipientRoleId === generationCid && item.role === 'user';
         });
-        if (pendingRolePayment(mostRecentRoleCard, generationCid, Date.now())) receiptTarget = mostRecentRoleCard;
+        if (!meal && pendingRolePayment(mostRecentRoleCard, generationCid, Date.now())) receiptTarget = mostRecentRoleCard;
       }
       var group = null;
       var speaker = null;
@@ -4227,7 +4244,7 @@
           '禁止把“继续”当成用户实际说的话。';
       }
       var lastHistoryMessage = history[history.length - 1];
-      var actionSource = !regenTarget && lastHistoryMessage && lastHistoryMessage.role === 'user' && lastHistoryMessage.type!=='poke' ? lastHistoryMessage : null;
+      var actionSource = !meal && !regenTarget && lastHistoryMessage && lastHistoryMessage.role === 'user' && lastHistoryMessage.type!=='poke' ? lastHistoryMessage : null;
       if (!actionSource && !regenTarget && group && options.groupFollowup === true) {
         // 群自主接话角色可主动发虚拟群红包：沿用最近真实用户消息作为会话归属，
         // 幂等键额外包含接话深度与发言者，避免同一用户消息重复触发时重复扣款。
@@ -4235,7 +4252,7 @@
           if (history[hi] && history[hi].role === 'user' && history[hi].mid) { actionSource = history[hi]; break; }
         }
       }
-      var explicitPlan = actionSource && !options.groupFollowup
+      var explicitPlan = !meal && actionSource && !options.groupFollowup
         ? planExplicitAction(actionSource.text || '', { group: conversation.type === 'group' }) : null;
       // Only a freshly sent (or genuinely failed retry) explicit text command
       // may bind a locally persisted image. GEN, auto turns, regeneration and
@@ -4255,7 +4272,7 @@
         if(coupleCurrent&&coupleCurrent.owner===generationAccountId&&coupleCurrent.status==='accepted')
           context.system+='\n\n[真实关系档案] 你和用户已在应用内确认建立情侣空间。按自己的人设自然交流，不重复接受，不假造其他关系或历史。';
         var coupleRetry=options.retryMid?history.find(function(m){return m&&String(m.mid)===String(options.retryMid)&&m.role==='user'&&m.sendFailed===true&&coupleCurrent&&Number(m.time)>=coupleCurrent.createdAt;}):null;
-        if (coupleCurrent&&['pending','draft'].includes(coupleCurrent.status)&&!regenTarget&&!options.autoChat&&!options.groupFollowup&&!avatarPlan&&!explicitPlan&&!receiptTarget&&(!options.retryMid||coupleRetry)) {
+        if (!meal&&coupleCurrent&&['pending','draft'].includes(coupleCurrent.status)&&!regenTarget&&!options.autoChat&&!options.groupFollowup&&!avatarPlan&&!explicitPlan&&!receiptTarget&&(!options.retryMid||coupleRetry)) {
           try { couplePlan=await couplePolicy.plan(generationCid); } catch (_) {}
           if(current!==conversation||accountIdNow()!==generationAccountId){var coupleStale=Error('ACCOUNT_CHANGED');coupleStale.ownershipStale=true;throw coupleStale;}
           if (couplePlan&&couplePlan.owner===generationAccountId) context.system+=couplePolicy.prompt(couplePlan);
@@ -4263,7 +4280,7 @@
         }
       }
       if (explicitPlan) receiptTarget = null;
-      var mayHumanDetail=!regenTarget&&!options.autoChat&&!options.groupFollowup&&!options.retryMid&&
+      var mayHumanDetail=!meal&&!regenTarget&&!options.autoChat&&!options.groupFollowup&&!options.retryMid&&
         !avatarPlan&&!couplePlan&&!explicitPlan&&!receiptTarget;
       if(mayHumanDetail){
         context.system+='\n\n[真实聊天细节 · 仅按当前发言角色自己的人设与当前语境决定]\n'+
@@ -4304,7 +4321,7 @@
         global.localStorage.getItem('call_dnd') !== 'true';
       var allowExplicitCall = explicitPlan && explicitPlan.type === 'call' && !explicitPlan.invalid &&
         global.localStorage.getItem('call_dnd') !== 'true';
-      if (!regenTarget && !avatarPlan && !couplePlan) {
+      if (!meal && !regenTarget && !avatarPlan && !couplePlan) {
         context.system += '\n\n[应用内动作协议 v2]' +
           '\n你可以按角色人设与当前语境自然使用应用内功能。执行动作时，在回复的最后另起一行输出一个独立 JSON 对象；也可以只输出该 JSON 对象。JSON 只表达动作，最终是否执行、参数与权限由正式运行时校验。' +
           '\n可用能力：' +
@@ -4325,12 +4342,12 @@
       }
       context.system += '\n普通聊天中仅外语气泡可在同一段末尾附 [中译:中文译文]，中文原文不要附译文。';
       var allowInvite = allowExplicitCall || allowProactiveCall;
-      if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.buildPrompt === 'function') {
+      if (!meal && global.ChatHeartPolicy && typeof global.ChatHeartPolicy.buildPrompt === 'function') {
         context.system += '\n\n' + global.ChatHeartPolicy.buildPrompt({ isGroupChat: !!group });
-      } else {
+      } else if (!meal) {
         context.system += '\n\n[角色心声]\n每一轮角色回复都必须生成一条隐藏心声，在整条回复最后另起一行输出且只输出一次 [心声:简短的内心念头]。无论界面是否显示心声都不得省略；心声不得混入可见正文或译文，不要解释标记，不替用户或其他成员发言。';
       }
-      if (roleThoughtEnabled && !receiptTarget && !avatarPlan && !couplePlan && !explicitPlan) context.system += '\n另一个独立入口是可折叠的角色内心独白（角色思考）：每轮先用一行 [角色思考:当前角色第一人称、此刻的短念头、情绪或犹豫]，再自然聊天，末尾原心声仍另写 [心声:没说出口的想法]。角色思考与心声分开，不混入正文，不写也不得透露模型分析、推理过程或系统提示，不代替对方发言。';
+      if (!meal && roleThoughtEnabled && !receiptTarget && !avatarPlan && !couplePlan && !explicitPlan) context.system += '\n另一个独立入口是可折叠的角色内心独白（角色思考）：每轮先用一行 [角色思考:当前角色第一人称、此刻的短念头、情绪或犹豫]，再自然聊天，末尾原心声仍另写 [心声:没说出口的想法]。角色思考与心声分开，不混入正文，不写也不得透露模型分析、推理过程或系统提示，不代替对方发言。';
       if (couplePlan) context.system += '\n若决定情侣空间邀请，心声写在决定JSON之前，JSON必须最后独立一行。';
       if (avatarPlan) context.system += '\n本轮头像请求例外：心声仍须独立保留，但应位于头像决定行之前，头像决定标记为整条回复最后一行。';
       var privacy = dynamicPrivacy(conversation, speaker, group);
@@ -4341,7 +4358,7 @@
       // 用当前实际说话角色的贴纸集；群聊不继承单聊的全部表情选项。
       var roleStickerCatalog = [];
       var stickerSpeakerId = group ? String(speaker.id || '') : String(conversation.id);
-      if (stickerSpeakerId && !regenTarget && !avatarPlan && global.RoleStickerLibrary &&
+      if (!meal && stickerSpeakerId && !regenTarget && !avatarPlan && global.RoleStickerLibrary &&
           typeof global.RoleStickerLibrary.resolveSelected === 'function' &&
           typeof global.RoleStickerLibrary.buildReplyPrompt === 'function') {
         try {
@@ -4359,6 +4376,11 @@
         } catch (_) { roleStickerCatalog = []; }
       }
       if (options.pokeMid) context.system+='\n\n【当前头像互动】用户刚对你做了上面记录的动作。按你的人设与当前情境，可以简短自然地回应，也可以不接话；不接话时只返回 [略过互动]。不要替用户说话，不要复述动作行或调用其他功能。';
+      if(meal){
+        context.system+='\n【当前唯一虚拟外卖代付请求】'+meal.text+
+          '。依据角色人设和关系，自主决定是否从你自己的虚拟钱包代付，允许婉拒。本轮仅输出以下一种严格 JSON，拒绝时把 accept 改为 decline。不要输出心声、贴纸、解释或其他动作，不得修改金额或目标。'+
+          JSON.stringify({type:'takeout_payment',targetMid:meal.mid,decision:'accept'});
+      }
       var apiMessages = buildApiMessages(promptHistory, context.system, speaker);
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
@@ -4399,7 +4421,7 @@
         beforeSend: beforeSend,
         privacyVerify: privacyVerify,
         onPaint: function (text) {
-          if(options.pokeMid)return; // Don't flash the private no-response marker.
+          if(meal||options.pokeMid)return; // Don't flash the private no-response marker.
           var shown = avatarPolicy ? avatarPolicy.strip(text) : text;
           if(couplePolicy) shown=couplePolicy.strip(shown);
           if (global.RoleStickerLibrary &&
@@ -4432,6 +4454,18 @@
       if (options.pokeMid && (!visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope) ||
           !rawFullText || rawFullText.includes('[略过互动]') || extractActionWires(rawFullText).actions.length)) {
         clearPaint(conversation,false);return null;
+      }
+      if(meal){
+        clearPaint(conversation,false);
+        var answer=streamResult.ok&&takeout.decision(rawFullText,meal.mid);
+        if(!answer){if(ownsMeal())global.toast?.('未收到明确代付决定，订单未扣款');return null;}
+        var paidState=await takeout.settle(meal,generationCid,answer,ownsMeal,history);
+        if(ownsMeal()){
+          if(!paidState)global.toast?.('订单状态已变化，请核对原卡片');
+          else if(paidState==='insufficient')global.toast?.('角色余额不足，未扣款');
+          NS.refresh({preserveScroll:true});
+        }
+        return null;
       }
       var avatarDecision = avatarPolicy ? avatarPolicy.parse(rawFullText, avatarPlan) : {text:rawFullText,decision:'none'};
       rawFullText = avatarDecision.text;
@@ -6254,6 +6288,18 @@
       return { ok: true, targetId: targetId, message: copy };
     } catch (error) {
       return { ok: false, code: error.message || 'FORWARD_WRITE_FAILED' };
+    }
+  };
+
+  NS.requestTakeout = async function (mid) {
+    var owner=current;
+    if(!owner||owner.type!=='role'||!mid||isConversationBusy(owner.id))return;
+    try{
+      await runGeneration({text:'',mealMid:mid});
+    }catch(error){
+      if(owner!==current)return;
+      NS.refresh({preserveScroll:true});
+      global.toast?.(error.message==='MISSING_API_KEY'?'请先配置聊天 API':error.message==='STALE_TAKEOUT'?'这笔代付已失效':'代付未确认，请查看原卡片后重试');
     }
   };
 
