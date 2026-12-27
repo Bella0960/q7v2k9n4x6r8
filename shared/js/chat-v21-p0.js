@@ -502,16 +502,29 @@
     var restoredStateId = '';
     function chatReturnAccount() { return String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || ''); }
     function chatReturnOwner(active) { return JSON.stringify([chatReturnAccount(),active.type,String(active.id)]); }
-    function saveChatReturnState() {
+    // Persist every draft synchronously. A keystroke does not move chat history;
+    // reuse the screen geometry until a scroll, render or viewport change.
+    // Explicit saves still take a fresh anchor for navigation.
+    var draftGeometry=null, draftStreamChanges=null;
+    function invalidateDraftGeometry(){draftGeometry=null;}
+    function saveChatReturnState(draftOnly) {
       var active = activeConversation(); if (!active) return;
       var input = document.getElementById('messageInput');
       var stream = document.getElementById('chatStream');
       try {
+        var owner=chatReturnOwner(active), scroll=stream?stream.scrollTop:0;
+        // A programmatic scroll or DOM change can precede its observer event.
+        // Never reuse the previous anchor at a different position.
+        if(draftStreamChanges&&draftStreamChanges.takeRecords().length)invalidateDraftGeometry();
+        var geo=draftOnly===true&&draftGeometry&&draftGeometry.owner===owner&&draftGeometry.stream===stream&&draftGeometry.scroll===scroll?draftGeometry:null;
+        if(!geo) {
+          geo={owner:owner,stream:stream,scroll:scroll,anchor:window.currentChatHistoryAnchor?.()||null};
+          draftGeometry=geo;
+        }
         sessionStorage.setItem(RETURN_KEY, JSON.stringify({
           id:String(active.id), name:active.name, type:active.type, account:chatReturnAccount(),
           draft:input ? input.value : '',
-          scroll:stream ? stream.scrollTop : 0,
-          anchor:window.currentChatHistoryAnchor?.() || null
+          scroll:geo.scroll, anchor:geo.anchor
         }));
       } catch (_) {}
     }
@@ -2769,10 +2782,20 @@
     };
     // 离开聊天页前保存当前草稿，返回桌面或进入其它页面后再次打开仍可恢复。
     var msgInput = document.getElementById('messageInput');
-    if (msgInput) msgInput.addEventListener('input', function () {
-      var active = activeConversation(); if (!active) return;
-      saveChatReturnState();
-    });
+    var watchedStream=document.getElementById('chatStream');
+    if(watchedStream) {
+      watchedStream.addEventListener('scroll',invalidateDraftGeometry,{passive:true});
+      watchedStream.addEventListener('load',invalidateDraftGeometry,true);
+      if(window.MutationObserver){
+        draftStreamChanges=new MutationObserver(invalidateDraftGeometry);
+        draftStreamChanges.observe(watchedStream,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','open','src']});
+      }
+      if(window.ResizeObserver)new ResizeObserver(invalidateDraftGeometry).observe(watchedStream);
+      window.addEventListener('resize',invalidateDraftGeometry,{passive:true});
+      if(window.visualViewport)window.visualViewport.addEventListener('resize',invalidateDraftGeometry,{passive:true});
+      if(document.fonts?.addEventListener)document.fonts.addEventListener('loadingdone',invalidateDraftGeometry);
+    }
+    if(msgInput)msgInput.addEventListener('input',function(){saveChatReturnState(true);});
 
     // 从赴约/刷新直接落在对话设置时，退回应回到原角色聊天，不误回首页。
     var prevBackPage = window.backPage;
