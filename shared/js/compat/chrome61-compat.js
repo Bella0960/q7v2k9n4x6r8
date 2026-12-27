@@ -558,6 +558,55 @@
     root.__maoCompatCss = compatCss;
   })(root.document);
 
+  // On touch Apple devices prevent a tiny editor font at the moment of
+  // interaction. Never change body typography, a larger font, or pinch zoom.
+  (function installAppleEditorFloor() {
+    var nav = root.navigator || {};
+    if (typeof WeakMap !== 'function' || !(/iPhone|iPad|iPod/.test(nav.userAgent || '') ||
+        (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1))) return;
+    var editorStyles = new WeakMap(), editorTap = null;
+    function editorOf(event) {
+      var f=event.composedPath ? event.composedPath()[0] : event.target;
+      if (!f || !f.matches || f.readOnly || f.disabled || f.getAttribute('inputmode')==='none') return null;
+      if (f.isContentEditable) f=f.closest('[contenteditable]:not([contenteditable="false"])')||f;
+      else if (f.tagName!=='TEXTAREA' && !(f.tagName==='INPUT' && /^(text|number|email|password|search|tel|url)$/.test(f.type))) return null;
+      return f;
+    }
+    function releaseEditor(f,record) {
+      if (editorStyles.get(f)!==record) return;
+      editorStyles.delete(f);
+      f.removeEventListener('blur',record.blur);
+      if(record.timer)root.clearTimeout(record.timer);
+      if(f.style.getPropertyValue('font-size')==='16px' && f.style.getPropertyPriority('font-size')==='important') {
+        if(record.value)f.style.setProperty('font-size',record.value,record.priority);
+        else f.style.removeProperty('font-size');
+      }
+    }
+    function prepareEditor(f,fromTap) {
+      if(!f || editorStyles.has(f) || !(parseFloat(root.getComputedStyle(f).fontSize)<16)) return;
+      var rec={value:f.style.getPropertyValue('font-size'),priority:f.style.getPropertyPriority('font-size'),timer:0};
+      rec.blur=function(){releaseEditor(f,rec)};
+      editorStyles.set(f,rec);f.addEventListener('blur',rec.blur);
+      f.style.setProperty('font-size','16px','important');
+      // A canceled native focus (e.g. a menu consumed this tap) must not
+      // leave a style override. Shadow DOM has its own activeElement.
+      if(fromTap)rec.timer=root.setTimeout(function(){
+        var scope=f.getRootNode ? f.getRootNode() : root.document,active=scope.activeElement;
+        if(active!==f && !(active && f.contains(active)))releaseEditor(f,rec);
+      },450);
+    }
+    root.addEventListener('pointerdown',function(e){
+      var f=e.isPrimary!==false&&e.pointerType==='touch'&&editorOf(e);
+      editorTap=f?{f:f,id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+    },true);
+    root.addEventListener('pointercancel',function(){editorTap=null;},true);
+    root.addEventListener('pointerup',function(e){
+      var tap=editorTap;editorTap=null;
+      if(tap&&tap.id===e.pointerId&&tap.f===editorOf(e)&&Math.abs(e.clientX-tap.x)<=7&&Math.abs(e.clientY-tap.y)<=7)prepareEditor(tap.f,true);
+    },true);
+    root.addEventListener('focus',function(e){prepareEditor(editorOf(e),false);},true);
+  })();
+
   var scheduled = false;
   var raf = root.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
   function updateViewport() {
