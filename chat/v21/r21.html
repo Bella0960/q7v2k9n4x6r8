@@ -598,14 +598,23 @@ window.restoreChatHistoryScroll=function(top){
   }
   s.scrollTop=top;lastHistoryScrollTop=s.scrollTop;return true;
 };
+// Recheck the last visible index against live bounds on each keystroke.
+// Never retain a row, message ID, offset or conversation between calls.
+let historyIndexHint=-1;
 window.currentChatHistoryAnchor=function(){
   const s=$('#chatStream'),list=state.messages[state.contact]||[],top=s.getBoundingClientRect().top,children=s.children;
-  let lo=0,hi=children.length;
-  while(lo<hi){const i=Math.floor((lo+hi)/2);if(children[i].getBoundingClientRect().bottom<=top)lo=i+1;else hi=i;}
+  let lo=historyIndexHint,hi=children.length;
+  const hinted=children[lo]?.getBoundingClientRect();
+  const hit=hinted && hinted.bottom>top && (!lo || children[lo-1].getBoundingClientRect().bottom<=top);
+  if(!hit){
+    lo=0;
+    while(lo<hi){const i=Math.floor((lo+hi)/2);if(children[i].getBoundingClientRect().bottom<=top)lo=i+1;else hi=i;}
+    historyIndexHint=lo;
+  }
   for(let i=lo;i<Math.min(lo+12,children.length);i++){
     const row=children[i];if(!row.hasAttribute('data-archive-message'))continue;
     const view=list[Number(row.dataset.archiveMessage)];
-    if(view?.mid!=null)return {mid:String(view.mid),offset:row.getBoundingClientRect().top-top};
+    if(view?.mid!=null)return {mid:String(view.mid),offset:(hit&&i===lo?hinted:row.getBoundingClientRect()).top-top};
   }
   return null;
 };

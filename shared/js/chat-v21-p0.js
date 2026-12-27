@@ -2769,10 +2769,7 @@
     };
     // 离开聊天页前保存当前草稿，返回桌面或进入其它页面后再次打开仍可恢复。
     var msgInput = document.getElementById('messageInput');
-    if (msgInput) msgInput.addEventListener('input', function () {
-      var active = activeConversation(); if (!active) return;
-      saveChatReturnState();
-    });
+    if (msgInput) msgInput.addEventListener('input', saveChatReturnState);
 
     // 从赴约/刷新直接落在对话设置时，退回应回到原角色聊天，不误回首页。
     var prevBackPage = window.backPage;
