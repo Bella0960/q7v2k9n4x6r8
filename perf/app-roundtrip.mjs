@@ -85,7 +85,8 @@ try {
             const tile = p.locator(sel);
             const n = await tile.evaluate((e) => e.closest('.home-page')?.dataset.page);
             if (n != null && (await p.locator('.dot.active').getAttribute('data-page')) !== n) {
-              await p.locator('.page-dots [data-page="' + n + '"]').tap();
+              const dot = await hit('.page-dots [data-page="' + n + '"]');
+              await p.touchscreen.tap(dot.x, dot.y);
               await p.waitForFunction(
                 (n) => Math.abs(homeScreen.scrollLeft - homeScreen.clientWidth * Number(n)) < 2,
                 n,

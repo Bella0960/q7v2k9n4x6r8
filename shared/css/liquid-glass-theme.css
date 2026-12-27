@@ -342,7 +342,7 @@ html[data-theme="liquid-glass"][data-wallpaper-tone="dark"] body.maomao-home .ds
   border: 0 !important;
   box-shadow: none !important;
   outline: none;
-  touch-action: pan-x;
+  touch-action: pan-y pinch-zoom;
 }
 .lg-spectrum-slider::-webkit-slider-runnable-track {
   height: 31px;
@@ -1000,4 +1000,20 @@ html[data-theme="liquid-glass"] body.maomao-home:is(.home-editing,.home-paging,.
   display: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* A slider drag is a direct manipulation. Do not queue stroke transitions. */
+html[data-theme="liquid-glass"] body.maomao-home.lg-controls-open :is(.desktop-grid,.dock-bar) .app-icon svg,
+html[data-theme="liquid-glass"] body.maomao-home.lg-controls-open :is(.desktop-grid,.dock-bar) .app-icon svg * {
+  transition: none !important;
+}
+@supports ((-webkit-mask-image: none) or (mask-image: none)) {
+  html[data-mao-glyph-custom] .app-icon.maomao-liquid-glass-icon:not([data-mao-custom-icon]) svg[style*="--mao-glyph-mask"] {
+    background-color: var(--lg-icon-glyph-color) !important;
+    -webkit-mask: var(--mao-glyph-mask) center / contain no-repeat;
+    mask: var(--mao-glyph-mask) center / contain no-repeat;
+  }
+  html[data-mao-glyph-custom] .app-icon.maomao-liquid-glass-icon:not([data-mao-custom-icon]) svg[style*="--mao-glyph-mask"] > image {
+    visibility: hidden;
+  }
 }

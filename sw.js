@@ -501,7 +501,8 @@ self.addEventListener('fetch', event => {
         const cachedRelease = hit && hit.headers.get('x-mao-release');
         if (cacheableStaticAsset(hit, req) && cachedRelease === requestedRelease) return { response: hit };
       }
-      const response = await fetch(req, { cache: 'no-store' }).catch(() =>
+      // Same bounded transport retry as navigation. Preserve the stamped URL and release check.
+      const response = await fetchProtectedNavigation(req).catch(() =>
         new Response('', {status: 503, headers: {'Cache-Control':'no-store'}}));
       const servedRelease = response.headers.get('x-mao-release');
       // Server must declare its release. Missing header on a stamped URL is

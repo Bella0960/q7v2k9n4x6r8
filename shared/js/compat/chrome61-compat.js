@@ -558,6 +558,29 @@
     root.__maoCompatCss = compatCss;
   })(root.document);
 
+  // iOS zooms small editors on focus. Keep pinch zoom and larger user sizes.
+  var nav = root.navigator || {};
+  if (/iPhone|iPad|iPod/.test(nav.userAgent || '') ||
+      (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)) {
+    root.addEventListener('focus', function (event) {
+      var field = event.composedPath ? event.composedPath()[0] : event.target;
+      if (!field || !field.matches || field.readOnly || field.disabled) return;
+      if (!field.isContentEditable && field.tagName !== 'TEXTAREA' &&
+          !(field.tagName === 'INPUT' && /^(text|number|email|password|search|tel|url)$/.test(field.type))) return;
+      if (!(parseFloat(root.getComputedStyle(field).fontSize) < 16)) return;
+      var value = field.style.getPropertyValue('font-size');
+      var priority = field.style.getPropertyPriority('font-size');
+      field.style.setProperty('font-size', '16px', 'important');
+      field.addEventListener('blur', function restore() {
+        field.removeEventListener('blur', restore);
+        if (field.style.getPropertyValue('font-size') === '16px' &&
+            field.style.getPropertyPriority('font-size') === 'important') {
+          field.style.setProperty('font-size', value, priority);
+        }
+      });
+    }, true);
+  }
+
   var scheduled = false;
   var raf = root.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
   // V21 and Settings use safe-area.js and their own editing viewport.

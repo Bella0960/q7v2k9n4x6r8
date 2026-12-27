@@ -486,3 +486,20 @@ test('T7d: release-stamped URL from old release cache cannot satisfy current rel
   const fetchesForThis = h.calls.fetches.filter(f => f.url.includes('r91-chat-ui'));
   assert.ok(fetchesForThis.length >= 1, 'SW must fetch when legacy cache entry lacks header');
 });
+
+test('handover retries a transport failure with the same stamped CSS, never an HTTP error', async () => {
+  const path = '/assets/index-test.css';
+  const url = path + '?mao_rev=' + CURRENT;
+  let attempts = 0;
+  const h = makeSwHarness({buildRelease:CURRENT, remoteResponses:{[path](){
+    if (++attempts === 1) throw new TypeError('network changed');
+  }}});
+  assert.equal((await h.request(url)).status, 200);
+  assert.deepEqual(h.calls.fetches.map(x=>x.url), [ORIGIN+url, ORIGIN+url]);
+  for (const status of [401,403,409,503]) {
+    const failure = makeSwHarness({buildRelease:CURRENT, remoteResponses:{[path]:()=>new Response('',{status})}});
+    assert.equal((await failure.request(url)).ok,false);
+    assert.equal(failure.calls.fetches.length,1);
+    assert.equal(failure.calls.writes.length,0);
+  }
+});
