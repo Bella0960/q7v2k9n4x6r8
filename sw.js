@@ -382,7 +382,7 @@ self.addEventListener('message', event => {
   }
 });
 
-// Retry only idempotent, same-origin document GETs after a transport failure.
+// Retry only approved same-origin GETs (navigation or current-release static code) after a transport failure.
 // Never substitute private HTML or retry an authoritative authorization response.
 async function fetchProtectedNavigation(req) {
   let lastError;
@@ -501,7 +501,9 @@ self.addEventListener('fetch', event => {
         const cachedRelease = hit && hit.headers.get('x-mao-release');
         if (cacheableStaticAsset(hit, req) && cachedRelease === requestedRelease) return { response: hit };
       }
-      const response = await fetch(req, { cache: 'no-store' }).catch(() =>
+      // No replay of a non-GET, API request or HTTP error. Keep the original
+      // URL and version validation; only the active release gets a retry.
+      const response = await (requestedRelease === BUILD_RELEASE ? fetchProtectedNavigation(req) : fetch(req, {cache:'no-store'})).catch(() =>
         new Response('', {status: 503, headers: {'Cache-Control':'no-store'}}));
       const servedRelease = response.headers.get('x-mao-release');
       // Server must declare its release. Missing header on a stamped URL is
