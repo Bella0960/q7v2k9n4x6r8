@@ -1788,3 +1788,6 @@ npm run build passed. Node suites haptics, native-transition-lifecycle, default-
 
 ## 2026-12-27 · UI-NO-TAP-1227 · QA 462 follow-up
 Reproduced gate 49 cross-module-contract:34 on f5902507b. Updated stale footprint generation guard and detail lookup tests for role, day and account isolation. No runtime changes. Targeted 39/39, npm run test:chat:extended-contract 612/612. Full QA pending.
+
+## 2026-12-27 · Safari double tap · F3 · qa/safari-double-tap-1227
+Based on QA 464. Set touch-action manipulation at zero specificity in phone entry heads, preserving explicit gestures and existing viewport settings. Build and postbuild passed. WebKit: 118 HTML files checked, eight rapid-tap cases (390/768 desktop, R21, reading, settings), desktop-return-page and reading-settings-typography passed. Node 70/70. Physical iOS Safari and installed PWA not verified. No data changes. Roll back by reverting the patch.

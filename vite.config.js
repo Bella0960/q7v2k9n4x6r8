@@ -102,6 +102,23 @@ export default defineConfig({
       this.emitFile({type:'asset',fileName:BEAUTY_SOURCE_REFERENCE_PATH,source:buildBeautySourceReference(__dirname)});
     }
   }, {
+    name: 'mao-touch-defaults',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_, { filename }) {
+        const page = filename.replaceAll('\\', '/').slice(__dirname.replaceAll('\\', '/').length);
+        if (/^(?:admin|design|shared)\//.test(page)) return;
+        // Include nested scroll areas. Zero specificity preserves app-specific
+        // drawing, dragging and swipe rules without swallowing a second tap.
+        return [{
+          tag: 'style',
+          attrs: { 'data-mao-touch-defaults': '' },
+          injectTo: 'head-prepend',
+          children: '*{touch-action:manipulation}'
+        }];
+      }
+    }
+  }, {
     name: 'mao-chrome61-compat',
     apply: 'build',
     transformIndexHtml: {
