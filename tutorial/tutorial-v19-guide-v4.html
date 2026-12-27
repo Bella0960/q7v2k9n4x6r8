@@ -415,7 +415,7 @@ const verifiedReleaseTimes = {
   "beta-workbench-chat-layout-1225": "2026-12-25 14:37"
 };
 const logSection = sections.find(s=>s[0]==='log');
-logSection[4] = '内测更新公告。时间是本条内容最近一次核实的 QA 部署（北京时间），不是功能首次发布；旧记录缺少准确回执时不猜测。玩法请查看对应分类。';
+logSection[4] = '记录近期功能更新、问题修复与体验优化。具体玩法请查看对应分类。';
 const historicalEntries = logSection[5].slice();
 const guideTargets = new Map();
 for (const [group, ids] of Object.entries(guideAssignments)) {
@@ -433,8 +433,7 @@ logSection[5] = historicalEntries
     const time = verifiedReleaseTimes[id];
     const pending = id==='beta-open-ios-motion-speed';
     const heading = pending ? '待核对 · ' : time ? time+' · ' : '历史记录 · ';
-    const status = pending ? '尚未确认上线，不计入正式发布。' :
-      time ? ('本条更新 QA 部署：'+time+'（北京时间）'+(time==='2026-12-25 04:37'?'；当时最终回执异常，后续 09:24 的正式核验版本保留此项。':'')) : '上线时间待核实。';
+    const status = pending ? '功能开放情况尚未确认。' : time ? '更新内容：' : '历史更新：';
     const guide = guideTargets.get(id);
     return [heading+title,
       status+'\n'+(guideReleaseSummaries[id] || (guide ? '此项操作和注意事项请查看「'+guide+'」中的同名教程。' : body)),
@@ -449,7 +448,7 @@ logSection[5] = historicalEntries
 document.querySelector('.guide-footer span').textContent='GUIDE / '+sections.length;
 const $=id=>document.getElementById(id);const container=$('viewContainer');const menu=$('menuList');const header=$('headerTag');let current='index',previousIndexScroll=0;
 function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
-sections.forEach(([id,label,tag,title,desc,entries],i)=>{const b=el('button','menu-item text-block'+(id==='api'?' urgent':''));b.type='button';b.dataset.target=id;b.append(el('span','menu-title',String(i+1).padStart(2,'0')+' / '+label),el('span','menu-tag',tag));b.addEventListener('click',()=>switchView(id));menu.append(b);const v=el('section','page-view');v.id='view-'+id;v.inert=true;v.setAttribute('aria-hidden','true');const h=el('h1','intro-title',title);h.id='title-'+id;v.setAttribute('aria-labelledby',h.id);if(id==='api')h.style.color='var(--accent)';v.append(h,el('p','intro-desc',desc));if(id==='log'){v.append(el('p','log-empty','已核实的上线时间以北京时间列在公告标题；历史缺漏标为待核实。'));}entries.forEach(([q,a,topic,url],j)=>{const item=el('div','acc-item text-block');item.id=id+'-entry-'+j;const btn=el('button','acc-header');btn.type='button';btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',item.id+'-body');btn.append(el('span','acc-title',q),el('span','acc-icon','[ + ]'));const content=el('div','acc-content');content.id=item.id+'-body';content.inert=true;const inner=el('div','acc-inner');const box=el('div','step-box');if(id==='api'&&j>=2){const card=el('div','api-explanation');card.append(el('p','api-label','[ 人话翻译 ]'));for(const line of a.split('\n')){const row=el('p','api-line');const split=line.indexOf('：')+1;row.append(el('strong','',line.slice(0,split)),document.createTextNode(line.slice(split)));card.append(row);}box.append(card);}else{box.append(el('p','step-text',a));}if(url){
+sections.forEach(([id,label,tag,title,desc,entries],i)=>{const b=el('button','menu-item text-block'+(id==='api'?' urgent':''));b.type='button';b.dataset.target=id;b.append(el('span','menu-title',String(i+1).padStart(2,'0')+' / '+label),el('span','menu-tag',tag));b.addEventListener('click',()=>switchView(id));menu.append(b);const v=el('section','page-view');v.id='view-'+id;v.inert=true;v.setAttribute('aria-hidden','true');const h=el('h1','intro-title',title);h.id='title-'+id;v.setAttribute('aria-labelledby',h.id);if(id==='api')h.style.color='var(--accent)';v.append(h,el('p','intro-desc',desc));if(id==='log'){v.append(el('p','log-empty','更新日期以北京时间显示，较早的记录保留为历史记录。'));}entries.forEach(([q,a,topic,url],j)=>{const item=el('div','acc-item text-block');item.id=id+'-entry-'+j;const btn=el('button','acc-header');btn.type='button';btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',item.id+'-body');btn.append(el('span','acc-title',q),el('span','acc-icon','[ + ]'));const content=el('div','acc-content');content.id=item.id+'-body';content.inert=true;const inner=el('div','acc-inner');const box=el('div','step-box');if(id==='api'&&j>=2){const card=el('div','api-explanation');card.append(el('p','api-label','[ 人话翻译 ]'));for(const line of a.split('\n')){const row=el('p','api-line');const split=line.indexOf('：')+1;row.append(el('strong','',line.slice(0,split)),document.createTextNode(line.slice(split)));card.append(row);}box.append(card);}else{box.append(el('p','step-text',a));}if(url){
   const link=el('a','menu-tag','[ OPEN ]');
   link.href=url;link.dataset.topic=topic;box.append(link);
 }inner.append(box);content.append(inner);item.append(btn,content);btn.addEventListener('click',()=>toggleAcc(item));v.append(item);});container.append(v);});
