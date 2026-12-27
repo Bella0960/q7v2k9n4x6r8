@@ -302,3 +302,19 @@ test('active tutorial has searchable preset steps with a direct path to AI setti
     assert.equal(row[3], '../settings/settings.html?page=02');
   }
 });
+
+test('active system log uses reader-facing update language, not internal release terminology', () => {
+  const liveGuide = read('tutorial/tutorial-v19-guide-v4.html');
+  const begin = liveGuide.indexOf('const sections=');
+  const end = liveGuide.indexOf("document.querySelector('.guide-footer span')", begin);
+  assert.ok(begin >= 0 && end > begin);
+  const log = new Function(liveGuide.slice(begin, end) + '\nreturn logSection;')();
+  assert.match(log[4], /功能更新、问题修复与体验优化/);
+  assert.ok(log[5].length > 0);
+  assert.ok(log[5].some(([title]) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} · /.test(title)));
+  const visibleText = [log[4], ...log[5].flatMap(([title, body]) => [title, body])].join('\n');
+  assert.doesNotMatch(visibleText, /\bQA\b|最终回执|门禁|正式核验|部署/);
+  assert.match(visibleText, /更新内容：/);
+  assert.match(visibleText, /功能开放情况尚未确认/);
+  assert.match(liveGuide, /更新日期以北京时间显示/);
+});
