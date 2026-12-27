@@ -672,7 +672,6 @@ function toast(){return undefined;}
     // 外观：主题/字号/开关——点击签收页自身控件触发其内部 apply 逻辑
     if (key === '05') {
       if (data.theme) { const t = root.querySelector('[data-theme="' + data.theme + '"]'); if (t) t.click(); }
-      if (data.fontSize && root.getElementById('fontSize')) { const f=root.getElementById('fontSize'); f.value=data.fontSize; f.dispatchEvent(new Event('input',{bubbles:true})); }
       if (typeof data.systemTheme === 'boolean' && root.getElementById('systemThemeSwitch')) {
         const sw=root.getElementById('systemThemeSwitch'); if (data.systemTheme !== (sw.getAttribute('aria-pressed')==='true')) sw.click();
       }
@@ -725,6 +724,17 @@ function toast(){return undefined;}
     root.append(style);
     const wrap = document.createElement('div');
     wrap.innerHTML = p.body;
+    // Place the existing signed range in the editor before its first paint,
+    // including iOS's inert page-shell stage. Do not clone IDs or listeners.
+    if (key === '05') {
+      const range = wrap.querySelector('#fontSize'), sample = wrap.querySelector('#fontsPage .font-specimen');
+      if (range && sample) {
+        sample.after(range.closest('.row'));
+        range.style.touchAction = 'pan-y';
+        wrap.querySelector('#fontPreviewEn').textContent = 'Aa Bb Cc Dd · 0123';
+        wrap.querySelector('#specimenFont').textContent = 'TYPE / 05';
+      }
+    }
     root.append(wrap);
     if (iosDeck && key !== '01') {
       const foreground = wrap.querySelector(':scope > .page, :scope > .shell');
@@ -815,6 +825,8 @@ function toast(){return undefined;}
         }
         if (key === '05') {
           source = code
+            .replace("const fontSize=$('fontSize');fontSize.addEventListener('input',()=>{$('fontSizeValue').textContent=fontSize.value+' PT';$('specimenFont').textContent='SONGTI · '+fontSize.value+' PT'});", "const fontSize=$('fontSize');")
+            .replace("$('fontSize').addEventListener('change',()=>toast('字号预览已更新'));", '')
             .replace('document.querySelectorAll(`[data-font="${b.dataset.font}"]`).forEach(x=>', "document.querySelectorAll('[data-font]').forEach(x=>")
             .replace("x.classList.remove('selected');x.querySelector('span').textContent='SELECT'", "if(['songti','heiti','system'].includes(x.dataset.font)!==['songti','heiti','system'].includes(b.dataset.font))return;x.classList.remove('selected');x.querySelector('span').textContent='SELECT'")
             .replace("try{localStorage.setItem('appearance_settings',JSON.stringify(data));toast('外观设置已保存到当前浏览器预览')}catch{toast('当前浏览器不允许本地保存')}", "if(window.MAOMAO_V9_BRIDGE.saveAppearance05(data))toast('外观设置已保存');else toast('外观设置未保存，请检查本机存储')");
@@ -892,7 +904,14 @@ function toast(){return undefined;}
       const screen = host.closest('[data-integrated-page]');
       const index = document.getElementById('backBtn');
       const syncBack = () => {
-        index.style.visibility = !screen.inert && root.querySelector('.subpage.active') ? 'hidden' : '';
+        // A lazily mounted neighbour can also fire this observer. Derive the
+        // shared INDEX state from the active screen only, never the notifier.
+        const activeHost = screens[currentIdx]?.querySelector('.v9-shadow-host');
+        const childOwnsBack = !!activeHost?.shadowRoot?.querySelector('.subpage.active');
+        index.style.visibility = childOwnsBack ? 'hidden' : '';
+        // The legacy button transitions all properties, including visibility.
+        // Remove it from hit-testing and layout immediately on child entry.
+        index.style.display = childOwnsBack ? 'none' : '';
       };
       const observer = new MutationObserver(syncBack);
       root.querySelectorAll('.subpage').forEach(panel =>

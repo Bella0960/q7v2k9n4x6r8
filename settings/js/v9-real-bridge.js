@@ -3235,6 +3235,13 @@
   function paintFontChoices(root) {
     var family = getItem('custom_font_family');
     var latin = getItem('custom_font_latin');
+    if (!getItem('active_font_preset_id') && !getItem('custom_font_url')) {
+      var cn = root.getElementById('fontPreviewCn'), en = root.getElementById('fontPreviewEn');
+      var cnStack = {songti:'"Songti SC",SimSun,serif', heiti:'Arial,sans-serif', system:'system-ui,sans-serif'};
+      var latinStack = {mono:'"Courier New",monospace', serif:'Georgia,serif', sans:'Arial,sans-serif'};
+      if (cn && CN_FONTS.includes(family)) cn.style.fontFamily = cnStack[family];
+      if (en && LATIN_FONTS.includes(latin)) en.style.fontFamily = latinStack[latin];
+    }
     var choices = root.querySelectorAll('[data-font]');
     for (var i = 0; i < choices.length; i++) {
       var value = String(choices[i].dataset.font || '');
@@ -3324,6 +3331,15 @@
       if(done){done.textContent='[ DONE ]';done.addEventListener('click',function(){toast(root,'安全区已自动适配');});}
     }
   }
+  function readBaseSize05() {
+    var mirror = getJSON('appearance_settings', null);
+    var values = [getItem('font_size_global'), getItem('font_size'), mirror && mirror.fontSize];
+    for (var value of values) {
+      var n = Number(value);
+      if (Number.isInteger(n) && n >= 12 && n <= 24) return String(n);
+    }
+    return '14';
+  }
   function hydrate05(root) {
     // 颜色模式真实键回填：restoreSaved 依据 appearance_settings 点亮主题选项
     // 真实键优先回填到页面自身状态（restoreSaved 依据它点亮控件）
@@ -3338,27 +3354,23 @@
         if (dirty) setJSON('appearance_settings', stored);
       }
     }
-    if (root.getElementById('fontSize')) {
-      var range = root.getElementById('fontSize');
-      size = size || range.value;
-      function updateSizePreview() {
+    var range = root.getElementById('fontSize');
+    if (range) {
+      var cn = root.getElementById('fontPreviewCn'), en = root.getElementById('fontPreviewEn');
+      var label = root.getElementById('fontSizeValue');
+      function paintSize() {
         var n = Number(range.value);
-        if (!Number.isFinite(n)) return;
-        var specimenText = root.querySelector('.specimen-cn');
-        if (specimenText) specimenText.style.fontSize = n + 'px';
-        var previewCn = root.getElementById('fontPreviewCn');
-        if (previewCn) previewCn.style.fontSize = n + 'px';
+        if (!Number.isInteger(n) || n < 12 || n > 24) return;
+        if (cn) cn.style.fontSize = n + 'px';
+        if (en) en.style.fontSize = n + 'px';
+        if (label) label.textContent = String(n) + ' PX';
       }
       if (!range.dataset.maoSizePreviewBound) {
         range.dataset.maoSizePreviewBound = '1';
-        range.addEventListener('input', updateSizePreview);
+        range.addEventListener('input', paintSize);
       }
-      if (range) range.value = String(size);
-      var label = root.getElementById('fontSizeValue');
-      if (label) label.textContent = String(size) + ' PT';
-      var specimen = root.getElementById('specimenFont');
-      if (specimen) specimen.textContent = 'SONGTI · ' + String(range.value) + ' PT';
-      updateSizePreview();
+      range.value = readBaseSize05();
+      paintSize();
     }
     paintFontChoices(root);
     hydrateSavedFont(root);
@@ -4617,7 +4629,9 @@
         '.identity-id{cursor:pointer}.glass-panel{max-height:100%;overflow-y:auto}';
     }
     if (key >= '02' && key <= '09') {
-      css += '.page,.shell,.subpage{padding-top:calc(84px + env(safe-area-inset-top))!important}';
+      // Only the top-level document is under INDEX. Full-screen child panels
+      // hide INDEX and already own their original 20/22px + safe-area header.
+      css += '.page,.shell{padding-top:calc(84px + env(safe-area-inset-top))!important}';
       // A standalone workbench destination is not beneath the settings INDEX header.
       // Preserve the signed inner design; only restore its own safe-area padding.
       if (key === '05') {
@@ -4653,6 +4667,7 @@
       return ':host([data-mao-uploaded-font]) ' + selector +
         ':not([class*="icon"]):not([class*="Icon"]):not([aria-hidden="true"])';
     }).join(',') + '{font-family:"MAOMAOUserFont",var(--serif,serif)!important}';
+    style.textContent += ':host([data-mao-uploaded-font]) #fontPreviewCn,:host([data-mao-uploaded-font]) #fontPreviewEn{font-family:"MAOMAOUserFont",var(--serif,serif)!important}';
     root.appendChild(style);
     function syncScopedFont() {
       if (document.documentElement.hasAttribute('data-mao-uploaded-font')) {
@@ -4841,11 +4856,42 @@
       // Signed archive's old preview-only wording predates real persistence.
       // Keep the original layout and labels' type styles; reflect the actual contract.
       var fontIntro = root.querySelector('#fontsPage .subnote');
-      if (fontIntro) fontIntro.textContent = '上传有效字体文件后自动保存并应用，刷新仍保留。中文、英文字体与字重选择后点击保存，换页后更新全局字体设置。';
+      if (fontIntro) fontIntro.textContent = '上传有效字体文件后自动保存并应用，刷新仍保留。中文、英文字体、字号与字重可在此预览，点击保存后全局生效。';
       var fontFooter = root.querySelector('#fontsPage .subsave span');
       if (fontFooter) fontFooter.textContent = 'TYPE SETTINGS / GLOBAL';
       // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费
       bindFontRestore(root);
+      var sizeRange = root.getElementById('fontSize');
+      var fontOwner = global.__MAO_ACCOUNT_SCOPE__?.accountId || '';
+      function resetSizeDraft() {
+        fontOwner = global.__MAO_ACCOUNT_SCOPE__?.accountId || '';
+        if (!sizeRange) return;
+        sizeRange.value = readBaseSize05();
+        sizeRange.dispatchEvent(new Event('input', {bubbles:true}));
+      }
+      root.querySelector('[data-open="fontsPage"]')?.addEventListener('click', resetSizeDraft);
+      sizeRange?.addEventListener('keydown',function(event){
+        if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) event.stopPropagation();
+      });
+      // A vertical native pan can begin on the slider. Revert any tentative
+      // thumb movement once scrolling wins; horizontal drags stay native.
+      var touchSize = null;
+      sizeRange?.addEventListener('touchstart',function(e){
+        var t=e.touches[0];touchSize=t?{x:t.clientX,y:t.clientY,value:sizeRange.value,vertical:false}:null;
+      },{passive:true});
+      sizeRange?.addEventListener('touchmove',function(e){
+        var t=e.touches[0];if(!t||!touchSize)return;
+        var dy=Math.abs(t.clientY-touchSize.y),dx=Math.abs(t.clientX-touchSize.x);
+        if(dy>8 && dy>dx*1.25)touchSize.vertical=true;
+      },{passive:true});
+      function finishSizeTouch(cancel){
+        if(touchSize && (cancel || touchSize.vertical)){
+          sizeRange.value=touchSize.value;sizeRange.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        touchSize=null;
+      }
+      sizeRange?.addEventListener('touchend',function(){finishSizeTouch(false);},{passive:true});
+      sizeRange?.addEventListener('touchcancel',function(){finishSizeTouch(true);},{passive:true});
       var fontsSave = root.querySelector('#fontsPage [data-save-close]');
       if (fontsSave) fontsSave.textContent = '[ SAVE ]';
       if (fontsSave) fontsSave.addEventListener('click', function (event) {
@@ -4859,11 +4905,22 @@
         var weight = root.getElementById('fontWeight');
         var w = weight && /^(300|400|500|600)$/.test(String(weight.value)) ? String(weight.value) : null;
         if (!cn && !latin && w === '300' && !getItem('custom_font_weight')) w = null;
-        if (!writeSelection([['custom_font_family',cn||null],['custom_font_latin',latin||null],['custom_font_weight',w]])) {
+        var n=Number(sizeRange?.value), entries=[['custom_font_family',cn||null],['custom_font_latin',latin||null],['custom_font_weight',w]];
+        var scope=global.__MAO_ACCOUNT_SCOPE__, mirror=getJSON('appearance_settings',null);
+        if (!Number.isInteger(n) || n<12 || n>24 || (scope?.accountId||'')!==fontOwner ||
+            (getItem('appearance_settings')!==null && (!mirror || typeof mirror!=='object' || Array.isArray(mirror)))) {
+          event.preventDefault();event.stopImmediatePropagation();toast(root,'字号未保存，请重新打开字体管理');return;
+        }
+        entries.push(['font_size_global',String(n)]);
+        entries.push(['appearance_settings',JSON.stringify(Object.assign({},mirror||{},{fontSize:String(n)}))]);
+        if (!writeSelection(entries)) {
           event.preventDefault();event.stopImmediatePropagation();toast(root,'字体预设未保存，请检查本机存储');
         }
       },true);
-      if (fontsSave) fontsSave.addEventListener('click',function(){toast(root,'字体预设已保存 · 换页后全局生效');});
+      if (fontsSave) fontsSave.addEventListener('click',function(){
+        global.MAOMAOFontRuntime?.refreshSize?.();
+        toast(root,'字体设置已保存 · 换页后全局生效');
+      });
       var desktopSave = root.querySelector('#desktopPage [data-save-close]');
       if (desktopSave) desktopSave.addEventListener('click',function (event) {
         var opacity = root.getElementById('opacityRange');
@@ -4996,7 +5053,8 @@
     ensureShellHeaderClearance: ensureShellHeaderClearance,
     saveAppearance05: function (data) {
       if (!data || COLOR_MODES.indexOf(data.theme)<0 || !/^\d+$/.test(String(data.fontSize))) return false;
-      var saved = writeSelection([['appearance_settings',JSON.stringify(data)],['font_size_global',String(data.fontSize)],['maomao_color_mode',data.theme]]);
+      // The parent Save owns appearance, not the font editor's unsaved draft.
+      var saved = writeSelection([['appearance_settings',JSON.stringify(Object.assign({},data,{fontSize:readBaseSize05()}))],['maomao_color_mode',data.theme]]);
       if (saved) global.MAOMAOFontRuntime?.refreshSize?.();
       return saved;
     },

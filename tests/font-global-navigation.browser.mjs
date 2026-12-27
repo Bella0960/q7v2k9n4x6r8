@@ -103,7 +103,16 @@ try {
   assert.equal(await active(), fontId);
   // The current approved range reaches 24. Real font-only app content, not
   // just the settings label, must consume an account-scoped saved scale.
-  await page.evaluate(() => localStorage.setItem('font_size_global', '24'));
+  await open(settings);
+  const sizeRange=page.locator('#fontsPage.active #fontSize');
+  await sizeRange.fill('24');await sizeRange.dispatchEvent('input');
+  const sample=page.locator('#fontsPage.active #fontPreviewEn');
+  assert.equal(await sample.evaluate(e=>getComputedStyle(e).fontSize),'24px');
+  await awaitFont('#fontsPage.active #fontPreviewEn');
+  await page.locator('#fontsPage [data-save-close]').tap();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('font_size_global')),'24');
+  assert.equal(await active(),fontId,'size changes preserve uploaded face');
+
   await open('/chat/v21/r21.html?chat=font-probe&type=role');
   await awaitFont('#p-chat.active .msg-body');
   const size = await page.locator('#p-chat.active .msg-body').first().evaluate(el => ({scale:getComputedStyle(document.documentElement).getPropertyValue('--global-font-scale').trim(),px:parseFloat(getComputedStyle(el).fontSize)}));

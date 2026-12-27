@@ -129,8 +129,9 @@ try{
 // 05 外观与显示
 try{
  const t=await mkCtx();const p=t.page;await openScreen(p,5);
- await setVal(p,5,'#fontSize','20');await p.waitForTimeout(150);
- await click(p,5,'#saveSettings');await p.waitForTimeout(450);
+ await click(p,5,'[data-open="fontsPage"]');
+ await setVal(p,5,'#fontsPage #fontSize','20');await p.waitForTimeout(150);
+ await click(p,5,'#fontsPage [data-save-close]');await p.waitForTimeout(450);
  const as=await p.evaluate(()=>JSON.parse(localStorage.getItem('appearance_settings')||'{}'));
  check('05 字号调整并保存 appearance_settings',String(as.fontSize)==='20',as);
  await openScreen(p,5);
