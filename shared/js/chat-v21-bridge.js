@@ -1293,6 +1293,7 @@
     // 失败重试：错误浮层 RETRY 与旧版行内重试入口 window.retryFailedMessage 共用。
     // 发送锁按会话隔离：A 会话在途时，用户切到 B 仍可正常发送，旧请求不锁新会话。
     var sendingByConversation = Object.create(null);
+    var draftInCommit = Object.create(null);
     var retryInFlight = false;
     function activeConversationId() {
       try {
@@ -1397,8 +1398,10 @@
         return;
       }
       var convId = activeConversationId();
-      if (sendingByConversation[convId] ||
-          (runtime.isBusy && runtime.isBusy(convId || undefined))) {
+      var alreadySending=sendingByConversation[convId] || (runtime.isBusy && runtime.isBusy(convId || undefined));
+      var queueable=alreadySending && runtime.canQueueRoleText && runtime.canQueueRoleText(convId,text);
+      if (alreadySending &&
+          (!queueable || draftInCommit[convId]===input.value)) {
         if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
         return;
       }
@@ -1413,6 +1416,7 @@
         if (activeConversationId() !== convId) return;
         if (changed || input.value !== draft) return;
         clearedAfterPersist = true;
+        if(draftInCommit[convId]===draft)delete draftInCommit[convId];
         input.value = '';
         input.style.height = 'auto';
         try {
@@ -1423,7 +1427,7 @@
           }
         } catch (_) {}
       }
-      if (convId) sendingByConversation[convId] = true;
+      if (convId) {sendingByConversation[convId]=(Number(sendingByConversation[convId])||0)+1;draftInCommit[convId]=draft;}
       input.addEventListener('input', markChanged);
       try {
         var result = await runtime.sendText(text, { quote: quote, onUserPersisted: clearDraftAfterPersist });
@@ -1450,7 +1454,8 @@
         if (activeConversationId() === convId) reportChatError('SEND_FAILED');
       } finally {
         input.removeEventListener('input', markChanged);
-        if (convId) delete sendingByConversation[convId];
+        if (convId) {if(draftInCommit[convId]===draft)delete draftInCommit[convId];
+          if(Number(sendingByConversation[convId])>1)sendingByConversation[convId]--;else delete sendingByConversation[convId];}
       }
     };
 
@@ -1466,7 +1471,7 @@
         var result = await runtime.generate();
         if (activeConversationId() === convId && !(result && result.silent) &&
             (!result || result.ok === false)) {
-          reportChatError(result && result.code || 'GENERATION_FAILED');
+          reportChatError(result && result.code || 'GENERATION_FAILED', result && result.retryMid);
         }
       } finally {
         if (convId) delete sendingByConversation[convId];

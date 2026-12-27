@@ -19,6 +19,7 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {date:'2026-12-27',taskId:'BETA-ROLE-REPLY-TIMING',guideIds:['app-chat'],title:'21:40 · 单聊回复时机',status:'qa-pending',highlights:['单聊右上角 MENU → 对话设置 → 消息偏好 → 回复时机。默认「每条回复」。选「手动续写」后，可以连续点 SEND 发普通文字，每条都会出现在聊天里；说完再点输入框右侧 GEN，角色才会结合这一批一起回答。也可选「累计 2–5 条」自动回一次，不想凑满时直接点 GEN。设置仅对当前角色有效，刷新不丢待回复文字；出错可再点 GEN，不要重发原文。一批太长超出模型容量时会提示并保留原文，不会悄悄丢掉前几条。撤回的文字不计数，切换模式不会自己触发生成。单独开启的云端主动消息、明确的红包或通话指令不是普通文字回复。']},
     {date:'2026-12-25',taskId:'QA-CHAT-GRAY-ONE-WALLPAPER',guideIds:['app-chat'],title:'聊天 · 灰度总开关与背景清晰度',status:'qa-pending',highlights:['个人功能灰度一个开关控制聊天内所有头像、照片、表情与预览。上传背景减少默认叠白，保留独立图片和已设参数。']},
     {date:'2026-12-25',taskId:'QA-NOVEL-ARCHIVE-PLAN',guideIds:['app-novel'],title:'小说工坊 · 作品设定、资料库与章节策划',status:'qa-pending',highlights:['点击作品标题进入原作品管理，编辑设定、人物、时间线、伏笔及本章策划。原数据保存结构不变，续写使用本书本章策划。']},
     {date:'2026-12-25',taskId:'QA-NOVEL-NO-MOCK',guideIds:['app-novel'],title:'小说工坊 · 清理旧样机资料',status:'qa-pending',highlights:['原书架、创作区、读者回音、作者档案界面保留，仅显示真实保存的作品与作者资料；未知统计保持空值。']},

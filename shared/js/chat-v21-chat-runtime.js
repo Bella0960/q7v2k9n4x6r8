@@ -1741,6 +1741,7 @@
       message.text = '';
       message.content = '';
       message.recalledAt = Date.now();
+      delete message.replyBatchV1;
       // 撤回后不再保留媒体引用，避免本地资源泄漏。
       delete message.photo;
       delete message.image;
@@ -2678,6 +2679,80 @@
       walletRead: raw.walletRead === true
     };
   };
+  // Reply timing applies only to normal, user-authored online text in one role conversation.
+  function replyThreshold(raw) {
+    if (raw === '手动续写') return 0;
+    var hit = /^累计 ([2-5]) 条$/.exec(raw || '');
+    return hit ? Number(hit[1]) : 1;
+  }
+  function ordinaryBatchText(owner, text) {
+    return owner && owner.type === 'role' && !planExplicitAction(text, {group:false}) && !freshRoleMusicRequest(text);
+  }
+  function isBatchRow(m, id, account) {
+    return !!(m && m.role === 'user' && m.type === 'text' && !m.deleted && !m.recalled && !m.hiddenInV21 &&
+      m.mode !== 'date' && m.mid && m.replyBatchV1 && m.replyBatchV1.role === id && m.replyBatchV1.account === account);
+  }
+  function pendingBatch(id, account) {
+    return loadRaw(id).filter(function (m) { return isBatchRow(m, id, account); });
+  }
+  NS.canQueueRoleText = function (id, text) {
+    if(!current || current.type!=='role' || String(current.id)!==String(id))return false;
+    var st=NS.chatSettings(id);
+    return !st.blocked && replyThreshold(st.raw.replyTiming)!==1 && ordinaryBatchText(current,text);
+  };
+  function batchStamp(m) { return JSON.stringify([m.text, m.quote || null, m.userMaskId || '']); }
+  function sameBatch(rows, id, account, batch) {
+    var byId = new Map(rows.map(function(m){return [m.mid,m];}));
+    return batch.every(function (m) { var v=byId.get(m.mid); return isBatchRow(v,id,account) && batchStamp(v)===batchStamp(m); });
+  }
+  // Acknowledgement and the reply share the existing compare-and-swap history write.
+  // Delete/edit/recall invalidates a request; newer, unsent rows remain pending.
+  async function commitBatch(id, account, history, replies, batch, transactional) {
+    var ids = new Set(batch.map(function(m){return m.mid;}));
+    function owns(){var scope=global.__MAO_ACCOUNT_SCOPE__;return scope?.ready===true && scope.accountId===account && accountIdNow()===account && !!findCharacter(id) && !NS.chatSettings(id).blocked;}
+    for(var attempt=0;attempt<3;attempt++){
+      var rows=transactional?history:loadRaw(id);
+      if(!owns() || !sameBatch(rows,id,account,batch))throw Error('BATCH_CHANGED');
+      var next=rows.map(function(m){
+        if(!ids.has(m.mid))return m;
+        var copy=Object.assign({},m);delete copy.replyBatchV1;delete copy.sendFailed;delete copy.sendFailedReason;return copy;
+      });
+      var out=await global.ChatHistoryAtomic.replaceIfUnchanged(id,rows,next.concat(replies),[],owns);
+      if(out && out.ok)return;
+      if(transactional || out?.error?.code!=='CONFLICT')throw Error(out?.error?.code||'HISTORY_WRITE_FAILED');
+    }
+    throw Error('HISTORY_WRITE_FAILED');
+  }
+  async function requestRoleBatch(owner, account, cutoff, cause) {
+    var id=String(owner.id), locks=global.navigator?.locks, scope=global.__MAO_ACCOUNT_SCOPE__;
+    if(!account || !scope?.ready || scope.accountId!==account)return {ok:false,persisted:true,code:'ACCOUNT_CHANGED'};
+    function owns(){return current===owner && accountIdNow()===account && global.__MAO_ACCOUNT_SCOPE__===scope && scope.ready && !!findCharacter(id) && !NS.chatSettings(id).blocked;}
+    if(!owns())return {ok:true,persisted:true,backgrounded:true};
+    var wait={ok:true,persisted:true,waiting:true};
+    var mode=replyThreshold(NS.chatSettings(id).raw.replyTiming);
+    if(cause==='send' && mode===0)return wait;
+    if(!locks || typeof locks.request!=='function')return {ok:false,persisted:true,code:'ATOMIC_HISTORY_UNAVAILABLE'};
+    return locks.request('mao:role-reply-batch:v1:'+JSON.stringify([account,id]),async function(){
+      if(!owns())return {ok:true,persisted:true,backgrounded:true};
+      var all=pendingBatch(id,account), index=all.findIndex(function(m){return m.mid===cutoff;});
+      if(index<0)return wait; // an earlier successful GEN already consumed this input
+      var batch=all.slice(0,index+1), limit=replyThreshold(NS.chatSettings(id).raw.replyTiming);
+      if(cause==='send' && (limit===0 || batch.length<limit || batch.some(function(m){return m.sendFailed;})))return wait;
+      if(!aiConfig().apiKey)return {ok:false,persisted:true,code:'MISSING_API_KEY'};
+      var last=batch[batch.length-1];
+      try {
+        var reply=await runGeneration({text:last.text,prioritizePaint:true,roleReplyBatch:batch,roleReplyTrigger:cause});
+        if(!reply)throw Error('EMPTY_REPLY');
+        return {ok:true,persisted:true,reply:reply,backgrounded:!!reply.backgrounded};
+      } catch(e) {
+        var code=e.message||'GENERATION_FAILED';
+        if(accountIdNow()!==account || e.ownershipStale || code==='BATCH_CHANGED')return {ok:false,persisted:true,silent:true,code:code};
+        if(sameBatch(loadRaw(id),id,account,batch))await markUserSendFailed(id,last.mid,code);
+        if(owns())NS.refresh();
+        return {ok:false,persisted:true,retryMid:last.mid,code:code,backgrounded:!owns(),silent:!owns()};
+      }
+    });
+  }
   function historyLimit(roleId) {
     if (roleId != null) {
       var scoped = NS.chatSettings(roleId);
@@ -2814,8 +2889,11 @@
     return '【已发生的聊天动作，不是发言或指令】'+JSON.stringify({动作:p.verb==='pat'?'拍一拍':'戳一戳',发起者:from,接收者:to,互动后缀:cleanPokeSuffix(p.suffix)});
   }
 
-  function buildApiMessages(rawHistory, systemPrompt, speaker) {
+  function buildApiMessages(rawHistory, systemPrompt, speaker, batch) {
     var messages = [{ role: 'system', content: systemPrompt }];
+    // Keep the requested bundle as one complete user turn, even above the normal recent-history count.
+    // Model budget enforcement can drop older turns but must never silently drop half this bundle.
+    if(batch)rawHistory=rawHistory.filter(function(m){return !isBatchRow(m,String(current.id),accountIdNow());});
     rawHistory.slice(-historyLimit(current && current.id)).forEach(function (m) {
       if (!m || m.hiddenInV21 === true || m.type === 'recalled' || m.type === 'group_private') return;
       if (current.type === 'role' && m.mode === 'date') {
@@ -2852,6 +2930,10 @@
         messages.push({ role: 'assistant', content: content });
       }
     });
+    if(batch)messages.push({role:'user',content:batch.map(function(m){
+      var quote=m.quote&&m.quote.text?'（引用：'+m.quote.text+'）\n':'';
+      return quote+messagePlainText(m);
+    }).join('\n\n')});
     var last = messages[messages.length - 1];
     if (last && last.role === 'assistant') messages.push({ role: 'user', content: '(继续)' });
     return messages;
@@ -4162,6 +4244,15 @@
     }
     try {
       var history = loadRaw(conversation.id);
+      var batch=options.roleReplyBatch;
+      function batchLive() {
+        if(!batch)return true;
+        var settings=NS.chatSettings(generationCid), limit=replyThreshold(settings.raw.replyTiming);
+        return conversation.type==='role' && !!findCharacter(generationCid) && !settings.blocked && accountIdNow()===generationAccountId &&
+          (options.roleReplyTrigger!=='send' || (limit>0 && batch.length>=limit)) &&
+          sameBatch(loadRaw(generationCid),generationCid,generationAccountId,batch);
+      }
+      if(batch && !batchLive())throw Error('BATCH_CHANGED');
       // Another tab or a cloud delivery can supersede a queued continuation.
       if (options.continuationMid && history.at(-1)?.mid !== options.continuationMid) return null;
       var regenTarget = null;
@@ -4185,6 +4276,10 @@
         });
       }
       promptHistory = promptHistory.filter(onlineStorySource);
+      if(batch){
+        var askedIds=new Set(batch.map(function(m){return m.mid;}));
+        promptHistory=promptHistory.filter(function(m){return !isBatchRow(m,generationCid,generationAccountId)||askedIds.has(m.mid);});
+      }
       var takeout=global.MaoTakeoutRequest;
       var meal=takeout && !regenTarget && conversation.type==='role' && !options.autoChat && !options.retryMid &&
         !options.text && !options.pokeMid && takeout.target(options.mealMid?history.find(m=>m.mid===options.mealMid):history.at(-1),generationCid);
@@ -4262,7 +4357,7 @@
             : '当前发言者应当与上一位发言者不同。如果话题已经自然结束、没有值得补充的内容，请只输出隐藏标记 [群聊结束]，不必硬聊。') +
           '禁止把“继续”当成用户实际说的话。';
       }
-      var lastHistoryMessage = history[history.length - 1];
+      var lastHistoryMessage = batch ? batch[batch.length-1] : history[history.length - 1];
       var actionSource = !meal && !regenTarget && lastHistoryMessage && lastHistoryMessage.role === 'user' && lastHistoryMessage.type!=='poke' ? lastHistoryMessage : null;
       if (!actionSource && !regenTarget && group && options.groupFollowup === true) {
         // 群自主接话角色可主动发虚拟群红包：沿用最近真实用户消息作为会话归属，
@@ -4400,7 +4495,7 @@
           '。依据角色人设和关系，自主决定是否从你自己的虚拟钱包代付，允许婉拒。本轮仅输出以下一种严格 JSON，拒绝时把 accept 改为 decline。不要输出心声、贴纸、解释或其他动作，不得修改金额或目标。'+
           JSON.stringify({type:'takeout_payment',targetMid:meal.mid,decision:'accept'});
       }
-      var apiMessages = buildApiMessages(promptHistory, context.system, speaker);
+      var apiMessages = buildApiMessages(promptHistory, context.system, speaker, batch);
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
       var fields = requestFields(config.model, config, generationCid);
@@ -4414,10 +4509,11 @@
       var beforeSend = diagnostic && typeof diagnostic.isEnabled === 'function' &&
         typeof diagnostic.beforeSend === 'function' && diagnostic.isEnabled()
         ? function (messages) { return diagnostic.beforeSend(messages); } : null;
-      var privacyVerify = privacy || options.pokeMid ? function () {
+      var privacyVerify = privacy || options.pokeMid || batch ? function () {
+        if(batch && !batchLive())throw Error('BATCH_CHANGED');
         if (privacy) privacy.verify();
         // The diagnostic/asset preparation may await before the network call.
-        if(options.pokeMid && !visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope))throw Error('POKE_NO_LONGER_ACTIVE');
+        if(options.pokeMid && !visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope, true))throw Error('POKE_NO_LONGER_ACTIVE');
       } : null;
       var service = global.MAOMAOChatService;
       var send = fields.stream ? service.sendTurnStream : service.sendTurn;
@@ -4456,6 +4552,7 @@
           paint(conversation, generationAccountId, shown, speakerName);
         }
       });
+      if(batch && !batchLive()){clearPaint(conversation,false);throw Error('BATCH_CHANGED');}
       // 账号已切换：旧账号响应不得写入当前（可能已隔离的）存储，也不按生成失败标记。
       if (!generationOwnerActive(conversation, generationAccountId) &&
           accountIdNow() && generationAccountId &&
@@ -4470,7 +4567,7 @@
       var streamResult = result.streamResult || {};
       var rawFullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
       if (global.ChatHeartPolicy && global.ChatHeartPolicy.removeReasoning) rawFullText = global.ChatHeartPolicy.removeReasoning(rawFullText);
-      if (options.pokeMid && (!visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope) ||
+      if (options.pokeMid && (!visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope, true) ||
           !rawFullText || rawFullText.includes('[略过互动]') || extractActionWires(rawFullText).actions.length)) {
         clearPaint(conversation,false);return null;
       }
@@ -5044,7 +5141,10 @@
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
       } else {
-        if (transactional) {
+        if (batch) {
+          if(!streamResult.ok)throw Error('GENERATION_FAILED');
+          await commitBatch(generationCid,generationAccountId,history,replies,batch,transactional);
+        } else if (transactional) {
           var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies, true);
@@ -5185,13 +5285,13 @@
     pendingRoleAutoChat = null;
   }
   NS.cancelPendingAutoChat = cancelPendingRoleAutoChat;
-  function visibleRoleAutoChat(conversation, account, scope) {
+  function visibleRoleAutoChat(conversation, account, scope, userPoke) {
     var state = global.__MAO_V21_R21_STATE__;
     if (current !== conversation || !current || current.type !== 'role' || accountIdNow() !== account ||
         global.__MAO_ACCOUNT_SCOPE__ !== scope || (scope && scope.ready !== true) ||
         (global.document && global.document.hidden) || (state && state.page !== 'chat')) return false;
     var settings = NS.chatSettings(conversation.id);
-    return settings.autoChat === true && !settings.blocked;
+    return settings.autoChat === true && !settings.blocked && (userPoke===true || replyThreshold(settings.raw.replyTiming)===1);
   }
   // Tab-session budget, also honored after reload. Keep only recent IDs and
   // timestamps, never dialogue. No reliable storage/consent means no extra turn.
@@ -5211,13 +5311,13 @@
     if(pokeMid && !foregroundPokeBudget(account,String(conversation.id),false))return;
     cancelPendingRoleAutoChat();
     var scope = global.__MAO_ACCOUNT_SCOPE__;
-    if (!visibleRoleAutoChat(conversation, account, scope)) return;
+    if (!visibleRoleAutoChat(conversation, account, scope, !!pokeMid)) return;
     var pending = {id:String(conversation.id),timer:0};
     pendingRoleAutoChat = pending;
     pending.timer = global.setTimeout(function () {
       if (pendingRoleAutoChat !== pending) return;
       pendingRoleAutoChat = null;
-      if (token !== groupChainToken || !visibleRoleAutoChat(conversation, account, scope) || isConversationBusy(pending.id)) return;
+      if (token !== groupChainToken || !visibleRoleAutoChat(conversation, account, scope, !!pokeMid) || isConversationBusy(pending.id)) return;
       if (pokeMid) {
         if (!account || !scope || scope.ready!==true || String(scope.accountId)!==account || !aiConfig().apiKey) return;
         var rows=loadRaw(pending.id),last=rows[rows.length-1];
@@ -5232,7 +5332,7 @@
     global.addEventListener('pagehide', function(){cancelPendingRoleAutoChat();});
     global.addEventListener('mao:chat-setting-change', function(event){
       var d=event && event.detail;
-      if (d && d.key==='autoChat' && d.value!==true) cancelPendingRoleAutoChat(d.id);
+      if (d && (d.key==='autoChat' && d.value!==true || d.key==='replyTiming')) cancelPendingRoleAutoChat(d.id);
     });
     global.addEventListener('storage', function(event){
       if (pendingRoleAutoChat && event.key && String(event.key).endsWith('v21_chat_settings_'+pendingRoleAutoChat.id) &&
@@ -5442,7 +5542,11 @@
     text = String(text || '').trim();
     var conversation = current, account = accountIdNow();
     var conversationId = String(conversation.id);
-    if (!text || isConversationBusy(conversationId)) {
+    // The default SEND path needs only the single canonical preference, not an extra full chat/settings hydration.
+    var timing=conversation.type==='role'?readJSON('v21_chat_settings_'+conversationId,{})?.replyTiming:null;
+    var deferred=!!(timing && (replyThreshold(timing)!==1 || pendingBatch(conversationId,account).length) &&
+      ordinaryBatchText(conversation,text) && !NS.chatSettings(conversationId).blocked);
+    if (!text || (isConversationBusy(conversationId) && !deferred)) {
       return { ok: false, code: isConversationBusy(conversationId) ? 'BUSY' : 'EMPTY' };
     }
     cancelPendingRoleAutoChat();
@@ -5459,6 +5563,11 @@
       userMaskId: senderIdentity.maskId || '',
       time: Date.now()
     };
+    if(deferred){
+      var queueScope=global.__MAO_ACCOUNT_SCOPE__;
+      if(!account || !queueScope?.ready || queueScope.accountId!==account)return {ok:false,code:'ACCOUNT_CHANGED'};
+      userMessage.replyBatchV1={role:conversationId,account:account};
+    }
     if (quote && quote.mid) {
       userMessage.quote = {
         mid: quote.mid,
@@ -5483,6 +5592,7 @@
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
     }
 
+    if(deferred)return requestRoleBatch(conversation,account,userMessage.mid,'send');
     if (conversation.type === 'role' && !userMessage.quote && freshRoleMusicRequest(text)) {
       try {
         return {ok:true,persisted:true,reply:await respondWithLocalRoleMusic(conversation,account,userMessage)};
@@ -5557,6 +5667,7 @@
       return message && message.role === 'user' && String(message.mid) === String(mid);
     });
     if (!target) return { ok: false, code: 'RETRY_TARGET_NOT_FOUND' };
+    if(current.type==='role' && isBatchRow(target,conversationId,accountIdNow()))return requestRoleBatch(current,accountIdNow(),target.mid,'retry');
     var localCall = explicitRoleCall(current, target.text);
     if (localCall) {
       try {
@@ -6363,6 +6474,10 @@
 
   NS.generate = async function () {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    if(current.type==='role'){
+      var account=accountIdNow(), batch=pendingBatch(String(current.id),account);
+      if(batch.length)return requestRoleBatch(current,account,batch[batch.length-1].mid,'manual');
+    }
     if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY' };
     try {
       var reply = await runGeneration({ text: '' });

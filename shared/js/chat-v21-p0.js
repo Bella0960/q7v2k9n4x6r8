@@ -994,7 +994,8 @@
     };
     window.v21R4Pick = function (id, key, title, options) {
       var saved = r4SettingsRaw(id);
-      var current = saved[key];
+      if(key==='replyTiming' && !currentRoleSettingOwner(id))return;
+      var current = saved[key] || (key==='replyTiming'?'每条回复':undefined);
       var html = '<div class="sysheader"><span>CHAT SETTING</span><span>SELECT</span></div>' +
         '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">' + esc(title) + '</p>';
       (options || []).forEach(function (option, i) {
@@ -1063,6 +1064,12 @@
     }
     window.v21R4Set = function (id, key, value) {
       if (key === 'contextCount' || key === 'memorySummary') return saveRolePromptLimit(id, key, value);
+      if(key==='replyTiming'){
+        if(!currentRoleSettingOwner(id) || ['手动续写','每条回复','累计 2 条','累计 3 条','累计 4 条','累计 5 条'].indexOf(value)<0)return;
+        var raw=r4SettingsRaw(id);raw.replyTiming=value;
+        if(!writeJSON(settingStorageKey(id),raw)){toast('设置保存失败');return;}
+        closeOverlay();rerenderChatSettings();r4EmitChange(id,key,value);return;
+      }
       if(key==='timeAwareness'){
         if(!currentRoleSettingOwner(id) || !window.MaoChatTimeSettings) return;
         var config=window.MaoChatTimeSettings.read(id);
@@ -1368,7 +1375,8 @@
         pk('stickerScope', '角色表情', '06', '挂载表情包', ['角色表情', '全部表情']) +
         pk('bubbleMode', '自动', '07', '回复气泡模式', ['自动', '单条', '连续多条']) +
         pk('soundMode', '跟随全局默认', '08', '消息音效', ['跟随全局默认', '静音']) +
-        tg('roleThoughtDisplay', false, '09', '角色思考'));
+        tg('roleThoughtDisplay', false, '09', '角色思考') +
+        pk('replyTiming', '每条回复', '10', '回复时机', ['每条回复','手动续写','累计 2 条','累计 3 条','累计 4 条','累计 5 条']));
       var f03 = folderHtml('03', '归档', 'ARCHIVE',
         rowHtml('01', '查找聊天记录', '[ SEARCH ]', "go('search')") +
         rowHtml('02', '聊天背景', '[ VIEW ]', "go('wallpaper')") +

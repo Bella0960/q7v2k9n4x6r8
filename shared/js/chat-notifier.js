@@ -712,7 +712,7 @@
     function proactiveRoleAllowed(id) {
         if (safeGet('chat_proactive_contact_' + id) !== 'true') return false;
         var settings = safeJsonParse(safeGet('v21_chat_settings_' + id));
-        return !(settings && settings.blocked === true) && !getBlockedIds().includes(String(id));
+        return !(settings && (settings.replyTiming==='手动续写' || /^累计 [2-5] 条$/.test(settings.replyTiming))) && !(settings && settings.blocked === true) && !getBlockedIds().includes(String(id));
     }
 
     function chooseProactiveCandidate(now) {
@@ -1095,7 +1095,7 @@
         if(scope==='private') {
             var role=readCharacters().find(function(v){return v&&String(v.id)===String(id);});
             var canonical=safeJsonParse(safeGet('v21_chat_settings_'+id));
-            return !!role && !(canonical&&canonical.blocked===true) &&
+            return !!role && !(canonical && (canonical.replyTiming==='手动续写' || /^累计 [2-5] 条$/.test(canonical.replyTiming))) && !(canonical&&canonical.blocked===true) &&
                 (canonical && typeof canonical.followUp==='boolean' ? canonical.followUp : safeGet('chat_followup_enabled_'+id)==='true');
         }
         var group=readGroups().find(function(v){return v&&String(v.id)===String(id);});
