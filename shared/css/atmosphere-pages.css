@@ -41,9 +41,6 @@
  color:var(--at-ink);background:var(--at-wash);
  border-color:var(--at-line);
 }
-.phone-mockup[data-chat-theme-preset="atmosphere"] .at-filter-tab:active{
- transform:scale(.96);
-}
 .phone-mockup[data-chat-theme-preset="atmosphere"] .at-filter-empty{
  margin:20px 0 0;padding:17px 0;text-align:center;
  font-size:11px;letter-spacing:.015em;color:var(--at-muted);
@@ -82,9 +79,6 @@
  min-height:63px!important;align-items:center!important;
  gap:11px!important;padding:11px 4px!important;
  transition:background .2s ease,transform .22s cubic-bezier(.18,.82,.2,1)!important;
-}
-.phone-mockup[data-chat-theme-preset="atmosphere"][data-at-surface="chats"] .chat-slim-card:active{
- transform:translateX(2px) scale(.992)!important;
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"][data-at-surface="chats"] .chat-title-row{
  display:flex!important;align-items:baseline!important;justify-content:space-between!important;
@@ -300,7 +294,7 @@
  transition:background .22s ease,transform .22s cubic-bezier(.18,.82,.2,1);
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"][data-at-surface="profile"] .menu-row:active{
- background:var(--at-wash)!important;transform:translateX(3px) scale(.99);
+ background:var(--at-wash)!important;
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"][data-at-surface="profile"] .menu-icon{
  width:31px!important;height:31px!important;display:grid!important;place-items:center!important;
@@ -377,9 +371,6 @@
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"]:is([data-at-surface="chats"],[data-at-surface="moments"],[data-at-surface="profile"]) .floating-nav .nav-tab.active .nav-ico{
  background:var(--at-wash)!important;
-}
-.phone-mockup[data-chat-theme-preset="atmosphere"]:is([data-at-surface="chats"],[data-at-surface="moments"],[data-at-surface="profile"]) .floating-nav .nav-tab:active .nav-ico{
- transform:translateY(-2px) scale(.94)!important;
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"]:is([data-at-surface="chats"],[data-at-surface="moments"],[data-at-surface="profile"]) .floating-nav .nav-ico svg{
  display:block!important;width:17px!important;height:17px!important;
@@ -522,9 +513,6 @@
 .phone-mockup[data-chat-theme-preset="atmosphere"][data-at-surface="chats"] #playToggleBtn svg{
  display:block;width:19px!important;height:19px!important;stroke-width:1.55!important;
  stroke:currentColor!important;fill:none!important;margin:auto!important;
-}
-.phone-mockup[data-chat-theme-preset="atmosphere"][data-at-surface="chats"] #playToggleBtn:active{
- transform:scale(.93);
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"][data-at-surface="chats"] #playToggleBtn:focus-visible{
  outline:1px solid var(--at-ink)!important;outline-offset:3px;

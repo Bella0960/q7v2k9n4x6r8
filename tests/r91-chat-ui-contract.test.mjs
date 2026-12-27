@@ -159,7 +159,7 @@ test('desktop postcard and polaroid keep existing photos, default grey only when
 test('slow tab navigation never hides the whole document', () => {
   const nativeFeel = read('shared/js/native-feel.js');
   const moments = read('chat/moments/moments.html');
-  assert.match(nativeFeel, /html\.nf-hide \{ opacity: 0\.94/);
+  assert.doesNotMatch(nativeFeel, /html\.nf-hide\s*\{/);
   assert.doesNotMatch(moments, /html\.nf-boot,\s*html\.nf-hide\s*\{\s*opacity:\s*0\s*!important/);
 });
 

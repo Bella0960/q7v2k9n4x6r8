@@ -5708,7 +5708,7 @@ window.__dateRoleSnow = (function(){
     drawer.inert = !on; drawer.setAttribute('aria-hidden', String(!on));
     if (scrim) { scrim.inert = !on; scrim.tabIndex = on ? 0 : -1; }
     if (on) {
-      lightDateHaptic();paintSnowToggle();
+      paintSnowToggle();
       var input = $('dateInput'), close = $('closeDrawer');
       if (input) input.blur();
       if (close) {
@@ -5803,9 +5803,6 @@ window.__dateRoleSnow = (function(){
     if (e.altKey && e.key === 'ArrowRight' && !opened) setDrawer(true);
   });
   window.__dateSetDrawer = setDrawer;
-  // 触觉反馈：轻触振动开关实际生效（仅真实用户手势且设备支持时）。
-  function lightDateHaptic(){if(!S.haptic||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||typeof navigator.vibrate!=='function')return;try{navigator.vibrate(8);}catch(_){}}
-  document.addEventListener('click',function(e){var b=e.target.closest?.('#replyOptionsBtn,#refreshReplyOptions,.reply-suggestion-card,#dateSend');if(!b||!e.isTrusted||b.disabled||b.id==='dateSend'&&!$('dateInput')?.value.trim())return;lightDateHaptic();},true);
   applyScene(); renderAll(); syncV5ChoicesFromBridge();
 })();
 </script>

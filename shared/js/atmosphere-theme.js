@@ -107,12 +107,10 @@
  }
  function refresh(){
   if(!shell)return;
-  var transition=document.getElementById('atPageTransitions');
   syncHeaderIcons(active());
   if(active()){
    mount();syncTone();
-   if(!transition){transition=el('style');transition.id='atPageTransitions';transition.textContent='@view-transition{navigation:auto} ::view-transition-old(root),::view-transition-new(root){animation-duration:.24s;animation-timing-function:cubic-bezier(.22,.7,.16,1)} @media(prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}';document.head.append(transition);}
-  }else{close(false);shell.removeAttribute('data-at-tone');if(transition)transition.remove();}
+  }else{close(false);shell.removeAttribute('data-at-tone');}
  }
  function init(){shell=document.querySelector('.phone-mockup');if(!shell)return;observer=new MutationObserver(refresh);observer.observe(shell,{attributes:true,attributeFilter:['data-chat-theme-preset']});refresh();}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

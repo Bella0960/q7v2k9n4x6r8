@@ -315,7 +315,6 @@ button { color: inherit; font: inherit; }
   position: relative;
   transition: transform 0.15s ease;
 }
-.img-card:active { transform: scale(0.98); }
 .img-card .img-placeholder {
   font-size: 0.688rem;
   color: #B0B0B5;
@@ -414,13 +413,6 @@ button { color: inherit; font: inherit; }
   border-radius: 14px !important;
   cursor: pointer;
   user-select: none;
-  transition: transform .15s ease;
-}
-.widget-card:hover {
-  transform: translateY(-1px);
-}
-.widget-card:active {
-  transform: scale(0.98);
 }
 
 .widget-kaomoji {
@@ -453,11 +445,6 @@ button { color: inherit; font: inherit; }
   border: 0;
   background: transparent !important;
   cursor: pointer;
-  transition: transform .2s ease;
-}
-.app-card:hover, .app-card:focus-visible {
-  transform: translateY(-2px);
-  outline: none;
 }
 
 /* 图标容器：54px x 54px，圆角 20px，纯白底 + 发丝边 + 双层精细阴影 */
@@ -545,10 +532,6 @@ button { color: inherit; font: inherit; }
   flex-shrink: 0;
 }
 
-.dock-bar .dock-item:active,
-.dock-bar .app-tile:active {
-  transform: scale(0.92);
-}
 
 .dock-bar .app-name {
   display: none !important;
@@ -806,7 +789,7 @@ button { color: inherit; font: inherit; }
   transition: transform 0.12s ease, background 0.12s ease;
 }
 .edit-done-btn:active {
-  transform: scale(0.95);
+
   background: #333333;
 }
 
@@ -887,7 +870,7 @@ button { color: inherit; font: inherit; }
   position: fixed !important;
   z-index: 999999 !important;
   pointer-events: none !important;
-  transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) translate(-50%, -50%) scale(1.1) !important;
+  transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) translate(-50%, -50%) !important;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28) !important;
   opacity: 0.92 !important;
   margin: 0 !important;
@@ -1416,7 +1399,6 @@ button { color: inherit; font: inherit; }
   flex-shrink: 0;
   transition: transform 0.15s;
 }
-.ds-music .ms-btn:active { transform: scale(0.9); }
 .ds-music .ms-btn svg { width: 12px; height: 12px; fill: #fff; }
 .ds-music .ms-track {
   flex: 1;
@@ -1522,9 +1504,6 @@ button { color: inherit; font: inherit; }
 .clock-palette .palette-dot[aria-pressed="true"] {
   outline: 2px solid #111;
   outline-offset: 2px;
-}
-.clock-palette .palette-dot:hover {
-  transform: scale(1.08);
 }
 .clock-palette-actions {
   display: flex;
@@ -1969,8 +1948,8 @@ html[data-wallpaper-tone="dark"] body.maomao-home .gesture-bar {
 
 /* Dock shortcuts gently reflow when the navigation bar is folded into or restored from the desktop. */
 @keyframes maomaoDockReflowIn {
-  from { opacity: 0.35; transform: translateY(-5px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0.35; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .dock-reflow-enter {
   animation: maomaoDockReflowIn 0.28s cubic-bezier(0.2, 0.75, 0.25, 1) both;

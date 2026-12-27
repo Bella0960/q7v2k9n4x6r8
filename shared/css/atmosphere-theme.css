@@ -12,7 +12,6 @@
 [data-chat-theme-preset="atmosphere"] .status-bar{color:var(--at-ink)!important;background:transparent!important;}
 [data-chat-theme-preset="atmosphere"] :is(button,a,[role="button"]){-webkit-tap-highlight-color:transparent;}
 [data-chat-theme-preset="atmosphere"] :is(button,a,[role="button"]):focus-visible{outline:1px solid var(--at-ink);outline-offset:3px;}
-[data-chat-theme-preset="atmosphere"] :is(.at-icon,.nav-circle-btn,.chat-theme-action):active{transform:scale(.93);}
 [data-chat-theme-preset="atmosphere"] :is(.main-stage,.chat-header,.chat-stage,.input-dock,.floating-nav){transition:transform .28s var(--at-ease);}
 /* List: one compact profile, then closely related name/preview pairs. */
 .phone-mockup[data-chat-theme-preset="atmosphere"] .main-stage{padding:0 18px 90px!important;background:transparent!important;}
@@ -175,9 +174,6 @@
  width:35px;height:35px;background:var(--at-wash);border:1px solid var(--at-line);
  border-radius:50%;backdrop-filter:blur(6px);
 }
-[data-chat-theme-preset="atmosphere"] .at-quick-tone:active{
- transform:scale(.88);
-}
 [data-chat-theme-preset="atmosphere"] .white-profile-stage{
  grid-template-columns:46px minmax(0,1fr);column-gap:12px;padding-top:8px!important;
 }
@@ -284,9 +280,6 @@
 [data-chat-theme-preset="atmosphere"] .at-music-link small{
  font-size:8px;letter-spacing:.07em;opacity:.58;white-space:nowrap;
 }
-[data-chat-theme-preset="atmosphere"] .at-music-link:active{
- transform:scale(.985);
-}
 [data-chat-theme-preset="atmosphere"] .at-tone{
  min-height:44px;border:1px solid var(--at-line)!important;
  border-radius:2px!important;padding:10px 12px!important;
@@ -329,7 +322,7 @@
  font-size:9px;line-height:1.2;letter-spacing:.015em;text-align:center;
 }
 [data-chat-theme-preset="atmosphere"] .at-quick-grid .at-quick-route:active{
- transform:scale(.91);background:var(--at-panel);
+ background:var(--at-panel);
 }
 [data-chat-theme-preset="atmosphere"][data-at-open] .at-quick-grid .at-quick-route{
  animation:at-quick-enter .36s var(--at-ease) both;
@@ -388,7 +381,7 @@
  font-size:9px;line-height:1.1;letter-spacing:.035em;white-space:nowrap;
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"] .at-rail-action:active{
- background:var(--at-wash);transform:scale(.91);color:var(--at-ink);
+ background:var(--at-wash);color:var(--at-ink);
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"] .at-rail-action:disabled{
  opacity:.35;cursor:not-allowed;
@@ -425,9 +418,6 @@
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"] form#chat-form .send-icon-btn .imessage-send-svg{
  display:block!important;width:15px!important;height:15px!important;
-}
-.phone-mockup[data-chat-theme-preset="atmosphere"] form#chat-form .send-icon-btn:not(:disabled):active{
- transform:scale(.89);
 }
 /* The original action panel becomes a low two-dimensional shelf rather
    than a floating side menu, while retaining every native feature button. */
@@ -473,7 +463,7 @@
  transition:background .18s ease,transform .2s var(--at-ease)!important;
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"] .plus-grid .plus-item:active{
- background:var(--at-panel)!important;transform:scale(.93)!important;
+ background:var(--at-panel)!important;
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"] .plus-grid .plus-item[style*="display: none"]{
  display:none!important;
@@ -668,7 +658,6 @@
 .phone-mockup[data-chat-theme-preset="atmosphere"] .at-feature-filter[aria-selected="true"]{
  color:var(--at-ink);background:var(--at-panel);border-color:transparent;
 }
-.phone-mockup[data-chat-theme-preset="atmosphere"] .at-feature-filter:active{transform:scale(.96);}
 .phone-mockup[data-chat-theme-preset="atmosphere"] .plus-panel-overlay[data-at-filter="quick"] .plus-grid .plus-item:not([data-at-preferred]){
  display:none!important;
 }
@@ -759,7 +748,7 @@
  border-color:var(--at-ink)!important;
 }
 .phone-mockup[data-chat-theme-preset="atmosphere"] .sticker-panel-item:active{
- transform:scale(.955)!important;background:var(--at-panel)!important;
+ background:var(--at-panel)!important;
 }
 @media(hover:hover){
  .phone-mockup[data-chat-theme-preset="atmosphere"] .sticker-panel-item:hover{

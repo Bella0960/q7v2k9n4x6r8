@@ -86,7 +86,6 @@
     <script src="shared/js/appearance-runtime.js"></script>
     <script src="shared/js/wallpaper-store.js?v=20261026v2"></script>
 <script src="shared/js/native-feel.js?v=20261118statusbar1"></script>
-<script src="shared/js/haptics.js"></script>
     <link rel="stylesheet" href="shared/css/color-mode.css">
     <link rel="stylesheet" href="desktop/css/styles.css?v=20261124-motion1">
     <link rel="stylesheet" href="shared/css/custom-desktop-widgets.css">
@@ -822,12 +821,6 @@
       var editModeIndicator = document.getElementById('editModeIndicator');
       var editDoneBtn = document.getElementById('editDoneBtn');
 
-      // 震动反馈兼容
-      function vibrate(ms) {
-        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          try { navigator.vibrate(ms); } catch (e) {}
-        }
-      }
 
       // ===== 布局数据：统一网格，每一页都可混放应用和挂件 =====
       // v14 default home: full-width clock; four app icons + duo avatars; photo wall + four app icons.
@@ -1427,7 +1420,6 @@
         editing = true;
         document.body.classList.add('home-editing');
         if (editModeIndicator) editModeIndicator.style.display = 'flex';
-        vibrate(25);
       }
 
       function exitEdit() {
@@ -1651,7 +1643,6 @@
         document.body.appendChild(dragClone);
         startDragGeometry();
 
-        vibrate(18);
       }
 
       // A stable slot does not require measuring every tile on every frame.
@@ -1873,7 +1864,6 @@
           if (!grid) { clearDragEdgeIntent(); return; }
           goToPage(targetIdx);
           placeDragPlaceholder(grid, null);
-          vibrate(15);
           lockDragEdge();
         }, 320);
       }
@@ -2059,7 +2049,6 @@
             setElementAsDesktop(dragEl);
           }
 
-          vibrate(22);
         }
 
         if (dragClone) {
@@ -2458,8 +2447,6 @@
           if (isDragging) return;
           var cur = getCurrentPageFromScroll();
           if (cur !== activePageIndex) {
-            if (!editing && Date.now() - lastTouchSwipeAt < 1200 &&
-                window.MAOMAOHaptics) window.MAOMAOHaptics.trigger('swipe');
             activePageIndex = cur;
             var dots = document.querySelectorAll('.page-dots .dot');
             dots.forEach(function (d, i) {

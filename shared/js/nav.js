@@ -320,12 +320,6 @@
         '/* 选中态：图标轻微浮起放大 + 文字加粗变黑 */',
         '.nav-tab.active { color: #111111; font-weight: 700; }',
         '.nav-tab.active .nav-ico { background: rgba(0, 0, 0, 0.06); transform: translateY(-1px) scale(1.06); }',
-        '/* 点按态：必须写在 .active 之后（两者优先级相同，靠书写顺序覆盖）。按下快速响应、不带过冲 */',
-        '.nav-tab:active .nav-ico,',
-        '.nav-tab.is-pressing .nav-ico {',
-        '    transform: translateY(-5px) scale(1.12);',
-        '    transition: transform 110ms ease-out, background 0.2s ease;',
-        '}',
         '.nav-badge {',
         '    position: absolute;',
         '    top: 2px;',
@@ -364,23 +358,6 @@
         document.body.insertAdjacentHTML('beforeend', navHTML);
     }
 
-    // 手机端触摸反馈：iOS 下 :active 可能延迟重绘，用类名保证按下立刻弹起
-    var navEl = document.querySelector('.floating-nav');
-    if (navEl) {
-        var clearPress = function () {
-            var pressed = navEl.querySelectorAll('.is-pressing');
-            for (var i = 0; i < pressed.length; i++) pressed[i].classList.remove('is-pressing');
-        };
-        navEl.addEventListener('touchstart', function (e) {
-            var tab = (e.target && e.target.closest) ? e.target.closest('.nav-tab') : null;
-            if (!tab) return;
-            clearPress(); // 防止多指同时按下时残留
-            tab.classList.add('is-pressing');
-        }, { passive: true });
-        // 监听在 document 上：手指滑出 Dock 后松开也能复位
-        document.addEventListener('touchend', clearPress, { passive: true });
-        document.addEventListener('touchcancel', clearPress, { passive: true });
-    }
 
     }
 

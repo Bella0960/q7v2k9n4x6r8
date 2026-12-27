@@ -135,12 +135,12 @@
 
   /* 现场未发现的热点呼吸 */
   '.imm-hot{animation:immPulse 2s ease-in-out infinite;transition:transform .15s,background .2s;}' +
-  '.imm-hot:active{transform:scale(.88);}' +
+  '.imm-hot:active{}' +
   '.imm-hot.found{animation:none;}' +
 
   /* 所有按钮按下去 */
   '.imm-root button{transition:transform .12s,opacity .15s;}' +
-  '.imm-root button:active{transform:scale(.97);opacity:.85;}' +
+  '.imm-root button:active{opacity:.85;}' +
 
   /* 对话气泡滑入 */
   '.imm-bubble{animation:immFadeUp .35s ease-out both;}' +

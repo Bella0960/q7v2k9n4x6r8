@@ -394,9 +394,6 @@
             padding: 0;
             transition: transform 0.15s ease;
         }
-        .send-icon-btn:active {
-            transform: scale(0.92);
-        }
         .send-icon-btn.disabled {
             opacity: 1;
         }
@@ -915,7 +912,7 @@
             color: inherit;
         }
         .plus-item:active {
-            transform: scale(0.92);
+
             background: rgba(255, 255, 255, 0.3);
         }
         .plus-icon-circle {
@@ -1011,7 +1008,7 @@
             transition: transform 0.15s ease, opacity 0.15s ease;
         }
         .pay-confirm-btn:active {
-            transform: scale(0.97);
+
             opacity: 0.9;
         }
 
@@ -1189,7 +1186,7 @@
             padding: 22px 18px 0;
             animation: giftFloat 3s ease-in-out infinite;
         }
-        .gift-card:active { transform: scale(0.97); animation: none; }
+        .gift-card:active {  animation: none; }
         @keyframes giftFloat {
             0%, 100% { transform: translateY(0); box-shadow: 0 6px 18px rgba(180,140,140,.2); }
             50% { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(180,140,140,.25); }
@@ -1291,7 +1288,6 @@
             box-sizing: border-box;
             transition: transform 0.15s ease;
         }
-        .pay-card:active { transform: scale(0.97); }
         /* 左侧图标：统一 16x16 极细线条 */
         .pay-card svg.pay-ico {
             flex-shrink: 0;
@@ -1412,7 +1408,7 @@
             transition: transform 0.15s ease, opacity 0.15s ease;
         }
         .pay-result-btn:active {
-            transform: scale(0.97);
+
             opacity: 0.9;
         }
 
@@ -1494,7 +1490,7 @@
             opacity: .92;
         }
         .send-icon-btn svg { width: 17px; height: 17px; }
-        .send-icon-btn:active { transform: scale(.92); opacity: .6; }
+        .send-icon-btn:active {  opacity: .6; }
         .plus-action-btn {
             width: 30px;
             height: 30px;
@@ -1520,7 +1516,7 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.05);
         }
         .plus-item { transition: transform .18s ease, opacity .18s ease; }
-        .plus-item:active { transform: scale(.96); background: rgba(255,255,255,0.3); }
+        .plus-item:active {  background: rgba(255,255,255,0.3); }
 
         /* ===== 页面整体收束：iMessage 全透明磨砂玻璃风格 ===== */
         body { background: #E8E8ED; }
@@ -1687,7 +1683,6 @@
             box-shadow: 0 2px 8px rgba(20,20,30,.04);
             cursor: pointer;
         }
-        .plus-panel-close:active { transform: scale(.92); }
         .plus-grid {
             display: grid;
             grid-template-columns: repeat(3, minmax(0,1fr));
@@ -1713,7 +1708,7 @@
             -webkit-tap-highlight-color: transparent;
         }
         .plus-item:active {
-            transform: scale(.95);
+
             background: rgba(255,255,255,.5);
             border-color: rgba(255,255,255,.6);
         }
@@ -1817,7 +1812,7 @@
 .plus-item:active {
   background:rgba(255,255,255,.35) !important;
   border-color:rgba(255,255,255,.3) !important;
-  transform:scale(.96) !important;
+
 }
 .plus-icon-circle {
   width:29px !important;height:29px !important;
@@ -9798,12 +9793,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (!row || !bubbleId) return;
             pressTimer = setTimeout(function () {
                 pressTimer = null;
-                var hapticsOn = true;
-                try {
-                    hapticsOn = window.MAOMAOHaptics && typeof window.MAOMAOHaptics.isEnabled === 'function'
-                        ? window.MAOMAOHaptics.isEnabled() : true;
-                } catch (err) { hapticsOn = true; }
-                if (hapticsOn && navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
                 applyLongPressDefault(bubbleId);
             }, 500);
         });
@@ -11894,7 +11883,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 .phone-mockup[data-chat-theme-preset="imessage"] .input-capsule .voice-input-btn { order:2 !important;margin-left:auto !important;flex:0 0 27px !important;width:27px !important;min-width:27px !important;color:#555 !important; }
 .phone-mockup[data-chat-theme-preset="imessage"] .input-dock:has(.send-icon-btn.disabled) .send-icon-btn { display:none !important; }
 .phone-mockup[data-chat-theme-preset="imessage"] .input-dock:has(.send-icon-btn:not(.disabled)) .voice-input-btn { display:none !important; }
-.voice-input-btn:active { transform:scale(.94);background:rgba(0,0,0,.055); }
+.voice-input-btn:active { background:rgba(0,0,0,.055); }
 .input-capsule .real-input { flex:1 1 auto !important;min-width:0 !important;width:0 !important; }
 </style>
 

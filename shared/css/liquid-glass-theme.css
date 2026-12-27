@@ -121,7 +121,7 @@ html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .d
   }
 html[data-theme="liquid-glass"] body.maomao-home .app-card:active .app-icon,
 html[data-theme="liquid-glass"] body.maomao-home .dock-item:active .app-icon {
-  transform: scale(.955);
+
   box-shadow: 0 2px 8px rgba(22,22,28,.08), inset 0 1px 0 rgba(255,255,255,.98) !important;
 }
 
@@ -325,7 +325,7 @@ html[data-theme="liquid-glass"][data-wallpaper-tone="dark"] body.maomao-home .ds
   backdrop-filter: blur(20px) saturate(1.4);
 }
 .lg-mode-weather-clear svg { filter: drop-shadow(0 1px 2px rgba(60,60,70,.12)); }
-.lg-style-option:active .lg-mode-weather { transform: scale(.96); }
+.lg-style-option:active .lg-mode-weather {  }
 
 /* Horizontal spectrum and tint-strength bars, like the native customization panel. */
 .lg-spectrum-row { position: relative; margin: 0 0 22px; }
@@ -849,7 +849,7 @@ html:is([data-theme="liquid-glass"],[data-theme="classic"][data-mao-icon-size-cu
 .lg-size-preview-small { transform: scale(.66); }
 .lg-size-preview-medium { transform: scale(.82); }
 .lg-size-preview-large { transform: scale(1); }
-.lg-size-option:active { transform: scale(.97); }
+.lg-size-option:active {  }
 
 
 /* Compact helper copy for the two colour sliders. */

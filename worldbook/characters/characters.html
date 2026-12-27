@@ -101,7 +101,6 @@
             flex-shrink: 0;
             transition: transform .2s ease;
         }
-        .btn-header:active { transform: scale(0.95); }
         .btn-header svg { display: block; }
 
         /* 列表视图 */
@@ -138,7 +137,7 @@
         }
         .role-slim-bar:active {
             background: #EEEEF0;
-            transform: scale(0.98);
+
         }
         .role-slim-bar.active-role {
             background: #F0F0F2;
@@ -274,9 +273,6 @@
             user-select: none;
             object-fit: cover;
         }
-        .avatar-bubble-wrapper:active .editor-avatar {
-            transform: scale(0.96);
-        }
         .avatar-badge-btn {
             position: absolute;
             bottom: 0;
@@ -366,7 +362,7 @@
         }
         .btn-save-fixed:active {
             opacity: 0.85;
-            transform: scale(0.98);
+
         }
 
         .btn-header-cancel {
@@ -500,7 +496,6 @@
         .studio-actions { display:grid; grid-template-columns:1fr 1.25fr; gap:10px; }
         .studio-action { min-height:48px; border:1px solid #D2D1CC; border-radius:4px; background:transparent; color:#222; font:inherit; font-size:.85rem; cursor:pointer; }
         .studio-action.primary { background:#222; color:#fff; border-color:#222; }
-        .studio-action:active { transform:scale(.985); }
         .save-status { min-height:18px; font-size:.75rem; color:#777; text-align:center; letter-spacing:.02em; transition:opacity .25s ease; }
         .save-status[data-state="success"] { color:#333; }
         .save-status[data-state="error"] { color:#555; }
@@ -513,7 +508,6 @@
         .recovery-actions { display:flex; flex-direction:column; gap:8px; }
         .recovery-action { min-height:44px; border:1px solid #D6D5D0; background:transparent; color:#222; font:inherit; font-size:.82rem; cursor:pointer; }
         .recovery-action.primary { background:#222; color:#fff; border-color:#222; }
-        .recovery-action:active { transform:scale(.99); }
         @media (prefers-reduced-motion: reduce) { .portrait-studio, .recovery-dialog { animation:none; } }
 
 

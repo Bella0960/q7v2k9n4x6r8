@@ -48,7 +48,7 @@
     flex-shrink: 0;
     transition: transform 0.2s ease, background 0.2s ease;
 }
-#view-font .back-btn:active { transform: scale(0.97); background: #B0B0B5; }
+#view-font .back-btn:active {  background: #B0B0B5; }
 #view-font .back-btn svg { width: 14px; height: 14px; }
 #view-font .topbar-title {
     flex: 1;
@@ -112,7 +112,7 @@
     cursor: pointer;
     transition: opacity 0.15s ease, transform 0.15s ease;
 }
-#view-font .apply-btn:active { opacity: 0.8; transform: scale(0.98); }
+#view-font .apply-btn:active { opacity: 0.8;  }
 #view-font .hint {
     display: none;
     margin-top: 8px;
@@ -233,7 +233,7 @@
     flex-shrink: 0;
     transition: transform 0.2s ease, background 0.2s ease;
 }
-#view-sound .back-btn:active { transform: scale(0.97); background: #B0B0B5; }
+#view-sound .back-btn:active {  background: #B0B0B5; }
 #view-sound .back-btn svg { width: 14px; height: 14px; }
 #view-sound .topbar-title {
     flex: 1; text-align: left;
@@ -276,7 +276,6 @@
     cursor: pointer;
     transition: all 0.15s ease;
 }
-#view-sound .chip:active { transform: scale(0.96); }
 #view-sound .chip.active {
     background: #111111;
     color: #FFFFFF;
@@ -308,7 +307,7 @@
     flex-shrink: 0;
     transition: transform 0.2s ease, background 0.2s ease;
 }
-#view-appearance .icon-btn:active { transform: scale(0.97); background: #B0B0B5; }
+#view-appearance .icon-btn:active {  background: #B0B0B5; }
 #view-appearance .icon-btn svg { width: 14px; height: 14px; }
 #view-appearance .header-title {
     font-size: 24px;
@@ -351,7 +350,6 @@
     transition: transform 0.15s ease;
 }
 #view-appearance .row:last-child { border-bottom: none; }
-#view-appearance .row:active { transform: scale(0.98); }
 #view-appearance .row-icon {
     width: 30px; height: 30px;
     border-radius: 50%;
@@ -385,7 +383,6 @@
     cursor: pointer;
     transition: transform 0.15s ease, border-color 0.2s ease;
 }
-#view-appearance .color-chip:active { transform: scale(0.96); }
 #view-appearance .color-chip.active { border-color: #111111; }
 #view-appearance .color-circle { width: 28px; height: 28px; border-radius: 50%; }
 #view-appearance .color-chip span { font-size: 11px; color: #666; }
@@ -417,7 +414,7 @@
     display: flex; align-items: center; justify-content: center;
     transition: opacity 0.2s ease, transform 0.2s ease;
 }
-#view-appearance .btn:active { transform: scale(0.98); opacity: 0.85; }
+#view-appearance .btn:active {  opacity: 0.85; }
 #view-appearance .btn-primary { background: #111111; color: #fff; }
 #view-appearance .btn-secondary { background: #F4F4F6; color: #666; }
 #view-appearance .toast {
@@ -487,7 +484,6 @@
     cursor: pointer;
     transition: transform 0.1s ease, background-color 0.2s ease;
 }
-.al-circle-btn:active { transform: scale(0.94); }
 .al-circle-btn svg { width: 16px; height: 16px; stroke: #333333; }
 .al-title {
     flex: 1;

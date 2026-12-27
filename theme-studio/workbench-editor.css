@@ -31,7 +31,7 @@ h1{font:400 25px/1.35 var(--serif);letter-spacing:.7px}
 .map-apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}.map-apps i,.map-dock i{height:auto;aspect-ratio:1;background:#c9c9cb;display:block;border-radius:4px}
 .map-dock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:absolute;bottom:10px;left:27px;right:27px}.map-dock i{background:#cececf}
 .object-caption{display:block;padding:11px 0 0}.object-caption strong{font:16px/1.5 var(--serif);display:block}.object-caption small{font:11px/1.55 var(--serif);color:var(--muted);display:block;margin-top:2px}
-.object:active .object-paper{transform:scale(.985);transition:transform .15s}
+.object:active .object-paper{transition:transform .15s}
 .stage-note{font:11px/1.6 var(--serif);color:#777;margin-top:13px}
 .overview-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:17px}
 .overview-links button,.overview-links a{text-align:left;padding:15px 0;min-height:62px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px}

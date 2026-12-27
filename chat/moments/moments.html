@@ -32,7 +32,7 @@ input, textarea, select, [contenteditable="true"] {
 }
 /* Never hide the whole document during slow navigations; native-feel keeps it visible. */
 a, button, [role="button"] { touch-action: manipulation; }
-a:active, button:active, [role="button"]:active { transform: scale(0.97); }</style>
+a:active, button:active, [role="button"]:active {  }</style>
     <style>
         /* 全局重置 */
         * {
@@ -314,7 +314,6 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
             cursor: pointer;
             transition: color 0.15s ease, transform 0.1s ease;
         }
-        .action-btn:active { transform: scale(0.92); }
         .action-btn svg { width: 13px; height: 13px; stroke: #666; }
         /* 已赞：纯黑填充，遵守黑白灰规范（逻辑仍由原 liked 字段驱动） */
         .action-btn.liked { color: #111111; }
@@ -441,7 +440,6 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
             flex-shrink: 0;
             transition: transform 0.1s ease, background-color 0.2s ease;
         }
-        .comment-send:active { transform: scale(0.94); }
         .comment-send:disabled { background-color: #8E8E93; }
         .comment-send svg { width: 17px; height: 17px; stroke: #fff; }
 
@@ -562,11 +560,6 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
 .nav-tab.active { color: #111111; font-weight: 700; }
 .nav-tab.active .nav-ico { background: rgba(0, 0, 0, 0.06); transform: translateY(-1px) scale(1.06); }
 /* 点按态：必须写在 .active 之后（两者优先级相同，靠书写顺序覆盖）。按下快速响应、不带过冲 */
-.nav-tab:active .nav-ico,
-.nav-tab.is-pressing .nav-ico {
-    transform: translateY(-5px) scale(1.12);
-    transition: transform 110ms ease-out, background 0.2s ease;
-}
 .nav-badge {
     position: absolute;
     top: 2px;

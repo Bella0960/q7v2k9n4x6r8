@@ -42,25 +42,25 @@ function makePage(options = {}) {
     };
 }
 
-test('light profiles, cooldown and user-disabled mode', () => {
+test('legacy preferences never cause device feedback', () => {
     const p = makePage();
-    assert.equal(p.api.supported(), true);
+    assert.equal(p.api.supported(), false);
     assert.equal(p.api.isEnabled(), true);
-    assert.equal(p.api.trigger('send'), true);
-    assert.deepEqual(p.pulses, [12]);
+    assert.equal(p.api.trigger('send'), false);
+    assert.deepEqual(p.pulses, []);
     p.advance(20);
     assert.equal(p.api.trigger('receive'), false);
     p.advance(80);
-    assert.equal(p.api.trigger('receive'), true);
-    assert.deepEqual(p.pulses, [12, 9]);
+    assert.equal(p.api.trigger('receive'), false);
+    assert.deepEqual(p.pulses, []);
     assert.equal(p.api.trigger('receive'), false);
     p.advance(200);
     assert.equal(p.api.setEnabled(false), true);
     assert.equal(p.values.get('maomao_haptics_enabled_v1'), '0');
     assert.equal(p.api.trigger('send'), false);
     assert.equal(p.api.setEnabled(true), true);
-    assert.equal(p.api.trigger('swipe'), true);
-    assert.deepEqual(p.pulses, [12, 9, 11]);
+    assert.equal(p.api.trigger('swipe'), false);
+    assert.deepEqual(p.pulses, []);
 });
 
 test('custom event bridge and strictly bounded extension points', () => {
@@ -69,10 +69,10 @@ test('custom event bridge and strictly bounded extension points', () => {
     assert.equal(p.api.register('bad_name!', 10), false);
     assert.equal(p.api.register('too-strong', 100), false);
     p.page.dispatchEvent(new p.context.CustomEvent('maomao:haptic', { detail: { type: 'item-picked' } }));
-    assert.deepEqual(p.pulses, [14]);
+    assert.deepEqual(p.pulses, []);
     p.advance(200);
     assert.equal(p.api.trigger('bad_name!'), false);
-    assert.deepEqual(p.pulses, [14]);
+    assert.deepEqual(p.pulses, []);
 });
 
 test('unsupported, background and device errors never break page behavior', () => {
@@ -87,7 +87,7 @@ test('unsupported, background and device errors never break page behavior', () =
     assert.equal(throwing.api.trigger('send'), false);
 });
 
-test('existing chat sound events invoke haptics even if sound is muted', () => {
+test('existing chat sound events stay vibration-free when muted', () => {
     const p = makePage();
     p.values.set('sound_settings', JSON.stringify({
         send: 'none', receive: 'none', push: 'none', voice: 'none', call: 'none'
@@ -98,15 +98,15 @@ test('existing chat sound events invoke haptics even if sound is muted', () => {
     p.context.SoundSystem.play('receive', 'synthetic-role');
     p.advance(200);
     p.context.SoundSystem.play('push');
-    assert.deepEqual(p.pulses, [12, 9]);
+    assert.deepEqual(p.pulses, []);
 });
 
 test('home page and sound settings retain explicit, non-invasive hooks', () => {
     const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     const settings = readFileSync(new URL('../settings/sound-settings.html', import.meta.url), 'utf8');
-    assert.match(index, /shared\/js\/haptics\.js/);
+    assert.doesNotMatch(index, /shared\/js\/haptics\.js/);
     assert.match(index, /cur !== activePageIndex/);
-    assert.match(index, /MAOMAOHaptics\.trigger\('swipe'\)/);
+    assert.doesNotMatch(index, /MAOMAOHaptics\.trigger\('swipe'\)/);
     assert.match(settings, /hapticsToggle/);
     assert.match(settings, /aria-checked/);
     assert.match(settings, /haptics\.setEnabled/);

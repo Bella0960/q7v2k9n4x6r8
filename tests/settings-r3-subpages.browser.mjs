@@ -143,7 +143,7 @@ try {
     await pageEl.locator('[data-sub-back]').click();
   });
 
-  await run('haptics-consumes-page09-settings', async () => {
+  await run('legacy-page09-preferences-cannot-trigger-pulses', async () => {
     await page.goto(server.origin + '/chat/v21/r21.html?chat=r3-role');
     await page.waitForFunction(() => !!window.MAOMAOHaptics && !!window.SoundSystem);
     const result = await page.evaluate(async () => {
@@ -167,19 +167,20 @@ try {
         await new Promise(resolve => setTimeout(resolve, 220));
         localStorage.setItem('chat_experience_settings', JSON.stringify({hapticStrength: 'light', hapticTriggers: {buttons: true, send: true}}));
         MAOMAOHaptics.trigger('send');
-        return {blockedSend, allowed, duration, blockedByLongpress, blockedByMenu, allowedLongpress, longpressDuration, lightSend: pulses[2]};
+        return {pulseCount:pulses.length, blockedSend, allowed, duration, blockedByLongpress, blockedByMenu, allowedLongpress, longpressDuration, lightSend: pulses[2]};
       } finally {
         navigator.vibrate = original;
       }
     });
     assert.equal(result.blockedSend, true);
-    assert.equal(result.allowed, true);
-    assert.equal(result.duration, 10);
+    assert.equal(result.pulseCount, 0);
+    assert.equal(result.allowed, false);
+    assert.equal(result.duration, undefined);
     assert.equal(result.blockedByLongpress, true);
     assert.equal(result.blockedByMenu, true);
-    assert.equal(result.allowedLongpress, true);
-    assert.equal(result.longpressDuration, 18);
-    assert.equal(result.lightSend, 8);
+    assert.equal(result.allowedLongpress, false);
+    assert.equal(result.longpressDuration, undefined);
+    assert.equal(result.lightSend, undefined);
   });
 
   await run('long-actions-quote-consumed', async () => {

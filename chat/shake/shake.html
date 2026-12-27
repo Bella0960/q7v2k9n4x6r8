@@ -428,9 +428,6 @@
     } catch (e) {}
   }
 
-  function vibrate(ms) {
-    try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {}
-  }
 
   // ===== 触发摇动 =====
   function doShake() {
@@ -440,7 +437,6 @@
     // 震动动画
     document.getElementById('phoneMockup').classList.add('shaking');
     playClick();
-    vibrate(80);
 
     // 1.2秒后进入搜索状态
     setTimeout(function() {

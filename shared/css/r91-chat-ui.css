@@ -41,7 +41,7 @@
   min-width:0;border:0;padding:0;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   background:#efefed;color:#777;font-size:10px;font-weight:500;transition:background .16s ease,transform .2s ease;
 }
-.r91-chat-actions button:active{transform:scale(.94);background:#e5e5e2}
+.r91-chat-actions button:active{background:#e5e5e2}
 .r91-chat-actions button svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5}
 .r91-chat-actions button.r91-delete-action{background:var(--chat-danger-soft, #f6e8e7);color:#b87875}
 .r91-chat-actions button.r91-delete-action:active{background:var(--chat-danger-soft-active, #f0d9d7)}

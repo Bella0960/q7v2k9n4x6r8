@@ -43,11 +43,6 @@
     else fn();
   }
 
-  function haptic(ms) {
-    try {
-      if (global.navigator && typeof global.navigator.vibrate === 'function') global.navigator.vibrate(ms || 7);
-    } catch (error) {}
-  }
 
   function safeGet(key) {
     try { return global.localStorage.getItem(key); } catch (error) { return null; }
@@ -499,7 +494,6 @@
         var type = row.dataset.r91Type;
         var kind = action.dataset.r91Action;
         activeId = null;
-        haptic(7);
         if (kind === 'pin') {
           var key = 'chat_pin_' + id;
           var next = safeGet(key) !== 'true';

@@ -40,7 +40,7 @@ a{color:inherit}
 .rootnav .backmark{font-size:13px;letter-spacing:0}
 .homebanner{height:140px;border-radius:2px;position:relative;margin:14px 0 35px;display:block;width:100%;overflow:hidden}
 .homebanner .photo{position:absolute;inset:0;transition:filter .4s var(--route-ease),transform .35s var(--route-ease)}
-.homebanner:active .photo{filter:grayscale(.3);transform:scale(.98)}
+.homebanner:active .photo{filter:grayscale(.3);}
 .homebanner .caption{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;justify-content:space-between;color:white;text-shadow:0 1px 4px #0007}
 .caption .mono{display:flex;justify-content:space-between;font-size:8px}
 .caption .serif{font-size:13px;letter-spacing:2px}

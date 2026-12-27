@@ -89,7 +89,6 @@
   transition: transform .17s ease, opacity .17s ease, background .17s ease;
   text-align: center;
 }
-#fanwaiLayer .fw-btn:active { transform: scale(.982); }
 #fanwaiLayer .fw-btn:focus-visible,
 #fanwaiLayer .fw-custom:focus-visible,
 #fanwaiLayer select:focus-visible {

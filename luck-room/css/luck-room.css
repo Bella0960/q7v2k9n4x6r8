@@ -57,7 +57,7 @@ button{color:inherit}
 .role-reaction{font-size:12px;line-height:1.8;color:#555;margin:8px 0 0;min-height:0}
 .disclaimer{font-size:10px;line-height:1.7;color:#a0a0a4;margin:12px 0 0;padding-top:8px;border-top:1px solid #e4e4e6}
 .primary-action{width:100%;height:48px;border:0;background:#171717;color:#fff;border-radius:3px;font-size:13px;letter-spacing:.05em;margin:9px 0 22px;display:flex;justify-content:center;align-items:center;gap:13px;cursor:pointer;transition:background .18s,transform .18s}
-.primary-action:active{transform:scale(.985);background:#444}
+.primary-action:active{background:#444}
 .primary-action span{font-size:17px;color:#cfcfd2}
 .primary-action:disabled{opacity:.45;cursor:wait}
 .editor-block{padding-top:15px;border-top:1px solid var(--line)}

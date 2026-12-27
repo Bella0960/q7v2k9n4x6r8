@@ -1,6 +1,4 @@
 /* native-feel.js —— 全局"原生手感"增强
-   1. 禁文本选择/长按菜单、去点按高亮、惯性滚动、防页面回弹
-   2. 页面转场：进入右滑入 / 返回左滑回 / 切 tab 原地淡入；跳转前淡出+微缩（刷新不触发）
    3. 点击震动反馈（安卓生效，iOS 自动跳过）
    引入方式：每个页面 <head> 中、font-loader.js 之后同步引入 */
 (function () {
@@ -167,38 +165,7 @@
         '    -webkit-tap-highlight-color: transparent;',
         '    overscroll-behavior-y: none;',            /* 防止页面橡皮筋回弹/下拉刷新 */
         '    -webkit-overflow-scrolling: touch;',      /* 继承属性，所有滚动容器获得 iOS 惯性滚动 */
-        '    transition: opacity 0.08s ease, transform 0.08s ease;',  /* 淡入/淡出/微缩共用过渡（缩短以免跳转白屏） */
         '    opacity: 1;',
-        '}',
-        /* 页面入场动画三选一：push 从右滑入 / pop 从左滑回 / tab 原地淡入 */
-        '@keyframes nfPushIn { from { opacity: 0; transform: translateX(22px) scale(0.97); } to { opacity: 1; transform: none; } }',
-        '@keyframes nfPopIn  { from { opacity: 0; transform: translateX(-22px); } to { opacity: 1; transform: none; } }',
-        '@keyframes nfTabIn  { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }',
-        'html.nf-enter {',
-        '    animation-duration: 0.12s;',
-        '    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);',
-        '    animation-fill-mode: backwards;',
-        '    will-change: transform, opacity;',
-        '}',
-        'html.nf-enter-push { animation-name: nfPushIn; }',
-        'html.nf-enter-pop  { animation-name: nfPopIn; }',
-        'html.nf-enter-tab  { animation-name: nfTabIn; }',
-        /* An HTML root transform enlarges the actual iOS/Chromium mobile viewport during
-           date entry. Animate its existing full-size page inside the fixed root instead. */
-        'html[data-date-own-haptics].nf-enter { animation: none; will-change: auto; }',
-        'html[data-date-own-haptics].nf-enter body { overflow-x: hidden; }',
-        'html[data-date-own-haptics].nf-enter > body > .page.sys-root { animation-duration: 0.12s; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); animation-fill-mode: backwards; will-change: transform, opacity; }',
-        'html[data-date-own-haptics].nf-enter-push > body > .page.sys-root { animation-name: nfPushIn; }',
-        'html[data-date-own-haptics].nf-enter-pop > body > .page.sys-root { animation-name: nfPopIn; }',
-        'html[data-date-own-haptics].nf-enter-tab > body > .page.sys-root { animation-name: nfTabIn; }',
-        '@media (prefers-reduced-motion: reduce) { html[data-date-own-haptics].nf-enter > body > .page.sys-root { animation: none !important; will-change: auto; } }',
-        /* 出场只做轻微缩放下沉，不把旧页透明度降到 0：新文档未返回时，
-           全透明旧页会在慢网导航中表现为整屏白。 */
-        'html.nf-hide { opacity: 0.94; transform: scale(0.985); }',
-        /* 系统"减弱动态效果"时全部关闭 */
-        '@media (prefers-reduced-motion: reduce) {',
-        '    html.nf-enter { animation: none !important; }',
-        '    html { transition: none !important; }',
         '}',
         '* { -webkit-tap-highlight-color: transparent; }',
         /* 不强制覆盖各页面状态栏的背景，由页面自己的顶层排版决定是否透明。 */
@@ -213,124 +180,27 @@
         '}',
         /* 消除双击缩放延迟 */
         'a, button, [role="button"] { touch-action: manipulation; }',
-        /* 按压反馈：瞬间缩放，最接近原生手感（不加过渡，避免覆盖各按钮已有 transition） */
-        'a:active, button:active, [role="button"]:active { transform: scale(0.97); }'
     ].join('\n');
     var style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);
 
-    /* ---------- 二、首屏可见 + 页面入场转场 ---------- */
-    function showPage() {
-        var de = document.documentElement;
-        de.classList.remove('nf-boot');
-        de.classList.remove('nf-hide');
-    }
-
-    /* 播放入场动画：push 从右滑入 / pop 从左滑回 / tab 原地淡入。
-       动画结束(animationend)立即摘掉类，避免 transform 长期挂在 html 上
-       影响 fixed 定位与毛玻璃；reduced-motion 下动画被禁用、无 animationend，
-       由 600ms 超时兜底摘除。 */
-    var activeEnterCleanup = null, pendingDateEnter = null;
-    function playEnter(mode) {
-        // On this MPA the script runs in head; WebKit may finish the root's timer
-        // before the large signed date page is parsed. Start its scoped transition
-        // as soon as the actual page exists, with a one-shot observer and cleanup.
-        if(document.documentElement.hasAttribute('data-date-own-haptics') && !document.querySelector('.page.sys-root')) {
-            if(pendingDateEnter) pendingDateEnter();
-            var observer=new MutationObserver(function(){if(document.querySelector('.page.sys-root')){stop();playEnter(mode);}});
-            var stop=function(){observer.disconnect();document.removeEventListener('DOMContentLoaded',stop);if(pendingDateEnter===stop)pendingDateEnter=null;};
-            pendingDateEnter=stop;observer.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',stop,{once:true});
-            return;
-        }
-        if (activeEnterCleanup) activeEnterCleanup();
-        var de = document.documentElement;
-        var enterCls = 'nf-enter-' + mode;
-        var done = false;
-        var timer = null;
-        function cleanup() {
-            if (done) return;
-            done = true;
-            de.removeEventListener('animationend', onAnimationEnd);
-            if (timer !== null) clearTimeout(timer);
-            de.classList.remove('nf-enter', enterCls);
-            if (activeEnterCleanup === cleanup) activeEnterCleanup = null;
-        }
-        function onAnimationEnd(e) {
-            if (e.target === de || (de.hasAttribute('data-date-own-haptics') && e.target === document.querySelector('.page.sys-root') && /^(nfPushIn|nfPopIn|nfTabIn)$/.test(e.animationName))) cleanup();
-        }
-        activeEnterCleanup = cleanup;
-        de.classList.add('nf-enter', enterCls);
-        de.addEventListener('animationend', onAnimationEnd);
-        timer = setTimeout(cleanup, 600);
-    }
-    window.addEventListener('pagehide', function () {
-        if(pendingDateEnter)pendingDateEnter();
-        if (activeEnterCleanup) activeEnterCleanup();
-    });
-
-    showPage();
-
-    /* 方向判定：优先用跳转前写入 sessionStorage 的标记（读到即删），
-       其次用导航类型：back_forward(浏览器前进/后退)→pop，reload(刷新)→不做动画，其余→push */
-    var nfDir = null;
-    try {
-        nfDir = sessionStorage.getItem('nf_dir');
-        if (nfDir) sessionStorage.removeItem('nf_dir');
-    } catch (err) { /* 隐私模式等异常场景忽略 */ }
-    var navType = 'navigate';
-    try {
-        var navEntry = performance.getEntriesByType('navigation')[0];
-        if (navEntry && navEntry.type) navType = navEntry.type;
-    } catch (err) { /* 忽略 */ }
-    if (navType !== 'reload') {
-        playEnter(nfDir === 'tab' ? 'tab'
-            : (nfDir === 'pop' || navType === 'back_forward') ? 'pop'
-            : 'push');
-    }
-
-    /* 安卓返回键/前进从缓存(bfcache)恢复页面时：强制立即显示，并播放"滑回"入场 */
-    window.addEventListener('pageshow', function (e) {
-        if (e.persisted) {
-            // A cached source document can retain the outbound click lock.
-            // Re-entry should be tappable before the old cleanup timer runs.
-            if (hideTimer) clearTimeout(hideTimer);
-            hideTimer = null;
-            navigating = false;
-            showPage();
-            playEnter('pop');
-        }
-    });
-
-    /* ---------- 三、跳转淡出：仅点击链接/跳转按钮时触发，刷新与返回键不触发 ---------- */
-    var FADE_MS = 80;
+    // Direct navigation. The lock has no visual effect and expires if navigation fails.
     var hideTimer = null;
-    var navigating = false;   /* 跳转已发起后忽略后续点击，防双击竞态 */
-
-    function startFadeOut() {
+    var navigating = false;
+    function showPage() {
+        if (hideTimer) clearTimeout(hideTimer);
+        hideTimer = null;
+        navigating = false;
+        document.documentElement.classList.remove('nf-boot', 'nf-hide');
+        try { sessionStorage.removeItem('nf_dir'); } catch (_) {}
+    }
+    showPage();
+    window.addEventListener('pageshow', showPage);
+    function lockNavigation() {
         navigating = true;
         document.documentElement.classList.add('nf-hide');
-        /* 兜底：500ms 内页面没真正跳走（如条件跳转被拦截），自动恢复显示并清脏标记 */
-        if (hideTimer) clearTimeout(hideTimer);
-        hideTimer = setTimeout(function () {
-            document.documentElement.classList.remove('nf-hide');
-            navigating = false;
-            try { sessionStorage.removeItem('nf_dir'); } catch (err) { /* 忽略 */ }
-        }, 500);
-    }
-
-    function markDir(dir) {
-        try { sessionStorage.setItem('nf_dir', dir); } catch (err) { /* 忽略 */ }
-    }
-
-    /* 判断链接是否属于"返回"：返回类按钮，或目标目录是当前路径的上级（../ 式返回） */
-    function isBackLink(link) {
-        if (link.closest('.back-btn, .back-button, [aria-label="返回"]')) return true;
-        var here = location.pathname;
-        var there = link.pathname;
-        var hereDir = here.slice(0, here.lastIndexOf('/') + 1);
-        var thereDir = there.slice(0, there.lastIndexOf('/') + 1);
-        return thereDir !== hereDir && hereDir.indexOf(thereDir) === 0;
+        hideTimer = setTimeout(showPage, 500);
     }
 
     function isPlainHref(href) {
@@ -344,44 +214,20 @@
         if (e.defaultPrevented || e.button !== 0 ||
             e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 
-        /* 1. 普通 <a> 链接：接管跳转，先淡出 80ms 再真正跳转 */
-        var link = (e.target.closest) ? e.target.closest('a[href]') : null;
+        var link = e.target.closest && e.target.closest('a[href]');
         if (link && !isPlainHref(link.getAttribute('href')) &&
             link.target !== '_blank' && !link.hasAttribute('download') &&
             link.href !== location.href) {
-            e.preventDefault();
-            if (link.closest('.nav-tab')) markDir('tab');
-            else if (isBackLink(link)) markDir('pop');
-            startFadeOut();
-            setTimeout(function () { location.href = link.href; }, FADE_MS);
-            return;
+            lockNavigation();
+            return; // Let the browser follow the link immediately.
         }
-
-        /* 2. onclick 里写了 location.href 的按钮：只加淡出+方向标记，完全不干涉原逻辑 */
-        var btn = (e.target.closest) ? e.target.closest('[onclick]') : null;
-        if (btn) {
-            var code = btn.getAttribute('onclick') || '';
-            if (/location\s*\.\s*(href\s*=|replace\s*\(|assign\s*\()/i.test(code)) {
-                if (btn.closest('.back-btn, .back-button, [aria-label="返回"]') ||
-                    /href\s*=\s*['"]?\.\.\//.test(code)) markDir('pop');
-                startFadeOut();
-            }
+        var btn = e.target.closest && e.target.closest('[onclick]');
+        if (btn && /location\s*\.\s*(href\s*=|replace\s*\(|assign\s*\()/i.test(btn.getAttribute('onclick'))) {
+            lockNavigation();
         }
     }, false);
 
-    /* ---------- 四、触觉反馈：捕获阶段委托，覆盖按钮与链接 ---------- */
-    var TAP_SELECTOR = 'button, a, [role="button"], .nav-tab, .nav-circle-btn, .dock-item, .tab-item, .app-card';
-    document.addEventListener('click', function (e) {
-        // The signed date page owns its narrow feedback whitelist.
-        if (document.documentElement.hasAttribute('data-date-own-haptics')) return;
-        var el = (e.target.closest) ? e.target.closest(TAP_SELECTOR) : null;
-        if (!el || el.disabled) return;
-        if (navigator.vibrate) {
-            try { navigator.vibrate(15); } catch (err) { /* 不支持时忽略 */ }
-        }
-    }, true);
-
-    /* ---------- 五、SW 更新不再中途强制重载受保护页面 ----------
+    /* SW 更新不再中途强制重载受保护页面
        新 SW 激活时会淘汰旧缓存；下一次正常页面跳转自然读取新版。
        在已有登录态的页面自动 reload 会引发第二次身份守卫校验，
        网络短时波动时造成看起来被踢回登录页的现象。 */

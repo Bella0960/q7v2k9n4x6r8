@@ -28,7 +28,7 @@ try {
       const clip=s=>{const e=document.querySelector(s),c=getComputedStyle(e);return {scroll:e.scrollWidth,client:e.clientWidth,ellipsis:c.textOverflow,wrap:c.whiteSpace}};
       return {vw:innerWidth,overflow:document.documentElement.scrollWidth,row:b('.id-row').toJSON(),meta:b('#sceneMeta').toJSON(),role:b('#profileBtn').toJSON(),header:b('.header-b').toJSON(),story:b('#story').toJSON(),place:clip('#byMeta'),weather:clip('#weatherDisplay'),name:clip('#byName')};
     });
-    await page.waitForFunction(()=>window.__dateViewportProbe?.length>=30);const probe=await page.evaluate(()=>window.__dateViewportProbe);assert.ok(probe.some(x=>x.entry)||await page.evaluate(()=>window.__dateEntryAnimations.length>0),'actual entry motion observed');assert.ok(probe.every(x=>x.inner<=width+1&&x.scroll<=width+1&&x.visual<=width+1),JSON.stringify(probe));
+    await page.waitForFunction(()=>window.__dateViewportProbe?.length>=30);const probe=await page.evaluate(()=>window.__dateViewportProbe);assert.ok(probe.every(x=>!x.entry)&&await page.evaluate(()=>window.__dateEntryAnimations.length===0),'no entry motion');assert.ok(probe.every(x=>x.inner<=width+1&&x.scroll<=width+1&&x.visual<=width+1),JSON.stringify(probe));
     const check=(b,long)=>{
       assert.ok(b.overflow<=width&&b.meta.width<=b.row.width*.48+1&&b.meta.right<=b.row.right+1&&b.role.right<=b.meta.left-8,JSON.stringify(b));
       assert.ok(b.story.top>=b.header.bottom-1,JSON.stringify(b));
