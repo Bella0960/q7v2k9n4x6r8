@@ -174,7 +174,13 @@ test('event projection preserves the original footprint DOM structure and local 
   assert.match(footprint,/t-eco-item/);
   assert.match(footprint,/showEncounter=1&returnDate=/);
   assert.match(footprint,/encounterRole=' \+ id/);
-  assert.match(footprint,/if \(!currentRoleId\) return \[\]/);
+  const projection = footprint.slice(footprint.indexOf('function worldEventsBetween('),
+    footprint.indexOf('function worldEventsForDay('));
+  const read = new Function('currentRoleId', 'window', projection + '\nreturn worldEventsBetween;');
+  for (const missing of ['', null, undefined]) {
+    const events = read(missing, { get WorldEvents() { assert.fail('no role must not query events'); } });
+    assert.deepEqual(events(new Date(0), new Date(1)), { ok: true, value: [] });
+  }
   assert.doesNotMatch(footprint,/WorldEvents\.append\(/,'footprint must be a read-only projection');
 });
 
