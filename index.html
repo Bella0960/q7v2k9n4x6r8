@@ -31,6 +31,29 @@
       })();
     </script>
     <script>
+      // On a first visit the OS can switch networks before a SW controls
+      // this page. Restore only this page's same-origin stamped main stylesheet.
+      document.addEventListener('error', function(event) {
+        var link=event.target;
+        if (!link || link.tagName!=='LINK' || link.rel!=='stylesheet' ||
+            link.hasAttribute('data-mao-css-retry') || navigator.serviceWorker?.controller) return;
+        var meta=document.querySelector('meta[name="mao-build-release"]'),url=new URL(link.href);
+        if (!meta?.content || url.origin!==location.origin ||
+            !/\/assets\/index-[^/]+\.css$/.test(url.pathname) || url.searchParams.get('mao_rev')!==meta.content) return;
+        // Do not retry an authoritative HTTP error where the browser exposes it.
+        var entries=typeof performance?.getEntriesByName==='function'?performance.getEntriesByName(url.href,'resource'):[];
+        if (entries.length && entries[entries.length-1].responseStatus>=400) return;
+        var release=meta.content;
+        link.setAttribute('data-mao-css-retry','pending');
+        function retry(){
+          window.removeEventListener('online',retry);
+          if (!link.parentNode || link.href!==url.href || meta.content!==release) return;
+          var replacement=link.cloneNode(false);
+          replacement.setAttribute('data-mao-css-retry','done');
+          link.parentNode.replaceChild(replacement,link);
+        }
+        setTimeout(function(){if(navigator.onLine===false)window.addEventListener('online',retry,{once:true});else retry();},350);
+      },true);
       // Scope viewport lock to the desktop document only.
       document.documentElement.setAttribute('data-mao-desktop-home', '');
       if (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
