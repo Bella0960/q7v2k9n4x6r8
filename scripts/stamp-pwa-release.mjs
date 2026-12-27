@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { stampR21LifeModule, r21LifeReleaseInput, pruneR21LifeAliases } from './r21-life-module-release.mjs';
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,14 +15,17 @@ export function stampPwaRelease(outputDir) {
       else if (entry.isFile()) files.push(file);
     }
   }
-  walk(outputDir);
   const rel = file => path.relative(outputDir, file).split(path.sep).join('/');
-  files.sort((a,b) => rel(a).localeCompare(rel(b), 'en'));
   const swPath = path.join(outputDir, 'sw.js');
   const sw = fs.readFileSync(swPath, 'utf8');
   if (!/const BUILD_RELEASE = ['"]__MAOMAO_BUILD_RELEASE__['"];/.test(sw)) {
     throw new Error('PWA release stamp requires a fresh build');
   }
+  // Never touch an existing published/stamped output. Only clean our derived
+  // local files after a freshly built SW has passed the original guard.
+  pruneR21LifeAliases(outputDir);
+  walk(outputDir);
+  files.sort((a,b) => rel(a).localeCompare(rel(b), 'en'));
   const hash = createHash('sha256');
   for (const file of files) {
     if (rel(file) === 'pwa-release.json') continue;
@@ -29,6 +33,8 @@ export function stampPwaRelease(outputDir) {
     hash.update(rel(file) + '\0' + content.length + '\0');
     hash.update(content);
   }
+  const derivedLifeInput=r21LifeReleaseInput(outputDir);
+  if(derivedLifeInput)hash.update(derivedLifeInput);
   const release = hash.digest('hex').slice(0, 24);
   const coreAssets = new Set();
   // Scope to actual opening script/link elements in HTML, never alter inline
@@ -50,7 +56,7 @@ export function stampPwaRelease(outputDir) {
   // The script block is how the settings page reads the build identity.
   const buildScript = `<script>window.__MAOMAO_BUILD_INFO__={release:"${release}",git:"${gitSha}",gitShort:"${gitShort}",built:"${buildTimestamp}"};</script>`;
   for (const file of files.filter(file => file.endsWith('.html'))) {
-    let html = fs.readFileSync(file, 'utf8');
+    let html = stampR21LifeModule(outputDir, rel(file), fs.readFileSync(file, 'utf8'), release);
     // Skip script bodies and HTML comments so template strings stay untouched.
     html = html.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<link\b[^>]*>/gi, block => {
       if (block.startsWith('<!--')) return block;
