@@ -376,7 +376,7 @@ export async function dispatchPendingOutboundPushes({
     function cloudConsent() {
       const global=store.getUserAutonomy(candidate.target_account_id);
       const character=store.getCharacterAutonomy(candidate.target_account_id,candidate.character_id);
-      if(global?.enabled!==1||character?.enabled===0)return null;
+      if(global?.enabled!==1||character?.enabled!==1)return null;
       return store.exec(`SELECT session_id FROM cloud_role_context
         WHERE account_id=? AND character_id=? AND device_id=? AND revision=? AND role_description!=''`,
       candidate.target_account_id, candidate.character_id, candidate.device_id, revision)[0];
@@ -1359,7 +1359,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       device.id
     );
     if (!row) throw new ApiError(403, 'DEVICE_REVOKED', '设备授权已撤销');
-    if(body.enabled===false)retireCloudJobs(device.user_id||OWNER_USER_ID,characterId);
+    if(body.enabled!==true)retireCloudJobs(device.user_id||OWNER_USER_ID,characterId);
     return ok({
       enabled: row.enabled == null ? null : row.enabled === 1,
       inherited: row.enabled == null,

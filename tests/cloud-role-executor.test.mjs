@@ -227,6 +227,9 @@ test('closed app: real schedule gate, per-role consent, one model turn and durab
   const messages=h.exec('SELECT payload_json FROM outbound_messages');
   assert.equal(messages.length,1);
   assert.deepEqual(JSON.parse(messages[0].payload_json),{type:'role_activity',text:'画展见。',post:'刚收好画笔。',comment:'几点去呀？',target,cloudContextRevision:1});
+  const inbox=await call('/api/characters/role/outbound');
+  assert.equal(inbox.status,200,inbox.text);
+  assert.deepEqual(inbox.json.messages.map(m=>m.payload),[JSON.parse(messages[0].payload_json)]);
   assert.equal(h.exec('SELECT excerpt FROM role_social_consent')[0].excerpt,null);
   await call(ctx,'PUT',{description:'',baseRevision:1,contextVersion:0});
   assert.equal(h.exec('SELECT * FROM role_social_consent').length,0);
@@ -258,4 +261,25 @@ test('role may stay silent and cannot output a comment without an approved publi
     assert.equal(socialOutput(plan,{response:JSON.stringify(value)}),null);
   }
   assert.deepEqual(socialOutput(plan,{response:'{"post":"下雪了。"}'}),{type:'role_activity',text:'',post:'下雪了。'});
+});
+
+for(const cancel of ['permission','post'])test('in-flight autonomous result is discarded after change of '+cancel,async t=>{
+  const {h,call,version}=await apiFixture(t,providerEnv());
+  const ctx='/api/characters/role/cloud-context',path='/api/characters/role/public-moment';
+  await call('/api/characters/role/schedule','PUT',{timeZone:'UTC',schedule:{active:[{start:'00:00',end:'24:00'}]}});
+  assert.equal((await call(ctx,'PUT',{description:'画家',baseRevision:0,contextVersion:version,autoDaily:true,comments:true})).status,200);
+  assert.equal((await call(path,'PUT',{revision:1,target:'c'.repeat(64),excerpt:'开幕啦'})).status,200);
+  let changed;
+  const env={...h.env,AI:{async run(){
+    changed=cancel==='permission'?await call('/api/autonomy/characters/role','PUT',{enabled:false}):
+      await call(path,'PUT',{revision:1,target:null});
+    return {response:'{"comment":"好漂亮！"}'};
+  }}};
+  h.clock.t+=1800000;
+  const now=()=>h.clock.t;
+  await executeCloudTick({store:h.store,env,now,config:{leaseMs:60000,tickLimit:10,retryBackoffMs:[1000]},
+    policy:createSchedulerGate({store:h.store,now,config:{heartbeatTtlMs:90000,leaseDurationMs:120000,graceMs:0}})});
+  assert.equal(changed?.status,200);
+  assert.equal(h.exec('SELECT count(*) AS n FROM outbound_messages')[0].n,0);
+  assert.equal(h.exec('SELECT excerpt FROM role_social_consent')[0].excerpt,null);
 });

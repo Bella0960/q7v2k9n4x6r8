@@ -515,7 +515,7 @@
         writeAttempted = true;
         global.localStorage.setItem('moments', serialized);
         if (global.localStorage.getItem('moments') !== serialized) throw Error('MOMENT_SAVE_FAILED');
-        if(isSelf)global.dispatchEvent(new CustomEvent('mao:owner-moment-change'));
+        if(isSelf&&global.CustomEvent)global.dispatchEvent?.(new global.CustomEvent('mao:owner-moment-change'));
         return { ok:true, post:post, imageAssetIds:assetIds };
       } catch (error) {
         // 只回收本帖新增引用；账号变更时不碰另一账号仓库。
@@ -1993,7 +1993,7 @@
     post.deletedInV21 = true;
     post.deletedInV21At = Date.now();
     writeMoments(list);
-    if(post.authorId==='me')global.dispatchEvent(new CustomEvent('mao:owner-moment-change'));
+    if(post.authorId==='me'&&global.CustomEvent)global.dispatchEvent?.(new global.CustomEvent('mao:owner-moment-change'));
     return { ok: true };
   };
 
@@ -2197,7 +2197,7 @@
       images: storedImages, image: storedImages[0] || '', imageAssetIds: imageAssetIds
     });
     writeMoments([post].concat(list));
-    if(isSelf)global.dispatchEvent(new CustomEvent('mao:owner-moment-change'));
+    if(isSelf&&global.CustomEvent)global.dispatchEvent?.(new global.CustomEvent('mao:owner-moment-change'));
     return { ok: true, post: post };
   };
 
