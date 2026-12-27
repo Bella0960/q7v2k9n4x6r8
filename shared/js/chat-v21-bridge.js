@@ -1233,6 +1233,18 @@
     function reportChatError(code, retryMid) {
       var messages = {
         ROLE_CONTEXT_UNAVAILABLE: '上下文协调模块不可用，请刷新后重试。',
+        'protocol': '当前角色协议没有完整读取，请重新进入对话后重试。',
+        'worldbook-policy': '世界书策略尚未加载，请刷新后重试。',
+        'worldbook-binding-policy': '角色世界书绑定尚未加载，请刷新后重试。',
+        'worldbook-too-long': '当前角色挂载的世界书内容过长，请缩减挂载内容后重试。',
+        'speaker-name': '角色名称尚未完整读取，请核对角色档案。',
+        'group-speaker': '当前群成员资料已变化，请重新进入群聊。',
+        'account-scope': '当前账号授权已变化，请重新打开聊天。',
+        'storage': '本机角色资料读取失败，请重新进入对话。',
+        PAYLOAD_GATE_UNAVAILABLE: '聊天请求校验模块未加载，请刷新后重试。',
+        PAYLOAD_CHANGED: '请求校验发现内容变化，未发送给模型，请重新进入对话。',
+        STREAM_UNAVAILABLE: '聊天接口传输模块未加载，请刷新后重试。',
+        STREAM_INVALID_RESULT: '聊天接口返回异常，请稍后重试。',
         HTTP_401: '服务商未通过身份验证（401）。请在「AI 与连接」核对当前预设的 API Key。',
         HTTP_403: '服务商拒绝访问（403）。请检查当前预设的账号或模型权限。',
         HTTP_402: '服务商返回付款或额度错误（402）。请检查该服务商账户的余额或额度。',

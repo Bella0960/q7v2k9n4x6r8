@@ -31,6 +31,7 @@
    * - 不处理 query/hash 异常地址（交由 validEndpoint 判定）。
    */
   function normalizeBaseUrl(value) {
+    if (typeof global.PhoneAPI?.normalizeChatBaseUrl === 'function') return global.PhoneAPI.normalizeChatBaseUrl(value);
     var original = trim(value);
     if (!original) return '';
     if (!validEndpoint(original) || /[?#]/.test(original)) return original;

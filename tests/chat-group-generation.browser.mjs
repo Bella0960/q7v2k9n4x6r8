@@ -118,6 +118,7 @@ async function main() {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const requests = [];
   const pageErrors = [];
+  let forceNaturalStop = false;
   let mockStatus = 200;
   let callIndex = 0;
   let releaseStale;
@@ -187,6 +188,7 @@ async function main() {
     }
     if (requests.at(-1)?.lastUser.includes('撤销试验')) await staleResponse;
     if(process.env.GROUP_CALL_ONLY==='1'&&requests.at(-1)?.lastUser==='群通话文字验收')await new Promise(resolve=>setTimeout(resolve,900));
+    if(forceNaturalStop&&depthMatch)return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Content-Type':'text/event-stream'},body:sseFor('[群聊结束]')});
     const tag = speaker.includes('甲') ? '甲' : speaker.includes('乙') ? '乙' : '群';
     const voice = speaker==='阿甲' || requests.at(-1).lastUser.includes('语音验收');
     const voiceLine = voice ? '\n'+JSON.stringify({type:'voice',duration:8,transcript:'我先说一句。'}) : '';
@@ -452,6 +454,23 @@ async function main() {
       assert.ok(['cA', 'cB'].includes(turn.memberId), '刷新后署名 memberId 不应丢失');
     }
 
+
+    // 5) The R21 real entry honors the explicit OFF setting for ordinary text;
+    // multiple explicit @ targets still each get their requested response.
+    step = 'auto-off-and-explicit-names';
+    await page.evaluate(gid=>{const groups=JSON.parse(localStorage.getItem('phone_groups'));const group=groups.find(g=>g.id===gid);group.settings.autoTalkEnabled=false;group.settings.autoTalkTotalRounds=3;localStorage.setItem('phone_groups',JSON.stringify(groups));},GROUP_ID);
+    let before = requests.length;
+    await sendText(page,'只是普通问候');await waitTurnCount(page,6,20000);await page.waitForTimeout(900);
+    assert.equal(requests.length-before,1,'auto-talk off must not spend another autonomous request');
+    before = requests.length;
+    await sendText(page,'@阿甲 @阿乙 都说说你们自己的看法');await waitTurnCount(page,8,20000);await page.waitForTimeout(900);
+    assert.equal(requests.length-before,2,'explicit two-name question gets two intentional replies only');
+    assert.deepEqual(requests.slice(before).map(r=>r.speaker),['阿甲','阿乙']);
+    assert.deepEqual((await assistantTurns(page)).slice(-2).map(m=>m.memberId),['cA','cB']);
+    step='natural-stop';
+    await page.evaluate(gid=>{const groups=JSON.parse(localStorage.getItem('phone_groups'));groups.find(g=>g.id===gid).settings.autoTalkEnabled=true;localStorage.setItem('phone_groups',JSON.stringify(groups));},GROUP_ID);
+    forceNaturalStop=true;before=requests.length;await sendText(page,'话题已经自然结束');await waitTurnCount(page,9,20000);await page.waitForTimeout(900);
+    assert.equal(requests.length-before,2,'natural stop makes no further request');assert.equal((await assistantTurns(page)).length,9,'hidden stop marker is not a bubble');forceNaturalStop=false;
 
     step = 'single-role-sticker';
     const openRole = async id=>{

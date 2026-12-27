@@ -1967,7 +1967,7 @@
                     Object.keys(part).length < 2 || Object.keys(part).some(function (key) {
                         return ['v','size','color','file'].indexOf(key) < 0;
                     }) || (Object.prototype.hasOwnProperty.call(part, 'size') &&
-                        (!Number.isInteger(part.size) || part.size < 12 || part.size > 20)) ||
+                        (!Number.isInteger(part.size) || part.size < 12 || part.size > 24)) ||
                     (Object.prototype.hasOwnProperty.call(part, 'color') &&
                         (typeof part.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(part.color))))
                     throw new Error('作品字体设置无效');

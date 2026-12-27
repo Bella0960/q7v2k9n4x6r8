@@ -113,7 +113,7 @@
     var spoken = Object.create(null);
     for (var j = lastUserIndex + 1; j < messages.length; j++) {
       var reply = messages[j];
-      if (!reply || reply.type || (reply.role !== 'assistant' && reply.role !== 'received')) continue;
+      if (!reply || (reply.type && reply.type !== 'text' && reply.type !== 'voice') || reply.recalled || reply.deleted || reply.hiddenInV21 || (reply.role !== 'assistant' && reply.role !== 'received')) continue;
       var speakerId = asId(reply.memberId);
       if (!speakerId && reply.name) {
         var matched = memberList.find(function (member) {

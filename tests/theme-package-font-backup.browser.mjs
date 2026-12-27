@@ -12,7 +12,7 @@ const bytes=readFileSync(process.env.MAO_TEST_TTF||'/usr/share/fonts/truetype/de
 const sha256=createHash('sha256').update(bytes).digest('hex');
 const fileMeta={format:'truetype',sha256,byteLength:bytes.length};
 const refs=['tp_'+'a'.repeat(32),'tp_'+'b'.repeat(32)];
-const catalog=JSON.stringify({v:2,packages:refs.map(id=>({id,name:'Backup font test',createdAt:1,parts:{font:{v:1,file:fileMeta}},assetIds:[]}))});
+const catalog=JSON.stringify({v:2,packages:refs.map(id=>({id,name:'Backup font test',createdAt:1,parts:{font:{v:1,size:24,file:fileMeta}},assetIds:[]}))});
 const server=await startPwaBuiltServer();
 const browser=await (apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
 try {

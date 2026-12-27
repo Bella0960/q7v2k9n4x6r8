@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
-const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer(),browser=await (apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
+const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer({root:process.env.DIST||'dist'}),browser=await (apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
 try{
  const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block'});
  let account='MAO-AAAAAAAAAAAA';
  await ctx.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});if(!u.pathname.endsWith('.html'))return r.continue();const res=await r.fetch(),h=await res.text(),tags='<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>';return r.fulfill({response:res,body:h.replace(/<head\b[^>]*>/i,x=>x+tags)});});
+ await ctx.addInitScript(()=>{window.__maoDesktopWrites=0;window.__maoLegacyViewportEvents=0;
+  const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(/(?:^|__)ds_layout_v14$/.test(String(key)))window.__maoDesktopWrites++;return write.call(this,key,value);};
+  window.addEventListener('mao:viewportchange',()=>window.__maoLegacyViewportEvents++);
+  window.__dotTrace=[];for(const type of ['touchstart','touchend','click'])document.addEventListener(type,event=>{const r=event.target?.closest('.page-dots .dot')?.getBoundingClientRect(),h=document.querySelector('#homeScreen');window.__dotTrace.push({type,target:event.target?.outerHTML?.slice(0,120),page:event.target?.closest('.page-dots .dot')?.dataset.page,xy:[event.changedTouches?.[0]?.clientX??event.clientX,event.changedTouches?.[0]?.clientY??event.clientY],box:r&&[r.x,r.y,r.width,r.height],scroll:h?.scrollLeft,width:h?.clientWidth});if(window.__dotTrace.length>35)window.__dotTrace.shift();},true);
+ });
  const p=await ctx.newPage();p.setDefaultTimeout(15000);
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  const key='mao_desktop_page_return_v1';
@@ -29,7 +34,8 @@ try{
  const pick=async n=>{if(apple){
     const point=await p.waitForFunction(n=>{const el=document.querySelector('.page-dots [data-page="'+n+'"]');const box=el?.getBoundingClientRect();if(!box||!box.width||!box.height)return null;const x=box.x+box.width/2,y=box.y+box.height/2;return document.elementFromPoint(x,y)===el?{x,y}:null;},n,{polling:50});
     const {x,y}=await point.jsonValue();await p.touchscreen.tap(x,y);
- }else await p.locator('.page-dots [data-page="'+n+'"]').tap();await p.waitForFunction(n=>{const h=document.querySelector('#homeScreen');return Math.abs(h.scrollLeft-h.clientWidth*n)<2},n,{polling:50});};
+ }else await p.locator('.page-dots [data-page="'+n+'"]').tap();
+ try{await p.waitForFunction(n=>{const h=document.querySelector('#homeScreen');return Math.abs(h.scrollLeft-h.clientWidth*n)<2&&document.querySelector('.dot.active')?.dataset.page===String(n)},n,{polling:50});await p.waitForFunction(({key,n})=>sessionStorage.getItem(key)===String(n),{key,n},{polling:50});}catch(e){console.log('DOT FAILURE',n,JSON.stringify(await p.evaluate(k=>({trace:window.__dotTrace,active:document.querySelector('.dot.active')?.dataset.page,scroll:document.querySelector('#homeScreen')?.scrollLeft,memory:sessionStorage.getItem(k),layout:document.querySelector('#homeScreen')?.getBoundingClientRect().toJSON()}),key)));throw e;}};
  const app=async(id,n)=>{
   const tile=p.locator('.home-page[data-page="'+n+'"] [data-drag="'+id+'"]');
   const href=await tile.getAttribute('data-href');
@@ -42,6 +48,9 @@ try{
  await home();await waitPage(0);
  // Actual settings title returns via ordinary href, not history.
  await pick(1);await app('app_settings',1);await tapActual(p.locator('a.lp-title'));await waitPage(1);
+ assert.equal(await p.evaluate(()=>window.__maoDesktopWrites),0,'stable returned desktop must not rewrite layout bytes');
+ assert.equal(await p.evaluate(()=>window.__maoLegacyViewportEvents),0,'desktop owns viewport via safe-area; legacy chat viewport event unused');
+ assert.ok(await p.evaluate(()=>parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mao-viewport-height'))>0),'desktop viewport safety must remain active');
  // Actual character list link returns via its native href.
  await app('app_characters',1);await tapActual(p.locator('a.back-circle'));await waitPage(1);
  // Physical browser back from another app, including BFCache where available.
@@ -60,7 +69,7 @@ try{
  account='MAO-BBBBBBBBBBBB';await home();await waitPage(0);await pick(1);await p.waitForFunction(k=>sessionStorage.getItem(k)==='1',key,{polling:50});
  account='MAO-AAAAAAAAAAAA';await home();await waitPage(2);
  // Already on the desktop, the original gesture bar deliberately takes you to page 1.
- if(apple){const point=await p.waitForFunction(()=>{const el=document.querySelector('.gesture-bar[data-maomao-home-indicator-ready="1"]'),r=el?.getBoundingClientRect();if(!r||!r.width||!r.height)return null;const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;});const {x,y}=await point.jsonValue();await p.touchscreen.tap(x,y);}else await p.locator('.gesture-bar[data-maomao-home-indicator-ready="1"]').tap();await p.waitForFunction(k=>sessionStorage.getItem(k)==='0',key);await waitPage(0);
+ if(apple){const point=await p.waitForFunction(()=>{const el=document.querySelector('.gesture-bar[data-maomao-home-indicator-ready="1"]'),r=el?.getBoundingClientRect();if(!r||!r.width||!r.height)return null;const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;});const {x,y}=await point.jsonValue();await p.touchscreen.tap(x,y);}else await p.locator('.gesture-bar[data-maomao-home-indicator-ready="1"]').tap();try{await p.waitForFunction(k=>sessionStorage.getItem(k)==='0',key);await waitPage(0);}catch(e){console.log('HOME BAR FAILURE',JSON.stringify(await p.evaluate(k=>({trace:window.__dotTrace,active:document.querySelector('.dot.active')?.dataset.page,scroll:document.querySelector('#homeScreen')?.scrollLeft,memory:sessionStorage.getItem(k)}),key)));throw e;}
  // A corrupt/out-of-range stored page cannot leave a blank desktop.
  await pick(2);await app('app_library',2);await p.evaluate(k=>sessionStorage.setItem(k,'3'),key);await tapActual(p.locator('.js-to-desktop:visible').first());await waitPage(2);
  await app('app_library',2);await p.evaluate(k=>sessionStorage.setItem(k,'999'),key);await tapActual(p.locator('.js-to-desktop:visible').first());await waitPage(0);

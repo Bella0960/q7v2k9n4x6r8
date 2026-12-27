@@ -2595,15 +2595,27 @@
       }
     }
     if (global.GroupChatPolicy && typeof global.GroupChatPolicy.selectSpeaker === 'function') {
-      var selected = global.GroupChatPolicy.selectSpeaker({
-        availableMembers: members,
+      var policy = global.GroupChatPolicy;
+      var pending = !followup && text && typeof policy.extractMentionedMemberIds === 'function'
+        ? policy.extractMentionedMemberIds(text, group.members)
+        : typeof policy.getPendingMentionIds === 'function' ? policy.getPendingMentionIds(history, group.members, members, text) : [];
+      var topic = text || '';
+      if (followup && !topic) {
+        var latestText = history.slice().reverse().find(function (m) {
+          return m && !m.recalled && !m.deleted && !m.hiddenInV21 && (!m.type || m.type === 'text') && String(m.text || '').trim();
+        });
+        topic = latestText ? latestText.text : '';
+      }
+      var selected = policy.selectSpeaker({
+        availableMembers: members.map(function (m) { return Object.assign({}, groupMemberProfile(group, m), m); }),
         members: group.members,
-        text: text || '',
+        text: topic,
+        mentionQueueIds: pending,
         previousSpeakerId: previous,
         isFollowup: followup,
         allowFallback: true
       });
-      if (selected && selected.member) return selected.member;
+      if (selected && selected.member) return members.find(function (m) { return String(m.id) === String(selected.member.id); }) || members[0];
     }
     return members[0];
   }
@@ -2705,11 +2717,15 @@
     }
 
     var sections = [envelope.expandedProtocol];
-    // A custom protocol can omit {{persona}}. Only use the selected speaker's
-    // already filtered persona, including the minimal fallback for opt-outs.
-    if (options.group && envelope.persona && !envelope.expandedProtocol.includes(envelope.persona)) {
+    // A custom protocol can omit {{persona}} in BOTH private and group chat.
+    // Preserve the user's source-selection scope; do not invent a hidden persona.
+    if (envelope.persona && !envelope.expandedProtocol.includes(envelope.persona)) {
       sections.push('[本轮发言角色人设]\n' + envelope.persona);
     }
+    if ((!depth || depth.sources.includes('persona')) && envelope.tone && !sections.some(function (section) { return section.includes(envelope.tone); })) {
+      sections.push('[角色本人说话习惯]\n' + envelope.tone);
+    }
+    sections.push('[角色日常交流] 根据角色本人性格、与对方的关系、此刻的经历和上文来回应。可以简短、犹豫、开玩笑、不认同，也可以提出自己的话题；不要固定用客服问候、任务总结或编号建议，不为凑字数重复询问。用户明确求助时仍认真回应。');
     var prefs = NS.preferences();
     if (prefs && prefs.sources.language !== 'default') {
       var language = {zh:'中文',en:'英语',ja:'日语',ko:'韩语'}[prefs.language];
@@ -4206,8 +4222,9 @@
         groupCallTurnByConversation[generationCid]=groupCallTurnMarker;
         global.dispatchEvent(new CustomEvent('mao:group-call-turn'));
       } else {
-        speaker = receiptTarget ? findCharacter(current.id) : (current.entity || findCharacter(current.id));
+        speaker = findCharacter(current.id);
         if (!speaker) throw new Error('CHARACTER_NOT_FOUND');
+        current.entity = speaker;
         speakerName = speaker.name || current.name;
       }
 
@@ -4239,8 +4256,10 @@
       if (group && options.groupFollowup === true && Number(options.groupAutoDepth) > 0) {
         context.system += '\n\n[自主接话回合 ' + Number(options.groupAutoDepth) + ']' +
           '\n这是系统安排的自动接话，不是用户新发的消息。请接着最近一位群成员的话题说，' +
-          '当前发言者应当与上一位发言者不同，只输出你自己自然、简洁的群聊消息。' +
-          '如果话题已经自然结束、没有值得补充的内容，请只输出隐藏标记 [群聊结束]，不必硬聊。' +
+          '只输出你自己自然、简洁的群聊消息。' +
+          (pendingGroupMentions(group,promptHistory).includes(String(speaker.id))
+            ? '用户刚明确点名你，请按角色人设回应；不可用群聊结束标记代替点名回应。'
+            : '当前发言者应当与上一位发言者不同。如果话题已经自然结束、没有值得补充的内容，请只输出隐藏标记 [群聊结束]，不必硬聊。') +
           '禁止把“继续”当成用户实际说的话。';
       }
       var lastHistoryMessage = history[history.length - 1];
@@ -5232,6 +5251,15 @@
     return 0;
   }
 
+  function pendingGroupMentions(group, history) {
+    var policy = global.GroupChatPolicy;
+    if (!group || !Array.isArray(group.members) || typeof policy?.getPendingMentionIds !== 'function') return [];
+    var eligible = group.members.filter(function (m) {
+      return m && m.id != null && !m.isUser && m.type !== 'user' && !['user','me'].includes(String(m.id)) && !isGroupMemberMuted(m, Date.now());
+    });
+    return policy.getPendingMentionIds(history, group.members, eligible, '');
+  }
+
   function groupCanAutoTalk(group) {
     if (!group || !Array.isArray(group.members)) return false;
     var now = Date.now();
@@ -5249,13 +5277,17 @@
     return 800;
   }
 
-  async function runGroupAutoFollowups(conversationId, token) {
+  async function runGroupAutoFollowups(conversationId, token, sourceMid, firstReplyMid) {
     var generated = 0;
     var group = current && current.id === conversationId ? current.entity : findGroup(conversationId);
-    var extra = groupAutoExtraTurns(group);
-    if (extra <= 0 || !groupCanAutoTalk(group)) return 0;
-
-    for (var depth = 1; depth <= extra; depth++) {
+    var initialHistory = loadRaw(conversationId);
+    var lastUser = initialHistory.slice().reverse().find(function (m) { return m && m.role === 'user'; });
+    var anchor = initialHistory[initialHistory.length - 1]?.mid;
+    var account = accountIdNow();
+    if (!lastUser || String(lastUser.mid) !== String(sourceMid) || !anchor || String(anchor) !== String(firstReplyMid) || !account) return 0;
+    // Named members are explicit user requests, not speculative background
+    // calls. Honor them even with autonomous chat off, within the existing limit.
+    for (var depth = 1; depth < GROUP_AUTO_TOTAL_HARD_LIMIT; depth++) {
       if (token !== groupChainToken) break;
       if (!current || current.id !== conversationId || current.type !== 'group') break;
 
@@ -5264,24 +5296,35 @@
         group = latest;
         current.entity = latest;
       }
-      if (groupAutoExtraTurns(group) < depth || !groupCanAutoTalk(group)) break;
+      var latestRows = loadRaw(conversationId);
+      if (accountIdNow() !== account || latestRows[latestRows.length - 1]?.mid !== anchor) break;
+      var pending = pendingGroupMentions(group, latestRows);
+      if (!pending.length && (groupAutoExtraTurns(group) < depth || !groupCanAutoTalk(group))) break;
 
       var delay = groupFollowupDelayMs(group);
       if (delay > 0) {
         await new Promise(function (resolve) { setTimeout(resolve, delay); });
       }
       if (token !== groupChainToken) break;
-      if (!current || current.id !== conversationId || current.type !== 'group') break;
-
+      if (!current || current.id !== conversationId || current.type !== 'group' || accountIdNow() !== account) break;
+      var freshRows = loadRaw(conversationId);
+      group = findGroup(conversationId);
+      if (!group || freshRows[freshRows.length - 1]?.mid !== anchor) break;
+      var freshPending = pendingGroupMentions(group, freshRows);
+      if (!freshPending.length && (groupAutoExtraTurns(group) < depth || !groupCanAutoTalk(group))) break;
       try {
         var followup = await runGeneration({
           text: '',
           groupFollowup: true,
-          groupAutoDepth: depth
+          groupAutoDepth: depth,
+          continuationMid: anchor
         });
         // 模型输出 [群聊结束] 或本轮无可见正文时自然收尾，不报错、不硬聊。
-        if (!followup) break;
+        if (!followup || followup.backgrounded) break;
         generated += 1;
+        var acceptedRows = loadRaw(conversationId);
+        anchor = acceptedRows[acceptedRows.length - 1]?.mid;
+        if (!anchor || String(anchor) !== String(followup.mid) || accountIdNow() !== account) break;
         NS.refresh();
       } catch (error) {
         // 自动接话失败时保留此前已生成消息并停止连锁，不重复写用户消息。
@@ -5459,7 +5502,7 @@
       }
       var groupFollowups = 0;
       if (reply && current && current.type === 'group' && chainToken === groupChainToken) {
-        groupFollowups = await runGroupAutoFollowups(conversationId, chainToken);
+        groupFollowups = await runGroupAutoFollowups(conversationId, chainToken, userMessage.mid, reply.mid);
       }
       if (reply && !reply.coupleInvitationTurn && current && current.type === 'role' && String(current.id) === conversationId &&
           NS.chatSettings(conversationId).autoChat === true) {

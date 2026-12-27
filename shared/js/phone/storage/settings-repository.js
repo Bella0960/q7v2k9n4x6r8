@@ -9,7 +9,7 @@
  *   phone_current_contact       → 当前选中角色指针（字符串 id）
  *   maomao_theme                → 全局主题（字符串，'liquid-glass' / 'default' ...）
  *   maomao_chat_theme_preset    → 聊天主题预设（'default' / 'imessage' / 'qq'）
- *   font_size_global            → 全局字号（数字字符串，12-20）
+ *   font_size_global            → 全局字号（数字字符串，12-24）
  *   custom_font_color           → 自定义字体颜色（#RRGGBB 字符串）
  *   sound_settings              → 声音设置对象（JSON，如 { enabled:true, volume:80 }）
  *   api_active_profile          → 当前激活 API 方案 id（字符串）
