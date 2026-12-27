@@ -532,12 +532,12 @@
 
                 <!-- ========== ins 堆叠照片（4×2）：六张互相重叠堆叠，分布全宽 ========== -->
                 <div class="ds-stack ds-widget" data-drag="stack">
-                  <div class="stack-img" data-upload style="position:absolute; top:15px; left:5px; width:70px; height:85px; transform:rotate(-6deg);"></div>
-                  <div class="stack-img" data-upload style="position:absolute; top:30px; left:60px; width:70px; height:85px; transform:rotate(3deg);"></div>
-                  <div class="stack-img" data-upload style="position:absolute; top:10px; left:115px; width:70px; height:85px; transform:rotate(-2deg);"></div>
-                  <div class="stack-img" data-upload style="position:absolute; top:25px; left:170px; width:70px; height:85px; transform:rotate(5deg);"></div>
-                  <div class="stack-img" data-upload style="position:absolute; top:15px; left:225px; width:70px; height:85px; transform:rotate(-4deg);"></div>
-                  <div class="stack-img" data-upload style="position:absolute; top:30px; left:280px; width:70px; height:85px; transform:rotate(2deg);"></div>
+                  <div class="stack-img" data-upload style="position:absolute; top:15px; --stack-slot:0; transform:rotate(-6deg);"></div>
+                  <div class="stack-img" data-upload style="position:absolute; top:30px; --stack-slot:1; transform:rotate(3deg);"></div>
+                  <div class="stack-img" data-upload style="position:absolute; top:10px; --stack-slot:2; transform:rotate(-2deg);"></div>
+                  <div class="stack-img" data-upload style="position:absolute; top:25px; --stack-slot:3; transform:rotate(5deg);"></div>
+                  <div class="stack-img" data-upload style="position:absolute; top:15px; --stack-slot:4; transform:rotate(-4deg);"></div>
+                  <div class="stack-img" data-upload style="position:absolute; top:30px; --stack-slot:5; transform:rotate(2deg);"></div>
                   <span class="ds-del" title="移除组件">×</span>
                 </div>
 
@@ -1616,6 +1616,8 @@
         // ghosts must not fall back to the classic icon or widget dimensions.
         var sourceWidth = targetItem.offsetWidth;
         var sourceHeight = targetItem.offsetHeight;
+        var widgetBox = targetItem.classList.contains('ds-widget') ? targetItem.getBoundingClientRect() : null;
+        var widgetStyle = widgetBox ? getComputedStyle(targetItem) : null;
         var sourceIcon = targetItem.querySelector('.app-icon');
         var iconWidth = sourceIcon ? sourceIcon.offsetWidth : 0;
         var iconHeight = sourceIcon ? sourceIcon.offsetHeight : 0;
@@ -1635,6 +1637,15 @@
         placeholder.className = 'drag-placeholder';
         placeholder.style.gridColumn = 'span ' + Math.min(4, dragCols);
         placeholder.style.gridRow = 'span ' + dragRows;
+        if (widgetBox) {
+          // Keep the logical span for placement, but draw the editing outline at
+          // the real widget size (including centered squares on wider tablets).
+          placeholder.style.width = 'min(100%, ' + sourceWidth + 'px)';
+          placeholder.style.height = sourceHeight + 'px';
+          placeholder.style.justifySelf = widgetStyle.justifySelf;
+          placeholder.style.alignSelf = widgetStyle.alignSelf;
+          if (targetItem.matches('.ds-ins, .ds-profile, .ds-social')) placeholder.setAttribute('data-flow-widget', '');
+        }
 
         // 把占位符插入源位置
         if (dragEl.parentNode) {
@@ -1669,6 +1680,11 @@
           ghostIcon.style.setProperty('width', iconWidth + 'px', 'important');
           ghostIcon.style.setProperty('height', iconHeight + 'px', 'important');
           ghostIcon.style.setProperty('flex-shrink', '0', 'important');
+        }
+        if (widgetBox) {
+          // Do not snap the middle of a wide widget to an off-centre finger.
+          dragClone.style.setProperty('--widget-grab-x', (widgetBox.left - cx) + 'px');
+          dragClone.style.setProperty('--widget-grab-y', (widgetBox.top - cy) + 'px');
         }
         dragClone.style.left = '0px';
         dragClone.style.top = '0px';
