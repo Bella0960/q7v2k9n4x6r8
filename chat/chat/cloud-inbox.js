@@ -61,6 +61,10 @@ function render() {
 const consentState=document.querySelector('#cloudConsentState');
 const descriptionField=document.querySelector('[name=description]');
 const dailyField=document.querySelector('[name=autoDaily]');
+const postField=document.querySelector('[name=posts]');
+const commentField=document.querySelector('[name=comments]');
+for(const field of [postField,commentField])field.addEventListener('change',()=>{dailyTouched=true;if(field.checked)dailyField.checked=true;});
+dailyField.addEventListener('change',()=>{if(!dailyField.checked)postField.checked=commentField.checked=false;});
 let draftTouched=false,dailyTouched=false;
 let qaPilotDescription='';
 descriptionField?.addEventListener('input',()=>{draftTouched=true;});dailyField?.addEventListener('change',()=>{dailyTouched=true;});
@@ -71,7 +75,12 @@ async function refreshConsentState(){
     consentState.textContent=(consent.enabled?(consent.ownedByCurrentSession?'该角色已授权有限简介。':'该角色有旧设备或会话授权，必须重新确认。'):'该角色尚未授权云端简介。')+(consent.pendingCloudContact?' 真实问候已排队，请关闭网页等待。':readiness.qaPilotUsed?' 单次真实试验已执行，常规模式尚未开放。':readiness.cloudRoleGenerationConfigured?' 独立云端模型配置已接入，可安排真实测试。':' 云端生成尚未启用；可仅保存简介或使用免费通知测试。');
     qaPilotDescription=readiness.qaPilot===true&&typeof readiness.qaPilotDescription==='string'?readiness.qaPilotDescription:'';
     document.querySelector('#copyPersona').textContent=qaPilotDescription?'填入单次测试简介':'带入本机人设草稿';
-    dailyField.disabled=Boolean(qaPilotDescription);
+    postField.disabled=commentField.disabled=dailyField.disabled=Boolean(qaPilotDescription);
+    if(!dailyTouched){
+      postField.checked=consent.posts===true;
+      commentField.checked=consent.comments===true;
+    }
+    if(consent.ownedByCurrentSession&&live())window.MaoRoleLife?.remember(roleId,consent.autoDaily?consent:null);
     if(qaPilotDescription){dailyField.checked=false;dailyTouched=true;consentState.textContent+=readiness.qaPilotUsed?' 单次试验额度已使用。':' 当前仅本人可使用一次测试问候；请先新建测试角色，点击填入测试简介后再安排。';}
     if(!draftTouched&&consent.ownedByCurrentSession&&typeof consent.description==='string')descriptionField.value=consent.description;
     if(!dailyTouched)dailyField.checked=consent.ownedByCurrentSession&&consent.autoDaily===true;
@@ -125,6 +134,18 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
   for (const button of buttons) button.disabled = true;
 } else {
   document.querySelector('#back').href = new URLSearchParams(location.search).get('from')==='settings04'?'../../settings/settings.html':'../v21/r21.html?chat=' + encodeURIComponent(roleId)+'&type=role';
+  document.querySelector('#lifeDraft').onclick=()=>perform(async()=>{
+    if(qaPilotDescription||!knownRole()||!live())throw Error('当前角色未就绪');
+    const {LifeRepository}=await import('../../inspect-phone/life/life-repository.js');
+    if(!knownRole()||!live())return;
+    const state=new LifeRepository({roleId,accountId:scope.accountId}).read()?.state?.current;
+    const summary=[state?.mood,state?.activity].filter(x=>typeof x==='string'&&x.trim()).join('，').slice(0,120);
+    if(!summary)throw Error('角色生活记录里还没有心情或活动。');
+    const draft=descriptionField.value.trim()+'\n近期生活背景（仅供参考，并非当前时刻）：'+summary;
+    if(draft.length>1000)throw Error('简介剩余字数不足，请先精简。');
+    descriptionField.value=draft;draftTouched=true;
+    status.textContent='已加入当前生活快照，仅保存时上传。请检查并删去隐私。';
+  });
   document.querySelector('#copyPersona').onclick=()=>{if(qaPilotDescription){descriptionField.value=qaPilotDescription;draftTouched=true;status.textContent='已填入合成测试简介，尚未上传。';return;}const role=currentRole();const text=String(role?.persona||role?.prompt||role?.description||'').trim();if(!text){status.textContent='该角色暂无可带入的本机人设。';return;}descriptionField.value=text.slice(0,1000);draftTouched=true;status.textContent='已带入本机草稿（未上传）。请检查并删去隐私后再确认。';};
   document.querySelector('#consent').addEventListener('submit', event => {
     event.preventDefault();
@@ -132,6 +153,8 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
     const queueNow=event.submitter?.value!=='save';
     perform(async () => {
       if (!knownRole()) throw new Error('请先恢复本机角色资料');
+      if(data.has('autoDaily')&&!window.MaoRoleLife)throw Error('账号隔离未就绪，请重新登录');
+      if(JSON.parse(localStorage.getItem('v21_chat_settings_'+roleId)||'{}').blocked||JSON.parse(localStorage.getItem('chat_blocked_ids')||'[]').map(String).includes(roleId))throw Error('已拉黑的角色不能开启主动联系');
       const description = data.get('description').trim();
       if (!description || description.length>1000 || data.get('start') === data.get('end')) throw new Error('请填写简介和有效时段');
       await enroll();
@@ -151,8 +174,12 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
       let summarySaved=false;
       try{
         const { version } = await api(role + '/context-version', 'POST', { eventId: nonce() });
-        await api(role + '/cloud-context', 'PUT', { baseRevision: current.revision, contextVersion: version, description, autoDaily:data.get('autoDaily')==='on' });summarySaved=true;
-        if(!queueNow){status.textContent='角色云端简介已保存。没有安排立即问候，也没有立即调用模型。';return;}
+        const grants={autoDaily:data.has('autoDaily'),posts:data.has('posts'),comments:data.has('comments')};
+        const saved=await api(role+'/cloud-context','PUT',{baseRevision:current.revision,contextVersion:version,description,...grants});
+        summarySaved=true;
+        window.MaoRoleLife?.remember(roleId,grants.autoDaily?{...grants,revision:saved.revision}:null);
+        if(grants.comments)await window.MaoRoleLife.share(roleId);
+        if(!queueNow){status.textContent=grants.autoDaily?'后台授权已保存，将按角色作息运行。':'角色云端简介已保存。没有安排立即问候，也没有立即调用模型。';return;}
         const queued = await api(autonomy + '/cloud-contact', 'POST', { contextVersion: version });
         if (!queued.queued) throw new Error('云端未确认排队');
         status.textContent = '问候已排队。你可以关闭网页。';
@@ -164,6 +191,8 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
     await enroll();
     const { revision } = await api(role + '/cloud-context');
     await api(role + '/cloud-context', 'PUT', { baseRevision: revision, contextVersion: 0, description: '' });
+    window.MaoRoleLife?.remember(roleId,null);
+    dailyTouched=false;
     status.textContent = '已关闭该角色的云端生成。';
     await refreshConsentState();
   });

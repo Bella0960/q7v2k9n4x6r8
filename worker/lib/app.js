@@ -1,3 +1,4 @@
+import {socialConsent} from './role-social.js';
 import { FOREIGN_VOICE_LICENSE_VERSION, FOREIGN_VOICE_LICENSE_STATUS } from './foreign-voice-license.js';
 import { trialScope, trialDispatchIdentity, trialAuthorized, trialPreparationAllowed, TRIAL_PREFIX, TRIAL_PERSONA } from './qa-ai-trial.js';
 import { createAccountAuth } from './account-auth.js';
@@ -444,7 +445,7 @@ export async function dispatchPendingOutboundPushes({
       // from an incoming notification request or another role's profile.
       let persisted = null;
       try { persisted = JSON.parse(candidate.payload_json); } catch {}
-      const validText = persisted && persisted.type === 'text' &&
+      const validText = persisted && ['text','role_activity'].includes(persisted.type) &&
         typeof persisted.text === 'string';
       const payload = buildOutboundPushPayload({
         accountId: candidate.target_account_id || OWNER_USER_ID,
@@ -1367,9 +1368,34 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
   }
 
   function retireCloudJobs(accountId,characterId){
+    store.exec('UPDATE role_social_consent SET target=NULL,excerpt=NULL,expires=NULL WHERE account_id=? AND (? IS NULL OR character_id=?)',accountId,characterId,characterId);
     store.exec(`UPDATE activity_queue SET status='superseded',updated_at=?,locked_by=NULL,locked_until=NULL,next_attempt_at=NULL
       WHERE (? IS NULL OR character_id=?) AND device_id IN(SELECT id FROM devices WHERE user_id=?) AND status IN('waiting','retry')
        AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.cloudContextRevision') IS NOT NULL ELSE 0 END`,now(),characterId,characterId,accountId);
+  }
+
+  async function syncPublicMoment(request,id){
+    const device=await authenticate(request);
+    const session=await accountAuth.getAuthenticatedAccount(request);
+    const body=await readJsonBody(request);
+    const account=device.user_id;
+    if(!session||session.account_id!==account||!Number.isSafeInteger(body?.revision)||
+       !store.isActiveAccountDeviceSession(account,device.id,session.session_id,now()))
+      throw new ApiError(403,'ROLE_SESSION_CHANGED','角色授权已变化');
+    const consent=socialConsent(store,account,id,body.revision);
+    if(!consent?.comments||!store.exec('SELECT 1 FROM cloud_role_context WHERE account_id=? AND character_id=? AND revision=? AND device_id=? AND session_id=?',
+      account,id,body.revision,device.id,session.session_id)[0])
+      throw new ApiError(403,'ROLE_COMMENT_DISABLED','当前设备未授权后台评论');
+    if(body.target!==null && (store.getUserAutonomy(account)?.enabled!==1||store.getCharacterAutonomy(account,id)?.enabled!==1||
+        typeof body.target!=='string'||!/^[0-9a-f]{64}$/.test(body.target)||typeof body.excerpt!=='string'||
+        !body.excerpt.trim()||body.excerpt.length>320||/[<>\x00-\x1f]|https?:\/\//i.test(body.excerpt)))
+      throw new ApiError(400,'ROLE_TARGET_INVALID','不支持该动态');
+    if(body.target!==consent.target){
+      const target=body.target===consent.consumed?null:body.target;
+      store.exec('UPDATE role_social_consent SET target=?,excerpt=?,expires=? WHERE account_id=? AND character_id=? AND revision=?',
+        target,target?body.excerpt:null,target?now()+3*86400000:null,account,id,body.revision);
+    }
+    return ok({saved:true});
   }
 
   async function syncCloudRoleContext(request, characterId, method) {
@@ -1401,26 +1427,30 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       const row = store.exec('SELECT * FROM cloud_role_context WHERE account_id=? AND character_id=?',
         device.user_id, characterId)[0];
       const revision = row?.revision ?? 0;
+      const social=socialConsent(store,device.user_id,characterId,revision);
       const daily=store.exec('SELECT * FROM cloud_role_daily_policy WHERE account_id=? AND character_id=? AND consent_revision=?',device.user_id,characterId,revision)[0];
       if(method==='GET'){
         const owned=Boolean(row&&row.device_id===device.id&&row.session_id===session.session_id);
         const generationConfigured=cloudRoleGenerationForAccount(store,env,device.user_id)&&Boolean(readActivityExecutionConfig(env)&&readPresenceConfig(env));
         const pendingCloudContact=Boolean(row?.role_description&&store.exec(`SELECT 1 FROM activity_queue q JOIN devices d ON d.id=q.device_id WHERE d.user_id=? AND q.character_id=? AND q.status IN('waiting','retry','running') AND CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.cloudContextRevision')=? ELSE 0 END LIMIT 1`,device.user_id,characterId,revision)[0]);
-        return ok({revision,enabled:Boolean(row?.role_description),contextVersion:row?.context_version??0,ownedByCurrentSession:owned,generationConfigured,pendingCloudContact,autoDaily:Boolean(daily),nextDailyAt:daily?.next_due_at??null,...(owned&&row.role_description&&new URL(request.url).searchParams.get('statusOnly')!=='1'?{description:row.role_description}:{})});
+        return ok({revision,enabled:Boolean(row?.role_description),contextVersion:row?.context_version??0,ownedByCurrentSession:owned,generationConfigured,pendingCloudContact,posts:owned&&!!social?.posts,comments:owned&&!!social?.comments,autoDaily:Boolean(daily),nextDailyAt:daily?.next_due_at??null,...(owned&&row.role_description&&new URL(request.url).searchParams.get('statusOnly')!=='1'?{description:row.role_description}:{})});
       }
       const description = typeof body?.description === 'string' ? body.description.trim() : null;
       if (description === null || description.length > 1000 || !Number.isSafeInteger(body.baseRevision) ||
           body.baseRevision < 0 || !Number.isSafeInteger(body.contextVersion) || body.contextVersion < 0 ||
           (body.autoDaily!==undefined&&typeof body.autoDaily!=='boolean')||
-          Object.keys(body).some(key => !['description', 'baseRevision', 'contextVersion','autoDaily'].includes(key))) {
+          Object.keys(body).some(key => !['description', 'baseRevision', 'contextVersion','autoDaily','posts','comments'].includes(key))) {
         throw new ApiError(400, 'INVALID_CLOUD_CONTEXT', '只允许同步角色简介、版本及授权状态');
       }
       const autoDaily=!!description&&body.autoDaily===true;
+      if(['posts','comments'].some(k=>body[k]!==undefined&&typeof body[k]!=='boolean') ||
+         ((body.posts||body.comments)&&(!autoDaily||!normalConfigured()||env.MAO_CLOUD_ROLE_QA_PILOT==='true')))
+        throw new ApiError(400,'ROLE_SOCIAL_DISABLED','需单独允许后台运行');
       if(autoDaily&&(store.getUserAutonomy(device.user_id)?.enabled!==1||store.getCharacterAutonomy(device.user_id,characterId)?.enabled!==1))throw new ApiError(403,'AUTONOMY_NOT_AUTHORIZED','请单独开启该角色的主动联系授权');
       if (revision !== body.baseRevision) {
         if (revision === body.baseRevision + 1 && row.role_description === description &&
             row.device_id === device.id && row.session_id === session.session_id &&
-            row.context_version === (description ? body.contextVersion : 0)&&Boolean(daily)===autoDaily) {
+            row.context_version === (description ? body.contextVersion : 0)&&Boolean(daily)===autoDaily && !!social?.posts===!!body.posts && !!social?.comments===!!body.comments) {
           return ok({ revision, enabled: Boolean(description),autoDaily });
         }
         throw new ApiError(409, 'CLOUD_CONTEXT_CONFLICT', '云端版本已变化，请重新读取后确认');
@@ -1439,10 +1469,13 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       // version; retire unclaimed older cloud jobs immediately. In-flight
       // work is revalidated by the executor before/after the model call.
       retireCloudJobs(device.user_id,characterId);
+      store.exec('DELETE FROM role_social_consent WHERE account_id=? AND character_id=?',device.user_id,characterId);
+      if(body.posts||body.comments)store.exec('INSERT INTO role_social_consent(account_id,character_id,revision,posts,comments,consumed) VALUES(?,?,?,?,?,?)',
+        device.user_id,characterId,revision+1,Number(!!body.posts),Number(!!body.comments),social?.consumed??null);
       if(autoDaily){
         store.exec(`INSERT INTO cloud_role_daily_policy(account_id,character_id,consent_revision,next_due_at) VALUES(?,?,?,?)
           ON CONFLICT(account_id,character_id) DO UPDATE SET consent_revision=excluded.consent_revision,next_due_at=excluded.next_due_at`,
-          device.user_id,characterId,revision+1,now()+86400000);
+          device.user_id,characterId,revision+1,now()+((body.posts||body.comments)?1800000:86400000));
       }else store.exec('DELETE FROM cloud_role_daily_policy WHERE account_id=? AND character_id=?',device.user_id,characterId);
       return ok({ revision: revision + 1, enabled: Boolean(description),autoDaily });
     });
@@ -2384,6 +2417,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         if (method === 'PUT') return await setCharacterAutonomy(request, characterId);
       }
 
+      const momentTarget=/^\/api\/characters\/([^/]+)\/public-moment$/.exec(path);
+      if(method==='PUT'&&momentTarget&&readCharacterId(momentTarget[1]))return await syncPublicMoment(request,readCharacterId(momentTarget[1]));
       const cloudContext = /^\/api\/characters\/([^/]+)\/cloud-context$/.exec(path);
       if (cloudContext && readCharacterId(cloudContext[1]) && ['GET', 'PUT'].includes(method)) {
         return await syncCloudRoleContext(request, readCharacterId(cloudContext[1]), method);

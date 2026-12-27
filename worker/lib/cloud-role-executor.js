@@ -1,3 +1,4 @@
+import {socialOutput,socialPlan} from './role-social.js';
 import { parseCloudRoleOutput } from './cloud-role-output.js';
 import { executeQaAiTrial, TRIAL_MODEL, TRIAL_PERSONA, TRIAL_SLOT, TRIAL_KIND } from './qa-ai-trial.js';
 import { runTick } from './scheduler.js';
@@ -81,6 +82,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
   if (env.MAO_QA_AI_TRIAL === 'true') return executeQaAiTrial({store,env,now,config,policy});
   const enabled = cloudRoleExecutorConfigured(env);
   const pilot = cloudRolePilotConfigured(env);
+  if(enabled&&!pilot)store.exec('UPDATE role_social_consent SET excerpt=NULL,target=NULL,expires=NULL WHERE expires<=?',now());
   const owner = 'cloud:' + crypto.randomUUID();
   if(enabled&&!pilot&&Number.isSafeInteger(config?.tickLimit)&&config.tickLimit>0&&config.tickLimit<=50)queueDailyContacts(store,now(),config.tickLimit);
   function context(task) {
@@ -165,24 +167,33 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
         return true;
       });
       if(!reserved){denied=true;throw Error('model_budget_unavailable');}
-      const output = await env.AI.run(env.MAO_CLOUD_ROLE_MODEL, {
+      const plan=taskPayload.cloudDaily===true && !pilot ? socialPlan(store,snapshot,now()) : null;
+      const output = await env.AI.run(env.MAO_CLOUD_ROLE_MODEL, plan?.input || {
         messages: [
           { role: 'system', content: 'Write one short fictional character check-in in the reviewed character definition: match their distinctive voice and language. Respect their temperament and boundaries; do not invent previous conversations or recent events. Keep it age-appropriate. No links, personal requests, or pressure to reply.' },
           { role: 'user', content: snapshot.role_description }
         ],
         max_tokens: 100
       });
-      const message = parseCloudRoleOutput(output);
+      const activity=plan ? socialOutput(plan,output) : {type:'text',text:parseCloudRoleOutput(output)};
       if (!(await authorized())) { denied = true; throw new Error('authorization_changed'); }
-      if (message.length < 2 || Array.from(message).length > 220 ||
-          /[<>\u0000-\u001F]|https?:\/\//i.test(message)) throw new Error('result_rejected');
+      if(!activity||(!plan&&!activity.text))throw Error('result_rejected');
+      if(plan&&JSON.stringify(socialPlan(store,snapshot,now()))!==JSON.stringify(plan))throw Error('target_changed');
+      if(activity.silent){
+        store.completeActivity({id:task.id,owner,attemptCount:task.attempt_count,now:now()});
+        continue;
+      }
       const completed = store.completeActivityWithOutbound({
         id: task.id, owner: task.device_id, leaseOwner: owner, attemptCount: task.attempt_count,
         now: now(), serverMessageId: 'autonomy_' + task.id + '_' + task.attempt_count,
         dedupeKey: 'autonomy:' + task.id + ':' + task.attempt_count,
-        payload: { type: 'text', text: message, cloudContextRevision: snapshot.revision }
+        payload: { ...activity, cloudContextRevision: snapshot.revision }
       });
-      if (completed) result.generated++;
+      if (completed) {
+        if(activity.comment)store.exec('UPDATE role_social_consent SET consumed=target,target=NULL,excerpt=NULL,expires=NULL WHERE account_id=? AND character_id=? AND revision=? AND target=?',
+          snapshot.account_id,snapshot.character_id,snapshot.revision,activity.target);
+        result.generated++;
+      }
     } catch {
       const timestamp = now();
       store.failActivity({

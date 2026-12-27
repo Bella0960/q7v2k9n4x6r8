@@ -2767,6 +2767,12 @@
       };
 
       window.__MAO_V21_SYNC_MOMENTS__ = syncMoments;
+      window.addEventListener('mao:role-moments-saved',function(){
+        if(document.querySelector('#p-moments.active')&&!document.activeElement?.matches('textarea,input,[contenteditable]')){
+          syncMoments();
+          window.renderPosts?.();
+        }
+      });
 
       // Legacy composer returns via the original Moments alias, which now
       // forwards just its publication ID into this formal timeline.

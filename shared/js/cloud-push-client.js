@@ -213,7 +213,8 @@
       method: opts.method || 'GET',
       headers: Object.assign(
         { 'Content-Type': 'application/json' },
-        opts.device ? { 'X-Device-Auth': deviceAuth(opts.device) } : {}
+        opts.device ? { 'X-Device-Auth': deviceAuth(opts.device) } : {},
+        opts.device && rolePreviewOwner() ? {'X-Mao-Account-Context':rolePreviewOwner()} : {}
       ),
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       cache: 'no-store',
@@ -2319,6 +2320,7 @@
     getCharacterSchedule: getCharacterSchedule,
     setCharacterSchedule: setCharacterSchedule,
     getCharacterContextVersion: getCharacterContextVersion,
+    syncPublicMoment: function(id,body){return requestDeviceMetadata('/api/characters/'+characterPath(id)+'/public-moment','PUT',body);},
     getCloudRoleStatus: function(id){return requestDeviceMetadata('/api/characters/'+characterPath(id)+'/cloud-context?statusOnly=1');},
     getContextSharing: getContextSharing,
     setContextSharing: setContextSharing,

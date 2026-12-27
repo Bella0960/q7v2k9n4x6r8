@@ -194,3 +194,68 @@ test('manual generation failure permanently reserves per-role budget across new 
  const second=await call('/api/autonomy/characters/role/cloud-contact','POST',{contextVersion:v});assert.equal(second.status,200,second.text);
  await Promise.all([tick(),tick()]);assert.equal(calls,1);assert.equal(h.exec('SELECT count(*) n FROM outbound_messages')[0].n,0);
 });
+
+import {createSchedulerGate} from '../worker/lib/scheduler-gate.js';
+test('closed app: real schedule gate, per-role consent, one model turn and durable private/social output',async t=>{
+  const {h,call,version}=await apiFixture(t,providerEnv());
+  const ctx='/api/characters/role/cloud-context',endpoint='/api/characters/role/public-moment';
+  const opt={description:'安静的画家',baseRevision:0,contextVersion:version,autoDaily:true,posts:true,comments:true};
+  const target='a'.repeat(64),excerpt='一起去画展';
+  assert.equal((await call(endpoint,'PUT',{revision:1,target,excerpt})).status,403);
+  assert.equal((await call(ctx,'PUT',{...opt,autoDaily:false})).status,400);
+  const schedule=await call('/api/characters/role/schedule','PUT',{timeZone:'UTC',schedule:{active:[{start:'00:00',end:'24:00'}]}});
+  assert.equal(schedule.status,200,schedule.text);
+  const saved=await call(ctx,'PUT',opt);
+  assert.equal(saved.status,200,saved.text);
+  const sync=await call(endpoint,'PUT',{revision:1,target,excerpt});
+  assert.equal(sync.status,200,sync.text);
+  assert.equal((await call('/api/characters/other/public-moment','PUT',{revision:1,target,excerpt})).status,403);
+  let calls=0,input;
+  const env={...h.env,AI:{async run(model,payload){
+    calls++;input=payload.messages[1].content;
+    return {response:JSON.stringify({message:'画展见。',post:'刚收好画笔。',comment:'几点去呀？'})};
+  }}};
+  const now=()=>h.clock.t;
+  const policy=createSchedulerGate({store:h.store,now,config:{heartbeatTtlMs:90000,leaseDurationMs:120000,graceMs:0}});
+  const tick=()=>executeCloudTick({store:h.store,env,now,config:{leaseMs:60000,tickLimit:10,retryBackoffMs:[1000]},policy});
+  h.clock.t+=86400000;
+  const result=await tick();
+  assert.equal(result.generated,1,JSON.stringify(result));
+  await tick();assert.equal(calls,1);
+  assert.equal(JSON.parse(input).persona,opt.description);
+  assert.equal(JSON.parse(input).publicMoment,excerpt);
+  const messages=h.exec('SELECT payload_json FROM outbound_messages');
+  assert.equal(messages.length,1);
+  assert.deepEqual(JSON.parse(messages[0].payload_json),{type:'role_activity',text:'画展见。',post:'刚收好画笔。',comment:'几点去呀？',target,cloudContextRevision:1});
+  assert.equal(h.exec('SELECT excerpt FROM role_social_consent')[0].excerpt,null);
+  await call(ctx,'PUT',{description:'',baseRevision:1,contextVersion:0});
+  assert.equal(h.exec('SELECT * FROM role_social_consent').length,0);
+  h.clock.t+=86400000;await tick();assert.equal(calls,1);
+});
+
+test('only the exact QA pilot to bounded executor transition is accepted at preflight, never at postflight',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+  const script=read('scripts/qa-direct-release.mjs');
+  const check=new Function('assert','QA_SETUP_OPEN','QA_SETUP_CLOSED',script.slice(script.indexOf('function verifyQaRuntimeVars('),script.indexOf('function preflightCheckout('))+';return verifyQaRuntimeVars')(assert,'open','disabled');
+  const vars=JSON.parse(read('wrangler.qa.jsonc')).vars;
+  const bindings=values=>Object.entries(values).map(([name,text])=>({type:'plain_text',name,text}));
+  const prior={...vars,MAO_CLOUD_ROLE_QA_PILOT:'true',MAO_CLOUD_ROLE_EXECUTOR:'false'};
+  const pre={allowClosingSetup:true};
+  check(bindings(prior),vars,pre);
+  check(bindings(vars),vars);
+  assert.throws(()=>check(bindings(prior),vars));
+  for(const patch of [{MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED:'false'},{MAO_CLOUD_ROLE_EXECUTOR:'true'},
+    {MAO_CLOUD_ROLE_MODEL:'other'},{MAO_IDENTITY_MODE:'other'},{MAO_CLOUD_ROLE_QA_PILOT:'false'},
+    {MAO_QA_AUTHORITY_WORKER:'other'}])assert.throws(()=>check(bindings({...prior,...patch}),vars,pre));
+});
+
+test('role may stay silent and cannot output a comment without an approved public target',async()=>{
+  const {socialOutput}=await import('../worker/lib/role-social.js');
+  const plan={fields:['message','post'],target:null};
+  assert.deepEqual(socialOutput(plan,{response:'{}'}),{silent:true});
+  for(const value of [{comment:'想看看'},{post:'https://invalid.test'},{post:'hi\nthere'},{message:'ok',transfer:1}]){
+    assert.equal(socialOutput(plan,{response:JSON.stringify(value)}),null);
+  }
+  assert.deepEqual(socialOutput(plan,{response:'{"post":"下雪了。"}'}),{type:'role_activity',text:'',post:'下雪了。'});
+});

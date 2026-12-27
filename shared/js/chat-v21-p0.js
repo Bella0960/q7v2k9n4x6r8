@@ -915,6 +915,7 @@
       var s = readJSON(settingStorageKey(id), {});
       s = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
       if (window.MaoChatTimeSettings) s.timeAwareness = window.MaoChatTimeSettings.read(id).label;
+      if (typeof s.proactive !== 'boolean') s.proactive = localStorage.getItem('chat_proactive_contact_' + id) === 'true';
       if (typeof s.autoCall !== 'boolean') s.autoCall = localStorage.getItem('chat_auto_call_' + id) === 'true';
       if (typeof s.followUp !== 'boolean') s.followUp = localStorage.getItem('chat_followup_enabled_' + id) === 'true';
       if (typeof s.roleAutoInteract !== 'boolean') s.roleAutoInteract = localStorage.getItem('chat_auto_interact_' + id) === 'true';

@@ -194,6 +194,7 @@ function assertReadyForUpload({ allowPinned = false } = {}) {
     'dist/account/bootstrap.js', 'dist/account/ivory-entry.css',
     'dist/chat/chat/chat-detail.html',
     'dist/settings/cloud-push.html',
+    'dist/shared/js/role-life-sync.js',
     'dist/shared/js/cloud-push-client.js'
   ]) {
     assert.ok(existsSync(path), 'QA Vite asset missing after build: ' + path);
@@ -247,6 +248,22 @@ function secretNames(settings) {
 function verifyQaRuntimeVars(bindings, plannedVars, { allowClosingSetup = false } = {}) {
   const live = (bindings || []).filter(binding => binding.type === 'plain_text');
   const seen = new Set();
+  // QA preflight only. Accept one exact pair transition from the founder pilot.
+  // All other bindings, including the model and free limit, must stay identical.
+  const before=Object.fromEntries(live.map(b=>[b.name,b.text]));
+  const pilot='MAO_CLOUD_ROLE_QA_PILOT', executor='MAO_CLOUD_ROLE_EXECUTOR';
+  const transition=allowClosingSetup && before[pilot]==='true' && before[executor]==='false' &&
+    plannedVars[pilot]==='false' && plannedVars[executor]==='true' &&
+    before.MAO_IDENTITY_MODE==='delegated_preview' && before.MAO_QA_IDENTITY_SETUP==='disabled' &&
+    before.MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED==='true' &&
+    before.MAO_CLOUD_ROLE_MODEL==='@cf/ibm-granite/granite-4.0-h-micro' &&
+    before.AUTONOMY_MODEL_BACKEND==='workers_ai';
+  if(plannedVars[executor]==='true'){
+    assert.ok(before[pilot]&&before[executor],'Missing QA role execution mode');
+    assert.equal(before.MAO_CLOUD_ROLE_FREE_HARD_LIMIT_REVIEWED,'true');
+    assert.equal(before.MAO_CLOUD_ROLE_MODEL,'@cf/ibm-granite/granite-4.0-h-micro');
+    assert.equal(plannedVars[pilot],'false');
+  }
   for (const setting of live) {
     assert.ok(!seen.has(setting.name), 'Duplicated QA runtime variable: ' + setting.name);
     seen.add(setting.name);
@@ -256,7 +273,7 @@ function verifyQaRuntimeVars(bindings, plannedVars, { allowClosingSetup = false 
     const canClose = allowClosingSetup &&
       setting.name === 'MAO_QA_IDENTITY_SETUP' &&
       setting.text === QA_SETUP_OPEN && next === QA_SETUP_CLOSED;
-    if (!canClose) {
+    if (!canClose && !(transition && [pilot,executor].includes(setting.name))) {
       assert.equal(next, setting.text,
         'Release would unexpectedly change the existing QA runtime variable: ' + setting.name);
     }

@@ -390,3 +390,50 @@ test('opening a blocked role resumes inbox on the first timer tick after unblock
   assert.equal(f.acked,1);
   f.inbox.stop();
 });
+
+async function lifeFixture(){
+  const h=localHarness(),w=h.win;
+  w.document.currentScript={src:'https://preview.mao520.com/shared/js/role-life-sync.js'};
+  w.dispatchEvent=()=>{};
+  const request=w.navigator.locks.request.bind(w.navigator.locks);
+  w.navigator.locks.request=(name,opts,fn)=>typeof opts==='function'?opts():request(name,opts,fn);
+  h.values.set('ai_custom_characters',JSON.stringify([{id:ROLE,name:'澈'}]));
+  let synced;
+  w.MaomaoCloud={syncPublicMoment:async(id,data)=>{assert.equal(id,ROLE);synced=data;}};
+  runInNewContext(read('shared/js/role-life-sync.js'),{window:w,document:w.document,localStorage:h.storage,
+    crypto,TextEncoder,navigator:w.navigator,location:{pathname:'/chat/chat/cloud-inbox.html'},CustomEvent:class{}});
+  w.MaoRoleLife.remember(ROLE,{revision:1,posts:true,comments:true});
+  const owner={authorId:'me',id:'post0',visibility:'public',content:'周末去看展',time:Date.now()};
+  const restricted={...owner,id:'post1',visibility:'custom',content:'私密文字',time:Date.now()+1};
+  h.values.set('moments',JSON.stringify([restricted,owner]));
+  await w.MaoRoleLife.share(ROLE);
+  assert.equal(synced.excerpt,owner.content);
+  const payload={type:'role_activity',text:'等你。',post:'画室的晚霞。',comment:'周六见。',target:synced.target,cloudContextRevision:1};
+  h.pending({serverMessageId:MESSAGE_ID,characterId:ROLE,payload,createdAt:Date.now()});
+  return {...h,h,owner,payload};
+}
+test('role life restores an offline turn exactly once into the right three destinations',async()=>{
+  const {h}=await lifeFixture();
+  await h.inbox.sync();await h.inbox.sync();
+  assert.equal(h.acked,2);
+  const list=JSON.parse(h.values.get('moments'));
+  assert.equal(list.length,3);assert.equal(list[0].authorId,ROLE);assert.equal(list[0].content,'画室的晚霞。');
+  assert.equal(list[1].commentList,undefined);assert.equal(list[2].commentList.length,1);
+  assert.equal(list[2].commentList[0].content,'周六见。');
+  const history=JSON.parse(h.values.get('chat_history_'+ROLE));
+  assert.equal(history.length,2);assert.equal(history.at(-1).text,'等你。');
+});
+test('role life refuses stale scope and blocks, never comments on changed text or creates empty chat',async()=>{
+  const {h,owner,payload}=await lifeFixture();
+  payload.text='';delete payload.post;
+  h.values.set('moments',JSON.stringify([{...owner,content:'改了内容'}]));
+  h.values.set('chat_blocked_ids',JSON.stringify([ROLE]));
+  await h.inbox.sync();assert.equal(h.acked,0);
+  h.values.delete('chat_blocked_ids');
+  h.win.__MAO_ACCOUNT_SCOPE__.accountId='MAO-AAAAAAAAAAAA';
+  await h.inbox.sync();assert.equal(h.acked,0);
+  h.win.__MAO_ACCOUNT_SCOPE__.accountId=ACCOUNT;
+  await h.inbox.sync();assert.equal(h.acked,1);
+  assert.equal(JSON.parse(h.values.get('moments'))[0].commentList,undefined);
+  assert.equal(JSON.parse(h.values.get('chat_history_'+ROLE)).length,1);
+});

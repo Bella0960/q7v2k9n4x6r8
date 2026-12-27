@@ -64,6 +64,14 @@
     }
 
     async function persist(payload, envelope) {
+      if(payload?.type==='role_activity'){
+        if(!active()||!global.MaoRoleLife||String(envelope?.characterId)!==roleId||
+           !SERVER_ID.test(String(envelope?.serverMessageId||''))||typeof payload.text!=='string'||
+           ![payload.post,payload.comment,payload.text].every(x=>x===undefined||typeof x==='string'&&x.length<=180)||
+           !await verifySession()||!await global.MaoRoleLife.save(roleId,payload,envelope,active)||!active())return false;
+        if(!payload.text)return true;
+        payload={type:'text',text:payload.text};
+      }
       if (!active() || !global.ChatHistoryAtomic ||
           typeof global.ChatHistoryAtomic.appendManyIf !== 'function' ||
           !envelope || typeof envelope !== 'object' ||
