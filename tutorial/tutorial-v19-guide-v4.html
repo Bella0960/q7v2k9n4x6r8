@@ -142,7 +142,7 @@ sections[0][5].unshift(['音乐 · 清理与备份安全','清空音乐须确认
 sections[0][5].unshift(['设置 · 本机通知自检与返回','云端与设备中的本机自检无需配对，不调用云端推送或 AI；系统登记不等于手机已显示。点击本机或远程测试通知回到新版设置 04，角色通知仍进入对应聊天。旧高级推送诊断保留，远程发送另行测试。','beta-local-notify-route-1224']);
 sections[0][5].unshift(['邂逅与角色档案','默认邂逅更多年轻成年普通人，右上角偏好仍可指定其他世界。角色库 → 05 个人生活线，点击已保存记录可读完整详情。由邂逅加入的角色可点击 06 相遇经历查看真实相遇记录；保留原来的记忆授权及足迹入口。','beta-encounter-role-life-1225','../worldbook/characters/characters.html']);
 sections[0][5].unshift(['直播间 · 主播接话与背景','桌面直播间选择主播，或从对应单聊打开。只有主动提交弹幕才请求当前角色接话；主播忙时保留第二条草稿，离开或退后台取消尚未完成的接话，不自动重试。直播观众与礼物为应用内模拟；默认安静直播，点击顶部在线人数旁的设置图标可选择仅我与主播、少量弹幕、禁言或解除禁言、模拟进场提示、飘心、在线人数及自定义直播主题。路人不进入主播对话上下文，头像完整居中显示；背景按角色保存，上传 GIF 也可恢复。设置的媒体备份只接受本账号有效背景，损坏内容不会覆盖旧图。复制分享仅为本机角色入口，不是公开直播；API 调用记录可查看直播间消耗。','beta-live-core-1223']);
-sections[0][5].unshift(['通知 · 角色云端消息与正式聊天','设置 → 云端服务 → 云端推送，选择角色并管理云端简介。可先发送不耗 AI 的本机或普通推送自检；固定角色消息诊断仅供专用测试账号及设备使用，不是真实 AI 角色消息。真正关闭网页后生成需独立服务端模型及后台身份/调度配置。角色消息进入正式聊天记录，重复同步不会重复写入；在前台角色聊天时受租约保护，退出后停止本机轮询。模拟通过不代表真机推送已验收。','beta-cloud-role-inbox-1223']);
+sections[0][5].unshift(['通知 · 角色云端消息与正式聊天','设置 → 云端服务 → 云端推送，选择角色并管理云端简介。可先发一条不耗 AI 的测试通知；测试通知不是角色回复。单独开启并配置云端消息后，实际收到的角色消息会出现在对应聊天，重复同步不会多出一条。锁屏或关闭网页后能否收到，请以自己手机上的实际通知为准。','beta-cloud-role-inbox-1223']);
 sections[0][5].unshift(['通知 · 按角色授权与每日问候','仅将你手动确认的有限角色简介（最多1000字）用于云端角色问候，可以仅保存授权或安排一条问候。每日问候默认关闭，开启后同角色每日最多一条、同账号每日最多三项自动安排，遵守角色作息；自动模型失败不重试。关闭角色云端生成或全局主动联系后暂停并撤销待处理任务。不上传完整聊天记录、本机 API Key 或其他角色资料。独立云端模型尚未配置时不会上传简介或假装排队。','beta-cloud-role-daily-1223']);
 sections[0][5].unshift(['通知 · 本机角色名与正文预览','设置 → 云端服务 → 云端角色消息预览。开启后系统通知可显示同账号角色名与正文，锁屏可能可见；关闭后恢复通用提醒。角色名仅保存在本机，不会随授权上传；苹果 iOS/iPadOS 16.4 及以上需添加网站到主屏幕，从图标进入后授权通知。安卓使用支持 Web Push 的浏览器。','beta-cloud-role-preview-1223']);
 sections[0][5].unshift(['设置 · 本机自动联系权限与时段','设置 → 云端服务 → 上下文授权。关闭角色人设或当前会话暂停本机自动联系与追问；关闭世界书、长期记忆则不向模型传入此来源，其他角色私人档案始终隔离。可联系时段支持分钟及跨午夜，仅进一步缩小原时段（主动联系09–22时、追问09–23时）；不改变普通手动聊天或云端推送授权。','beta-settings-local-automation-scope-1223']);
@@ -417,8 +417,25 @@ const verifiedReleaseTimes = {
   "beta-cloud-inbox-link-1225": "2026-12-25 14:37",
   "beta-workbench-chat-layout-1225": "2026-12-25 14:37"
 };
+// Public summaries describe what a reader can actually see; topic IDs still link to the original guide.
+const plainLogNotes = {
+  'beta-reader-folio-clearance-1226': ['阅读 · 纸质页脚修正','纸质阅读的页脚不再盖住正文。原有纸纹、字体和阅读设置都保留；这条更新只涉及页脚。'],
+  'beta-chat-favorites-visible-1223': ['聊天 · 打开收藏更顺畅','进入聊天时不用等收藏列表一起加载；点「收藏」才打开列表。已有收藏和取消收藏的方式不变。'],
+  'beta-chat-cover-on-demand': ['聊天 · 打开页面时加载相应背景','进入单聊时先显示当前聊天背景；点开朋友圈、赴约或群设置时再显示对应封面，不改已选好的图片。'],
+  'beta-chat-mutation-refresh': ['聊天 · 撤回和翻译更顺畅','撤回、隐藏消息或展开译文时，聊天页不再反复刷新。操作没有保存成功时，会保留原来的消息。'],
+  'beta-chat-entry-snapshot': ['聊天 · 长记录先显示最近消息','打开记录较多的单聊或群聊时，先看最近的消息，往上翻仍能看完整记录。切换账号或会话不会串内容。'],
+  'beta-music-catalog-batch-render': ['音乐 · 曲库列表打开更顺畅','曲目多时，最近播放、专辑、搜索和收藏列表不再逐首刷新。原来的顺序、播放、封面和歌单都保留。'],
+  'beta-date-visual-lifecycle-1223': ['赴约 · 页面和落雪更流畅','先显示最近剧情，较早的记录可以继续翻看。离开页面或切到后台会暂停落雪，回来后恢复；原字体、侧栏和输入区不变。'],
+  'beta-chat-long-media-partial': ['聊天 · 长记录里的图片和表情显示更顺畅','打开较长的对话时，图片和表情会在对应消息里显示，不需要重新显示整页。切换角色不会把上一段聊天的图片带过来。'],
+  'beta-chat-recall-persist': ['聊天 · 撤回状态不会因刷新而消失','单聊长按自己发出的消息并撤回后，刷新也不会恢复原文。「删除」仍是隐藏当前列表中的这条消息。']
+};
+function publicLogKind(title) {
+  if (/修复|修正|错误|重叠|失效|不再盖住|不会因刷新/.test(title)) return 'Bug 修复';
+  if (/流畅|更顺畅|优化|加载|清晰|更自然|更稳定|显示更|减少|适配|更好找/.test(title)) return '体验优化';
+  return '功能更新';
+}
 const logSection = sections.find(s=>s[0]==='log');
-logSection[4] = '内测更新公告。时间是本条内容最近一次核实的 QA 部署（北京时间），不是功能首次发布；旧记录缺少准确回执时不猜测。玩法请查看对应分类。';
+logSection[4] = '记录近期功能更新、问题修复与体验优化。具体玩法请查看对应分类。';
 const historicalEntries = logSection[5].slice();
 const guideTargets = new Map();
 for (const [group, ids] of Object.entries(guideAssignments)) {
@@ -435,12 +452,15 @@ logSection[5] = historicalEntries
   .map(([title,body,id,url])=>{
     const time = verifiedReleaseTimes[id];
     const pending = id==='beta-open-ios-motion-speed';
-    const heading = pending ? '待核对 · ' : time ? time+' · ' : '历史记录 · ';
-    const status = pending ? '尚未确认上线，不计入正式发布。' :
-      time ? ('本条更新 QA 部署：'+time+'（北京时间）'+(time==='2026-12-25 04:37'?'；当时最终回执异常，后续 09:24 的正式核验版本保留此项。':'')) : '上线时间待核实。';
+    const guideOnly = id === 'beta-chat-reply-timing-1227' && !time;
+    const heading = pending ? '待核对 · ' : guideOnly ? '使用说明 · ' : time ? time+' · ' : '历史记录 · ';
+    const note = plainLogNotes[id];
+    if (note) { title = note[0]; body = note[1]; }
+    const status = pending ? '功能开放情况尚未确认。' : guideOnly ? '本条为操作说明，不代表已经开放。' :
+      time ? '更新时间：'+time+'（北京时间）'+(time==='2026-12-25 04:37'?'；首次开放时间不确定，当日 09:24 的版本也包含这项功能。':'')+'\n更新内容：'+publicLogKind(title) : '历史更新：';
     const guide = guideTargets.get(id);
     return [heading+title,
-      status+'\n'+(guideReleaseSummaries[id] || (guide ? '此项操作和注意事项请查看「'+guide+'」中的同名教程。' : body)),
+      status+'\n'+(note ? body : guideReleaseSummaries[id] || (guide ? '此项操作和注意事项请查看「'+guide+'」中的同名教程。' : body)),
       guide ? 'release-'+id : id, guide ? undefined : url];
   })
   .sort((a,b)=>{
@@ -452,7 +472,7 @@ logSection[5] = historicalEntries
 document.querySelector('.guide-footer span').textContent='GUIDE / '+sections.length;
 const $=id=>document.getElementById(id);const container=$('viewContainer');const menu=$('menuList');const header=$('headerTag');let current='index',previousIndexScroll=0;
 function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
-sections.forEach(([id,label,tag,title,desc,entries],i)=>{const b=el('button','menu-item text-block'+(id==='api'?' urgent':''));b.type='button';b.dataset.target=id;b.append(el('span','menu-title',String(i+1).padStart(2,'0')+' / '+label),el('span','menu-tag',tag));b.addEventListener('click',()=>switchView(id));menu.append(b);const v=el('section','page-view');v.id='view-'+id;v.inert=true;v.setAttribute('aria-hidden','true');const h=el('h1','intro-title',title);h.id='title-'+id;v.setAttribute('aria-labelledby',h.id);if(id==='api')h.style.color='var(--accent)';v.append(h,el('p','intro-desc',desc));if(id==='log'){v.append(el('p','log-empty','已核实的上线时间以北京时间列在公告标题；历史缺漏标为待核实。'));}entries.forEach(([q,a,topic,url],j)=>{const item=el('div','acc-item text-block');item.id=id+'-entry-'+j;const btn=el('button','acc-header');btn.type='button';btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',item.id+'-body');btn.append(el('span','acc-title',q),el('span','acc-icon','[ + ]'));const content=el('div','acc-content');content.id=item.id+'-body';content.inert=true;const inner=el('div','acc-inner');const box=el('div','step-box');if(id==='api'&&j>=2){const card=el('div','api-explanation');card.append(el('p','api-label','[ 人话翻译 ]'));for(const line of a.split('\n')){const row=el('p','api-line');const split=line.indexOf('：')+1;row.append(el('strong','',line.slice(0,split)),document.createTextNode(line.slice(split)));card.append(row);}box.append(card);}else{box.append(el('p','step-text',a));}if(url){
+sections.forEach(([id,label,tag,title,desc,entries],i)=>{const b=el('button','menu-item text-block'+(id==='api'?' urgent':''));b.type='button';b.dataset.target=id;b.append(el('span','menu-title',String(i+1).padStart(2,'0')+' / '+label),el('span','menu-tag',tag));b.addEventListener('click',()=>switchView(id));menu.append(b);const v=el('section','page-view');v.id='view-'+id;v.inert=true;v.setAttribute('aria-hidden','true');const h=el('h1','intro-title',title);h.id='title-'+id;v.setAttribute('aria-labelledby',h.id);if(id==='api')h.style.color='var(--accent)';v.append(h,el('p','intro-desc',desc));if(id==='log'){v.append(el('p','log-empty','更新日期以北京时间显示，较早的记录保留为历史记录。'));}entries.forEach(([q,a,topic,url],j)=>{const item=el('div','acc-item text-block');item.id=id+'-entry-'+j;const btn=el('button','acc-header');btn.type='button';btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',item.id+'-body');btn.append(el('span','acc-title',q),el('span','acc-icon','[ + ]'));const content=el('div','acc-content');content.id=item.id+'-body';content.inert=true;const inner=el('div','acc-inner');const box=el('div','step-box');if(id==='api'&&j>=2){const card=el('div','api-explanation');card.append(el('p','api-label','[ 人话翻译 ]'));for(const line of a.split('\n')){const row=el('p','api-line');const split=line.indexOf('：')+1;row.append(el('strong','',line.slice(0,split)),document.createTextNode(line.slice(split)));card.append(row);}box.append(card);}else{box.append(el('p','step-text',a));}if(url){
   const link=el('a','menu-tag','[ OPEN ]');
   link.href=url;link.dataset.topic=topic;box.append(link);
 }inner.append(box);content.append(inner);item.append(btn,content);btn.addEventListener('click',()=>toggleAcc(item));v.append(item);});container.append(v);});

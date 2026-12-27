@@ -86,9 +86,9 @@ test('guide documents the merged chat features and correctly separates unverifie
   assert.match(guideScript, /收藏给TA/);
   assert.match(guideScript, /角色图库/);
   assert.match(guideScript, /主动联系只在 MAOMAO 前台打开时检查/);
-  assert.match(guideScript, /手机系统推送要单独验收/);
+  assert.match(guideScript, /手机系统通知要另外开启权限/);
   assert.match(guideScript, /自主挑图只使用标记为「公开」/);
-  assert.match(guideScript, /此前的手机打不开反馈仍需在安装版和普通浏览器分别实测/);
+  assert.match(guideScript, /如果仍然点不开，请说明使用的浏览器、是否从桌面打开/);
 });
 
 test('every desktop app has a matching guide and quick-open entry, including admin center', () => {
@@ -247,15 +247,15 @@ test('chat detail scripts parse so the conversation settings handler can bind', 
 test('account release candidate guide documents the existing login path and QA safety boundary', () => {
   assert.match(guideScript, /"id"\s*:\s*"account-qa"/);
   assert.match(guideScript, /已有账号 · 登录/);
-  assert.match(guideScript, /管理员中心（QA 待验收）/);
+  assert.match(guideScript, /账号与管理员中心/);
   assert.match(guideScript, /"href"\s*:\s*"\.\.\/account\/index\.html"/);
   assert.match(guideScript, /本机备份不等于云端账号的可恢复备份/);
-  assert.match(guideScript, /不得对正式账号执行停用、重置或清空/);
+  assert.match(guideScript, /不要为了试用而停用、重置或清空账号/);
 });
 
 test('fanwai tutorial exposes hidden story preferences without claiming production acceptance', () => {
   assert.match(guideScript, /"id"\s*:\s*"fanwai-story-qa"/);
-  assert.match(guideScript, /番外剧场与隐藏故事设置（QA 待验收）/);
+  assert.match(guideScript, /番外剧场与隐藏故事设置/);
   assert.match(guideScript, /输入栏「＋」→「番外」/);
   assert.match(guideScript, /不带记忆/);
   assert.match(guideScript, /参考角色记忆/);
@@ -301,4 +301,45 @@ test('active tutorial has searchable preset steps with a direct path to AI setti
     assert.ok(row[1].includes(step), id);
     assert.equal(row[3], '../settings/settings.html?page=02');
   }
+});
+
+test('active system log uses reader-facing update language, not internal release terminology', () => {
+  const liveGuide = read('tutorial/tutorial-v19-guide-v4.html');
+  const begin = liveGuide.indexOf('const sections=');
+  const end = liveGuide.indexOf("document.querySelector('.guide-footer span')", begin);
+  assert.ok(begin >= 0 && end > begin);
+  const log = new Function(liveGuide.slice(begin, end) + '\nreturn logSection;')();
+  assert.match(log[4], /功能更新、问题修复与体验优化/);
+  assert.ok(log[5].length > 0);
+  assert.ok(log[5].some(([title]) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} · /.test(title)));
+  const visibleText = [log[4], ...log[5].flatMap(([title, body]) => [title, body])].join('\n');
+  assert.doesNotMatch(visibleText, /\bQA\b|最终回执|门禁|正式核验|部署/);
+  assert.match(visibleText, /更新内容：/);
+  assert.match(visibleText, /功能开放情况尚未确认/);
+  assert.match(liveGuide, /更新日期以北京时间显示/);
+});
+
+
+test('reader copy keeps verified dates, every original topic, and no release jargon in either guide',()=>{
+  const source=read('tutorial/tutorial-v19-guide-v4.html');
+  const a=source.indexOf('const sections='),b=source.indexOf("document.querySelector('.guide-footer span')",a);
+  const {log,history,times}=new Function(source.slice(a,b)+';return {log:logSection,history:historicalEntries,times:verifiedReleaseTimes};')();
+  const bad=/\bQA\b|QA部署|正式核验|发布回执|最终回执|门禁|部署|构建产物|提交哈希|候选版本|候选提交|测试用例|原子写入|失败回滚|Vite|Chromium|\b[0-9a-f]{40}\b/i;
+  const ids=log[5].map(x=>x[2].replace(/^release-/,''));
+  const expected=history.filter(e=>!['minimax-preview','image-setup'].includes(e[2])).map(e=>e[2]);
+  assert.deepEqual([...ids].sort(),[...expected].sort());
+  for (const [title,body,id] of log[5]){
+    assert.doesNotMatch(title+' '+body,bad,id);
+    const time=times[id.replace(/^release-/,'')];
+    if(time){assert.ok(title.startsWith(time+' · '));assert.ok(body.includes(time+'（北京时间）'));assert.match(body,/更新内容：(功能更新|Bug 修复|体验优化)/);}
+    else assert.doesNotMatch(title,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  }
+  assert.match(log[5].find(x=>x[2].endsWith('beta-open-ios-motion-speed'))[1],/尚未确认/);
+  const legacy=read('tutorial/tutorial.js');
+  const guides=new Function(legacy.slice(legacy.indexOf('var GUIDES ='),legacy.indexOf('var FAQS ='))+';return GUIDES;')();
+  for(const {title,summary,location,steps,test:how,defaultNote} of guides){
+    assert.doesNotMatch([title,summary,location,...steps,how,defaultNote].filter(Boolean).join(' '),bad);
+  }
+  const official=new Function(legacy.slice(legacy.indexOf('var OFFICIAL_RELEASE_NOTES ='),legacy.indexOf('var GUIDE_UPDATES ='))+';return OFFICIAL_RELEASE_NOTES;')();
+  for(const note of official.filter(x=>x.approved && x.status==='published'))assert.doesNotMatch([note.title,...note.highlights].join(' '),bad);
 });
