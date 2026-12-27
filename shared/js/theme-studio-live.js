@@ -24,7 +24,7 @@
   if(routeObserver)routeObserver.disconnect();
   routeNode=node;routeObserver=null;
   if(node&&typeof global.MutationObserver==='function'){
-   routeObserver=new global.MutationObserver(syncAssets);
+   routeObserver=new global.MutationObserver(function(){syncAssets();});
    routeObserver.observe(node,{attributes:true,attributeFilter:['class','aria-hidden']});
   }
  }
@@ -45,9 +45,9 @@
   }
   return assetLoader;
  }
- function syncAssets(){
+ function syncAssets(snapshot){
   if(!authenticated()||pageAway||doc.hidden||!root.hasAttribute(flag)){observeRoute(null);clearAssets();return;}
-  var state=api.read(),values=state[group]||{};
+  var state=snapshot||api.read(),values=state[group]||{};
   if(!state.liveEnabled||state.liveEnabled[group]!==true||!imageKeys.some(function(k){return /^as_[A-Z2-7]{32}$/.test(values[k]||'');})){observeRoute(null);clearAssets();return;}
   var node=doc.getElementById(group==='list'?'p-home':'p-chat');
   observeRoute(node);
@@ -62,7 +62,9 @@
    if(!loader||mine!==assetEpoch||!authenticated()||global.__MAO_ACCOUNT_SCOPE__.accountId!==account||pageAway||doc.hidden){if(mine===assetEpoch)assetFingerprint='';return;}
    var current=doc.getElementById(group==='list'?'p-home':'p-chat');
    if(!current||!current.classList.contains('active')||current.getAttribute('aria-hidden')==='true'||(group==='detail'&&current.classList.contains('r3-wallpaper-active'))){clearAssets();return;}
-   loader.apply(root,group,values);
+   loader.apply(root,group,values,function(){
+    if(mine===assetEpoch)assetFingerprint='';
+   });
   });
  }
  function clear(){observeRoute(null);clearAssets();root.style.removeProperty('--mao-studio-list-name-justify');root.removeAttribute(flag);keys.forEach(function(k){root.style.removeProperty('--mao-studio-'+group+'-'+api.cssKey(k));});}
@@ -75,12 +77,12 @@
    root.style.setProperty('--mao-studio-'+group+'-'+api.cssKey(key),value+unit);
   });
   if(group==='list')root.style.setProperty('--mao-studio-list-name-justify',{left:'flex-start',center:'center',right:'flex-end'}[state.list.nameAlign]||'flex-start');
-  root.setAttribute(flag,'1');syncAssets();
+  root.setAttribute(flag,'1');syncAssets(state);
  }
  apply();global.addEventListener('pageshow',function(){pageAway=false;apply();});
  global.addEventListener('pagehide',function(){pageAway=true;observeRoute(null);clearAssets();});
  doc.addEventListener('visibilitychange',function(){if(doc.hidden){observeRoute(null);clearAssets();}else apply();});
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',apply,{once:true});
- global.addEventListener('storage',function(e){var scope=global.__MAO_ACCOUNT_SCOPE__;if(e.key===api.KEY||scope&&e.key==='__mao_account_v1__'+encodeURIComponent(scope.accountId)+'__'+api.KEY)apply();});
+ global.addEventListener('storage',function(e){var scope=global.__MAO_ACCOUNT_SCOPE__;if(e.key===null||e.key===api.KEY||scope&&e.key==='__mao_account_v1__'+encodeURIComponent(scope.accountId)+'__'+api.KEY)apply();});
  global.addEventListener('maomao:chat-theme-change',apply);
 })(window);

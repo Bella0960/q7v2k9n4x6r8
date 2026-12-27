@@ -890,6 +890,9 @@
       '.couple-archive-tools .archive-record { white-space:pre-wrap; overflow-wrap:anywhere; border-top:1px solid var(--line); padding-top:8px; }',
       '.couple-archive-tools > .archive-record { font:13px var(--serif); color:var(--body); letter-spacing:1px; border:0; padding:16px 0; }',
       'html.couple-motion-paused .blob-1, html.couple-motion-paused .blob-2, html.couple-motion-paused .ecg-svg, html.couple-motion-paused .pulse-dot, html.couple-motion-paused .cursor, html.couple-motion-paused .invite-btn.waiting { animation-play-state: paused !important; }',
+      // The signed poster offsets each name by 70px. Reserve that space for real nicknames.
+      '.poster-stage .name-line { max-width:calc(100% - 90px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+      '.poster-stage .card-meta { max-width:calc(100% - 20px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
       '@media (max-width: 767px) {',
       '  html, body { background: #ffffff !important; }',
       '  body { display: flex !important; justify-content: center !important; align-items: stretch !important; overflow: hidden !important; }',

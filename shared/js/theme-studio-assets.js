@@ -121,7 +121,7 @@
     }).catch(function(){return null;});}
     catch(e){return Promise.resolve(null);}
   }
-  function apply(shell,group,values){
+  function apply(shell,group,values,onMissing){
     if(!shell||!shell.style)return;
     var map=leases.get(shell);
     if(!map){map={};leases.set(shell,map);}
@@ -138,7 +138,12 @@
       if(!valid(id))return;
       resolve(id).then(function(asset){
         if(map[slot]!==entry){if(asset)asset.revoke();return;}
-        if(!asset)return;
+        if(!asset){
+          // A transient read failure must not mark this slot as loaded.
+          delete map[slot];
+          if(typeof onMissing==='function')onMissing();
+          return;
+        }
         entry.revoke=asset.revoke;
         var safe=asset.url.replace(/["\\]/g,'');
         shell.style.setProperty(config.css,'url("'+safe+'")');
