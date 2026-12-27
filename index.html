@@ -754,15 +754,13 @@
     return { read:read, write:write, launching:launching, pageAtViewport:pageAtViewport,
       pending:function(){return launchPending;}, arrived:function(){launchPending=false;} };
   })();
-  // Register the same tile navigation early on Apple mobile only. Safari can
-  // paint the desktop before its later scripts have finished downloading.
+  // A visible desktop icon can be tapped while parser-blocking assets are
+  // still loading. Keep one live handler. On non-Apple devices replace the
+  // temporary listener at the normal registration point to preserve gesture order.
   const maoDesktopTileNavigation = (function () {
     'use strict';
     var registered = false;
-    function register() {
-      if (registered) return;
-      registered = true;
-      document.addEventListener('click', function (event) {
+    function navigateTile(event) {
         var target = event.target;
         if (!target || !target.closest) return;
         var tile = target.closest('.app-tile[data-href]');
@@ -777,11 +775,26 @@
         event.preventDefault();
         maoDesktopPageMemory.launching(tile);
         window.location.assign(destination.href);
-      }, true);
+    }
+    function register() {
+      if (registered) return;
+      registered = true;
+      document.addEventListener('click', navigateTile, true);
     }
     if (/iP(?:hone|od|ad)/.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) register();
-    return register;
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      register();
+      return register;
+    }
+    function earlyTile(event) {
+      if (!registered && (!document.querySelector('meta[name="mao-account-id"]') ||
+          window.__MAO_ACCOUNT_SCOPE__?.ready)) navigateTile(event);
+    }
+    document.addEventListener('click',earlyTile,true);
+    return function registerAfterGestures(){
+      document.removeEventListener('click',earlyTile,true);
+      register();
+    };
   })();
 </script>
     <script src="desktop/js/script.js?v=20261203-r88"></script>
@@ -4033,8 +4046,7 @@
 })();
 </script>
 <script>
-  // Non-Apple browsers retain the original registration order. On Apple,
-  // register() skips a second installation.
+  // End the early-tap fallback and retain normal capture ordering after setup.
   maoDesktopTileNavigation();
 </script>
 
