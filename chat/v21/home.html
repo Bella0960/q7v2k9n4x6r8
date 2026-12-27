@@ -533,7 +533,7 @@ window.refreshPendingArchiveSearch=()=>{
 function searchMatches(q){const r=window.MaoV21Chat&&window.MaoV21Chat.search?window.MaoV21Chat.search(q):{contacts:[],messages:[]};return (r.contacts||[]).map(x=>({title:x.name,type:x.type==='group'?'GROUP':'CONTACT',action:"openChat('"+String(x.id).replace(/'/g,'')+"')"})).concat((r.messages||[]).map(x=>({title:x.conversationName+' · '+x.text,type:'MESSAGE',action:"openChat('"+String(x.id).replace(/'/g,'')+"')"})))}
 function addOverlay(){showOverlay(`<div class="sysheader"><span>ACTION</span><span>SELECT 01–03</span></div><button class="add-option" onclick="go('addContact')">新建联系人 <span class="mono">NEW CONTACT</span><span class="mono idx">01</span></button><button class="add-option" onclick="newGroup()">发起群聊 <span class="mono">NEW GROUP</span><span class="mono idx">02</span></button><button class="add-option" onclick="scanQR()">扫一扫 <span class="mono">SCAN QR</span><span class="mono idx">03</span></button>${closeBtn}`)}
 function swipeActions(name,unread){const f=conversationFlags[name]||{};return [[0,f.pinned?'UNPIN':'PIN'],[2,(f.unread??unread)?'READ':'UNREAD'],[3,'DELETE']].map(([i,label])=>`<button onclick="swipeAction(this,${i})">[ ${label} ]</button>`).join('')}
-function closeSwipeRows(except=null){$$('#conversationList .archive-swipe').forEach(w=>{if(w===except)return;w.classList.remove('swiped');w.querySelector('.swipe-actions').inert=true})}
+function closeSwipeRows(except=null){$$('#conversationList .archive-swipe.swiped').forEach(w=>{if(w===except)return;w.classList.remove('swiped');w.querySelector('.swipe-actions').inert=true})}
 function bindSwipeRows(){
   $$('#conversationList .archive-swipe').forEach(w=>{
     const b=w.querySelector('.conversation'), actions=w.querySelector('.swipe-actions');
@@ -597,7 +597,7 @@ function tickMusic(){if(!homeMusicVisible()||!state.playing)return;state.elapsed
 function toggleLyricFloat(){state.lyricOn=!state.lyricOn;if(!state.lyricOn){const l=$('#lyricFloat');if(l)l.innerHTML='';lastSpawned=-1}else if(state.playing){lastSpawned=-1;spawnCurrentLyric()}renderMusic();renderDrawer();renderLyricSheet()}
 function nextTrack(){state.track=(state.track+1)%tracks.length;state.elapsed=0;state.progress=0;lastSpawned=-1;renderMusic();renderDrawer();renderLyricSheet();if(state.playing&&state.lyricOn)spawnCurrentLyric()}
 function prevTrack(){state.track=(state.track-1+tracks.length)%tracks.length;state.elapsed=0;state.progress=0;lastSpawned=-1;renderMusic();renderDrawer();renderLyricSheet();if(state.playing&&state.lyricOn)spawnCurrentLyric()}
-function renderMusic(){const t=tracks[state.track];const total=parseTime(t.showTime);const cur=Math.min(total,Math.floor(state.elapsed/t.dur*total));const n=$('#mbName');if(n)n.textContent=t.name;const tm=$('#mbTime');if(tm)tm.textContent=fmtTime(cur)+' / '+fmtTime(total);const b=$('#mbBar');if(b)b.style.width=state.progress+'%'}
+function renderMusic(){const t=tracks[state.track];const total=parseTime(t.showTime);const cur=Math.min(total,Math.floor(state.elapsed/t.dur*total));const n=$('#mbName');if(n&&n.textContent!==t.name)n.textContent=t.name;const tm=$('#mbTime'),time=fmtTime(cur)+' / '+fmtTime(total);if(tm&&tm.textContent!==time)tm.textContent=time;const b=$('#mbBar');if(b)b.style.width=state.progress+'%'}
 function openLyricSheet(){closeAccountPopover();renderLyricSheet();phone.classList.add('lyric-open');$('#lyricSheet')?.setAttribute('aria-hidden','false')}
 function closeLyricSheet(){phone.classList.remove('lyric-open');$('#lyricSheet')?.setAttribute('aria-hidden','true')}
 function renderLyricSheet(){const t=tracks[state.track];const total=parseTime(t.showTime);const cur=Math.min(total,Math.floor(state.elapsed/t.dur*total));const tn=$('#lsTrackName');if(tn)tn.textContent=t.name;const lp=$('#lsPlay');if(lp)lp.textContent=state.playing?'[ 暂停 ]':'[ 播放 ]';const lb=$('#lsBar');if(lb)lb.style.width=state.progress+'%';const lt=$('#lsTime');if(lt)lt.textContent=fmtTime(cur)+' / '+fmtTime(total);const lf=$('#lsFloatBtn');if(lf)lf.textContent=state.lyricOn?'[ 首页上飘：开 ]':'[ 首页上飘：关 ]';const list=$('#lyricList');if(!list)return;if(list.dataset.track!==String(state.track)||list.children.length!==t.lrc.length){list.dataset.track=String(state.track);list.innerHTML=t.lrc.map((l,i)=>`<div class="lyric-line" data-i="${i}">${esc(l)}</div>`).join('')}const idx=currentLineIdx();[...list.children].forEach((el,i)=>{const diff=i-idx;const abs=Math.abs(diff);const y=diff*66;const op=abs===0?1:abs===1?.60:abs===2?.26:abs===3?.08:0;el.style.transform=`translateY(${y}px) scale(${abs===0?1:Math.max(.88,1-abs*.035)})`;el.style.opacity=op;el.dataset.distance=String(Math.min(abs,4));el.classList.toggle('on',diff===0)})}
@@ -690,63 +690,68 @@ spawnLyric = function(text) {
   el.addEventListener('animationend', e => { if(e.target===el) dispose(); });
   end = setTimeout(dispose, 6500);
   if (reduced) return;
-  const canvas = document.createElement('canvas');
-  canvas.className = 'r28-lyric-dust';
-  el.append(canvas);
-  const w = Math.round(el.clientWidth), h = 100;
-  if (!w) return;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
-  const ctx = canvas.getContext('2d');
-  const stamp = document.createElement('canvas');
-  stamp.width = w; stamp.height = h;
-  const sample = stamp.getContext('2d', {willReadFrequently:true});
-  if (!ctx || !sample) return;
-  ctx.scale(dpr,dpr);
-  const cs = getComputedStyle(el);
-  const font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  sample.font = font;
-  sample.textAlign = 'left'; sample.textBaseline = 'middle';
-  sample.fillStyle = '#000';
-  const origin = el.getBoundingClientRect();
-  const segments = glyphs.map(({g,delay,gx,gy}) => {
-    const r = g.getBoundingClientRect();
-    const x = r.left - origin.left;
-    sample.fillText(g.textContent, x, 66 + (r.top-origin.top) + r.height/2);
-    return {left:x,right:x+r.width,delay,gx,gy};
-  });
-  const pixels = sample.getImageData(0,0,w,h).data;
-  const candidates = [];
-  for(let y=60; y<96; y+=2) for(let x=0; x<w; x+=2) {
-    if(pixels[(y*w+x)*4+3]<70) continue;
-    const g = segments.find(s=>x>=s.left && x<s.right);
-    if(g) candidates.push({x,y,delay:g.delay,gx:g.gx,gy:g.gy});
-  }
-  // Sample a bounded number of actual glyph pixels, not random background glitter.
-  for(let i=candidates.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[candidates[i],candidates[j]]=[candidates[j],candidates[i]];}
-  const particles = candidates.slice(0,144).map(p=>({ ...p,
-    birth:p.delay+.1+Math.random()*.6,life:.8+Math.random()*.65,
-    vx:p.gx*.9+(Math.random()-.5)*32,vy:p.gy*.6-8-Math.random()*26,
-    size:.35+Math.random()*.65,phase:Math.random()*Math.PI*2
-  }));
+  // The first particle cannot appear before 2750ms. Keep the text animation
+  // on its original clock and avoid glyph measurements during page startup.
   const start = performance.now();
-  function paint(now) {
-    if(!el.isConnected || document.hidden || !state.lyricOn) return;
-    const t = (now-start)/1000;
-    ctx.clearRect(0,0,w,h);
-    for(const p of particles) {
-      const age=t-p.birth;
-      if(age<0 || age>=p.life) continue;
-      const f=age/p.life;
-      ctx.globalAlpha=(1-f)*Math.min(1,age/.12)*.72;
-      ctx.fillStyle=cs.color;
-      ctx.fillRect(p.x+p.vx*age+Math.sin(age*4+p.phase)*2.8,p.y+p.vy*age-4*age*age,p.size,p.size);
+  timer = setTimeout(prepareDust, 1500);
+  function prepareDust() {
+    if (!el.isConnected || document.hidden || !state.lyricOn) return;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'r28-lyric-dust';
+    el.append(canvas);
+    const w = Math.round(el.clientWidth), h = 100;
+    if (!w) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+    const ctx = canvas.getContext('2d');
+    const stamp = document.createElement('canvas');
+    stamp.width = w; stamp.height = h;
+    const sample = stamp.getContext('2d', {willReadFrequently:true});
+    if (!ctx || !sample) return;
+    ctx.scale(dpr,dpr);
+    const cs = getComputedStyle(el);
+    const font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    sample.font = font;
+    sample.textAlign = 'left'; sample.textBaseline = 'middle';
+    sample.fillStyle = '#000';
+    const origin = el.getBoundingClientRect();
+    const segments = glyphs.map(({g,delay,gx,gy}) => {
+      const r = g.getBoundingClientRect();
+      const x = r.left - origin.left;
+      sample.fillText(g.textContent, x, 66 + (r.top-origin.top) + r.height/2);
+      return {left:x,right:x+r.width,delay,gx,gy};
+    });
+    const pixels = sample.getImageData(0,0,w,h).data;
+    const candidates = [];
+    for(let y=60; y<96; y+=2) for(let x=0; x<w; x+=2) {
+      if(pixels[(y*w+x)*4+3]<70) continue;
+      const g = segments.find(s=>x>=s.left && x<s.right);
+      if(g) candidates.push({x,y,delay:g.delay,gx:g.gx,gy:g.gy});
     }
-    ctx.globalAlpha=1;
-    if(t<6.2) raf=requestAnimationFrame(paint);
+    // Sample a bounded number of actual glyph pixels, not random background glitter.
+    for(let i=candidates.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[candidates[i],candidates[j]]=[candidates[j],candidates[i]];}
+    const particles = candidates.slice(0,144).map(p=>({ ...p,
+      birth:p.delay+.1+Math.random()*.6,life:.8+Math.random()*.65,
+      vx:p.gx*.9+(Math.random()-.5)*32,vy:p.gy*.6-8-Math.random()*26,
+      size:.35+Math.random()*.65,phase:Math.random()*Math.PI*2
+    }));
+    function paint(now) {
+      if(!el.isConnected || document.hidden || !state.lyricOn) return;
+      const t = (now-start)/1000;
+      ctx.clearRect(0,0,w,h);
+      for(const p of particles) {
+        const age=t-p.birth;
+        if(age<0 || age>=p.life) continue;
+        const f=age/p.life;
+        ctx.globalAlpha=(1-f)*Math.min(1,age/.12)*.72;
+        ctx.fillStyle=cs.color;
+        ctx.fillRect(p.x+p.vx*age+Math.sin(age*4+p.phase)*2.8,p.y+p.vy*age-4*age*age,p.size,p.size);
+      }
+      ctx.globalAlpha=1;
+      if(t<6.2) raf=requestAnimationFrame(paint);
+    }
+    timer=setTimeout(()=>{if(el.isConnected)raf=requestAnimationFrame(paint)}, Math.max(0, 2600-(performance.now()-start)));
   }
-  // Only render during the dissolution phase, not throughout playback.
-  timer=setTimeout(()=>{if(el.isConnected)raf=requestAnimationFrame(paint)},2600);
 };
 </script>
 
@@ -779,8 +784,19 @@ spawnLyric = function(text) {
 </style>
 <script id="r30-script">
 // List motion: animate only rows that enter the scroll viewport after having left it.
+// An exit and the next entry are separated by an intersection update.
+// Reset offscreen instead of forcing layout to restart every row animation.
+const outsideRows=new WeakSet();
 const rowObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
-  for(const entry of entries){const row=entry.target;if(!entry.isIntersecting){row.dataset.outside='1';continue}if(row.dataset.outside==='1'){row.dataset.outside='0';row.classList.remove('r30-enter');void row.offsetWidth;row.classList.add('r30-enter')}}
+  for(const entry of entries){
+    const row=entry.target;
+    if(!entry.isIntersecting){
+      outsideRows.add(row);
+      if(row.classList.contains('r30-enter'))row.classList.remove('r30-enter');
+    }else if(outsideRows.delete(row)){
+      row.classList.add('r30-enter');
+    }
+  }
 },{root:$('#p-home .scroll'),threshold:.12}):null;
 function observeRows(){if(!rowObserver)return;rowObserver.disconnect();$$('#conversationList .conversation').forEach(row=>rowObserver.observe(row))}
 const priorRenderHome=renderHome;renderHome=function(){priorRenderHome();observeRows()};observeRows();
