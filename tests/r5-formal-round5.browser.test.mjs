@@ -252,9 +252,10 @@ try {
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } });
       let body = {}; try { body = JSON.parse(req.postData() || '{}'); } catch (_) {}
       requests.push(body);
+      const replyText = requests.length === 2 ? '还有件事想告诉你。' : '收到啦。';
       if (delay) await new Promise(r => setTimeout(r, delay));
-      if (body.stream === false) return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ choices: [{ message: { content: '收到啦。' } }] }) });
-      return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/event-stream' }, body: sseFor('收到啦。') });
+      if (body.stream === false) return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ choices: [{ message: { content: replyText } }] }) });
+      return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/event-stream' }, body: sseFor(replyText) });
     });
     await context.route('**/api/accounts/me', route => route.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
     await context.addInitScript(() => {
@@ -288,8 +289,10 @@ try {
     assert.equal(first.messages.length, 11, '上下文 10 条 + 系统提示 = 11');
     assert.equal(first.messages[1].content, '历史消息 15');
     assert.equal(/\[时间感知\]/.test(first.messages[0].content), false, '时间感知关闭时不得注入时间');
-    // 自动续聊：延迟 1500ms 后的第二次生成
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').filter(m => m.role === 'assistant' && m.text === '收到啦。').length >= 2, null, { timeout: 15000 });
+    // 自动续聊应持久化新内容。原文重复拦截由 chat-composer-button-boundary.browser.mjs 单独覆盖。
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').some(m => m.role === 'assistant' && m.text === '还有件事想告诉你。'), null, { timeout: 15000 });
+    const newReplies = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').filter(m => m.role === 'assistant' && ['收到啦。', '还有件事想告诉你。'].includes(m.text)).map(m => m.text));
+    assert.deepEqual(newReplies, ['收到啦。', '还有件事想告诉你。']);
     await waitForNode(() => requests.length >= 2, 8000, 'auto-chat second request');
     assert.ok(requests.length >= 2);
     assert.equal(requests[1].stream, false);
