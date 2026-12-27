@@ -4137,12 +4137,30 @@
 
 
   /* ===== 第四轮补充专项：背景图片点击更换与持久化（复用 MAOMAOWallpaperStore，r21 与 home 共用） ===== */
+  // Start one scoped IDB read as soon as the store loads. Consume it only
+  // on the first matching route, after runtime identity has been resolved.
+  var entryWallpaper;
+  var entryScope = window.__MAO_ACCOUNT_SCOPE__ || null;
+  function entryOwnerCurrent() {
+    return (window.__MAO_ACCOUNT_SCOPE__ || null) === entryScope &&
+      (!entryScope || entryScope.accountId === entryAccount) &&
+      (!document.querySelector('meta[name="mao-account-id"]') || !!(entryScope && entryScope.ready));
+  }
+  if ((!document.querySelector('meta[name="mao-account-id"]') || (entryScope && entryScope.ready)) && isR21 && window.__maoWallpaperReady && window.__MAO_V21_CHAT_ID__ &&
+      window.__MAO_V21_CHAT_NAME__ && !new URLSearchParams(location.search).get('page')) {
+    var entryKey = 'chat_bg_' + window.__MAO_V21_CHAT_ID__;
+    var entryAccount = (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId;
+    entryWallpaper = window.__maoWallpaperReady.then(function () {
+      if (!entryOwnerCurrent()) return '';
+      return window.MAOMAOWallpaperStore.getByKey(entryKey);
+    }).catch(function () { return ''; });
+  }
   function installR4BackgroundPicker() {
       if (window.__r4BgPickerInstalled) return;
       window.__r4BgPickerInstalled = true;
       var CACHE = {};
       var backgroundRevisions = Object.create(null);
-      function nextBackgroundRevision(key) { return backgroundRevisions[key] = (backgroundRevisions[key] || 0) + 1; }
+      function nextBackgroundRevision(key) { if (key === entryKey) entryWallpaper = null; return backgroundRevisions[key] = (backgroundRevisions[key] || 0) + 1; }
       var state4 = { key: '', label: '', draft: '' };
 
       function store() { return window.MAOMAOWallpaperStore || null; }
@@ -4240,10 +4258,17 @@
       }
       function loadInto(key) {
         if (!key) return Promise.resolve('');
+        var first = key === entryKey && entryOwnerCurrent() && entryWallpaper;
+        if (key.indexOf('chat_bg_') === 0) entryWallpaper = null;
         var revision = nextBackgroundRevision(key);
         var account = String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '');
         var owner = cid();
-        return readKey(key).then(function (data) {
+        var read = first ? first.then(function (value) { return entryOwnerCurrent() ? value || lsGet(key) : ''; }) :
+          key.indexOf('chat_bg_') !== 0 ? readKey(key) : Promise.resolve(window.__maoWallpaperReady).then(function () {
+            if (account !== String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') || revision !== backgroundRevisions[key]) return '';
+            return readKey(key);
+          });
+        return read.then(function (data) {
           if (data) return data;
           var legacy = legacyOf(key);
           if (!legacy) return '';
@@ -4501,6 +4526,7 @@
 
       if (typeof window.renderRoute === 'function') {
         var prevRoute4 = window.renderRoute;
+        window.__maoR4OwnsChatWallpaper = true;
         window.renderRoute = function (id) {
           var r = prevRoute4.apply(this, arguments);
           try {

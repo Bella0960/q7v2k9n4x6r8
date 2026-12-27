@@ -15,7 +15,7 @@
   // Keep the signed document untouched. Load the existing clients alongside this bridge.
   if ((isR21 || isR34) && document.currentScript) {
     var base = document.currentScript.src;
-    var clients = isR21 ? ['phone/chat-regex-policy','chat-prefs','haptics','sound-system','wallpaper-store','chat-beauty','message-card-style','beauty-css-live','chat-v21-beauty'] :
+    var clients = isR21 ? ['wallpaper-store','phone/chat-regex-policy','chat-prefs','haptics','sound-system','chat-beauty','message-card-style','beauty-css-live','chat-v21-beauty'] :
       ['wallpaper-store','font-loader','appearance-runtime','beauty-css-live'];
     if (isR34) {
       var link = document.createElement('link');
@@ -37,6 +37,11 @@
       var script = document.createElement('script');
       script.src = new URL(name + '.js' + new URL(base).search,base).href;
       script.async = false;
+      if (isR21 && name === 'wallpaper-store') {
+        window.__maoWallpaperReady = new Promise(function (resolve) {
+          script.onload = script.onerror = function () { resolve(); };
+        });
+      }
       if (name === 'haptics') script.setAttribute('data-maomao-haptics','');
       document.head.appendChild(script);
     });
@@ -1024,12 +1029,21 @@
       }
     }, { passive: false });
 
-    var backgroundRead = 0;
+    var backgroundRead = 0, backgroundOwner, backgroundAccount;
     async function applySettingsBackground() {
+      var account = window.__MAO_ACCOUNT_SCOPE__?.accountId;
       var page = document.getElementById('p-chat');
       var active = runtime && runtime.current();
       var revision = ++backgroundRead;
-      if (!page || !active || page.style.backgroundImage) return;
+      if (!page || !active) return;
+      if (backgroundOwner != null && (backgroundOwner !== active.id || backgroundAccount !== account)) {
+        page.style.backgroundImage = '';
+        page.classList.remove('r3-wallpaper-active');
+        delete page.dataset.r4ChatBgApplied;
+      }
+      backgroundOwner = active.id;
+      backgroundAccount = account;
+      if (page.style.backgroundImage) return;
       try {
         var own = readJSON('beauty_chat_' + active.id, null);
         var common = readJSON('beauty_chat_global_v1', null);
@@ -1037,9 +1051,11 @@
         var beauty = own?.vars?.chatBg ? own.vars : !legacy && common?.vars?.chatBg ? common.vars : null;
         var image = beauty ? beauty.chatBg : legacy;
         if (image === 'idb-image:beauty_chat_bg_global' || image === 'idb-image:beauty_chat_bg_' + active.id || image === 'idb-image:beauty_chat_bg_role_' + active.id) {
+          await window.__maoWallpaperReady;
+          if (account !== window.__MAO_ACCOUNT_SCOPE__?.accountId || revision !== backgroundRead) return;
           image = await window.MAOMAOWallpaperStore.getByKey(image.slice(10));
         }
-        if (revision !== backgroundRead || runtime.current() !== active || page.style.backgroundImage) return;
+        if (account !== window.__MAO_ACCOUNT_SCOPE__?.accountId || revision !== backgroundRead || runtime.current() !== active || page.style.backgroundImage) return;
         if (!/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(image)) return;
         page.classList.add('r3-wallpaper-active');
         var dim = beauty ? Math.max(0, Math.min(.85, Number(beauty.chatBgDim) || 0)) : 0;
@@ -1059,7 +1075,6 @@
       }
       if(window.MaoBeautyCSS&&runtime)window.MaoBeautyCSS.install(runtime);
       if(window.MaoChatInterfaceSkin&&runtime)window.MaoChatInterfaceSkin.install(runtime);
-      applySettingsBackground();
     }
     if (document.readyState === 'complete') applySettingsClients();
     else window.addEventListener('load',applySettingsClients,{once:true});
