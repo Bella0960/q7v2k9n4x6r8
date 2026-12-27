@@ -140,10 +140,19 @@
       '1. 只有当这张表情能自然补充你的情绪或回应时才发送；大多数普通回复可以不发送表情。不要每轮都发，不要为了展示功能而发送。\n' +
       '2. 每次回复最多选择一张。你必须结合当前聊天语境、对方刚说的话和你自己的角色性格决定是否发送。\n' +
       '3. 需要发送时，在整段回复最后单独附加机器标记 [[MAOMAO_STICKER:编号]]，编号必须对应上面的列表；不要写表情图片 URL，也不要解释标记。\n' +
-      '4. 不想发送时，不要输出任何表情标记。绝对不要编造列表以外的编号。\n' +
+      '4. 不想发送时，不要输出任何表情标记。不要在正文另写 [表情] 或 [表情包]。绝对不要编造列表以外的编号。\n' +
       '5. 机器标记不是聊天正文，前端会将它转换为一条独立的图片表情消息。';
   }
 
+  // A standalone transport label is not dialogue and never chooses a sticker.
+  // Preserve discussion of a literal marker inside prose, quotes or a code block.
+  function stripBareLabel(text) {
+    var fence='';
+    return String(text).split('\n').filter(function(line){var trimmed=line.trim(), f=/^(`{3,}|~{3,})/.exec(trimmed);
+      if(f){if(!fence)fence=f[1];else if(f[1][0]===fence[0]&&f[1].length>=fence.length)fence='';return true;}
+      return fence||!/^[[【［]\s*(?:表情(?:包)?|贴纸|sticker)\s*[\]】］]$/i.test(trimmed);
+    }).join('\n');
+  }
   function parseReply(text, catalog, maxCount) {
     var raw = String(text == null ? '' : text);
     var items = Array.isArray(catalog) ? catalog : [];
@@ -160,14 +169,14 @@
       return '';
     });
     cleaned = cleaned.replace(/\[\[MAOMAO_STICKER:[^\]\r\n]{0,24}(?:\]\])?/gi, '');
-    cleaned = cleaned.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    cleaned = stripBareLabel(cleaned).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     return { text: cleaned, stickers: selected };
   }
 
   function stripStreamMarker(text) {
     var value = String(text == null ? '' : text);
     value = value.replace(/\[\[MAOMAO_STICKER:[^\]\r\n]{0,24}(?:\]\])?/gi, '');
-    return value.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    return stripBareLabel(value).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   /* 贴纸媒体存放在 IndexedDB（MAOMAOWallpaperStore）：localStorage 只保存 mediaKey。
@@ -175,9 +184,10 @@
   function hydrateCatalog(catalog) {
     var items = Array.isArray(catalog) ? catalog : [];
     var store = global.MAOMAOWallpaperStore;
-    if (!store || typeof store.getByKey !== 'function') return Promise.resolve(items);
+    if (!store || typeof store.getByKey !== 'function') return Promise.resolve(items.filter(function(i){return i&&i.img&&!i.mediaKey;}));
     return Promise.all(items.map(function (item) {
-      if (!item || item.img || !item.mediaKey) return Promise.resolve(item);
+      if (!item || !item.mediaKey) return Promise.resolve(item);
+      if(item.mediaKey!=='sticker_media_'+item.stickerId)return Promise.resolve(null);
       return store.getByKey(item.mediaKey).then(function (url) {
         if (url) item.img = String(url);
         return item;

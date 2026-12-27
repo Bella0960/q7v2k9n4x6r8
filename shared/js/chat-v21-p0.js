@@ -978,7 +978,7 @@
     function syncSnowRow(page, id, value) {
       var row = document.querySelector(page + ' .setting-row[onclick*="textSnow"]');
       if (row) {
-        row.querySelector('.value').textContent = value ? '[ ON ]' : '[ OFF ]';
+        row.querySelector('.value').textContent = value ? '[ 开 ]' : '[ 关 ]';
         row.setAttribute('aria-pressed', String(value));
       }
       window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: 'textSnow', value: value } }));
@@ -1344,10 +1344,10 @@
       var hasAlias = !!(alias.myAlias || alias.roleAlias);
       var idJs = String(active.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       var rowHtml = function (i, label, value, onclick) {
-        return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
+        return '<button class="setting-row" data-i="' + i + '"' + (value==='[ 开 ]'||value==='[ 关 ]'?' aria-pressed="'+String(value==='[ 开 ]')+'"':'') + ' onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
       };
       var tg = function (key, def, i, label) {
-        return rowHtml(i, label, r4Bool(saved, key, def) ? '[ ON ]' : '[ OFF ]', 'window.v21R4Toggle(\'' + idJs + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
+        return rowHtml(i, label, r4Bool(saved, key, def) ? '[ 开 ]' : '[ 关 ]', 'window.v21R4Toggle(\'' + idJs + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
       };
       var pk = function (key, def, i, label, options) {
         var opts = options.map(function (o) { return "'" + String(o).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(',');
@@ -1369,8 +1369,8 @@
       var f02 = folderHtml('02', '消息偏好', 'NOTIFY',
         tg('autoChat', false, '01', '自动聊天') +
         tg('multiBubble', true, '02', '多气泡') +
-        rowHtml('03', '消息免打扰', st.mute ? '[ ON ]' : '[ OFF ]', "window.v21ChatSettingPick('消息免打扰','mute',[{label:'开启',value:true},{label:'关闭',value:false}])") +
-        rowHtml('04', '置顶对话', st.pinned ? '[ ON ]' : '[ OFF ]', "window.v21SaveChatSetting('" + idJs + "','pinned'," + (st.pinned ? 'false' : 'true') + ")") +
+        rowHtml('03', '消息免打扰', st.mute ? '[ 开 ]' : '[ 关 ]', "window.v21ChatSettingPick('消息免打扰','mute',[{label:'开启',value:true},{label:'关闭',value:false}])") +
+        rowHtml('04', '置顶对话', st.pinned ? '[ 开 ]' : '[ 关 ]', "window.v21SaveChatSetting('" + idJs + "','pinned'," + (st.pinned ? 'false' : 'true') + ")") +
         pk('timeAwareness', '真实时间', '05', '时间感知', ['关闭', '真实时间', '虚拟时间']) +
         pk('stickerScope', '角色表情', '06', '挂载表情包', ['角色表情', '全部表情']) +
         pk('bubbleMode', '自动', '07', '回复气泡模式', ['自动', '单条', '连续多条']) +
@@ -1515,7 +1515,7 @@
     function r4GroupToggle(id, key, def) {
       if(key==='mute'){
         var current=window.MaoGroupNotificationPrefs&&window.MaoGroupNotificationPrefs.read(id);
-        if(current)updateGroupNoticePreference(id,{muted:!current.muted},'消息免打扰',current.muted?'[ OFF ]':'[ ON ]');
+        if(current)updateGroupNoticePreference(id,{muted:!current.muted},'消息免打扰',current.muted?'[ 关 ]':'[ 开 ]');
         return;
       }
       if (key === 'pinned') {
@@ -1531,7 +1531,7 @@
           return item.firstElementChild && item.firstElementChild.textContent === '置顶聊天';
         });
         if (row && row.querySelector('.value')) {
-          row.querySelector('.value').textContent = pinned ? '[ OFF ]' : '[ ON ]';
+          row.querySelector('.value').textContent = pinned ? '[ 关 ]' : '[ 开 ]';
           row.setAttribute('aria-pressed', String(!pinned));
         } else window.v21RenderGroupSettings();
         return;
@@ -1654,7 +1654,7 @@
       var memoryUrl = '../../worldbook/memory/memory-legacy.html?view=groups&groupId=' + encodeURIComponent(id);
       var rowBtn = function (index, label, key, enabled) {
         return '<button type="button" class="setting-row" data-r4-memory-toggle="' + key + '" onclick="window.v21R4GroupMemoryToggle(\'' + key + '\')">' +
-          '<span>' + index + ' ' + esc(label) + '</span><span class="value">' + (enabled ? '[ ON ]' : '[ OFF ]') + '</span></button>';
+          '<span>' + index + ' ' + esc(label) + '</span><span class="value">' + (enabled ? '[ 开 ]' : '[ 关 ]') + '</span></button>';
       };
       showOverlay('<div id="r4GroupMemorySheet">' +
         '<div class="sysheader"><span>MEMORY</span><span>GROUP ARCHIVE</span></div>' +
@@ -1794,7 +1794,7 @@
         showOverlay('<div id="r4GroupPlaySheet">' +
           '<div class="sysheader"><span>OWNER / ADMIN</span><span>LOCAL</span></div>' +
           '<button class="setting-row" onclick="window.v21R4TransferOwner()"><span>01 转让群主</span><span class="value">[ VIEW ]</span></button>' +
-          '<button class="setting-row" onclick="window.r4GroupToggle(\'' + esc(id) + '\',\'allowRoleInvitations\',true)"><span>02 允许角色向我发起群邀请</span><span class="value">' + (settings.allowRoleInvitations !== false ? '[ ON ]' : '[ OFF ]') + '</span></button>' +
+          '<button class="setting-row" onclick="window.r4GroupToggle(\'' + esc(id) + '\',\'allowRoleInvitations\',true)"><span>02 允许角色向我发起群邀请</span><span class="value">' + (settings.allowRoleInvitations !== false ? '[ 开 ]' : '[ 关 ]') + '</span></button>' +
           '<button class="setting-row" onclick="closeOverlay();window.v21LeaveGroup()"><span>03 退出群聊</span><span class="value">[ EXIT ]</span></button>' +
           '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button></div>');
         return;
@@ -1804,7 +1804,7 @@
       };
       var tg = function (key, def, i, label) {
         var enabled = typeof settings[key] === 'boolean' ? settings[key] : def;
-        return r(i, label, enabled ? '[ ON ]' : '[ OFF ]', 'window.r4GroupToggle(\'' + id.replace(/'/g, "\\'") + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
+        return r(i, label, enabled ? '[ 开 ]' : '[ 关 ]', 'window.r4GroupToggle(\'' + id.replace(/'/g, "\\'") + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
       };
       var totalTurns = Number(settings.autoTalkTotalRounds);
       if (!isFinite(totalTurns)) totalTurns = 2;
@@ -1873,7 +1873,7 @@
       var meta = raw.meta && typeof raw.meta === 'object' ? raw.meta : {};
       var idJs = String(roleIdValue).replace(/'/g, "\\'");
       var tg = function (key, i, label, enabled) {
-        return '<button class="setting-row" data-r4-member-toggle="' + key + '" onclick="window.v21R4GroupMemberToggle(\'' + idJs + '\',\'' + key + '\')"><span>' + i + ' ' + label + '</span><span class="value">' + (enabled ? '[ ON ]' : '[ OFF ]') + '</span></button>';
+        return '<button class="setting-row" data-r4-member-toggle="' + key + '" onclick="window.v21R4GroupMemberToggle(\'' + idJs + '\',\'' + key + '\')"><span>' + i + ' ' + label + '</span><span class="value">' + (enabled ? '[ 开 ]' : '[ 关 ]') + '</span></button>';
       };
       if (relationship === true) {
         showOverlay('<div class="sysheader"><span>' + esc(nm) + '</span><span>RELATIONSHIPS</span></div>' +
@@ -1987,11 +1987,11 @@
       }).join('') : '<p class="list-empty" style="grid-column:1/-1">群内暂无成员。</p>';
       var row = function (i, label, value, onclick) {
         return '<button class="setting-row" data-i="' + i + '"' +
-          (label === '置顶聊天' ? ' data-v21-formal-group-pin aria-pressed="' + String(value === '[ ON ]') + '"' : '') +
+          (label === '置顶聊天' ? ' data-v21-formal-group-pin aria-pressed="' + String(value === '[ 开 ]' || value === '[ ON ]') + '"' : '') + (label!=='置顶聊天'&&(value==='[ 开 ]'||value==='[ 关 ]')?' aria-pressed="'+String(value==='[ 开 ]')+'"':'') +
           ' onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
       };
       var gt = function (key, def, i, label) {
-        return row(i, label, (saved[key] === undefined ? def : saved[key]) ? '[ ON ]' : '[ OFF ]', 'window.r4GroupToggle(\'' + idJs + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
+        return row(i, label, (saved[key] === undefined ? def : saved[key]) ? '[ 开 ]' : '[ 关 ]', 'window.r4GroupToggle(\'' + idJs + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
       };
       var gp = function (key, def, i, label, options) {
         var opts = options.map(function (o) { return "'" + String(o).replace(/'/g, "\\'") + "'"; }).join(',');
@@ -2856,6 +2856,8 @@
     }
     window.pickChatPhoto = function (camera) {
       closeMatrix();
+      var owner=runtime.current(), ownerScope=window.__MAO_ACCOUNT_SCOPE__,ownerAccount=ownerScope&&ownerScope.accountId;
+      function sameOwner(){var now=runtime.current();return !!owner&&now===owner&&window.__MAO_ACCOUNT_SCOPE__===ownerScope&&(!ownerScope||(ownerScope.ready===true&&ownerScope.accountId===ownerAccount));}
       var input = document.createElement('input');
       input.type = 'file'; input.accept = 'image/*';
       if (camera) input.setAttribute('capture', 'environment');
@@ -2864,15 +2866,20 @@
       input.onchange = function () {
         var file = input.files && input.files[0];
         input.remove();
-        if (!file) return;
+        if (!file || !sameOwner()) return;
         if (!String(file.type || '').startsWith('image/')) { toast('请选择图片文件'); return; }
         compressImage(file, 960).then(function (dataUrl) {
+          if(!sameOwner())return {ok:false,silence:true};
           if (!dataUrl) throw new Error('EMPTY_IMAGE');
           // 优先写入正式 IndexedDB 媒体仓储，历史只保留 assetId；旧 data URL 路径仅作仓储不可用兜底。
           var prepare = typeof runtime.prepareOutgoingMedia === 'function'
             ? runtime.prepareOutgoingMedia(dataUrl, 'image/jpeg')
             : Promise.resolve({ ok: false, code: 'MEDIA_UNAVAILABLE' });
           return prepare.then(function (prepared) {
+            if(!sameOwner()){
+              if(prepared?.ok && window.__MAO_ACCOUNT_SCOPE__===ownerScope && (!ownerScope||ownerScope.accountId===ownerAccount))runtime.releasePreparedMedia(prepared).catch(function(){});
+              return {ok:false,silence:true};
+            }
             if (!prepared || !prepared.ok) {
               if (dataUrl.length > 1500000) {
                 return { ok: false, silence: true };

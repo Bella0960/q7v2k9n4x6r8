@@ -66,7 +66,7 @@ try {
   await row(view,'消息免打扰').click();
   await check(view,'通知',true);
   await check(view,'群资料',false);
-  assert.equal(await row(view,'消息免打扰').locator('.value').textContent(),'[ ON ]');
+  assert.equal(await row(view,'消息免打扰').locator('.value').textContent(),'[ 开 ]');
   await row(view,'消息提示音').click();
   await select('静音');
   await check(view,'通知',true);
@@ -94,9 +94,16 @@ try {
   await check(view,'群资料',true);
   view=await choose('A','role');
   await open(view,'角色与记忆');
+  // No stored opt-in: the formal loader defaults proactive contact to false.
+  // Verify both directions against persistence, not the old demo's true default.
+  assert.equal(await row(view,'主动联系').locator('.value').textContent(),'[ 关 ]');
   await row(view,'主动联系').click();
   await check(view,'角色与记忆',true);
-  assert.equal(await row(view,'主动联系').locator('.value').textContent(),'[ OFF ]');
+  assert.equal(await row(view,'主动联系').locator('.value').textContent(),'[ 开 ]');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('v21_chat_settings_A')).proactive),true);
+  await row(view,'主动联系').click();
+  assert.equal(await row(view,'主动联系').locator('.value').textContent(),'[ 关 ]');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('v21_chat_settings_A')).proactive),false);
   await row(view,'上下文条数').click();
   await select('30 条');
   await check(view,'角色与记忆',true);

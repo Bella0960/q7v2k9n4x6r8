@@ -175,3 +175,13 @@ test('explicit pack assignments exclude other roles including opt-in shared scop
   assert.equal(api.assignPack('private-a',[]),true);
   assert.deepEqual(packs('a',true),['shared']);
 });
+
+test('standalone display labels never send a sticker; quoted examples remain exact',()=>{
+  const {api}=createLibrary(),one=[{id:'a',img:'data:image/png;base64,ONE'}];
+  assert.equal(api.parseReply('在。\n[表情]\n[[MAOMAO_STICKER:1]]',one,1).text,'在。');
+  assert.equal(api.parseReply('[表情]',one,1).stickers.length,0);
+  assert.equal(api.parseReply('在。\n【表情包】\n[[MAOMAO_STICKER:9]]',one,1).text,'在。');
+  assert.equal(api.stripStreamMarker('在。\n[表情]'),'在。');
+  const example='写法是“[表情]”。\n```txt\n[表情]\n```';
+  assert.equal(api.parseReply(example,one,1).text,example);
+});

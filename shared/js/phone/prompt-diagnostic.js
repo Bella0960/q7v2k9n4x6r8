@@ -45,7 +45,7 @@
         var original = Array.isArray(messages) ? messages : [];
         var sys = original[0] && original[0].role === 'system'
             ? String(original[0].content || '') : '';
-        var full = JSON.stringify(original, null, 2);
+        var full = JSON.stringify(original, function(k,v){return k==='image_url'&&v&&typeof v.url==='string'&&v.url.startsWith('data:image/')?{url:'[本轮图片 · 原始数据不写入诊断]'}:v;}, 2);
         // Explicitly requested opt-in console output; not shared CI/server logging.
         global.console.log('[MAOMAO QA prompt diagnostic] systemPrompt FULL:', sys);
         global.console.log('[MAOMAO QA prompt diagnostic] apiMessages FULL:', full);

@@ -2800,7 +2800,7 @@
     if ((!depth || depth.sources.includes('persona')) && envelope.tone && !sections.some(function (section) { return section.includes(envelope.tone); })) {
       sections.push('[角色本人说话习惯]\n' + envelope.tone);
     }
-    sections.push('[角色日常交流] 根据角色本人性格、与对方的关系、此刻的经历和上文来回应。可以简短、犹豫、开玩笑、不认同，也可以提出自己的话题；不要固定用客服问候、任务总结或编号建议，不为凑字数重复询问。用户明确求助时仍认真回应。');
+    sections.push('[角色日常交流] 根据角色本人性格、与对方的关系、此刻的经历和上文来回应。可以简短、犹豫、开玩笑、不认同，也可以提出自己的话题；不要固定用客服问候、任务总结或编号建议，不为凑字数重复询问。用户明确求助时仍认真回应。历史文字中的[图片]、[表情]不是可见画面；不能据此猜内容或认人。');
     var prefs = NS.preferences();
     if (prefs && prefs.sources.language !== 'default') {
       var language = {zh:'中文',en:'英语',ja:'日语',ko:'韩语'}[prefs.language];
@@ -4482,6 +4482,7 @@
             stickerSpeakerId, roleStickerLibraries, 16,
             !group && chatSettingsForSticker && chatSettingsForSticker.stickerScope === '全部表情'
           );
+          if(chatSettingsForSticker.stickerScope==='关闭')roleStickerCatalog=[];
           if (roleStickerCatalog.length && typeof global.RoleStickerLibrary.hydrateCatalog === 'function') {
             roleStickerCatalog = await global.RoleStickerLibrary.hydrateCatalog(roleStickerCatalog);
           }
@@ -4498,6 +4499,31 @@
       var apiMessages = buildApiMessages(promptHistory, context.system, speaker, batch);
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
+      var photoHelper=global.MaoR21PhotoTurn,photoScope=global.__MAO_ACCOUNT_SCOPE__,photoPlan=null,photoTurn=null;
+      // Only this user-directed online turn can send pixels to its current provider.
+      // Automated turns, old role-play, avatar commands, transactions and other roles never acquire them.
+      if(photoHelper && photoScope?.ready && generationAccountId && !regenTarget && !meal && !avatarPlan && !explicitPlan && !options.autoChat && !options.groupFollowup && !options.pokeMid){
+        var photoTrigger=options.retryMid?promptHistory.find(m=>m.mid===options.retryMid):lastHistoryMessage;
+        var photoText=batch?batch.map(m=>m.text||'').join('\n'):options.text||photoTrigger?.text||'';
+        photoPlan=photoHelper.select(promptHistory.slice(-historyLimit(generationCid)),photoText,photoTrigger,{account:generationAccountId,id:generationCid,type:conversation.type});
+      }
+      function verifyPhotoScope(){
+        if(current!==conversation||global.__MAO_ACCOUNT_SCOPE__!==photoScope||!photoScope?.ready||accountIdNow()!==generationAccountId)throw Error('CHAT_PHOTO_CHANGED');
+      }
+      function verifyPhotoTurn(){
+        verifyPhotoScope();
+        var latest=loadRaw(generationCid);
+        for(var source of photoPlan.rows){var still=latest.find(m=>m.mid===source.mid);
+          if(!still||still.role!=='user'||still.type!=='image'||still.hiddenInV21||still.recalled||still.deleted||still.photoAssetId!==source.photoAssetId||(!source.photoAssetId&&(still.photo!==source.photo||still.img!==source.img)))throw Error('CHAT_PHOTO_CHANGED');}
+      }
+      if(photoPlan){
+        photoTurn=await photoHelper.prepare(photoPlan,{repo:mediaRepository(),verify:verifyPhotoScope,owner:m=>chatMediaOwnerId(conversation,m.mid,generationAccountId),read:id=>NS.mediaDataUrl(id)});
+        apiMessages[0].content+='\n'+photoTurn.note;
+        if(photoTurn.parts.length){var question=apiMessages.at(-1);
+          if(!question||question.role!=='user'||typeof question.content!=='string')throw Error('CHAT_PHOTO_UNAVAILABLE');
+          question.content=[{type:'text',text:question.content}].concat(photoTurn.parts);
+        }
+      }
       var fields = requestFields(config.model, config, generationCid);
       if (global.PhoneContext && typeof global.PhoneContext.fitChatMessages === 'function') {
         var fit = global.PhoneContext.fitChatMessages(apiMessages, fields,
@@ -4509,7 +4535,8 @@
       var beforeSend = diagnostic && typeof diagnostic.isEnabled === 'function' &&
         typeof diagnostic.beforeSend === 'function' && diagnostic.isEnabled()
         ? function (messages) { return diagnostic.beforeSend(messages); } : null;
-      var privacyVerify = privacy || options.pokeMid || batch ? function () {
+      var privacyVerify = privacy || options.pokeMid || batch || photoTurn?.parts.length ? function () {
+        if(photoTurn?.parts.length){verifyPhotoTurn();var actualProfile=aiConfig();if(actualProfile.model!==config.model||actualProfile.baseUrl!==config.baseUrl||actualProfile.apiKey!==config.apiKey)throw Error('CHAT_PHOTO_CHANGED');}
         if(batch && !batchLive())throw Error('BATCH_CHANGED');
         if (privacy) privacy.verify();
         // The diagnostic/asset preparation may await before the network call.
@@ -4531,6 +4558,7 @@
         apiMessages: apiMessages,
         requestFields: fields,
         apiConfig: config,
+        currentModelOnly:!!photoTurn?.parts.length,
         usageContext:{feature:conversation.type==='group'?'group-chat':'chat',roleId:speaker.id,conversationId:generationCid},
         connectMs: 60000,
         beforeSend: beforeSend,
@@ -4730,6 +4758,7 @@
       fullText = String(parsedHeartMarkers.text || '').trim();
       if (!streamResult.ok) {
         var streamError = streamResult.error || {};
+        if(photoTurn?.parts.length && [400,415,422].includes(Number(streamError.status)))throw Error('CHAT_PHOTO_REJECTED');
         // 保留 HTTP 状态以便区分 401 改钥 / 404 模型不存在 / 429 限流或额度；
         // 只落错误码，不保存服务商响应体，避免把敏感细节或密钥写进聊天记录。
         var failureCode = streamError.category === 'quota' ? 'PROVIDER_QUOTA_EXHAUSTED' :
@@ -4776,14 +4805,14 @@
       }
       var parsedRoleSticker = { text: fullText, stickers: [] };
       if (fullText && global.RoleStickerLibrary && typeof global.RoleStickerLibrary.parseReply === 'function') {
-        var stillAssigned = roleStickerCatalog.map(function(sticker) {
-          var currentRoles = global.RoleStickerLibrary.assignedRoles(sticker.libraryId);
-          return currentRoles === null || currentRoles.indexOf(stickerSpeakerId) !== -1 ? sticker : null;
-        });
+        var refreshedScope=NS.chatSettings(conversation.id).stickerScope;
+        var freshStickers=refreshedScope==='关闭'?[]:global.RoleStickerLibrary.resolveSelected(stickerSpeakerId,readJSON('sticker_libraries',[]),16,!group&&refreshedScope==='全部表情');
+        var stillAssigned=roleStickerCatalog.map(function(sticker){return freshStickers.some(s=>s.key===sticker.key&&s.mediaKey===sticker.mediaKey&&(!s.mediaKey?s.img===sticker.img:true))?sticker:null;});
+        var stickerOnly=/^(?:\s*(?:\[\[MAOMAO_STICKER:[^\]]*\]\]|\[表情(?:包)?\]|【表情(?:包)?】)\s*)+$/i.test(fullText);
         parsedRoleSticker = global.RoleStickerLibrary.parseReply(fullText, stillAssigned, 1);
         fullText = parsedRoleSticker.text;
         if(parsedRoleSticker.stickers.length)humanPlan=null;
-        if (!fullText && !(parsedRoleSticker.stickers || []).length && !humanPlan) throw Error('EMPTY_REPLY');
+        if (!fullText && !(parsedRoleSticker.stickers || []).length && !humanPlan&&!actionSelections.length) throw Error(stickerOnly?'CHAT_STICKER_UNAVAILABLE':'EMPTY_REPLY');
       }
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
       var replyMeta = {

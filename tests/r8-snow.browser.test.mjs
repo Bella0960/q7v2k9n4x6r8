@@ -20,7 +20,7 @@ await withChat([], async ({page})=>{
   assert.equal(before.filter(x=>x===true).length,2);
   for(let i=0;i<3;i++) {
     await row.click();
-    assert.equal(await row.locator('.value').textContent(),i===1?'[ ON ]':'[ OFF ]');
+    assert.equal(await row.locator('.value').textContent(),i===1?'[ 开 ]':'[ 关 ]');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.v21_chat_settings_A).textSnow),i===1);
     assert.deepEqual(await state(),before);
   }

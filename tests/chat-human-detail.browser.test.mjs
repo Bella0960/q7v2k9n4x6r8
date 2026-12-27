@@ -6,7 +6,7 @@ const BASE='https://mock-maomao.test/v1', ROLE='role_human_qa', GROUP='group_hum
 test('persona-led normal text, optional typo and own recall stay in the correct conversation and survive reload',{timeout:180000},async()=>{
  const server=await startPwaBuiltServer({root:'dist'});
  try{for(const engine of [chromium,webkit]){
-  const browser=await engine.launch({headless:true});
+  const browser=await engine.launch({headless:true,executablePath:engine===chromium?process.env.CHROMIUM_PATH:process.env.WEBKIT_PATH});
   try{
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
    const queue=[],prompts=[];let account='MAO-AAAAAAAAAAAA';
@@ -76,9 +76,9 @@ test('persona-led normal text, optional typo and own recall stay in the correct 
     const control=page.locator('#p-chatSettings .setting-row').filter({hasText:'角色思考'});
     if(!await header.evaluate(el=>el.parentElement.classList.contains('open')))await header.click();
     await control.waitFor({state:'visible'});
-    const on=(await control.innerText()).includes('[ ON ]');
+    const on=(await control.innerText()).includes('[ 开 ]');
     if(on!==want)await control.click();
-    assert.equal((await control.innerText()).includes('[ ON ]'),want);
+    assert.equal((await control.innerText()).includes('[ 开 ]'),want);
     await page.locator('#p-chatSettings header button').filter({hasText:'[ BACK ]'}).click();
     await page.locator('#p-chat').waitFor({state:'visible'});
    };

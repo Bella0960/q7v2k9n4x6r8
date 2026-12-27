@@ -11,6 +11,8 @@ test('real formal R21 group settings row carries ownership and initial accessibl
  const ctx=vm.createContext({esc:String});vm.runInContext(rowSrc,ctx);
  assert.match(ctx.row('01','置顶聊天','[ ON ]','window.r4GroupToggle()'),/data-v21-formal-group-pin aria-pressed="true"/);
  assert.match(ctx.row('01','置顶聊天','[ OFF ]','window.r4GroupToggle()'),/data-v21-formal-group-pin aria-pressed="false"/);
+ assert.match(ctx.row('01','置顶聊天','[ 开 ]','window.r4GroupToggle()'),/data-v21-formal-group-pin aria-pressed="true"/);
+ assert.match(ctx.row('01','置顶聊天','[ 关 ]','window.r4GroupToggle()'),/data-v21-formal-group-pin aria-pressed="false"/);
  assert.doesNotMatch(ctx.row('02','消息免打扰','[ OFF ]','window.r4GroupToggle()'),/data-v21-formal-group-pin/);
 });
 test('actual demo sync never overrides a formal group pin row, including another sample group state',()=>{

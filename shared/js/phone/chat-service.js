@@ -91,7 +91,7 @@
       return { ok: false, code: 'STREAM_UNAVAILABLE' };
     }
     var config = opts.apiConfig || {};
-    var fallback = Array.isArray(config.fallbackModels) && config.fallbackModels.length
+    var fallback = opts.currentModelOnly ? [] : Array.isArray(config.fallbackModels) && config.fallbackModels.length
       ? config.fallbackModels
       : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []);
     var connectMs = Number(opts.connectMs) > 0 ? Number(opts.connectMs) : DEFAULT_TIMEOUT_MS;

@@ -22,7 +22,7 @@ await withChat([],async ({page})=>{
   const layout=()=>panel.evaluate(p=>[p.querySelector('.scroll').scrollTop,...Array.from(p.querySelectorAll('.folder'),el=>el.classList.contains('open'))]);
   const before=await layout();
   assert.deepEqual(before.slice(1),[false,true,false,false]);
-  for(const expected of ['[ OFF ]','[ ON ]','[ OFF ]']) {
+  for(const expected of ['[ 关 ]','[ 开 ]','[ 关 ]']) {
     await row.click();
     assert.deepEqual(await layout(),before);
     assert.equal(await row.locator('.value').textContent(),expected);
