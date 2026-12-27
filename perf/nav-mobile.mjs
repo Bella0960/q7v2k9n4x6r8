@@ -35,6 +35,25 @@ try {
               ).observe({ type: 'longtask' });
             document.addEventListener('click', () => (sessionStorage.navStart = Date.now()), true);
           });
+          if (process.env.CHECK_WARM_PIXELS === '1') {
+            await ctx.addInitScript(() => {
+              if (!location.pathname.endsWith('/chat/v21/home.html')) return;
+              const timeline = (window.homeTimeline = []);
+              const mark = (label) =>
+                timeline.push([
+                  label,
+                  Math.round(performance.now()),
+                  document.visibilityState,
+                  document.fonts.status,
+                ]);
+              for (const name of ['pageshow', 'load', 'DOMContentLoaded', 'visibilitychange'])
+                addEventListener(name, () => mark(name), true);
+              // A timer that advances during an rAF gap distinguishes rendering
+              // suspension from a script blocking the whole main thread.
+              for (const n of [100, 250, 500, 1000, 2000, 3000])
+                setTimeout(() => mark('timer' + n), n);
+            });
+          }
           const p = await ctx.newPage();
           p.setDefaultTimeout(20000);
           if (!apple) {
@@ -75,11 +94,29 @@ try {
             const metrics = await p.evaluate(async () => {
               const start = Number(sessionStorage.navStart) || performance.timeOrigin;
               const ready = Date.now() - start;
-              await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const atHit = window.homeTimeline
+                ? [Math.round(performance.now()), document.visibilityState, document.fonts.status]
+                : undefined;
+              let firstFrame;
+              await new Promise((r) =>
+                requestAnimationFrame(() => {
+                  firstFrame = Date.now() - start;
+                  requestAnimationFrame(r);
+                }),
+              );
               const resources = performance.getEntriesByType('resource');
               const paint = performance.getEntriesByName('first-contentful-paint')[0];
               return {
                 ready,
+                atHit,
+                firstFrame,
+                timeline: window.homeTimeline,
+                twoFrames: Date.now() - start,
+                clockSkew: Math.round(performance.timeOrigin + performance.now() - Date.now()),
+                fonts: document.fonts?.status,
+                slowestResource: Math.round(
+                  resources.reduce((max, e) => Math.max(max, e.duration), 0),
+                ),
                 fcp: paint ? Math.round(performance.timeOrigin + paint.startTime - start) : null,
                 events: window.events,
                 longest: window.longest,
@@ -113,6 +150,23 @@ try {
           await step('settings', settings, 'a.lp-title');
           await step('exitSettings', 'a.lp-title', settings);
           await step('warmChat', chat, back);
+          if (process.env.CHECK_WARM_PIXELS === '1') {
+            // Separate pass: screenshots disturb subsequent frame measurements.
+            // Confirm a real conversation name is painted, not just hit-testable.
+            const row = p.locator('#conversationList .conversation .name').first();
+            const started = await p.evaluate(() => Number(sessionStorage.navStart));
+            const box = await row.boundingBox();
+            if (!box || box.y < 0 || box.y + box.height > 844) throw Error('Missing visible name');
+            const shot = await p.screenshot({ clip: box });
+            const sampled = Date.now() - started;
+            const { default: sharp } = await import('sharp');
+            const bytes = await sharp(shot).greyscale().raw().toBuffer();
+            let ink = 0;
+            for (const value of bytes) if (value < 160) ink++;
+            if (ink < 10) throw Error('Conversation name has not painted');
+            console.log(JSON.stringify({ root, width, round, name: 'warmPixels', sampled, ink }));
+            continue;
+          }
           const scroll = await p.evaluate(async () => {
             const el = document.querySelector('#conversationList').parentElement;
             let max = 0,
