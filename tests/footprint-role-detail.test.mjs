@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../chat/footprint/footprint.html', import.meta.url), 'utf8');
+const footprintAI = new vm.Script(readFileSync(new URL('../chat/footprint/footprint-ai.js', import.meta.url), 'utf8'));
 const scripts = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g), match => new vm.Script(match[1]));
 const day = '2026-12-27';
 
@@ -41,7 +42,7 @@ function fixture(records = new Map()) {
     },
     body: el('body')
   };
-  const roles = [{ id: 'a', name: '同名' }, { id: 'b', name: '同名' }];
+  const roles = [{ id: 'a', name: '同名', persona: '甲角色' }, { id: 'b', name: '同名', persona: '乙角色' }];
   const storage = { getItem: key => records.get(key) ?? null, setItem: (key, val) => records.set(key, val) };
   const revoked = [];
   let save = async () => ({ ok: true, value: { assetId: 'uploaded-photo' } });
@@ -50,15 +51,17 @@ function fixture(records = new Map()) {
   });
   const media = { putBlob: (...args) => save(...args), toObjectUrl: (...args) => load(...args) };
   const window = {
+    confirm: () => true,
     location: { search: '?roleId=a&date=' + day },
     __MAO_ACCOUNT_SCOPE__: { ready: true, accountId: 'fixture' },
-    PhoneStorage: { getCharacters: () => roles, repository: { media: () => media } },
+    PhoneStorage: { getCharacters: () => roles, getApiConfig: () => ({ apiKey: 'synthetic', model: 'fixture' }), repository: { media: () => media } },
     WorldEvents: { listForRole: () => ({ ok: true, value: [] }) }
   };
   const context = vm.createContext({
     window, document, localStorage: storage, URLSearchParams, URL,
     setTimeout() {}, clearTimeout() {}
   });
+  footprintAI.runInContext(context);
   for (const script of scripts) script.runInContext(context);
   async function click(selector, dataset = {}) {
     const target = { closest: candidate => candidate.split(', ').includes(selector) ? { dataset } : null };
@@ -152,4 +155,35 @@ test('original three-button navigation is outside the shared scrollable content'
   assert.match(html, /\.app\s*\{[^}]*height:\s*var\(--mao-viewport-height, 100dvh\)[^}]*flex-direction:\s*column/s);
   assert.match(html, /\.page\s*\{[^}]*flex:\s*1;\s*min-height:\s*0;\s*overflow-y:\s*auto/);
   assert.match(html, /\.bottom-nav\s*\{[^}]*flex:\s*0\s+0\s+auto/);
+});
+
+test('the selected persona generates its own entries, and a delayed result is discarded after changing roles', async () => {
+  const f = fixture();
+  const response = action => Promise.resolve({
+    ok: true, data: { entries: ['08:30', '12:00', '19:00'].map((time, i) => ({
+      time, action: action + i, status: '平静', thought: '记下来'
+    })) }
+  });
+  f.window.PhoneAPI = { completeJSON({ user }) {
+    assert.match(user, /甲角色/);
+    assert.doesNotMatch(user, /乙角色/);
+    return response('甲的行程');
+  }};
+  await f.run('refreshToday()');
+  assert.match(f.records.get('footprint_a'), /甲的行程/);
+  assert.equal(f.records.has('footprint_b'), false);
+
+  let finish;
+  await f.click('.role-item', { roleId: 'b' });
+  f.window.PhoneAPI.completeJSON = ({ user }) => {
+    assert.match(user, /乙角色/);
+    return new Promise(resolve => { finish = resolve; });
+  };
+  const generation = f.run('refreshToday()');
+  await f.click('.role-item', { roleId: 'a' });
+  finish(await response('乙的行程'));
+  await generation;
+  assert.equal(f.records.has('footprint_b'), false);
+  assert.doesNotMatch(f.records.get('footprint_a'), /乙的行程/);
+  assert.match(f.el('.timeline').innerHTML, /甲的行程/);
 });
