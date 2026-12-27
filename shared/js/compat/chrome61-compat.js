@@ -560,15 +560,18 @@
 
   var scheduled = false;
   var raf = root.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+  // V21 and Settings use safe-area.js and their own editing viewport.
+  // Keep the legacy variables and event by default for chat-detail and plugins.
+  function ownsViewport(doc) {
+    var html = doc && doc.documentElement;
+    return html && (html.hasAttribute('data-mao-desktop-home') ||
+      html.hasAttribute('data-mao-own-viewport'));
+  }
   function updateViewport() {
     scheduled = false;
     var doc = root.document;
     if (!doc || !doc.documentElement) return;
-    // The desktop owns its fixed viewport through safe-area.js; no desktop
-    // consumer uses this older chat keyboard event or its two CSS variables.
-    // Reading visualViewport and writing those properties during desktop
-    // DOMContentLoaded otherwise forces a second full-document layout.
-    if (doc.documentElement.hasAttribute('data-mao-desktop-home')) return;
+    if (ownsViewport(doc)) return;
     var innerHeight = root.innerHeight || doc.documentElement.clientHeight || 0;
     var visual = root.visualViewport;
     var visualHeight = visual && typeof visual.height === 'number' && visual.height > 0
@@ -590,8 +593,7 @@
     root.dispatchEvent(event);
   }
   function scheduleViewport() {
-    if (root.document && root.document.documentElement &&
-        root.document.documentElement.hasAttribute('data-mao-desktop-home')) return;
+    if (ownsViewport(root.document)) return;
     if (scheduled) return;
     scheduled = true;
     raf(updateViewport);
