@@ -31,9 +31,30 @@ test('footprint follows the local current date and keeps week, calendar and gene
   assert.match(footprint, /model\.context\(role, requestDate\)/);
   assert.match(footprint, /model\.prompts\(role,requestDate\)/);
   assert.match(footprint, /model\.writeDay\(localStorage,requestRoleId,requestDate,entries,originalFootprintRaw\)/);
-  assert.match(footprint, /String\(currentRoleId\)===requestRoleId && currentDate===requestDate/);
+  assert.match(footprint, /const stillSelected\s*=\s*currentRoleId\s*===\s*requestRoleId\s*&&\s*currentDate\s*===\s*requestDate\s*&&\s*window\.__MAO_ACCOUNT_SCOPE__\s*===\s*requestScope\s*&&\s*requestScope\?\.accountId\s*===\s*requestAccountId/);
+  assert.match(footprint, /if\s*\(!stillSelected[^{}]*\)\s*\{\s*throw new Error\([^{}]+\s*\}\s*const saved = model\.writeDay/);
   assert.doesNotMatch(footprint, /generateDefaultFootprint|const DATA =/);
-  assert.match(footprint, /function findItem\(id\)/);
+  const detailSource = footprint.slice(footprint.indexOf('function readDetail('),
+    footprint.indexOf('function detailSelection('));
+  const scope = { accountId: 'one' };
+  const selection = { scope, accountId: 'one', roleId: 'a', date: '2026-12-27', id: '2' };
+  let reads = 0;
+  const readDetail = runInNewContext(detailSource + '\nreadDetail', {
+    currentRoleId: 'a', currentDate: selection.date, window: { __MAO_ACCOUNT_SCOPE__: scope },
+    loadRealRoles: () => ['a', 'b'], roleIdOf: role => role,
+    itemsOf(role, date) {
+      reads++;
+      assert.equal(role, 'a');
+      assert.equal(date, selection.date);
+      return [{ id: '1' }, { id: '2' }];
+    }
+  });
+  for (const change of [{ roleId: 'b' }, { date: '2026-12-26' }, { accountId: 'two' }, { scope: { ...scope } }]) {
+    assert.equal(readDetail({ ...selection, ...change }), null);
+  }
+  assert.equal(reads, 0);
+  assert.equal(readDetail(selection).id, '2');
+  assert.equal(readDetail({ ...selection, id: 'missing' }), null);
   assert.doesNotMatch(footprint, /currentDate = '2025-04-16'/);
   assert.doesNotMatch(footprint, /currentDate = '2025-04-' \+/);
 });
