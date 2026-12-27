@@ -9,6 +9,44 @@
 <script src="../../shared/js/phone/r21-photo-turn.js"></script>
 <script src="../../shared/js/phone/couple-ai-invitation.js"></script>
 <script src="../../shared/js/phone/couple-ai-card.js"></script>
+<style id="mao-r21-hidden-stock-photos">
+/* Hidden sections stay measurable and keep their own layout. Only the three
+   built-in fallback photographs wait for first use. Custom images and pages
+   entering/exiting a transition keep their real background declarations. */
+html:not([data-mao-stock-ready]) #pages > .page[aria-hidden="true"]:not(.active):not(.route-enter):not(.route-exit){--snow:none;--forest:none;--ridge:none}
+html:not([data-mao-stock-ready]) #pages > #p-offline[aria-hidden="true"]:not(.active):not(.route-enter):not(.route-exit) .scene-bg{background-image:none}
+</style>
+<script>
+/* A controlled PWA used to incidentally prime these three public, built-in
+   covers. Restore that existing behavior after first content (not during its
+   download), unless the user chooses data saving. No new cache or user assets. */
+(function () {
+  var sw = navigator.serviceWorker, connection = navigator.connection;
+  if (!sw || (connection && connection.saveData)) return;
+  var queued = false, warmed = false;
+  function schedule() {
+    if (warmed || queued || !sw.controller || document.readyState !== 'complete' ||
+        document.visibilityState === 'hidden' || navigator.onLine === false) return;
+    queued = true;
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+      function resume() {
+        queued = false;
+        if (warmed || document.visibilityState === 'hidden' || navigator.onLine === false ||
+            (connection && connection.saveData)) return;
+        warmed = true;
+        document.documentElement.setAttribute('data-mao-stock-ready', '');
+        sw.removeEventListener('controllerchange', schedule);
+        document.removeEventListener('visibilitychange', schedule);
+        window.removeEventListener('online', schedule);
+      }
+      if (window.requestIdleCallback) window.requestIdleCallback(resume, {timeout: 1500});
+      else setTimeout(resume, 400);
+    }); });
+  }
+  window.addEventListener('load', schedule, {once:true}); sw.addEventListener('controllerchange', schedule);
+  document.addEventListener('visibilitychange', schedule); window.addEventListener('online', schedule);
+})();
+</script>
 <style id="mao-couple-ai-card-css">
 /* V35 overlapping portraits/ECG, in normal chat flow. No constant animation. */
 #p-chat .mao-couple-ai-card{display:block;width:248px;max-width:100%;min-width:0;padding:10px 14px 8px;background:transparent;text-align:left;text-decoration:none;color:var(--ink);box-sizing:border-box}
