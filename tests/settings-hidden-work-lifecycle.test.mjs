@@ -10,16 +10,16 @@ test('the exact committed appearance hydrate does not read hidden icon metadata'
   const store={getExistingKeys(k){batches++;keys+=k.length;return Promise.resolve([])}};
   let inputListeners=0,inputHandler;
   const range={value:'14',dataset:{},addEventListener(event,fn){assert.equal(event,'input');inputListeners++;inputHandler=fn}};
-  const sample={style:{}},preview={style:{}},label={textContent:''},caption={textContent:''};
-  const elements={fontSize:range,fontSizeValue:label,specimenFont:caption,fontPreviewCn:preview};
+  const sample={style:{}},preview={style:{}},english={style:{}},label={textContent:''};
+  const elements={fontSize:range,fontSizeValue:label,fontPreviewEn:english,fontPreviewCn:preview};
   const root={getElementById(id){return elements[id]||null},querySelector(selector){return selector==='.specimen-cn'?sample:null}};
-  const hydrate=section(bridge,'  function hydrate05(root) {','  function saveWallSlot(root, slot, file) {');
+  const hydrate=section(bridge,'  function readBaseSize05() {','  function saveWallSlot(root, slot, file) {');
   const run=new Function('store','root',`var COLOR_MODES=['light','dark','system'],ICON_ROW_MAP={聊天:'app_chat'},ICON_IMAGE_PREFIX='home_icon_img_',mediaStore=()=>store,getItem=()=>null,getJSON=()=>null,paintFontChoices=()=>{},hydrateSavedFont=()=>{},paintFontWeight=()=>{},paintDesktop=()=>{},bindWallSlotPreviews=()=>{},paintIconRow=()=>{};`+hydrate+'\nhydrate05(root);hydrate05(root);');
   run(store,root);
   assert.equal(inputListeners,1,'repeated hydration binds only one font preview handler');
-  assert.equal(sample.style.fontSize,'14px');assert.equal(preview.style.fontSize,'14px');
+  assert.equal(sample.style.fontSize,undefined,'outer appearance specimen is not a live size preview');assert.equal(english.style.fontSize,'14px');assert.equal(preview.style.fontSize,'14px');
   range.value='16';inputHandler();
-  assert.equal(sample.style.fontSize,'16px');assert.equal(preview.style.fontSize,'16px');
+  assert.equal(sample.style.fontSize,undefined);assert.equal(english.style.fontSize,'16px');assert.equal(preview.style.fontSize,'16px');assert.equal(label.textContent,'16 PX');
   assert.equal(batches,0);assert.equal(keys,0);
 });
 
