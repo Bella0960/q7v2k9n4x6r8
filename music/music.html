@@ -739,6 +739,8 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
           <div class="greet">晚上好</div>
           <div class="greet-name">音乐</div>
         </div>
+        <button type="button" data-music-retain class="music-retain-link" style="padding:6px 10px;background:none;border:0;color:#777;font:inherit;font-size:12px;cursor:pointer">后台播放</button>
+        <button type="button" id="musicRetainEnd" hidden style="padding:6px;background:none;border:0;color:#777;font:inherit;font-size:12px;cursor:pointer">停止后台播放</button>
         <div class="avatar archive-gray-avatar" id="musicHomeAvatar" style="cursor:pointer" onclick="openProfile()"></div>
       </div>
       <div class="content">
@@ -866,6 +868,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
         <div onclick="closeNPMenu();showQueue()" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;cursor:pointer;font-size:14px;color:#222;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>播放队列</div>
         <div onclick="closeNPMenu();showTimer()" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;cursor:pointer;font-size:14px;color:#222;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>睡眠定时</div>
         <div role="button" tabindex="0" onclick="closeNPMenu();editMusicTags()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closeNPMenu();editMusicTags()}" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;cursor:pointer;font-size:14px;color:#222;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"><path d="M3 4h8l10 10-7 7L3 10z"/><circle cx="7" cy="8" r="1"/></svg>编辑歌曲标签</div>
+        <button type="button" data-music-retain style="display:block;width:100%;text-align:left;padding:11px 14px;border:0;border-radius:10px;background:transparent;font:inherit;font-size:14px;color:#222;cursor:pointer">后台播放</button>
         <div onclick="closeNPMenu();showImportSheet()" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;cursor:pointer;font-size:14px;color:#222;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>导入本地音乐</div>
       </div>
       <!-- 播放主体随屏幕高度垂直居中，短屏可滚动 -->
@@ -1431,6 +1434,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     window.lastLyricLine = -1;
   }
   function musicEmitPlayback(type) {
+    if(window.MaoRetainedMusic && window.MaoRetainedMusic.forbid(false,true))return false;
     if(musicClearBlocked())return;
     var t = tracks[currentIdx];
     if (!t) return;
@@ -2118,6 +2122,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
   var musicPlatformTrackId='', musicPlatformPositionAt=0;
   var musicPlatformScope=musicDurationScope();
   function musicPlatformAccess(){
+    if(window.MaoRetainedMusic && window.MaoRetainedMusic.forbid(false))return false;
     var scope=musicDurationScope();
     return scope.scope===musicPlatformScope.scope&&scope.id===musicPlatformScope.id&&
       (!scope.scope||scope.scope.ready===true)&&!musicClearBlocked()&&!musicExternalResetting;
@@ -2193,6 +2198,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
       musicApplyCurrentCover().catch(function(){});
   }
   async function playTrack(trackId, context, options) {
+    if(window.MaoRetainedMusic && window.MaoRetainedMusic.forbid(true))return;
     if(musicClearBlocked()||musicStopAfterExternalClear())return;
     var t = getTrackById(trackId);
     if (!t) { toast('曲目不存在'); return; }
@@ -2293,6 +2299,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
   function nextTrack() { return musicStep(1,false); }
 
   function togglePlay() {
+    if(window.MaoRetainedMusic && window.MaoRetainedMusic.forbid(true))return;
     if(musicClearBlocked()||musicStopAfterExternalClear())return;
     if (playing || playPending) {
       // 暂停/停止加载同样使旧 play() 请求过期，避免它回来覆盖用户选择。
@@ -3327,6 +3334,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
 
   // ===== 断点续播 =====
   function saveState() {
+    if(window.MaoRetainedMusic && window.MaoRetainedMusic.forbid(false,true))return false;
     if(musicClearBlocked()||(typeof musicStopAfterExternalClear==='function'&&musicStopAfterExternalClear()))return false;
     try {
       var oldState = localStorage.getItem('music_state');
@@ -3756,5 +3764,6 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
  window.addEventListener('maomao:music:playback',function(event){var id=event.detail&&event.detail.trackId;if(!id||id===lastTrack)return;lastTrack=id;if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;var el=document.querySelector('#npOverlay.show #npTitle')||document.getElementById('miniName');if(el&&typeof el.animate==='function'){cancelMotion();activeMotion=el.animate([{opacity:.65,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:230,easing:'ease-out'});}});
  sync();
 })();
-</script></body>
+</script><script src="./retained-player.js"></script>
+</body>
 </html>

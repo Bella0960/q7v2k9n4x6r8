@@ -290,6 +290,7 @@
   $('logoutButton').addEventListener('click', () => {
     runAction(async () => {
       await api('/api/accounts/logout', 'POST', {});
+      try { const channel = new BroadcastChannel('mao-session-transition-v1'); channel.postMessage('session-changed'); channel.close(); } catch (_) {}
       window.location.replace('/account/index.html');
     });
   });

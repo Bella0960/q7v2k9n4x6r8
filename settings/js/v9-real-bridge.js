@@ -2284,6 +2284,7 @@
     if (button && button.dataset.maoBusy === '1') return;
     if (button) { button.dataset.maoBusy = '1'; button.disabled = true; }
     apiRequest('/api/accounts/logout', 'POST', {}).then(function () {
+      try { const channel = new BroadcastChannel('mao-session-transition-v1'); channel.postMessage('session-changed'); channel.close(); } catch (_) {}
       toast(root, '已退出登录');
       global.setTimeout(function () { global.location.replace('/account/index.html'); }, 600);
     }).catch(function (error) {

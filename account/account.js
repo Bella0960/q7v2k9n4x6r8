@@ -195,6 +195,7 @@
         error.status = response.status;
         throw error;
       }
+      if (method === 'POST' && (path === '/api/accounts/login' || path === '/api/accounts/logout')) { try { const channel = new BroadcastChannel('mao-session-transition-v1'); channel.postMessage('session-changed'); channel.close(); } catch (_) {} }
       return payload;
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('请求超时，结果尚未确认。请先尝试登录，不要重复创建账号。');
