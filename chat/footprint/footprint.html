@@ -4,6 +4,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>角色足迹</title>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/storage/media-repository.js"></script>
+<script src="../../shared/js/safe-area.js"></script>
 <script src="../../shared/js/phone/world-events.js?v=20261123-eco2"></script>
 <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script><script src="../../shared/js/phone/phone_api.js"></script>
 <script src="footprint-ai.js?v=20261123-persona-json-v1"></script>
@@ -34,14 +36,17 @@
     width: 100%; 
     max-width: 390px; 
     background: var(--bg); 
-    height: 100dvh;
+    height: 100vh;
+    height: var(--mao-viewport-height, 100dvh);
+    display: flex;
+    flex-direction: column;
     position: relative; 
     overflow: hidden;
     box-shadow: 0 0 30px rgba(0,0,0,0.1);
   }
 
   /* 页面路由控制 */
-  .page { display: none; height: 100%; overflow-y: auto; padding-bottom: 80px; scrollbar-width: none; }
+  .page { display: none; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 20px; scrollbar-width: none; }
   .page::-webkit-scrollbar { display: none; }
   .page.active { display: block; animation: pageIn .4s var(--ease-apple); }
   @keyframes pageIn { from { opacity: 0; transform: translateY(18px) scale(.98); } }
@@ -194,9 +199,10 @@
   .tape-top { top: 12px; left: 40%; transform: rotate(-3deg); }
   .note-paper { position: absolute; top: 45px; left: 0; width: 115px; height: 175px; background: #ffffff; box-shadow: 2px 5px 15px rgba(0,0,0,0.06); transform: rotate(-5deg); z-index: 5; padding: 15px 12px; transition: transform .4s var(--ease-apple); clip-path: polygon(5% 0, 95% 2%, 100% 10%, 97% 35%, 100% 60%, 96% 85%, 98% 100%, 80% 97%, 60% 100%, 30% 98%, 5% 100%, 0 80%, 2% 50%, 0 20%); }
   .date-text { font-family: "Courier New", Courier, monospace; font-size: 12px; line-height: 1.6; color: #333; padding-bottom: 6px; border-bottom: 1px solid #eee; }
-  .handwritten { display:flex; align-items:center; justify-content:center; margin-top:18px; opacity:.35; background:none; border:0; padding:0; cursor:pointer; color:inherit; }
-  .handwritten:hover, .handwritten:active { opacity:.7; }
-  .note-photo { width:100%; height:100px; object-fit:cover; border-radius:4px; margin-top:8px; display:block; }
+  .main-photo-wrapper [hidden], #page-detail [hidden] { display: none; }
+  .fp-photo-add { display: grid; place-items: center; width: 100%; height: 100%; background: #f7f7f7; border: 1px dashed var(--line); font: 13px var(--serif); color: #555; cursor: pointer; }
+  .fp-photo-frame { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .fp-detail-empty { margin: 28px 22px; }
   .detail-content { padding: 0 22px; }
   .tag { display: inline-block; background: #f0f0f0; color: #666; font-size: 9px; padding: 3px 6px; letter-spacing: 1.5px; margin-bottom: 14px; }
   .detail-title { font-family: var(--serif); font-size: 34px; font-weight: 400; line-height: 1.2; letter-spacing: 2px; margin-bottom: 16px; }
@@ -213,8 +219,8 @@
   .thumb { height: 65px; width: 100%; object-fit: cover; filter: grayscale(1); transition: filter .3s, transform .3s var(--ease-apple); }
   .quote-block { margin: 10px 22px 40px; padding: 20px; background: #f7f7f7; text-align: center; font-family: var(--serif); font-size: 11px; font-style: italic; color: #666; letter-spacing: 1px; line-height: 1.8; }
 
-  /* ================= 底部导航 (完全不动) ================= */
-  .bottom-nav { position: absolute; bottom: 0; left: 0; right: 0; height: 60px; background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; padding-bottom: env(safe-area-inset-bottom); z-index: 50; }
+  /* ================= 底部导航 ================= */
+  .bottom-nav { position: relative; flex: 0 0 auto; height: 60px; background: var(--bg); border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; padding-bottom: env(safe-area-inset-bottom); z-index: 50; }
   .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; background: none; border: none; color: #999; width: 50px; height: 100%; }
   .nav-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.5; }
   .nav-btn.active { color: #111; transform: translateY(-2px); }
@@ -272,7 +278,6 @@
   /* 本页导航下方给返回热区留出独立空间；原三图标与交互保持不变。 */
   :root { --mao-home-bar-bottom: calc(-11px + env(safe-area-inset-bottom, 0px)); --mao-home-bar-hit-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); }
   .bottom-nav { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); height: calc(70px + env(safe-area-inset-bottom, 0px)); }
-  .page { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
 
   /* ================= 真机（窄屏）全屏适配 =================
      shared/css/mobile-fit.css 只接管 .phone-mockup / .phone / .app-frame，
@@ -285,7 +290,7 @@
       width: 100vw !important;
       max-width: none !important;
       height: 100vh !important;
-      height: 100dvh !important;
+      height: var(--mao-viewport-height, 100dvh) !important;
       border-radius: 0 !important;
       box-shadow: none !important;
     }
@@ -297,8 +302,6 @@
       padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
       height: calc(66px + env(safe-area-inset-bottom, 0px));
     }
-    /* 页面底部留白要给加高后的导航让位 */
-    .page { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
     /* toast 位置避开加高的导航 */
     .toast { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); }
   }
@@ -413,20 +416,22 @@
       </div>
     </div>
 
-    <div class="collage-area">
+    <div class="collage-area" hidden>
       <div class="tape tape-top"></div>
       <div class="main-photo-wrapper">
-        <img src="https://images.unsplash.com/photo-1519710164239-da123dc03ef4?auto=format&amp;fit=crop&amp;w=300&amp;q=80" alt="海">
+        <button type="button" class="fp-photo-add" id="addPhotoBtn" hidden>＋ 添加照片</button>
+        <button type="button" class="fp-photo-frame" id="replacePhotoBtn" aria-label="更换照片" hidden>
+          <img id="footprintPhoto" alt="足迹照片">
+        </button>
       </div>
       <div class="note-paper">
         <div class="date-text"></div>
-        <img class="note-photo" alt="" style="display:none">
-        <button type="button" class="handwritten" id="addPhotoBtn" aria-label="添加照片" title="添加照片"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
       </div>
       
     </div>
 
-    <div class="detail-content">
+    <p class="fp-detail-empty t-empty" hidden>这一天还没有足迹。</p>
+    <div class="detail-content" hidden>
       <div class="tag"></div>
       <h1 class="detail-title"></h1>
       <p class="story"></p>
@@ -442,14 +447,14 @@
   </div>
 
   <!-- ================= 底部导航 ================= -->
-  <nav class="bottom-nav">
-    <button class="nav-btn active" onclick="switchPage('home')">
+  <nav class="bottom-nav" aria-label="角色足迹">
+    <button class="nav-btn active" aria-label="足迹首页" onclick="switchPage('home')">
       <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
     </button>
-    <button class="nav-btn" onclick="switchPage('calendar')">
+    <button class="nav-btn" aria-label="足迹日历" onclick="switchPage('calendar')">
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
     </button>
-    <button class="nav-btn" onclick="switchPage('detail')">
+    <button class="nav-btn" aria-label="足迹详情" onclick="switchPage('detail')">
       <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
     </button>
   </nav>
@@ -472,7 +477,6 @@
   }
   const ecoRouteParams = new URLSearchParams(window.location.search);
   const ecoRouteRoleId = ecoRouteParams.get('roleId') || '';
-  let currentRole = '';
   let currentRoleId = ecoRouteRoleId;
   const todayKey = () => {
     const now = new Date();
@@ -494,37 +498,32 @@
     if (!roleId) return {};
     try {
       const raw = localStorage.getItem('footprint_' + roleId);
-      if (raw) return JSON.parse(raw);
+      if (raw) return JSON.parse(raw) || {};
     } catch (e) {}
     return {};
   }
   
-  // 保存角色足迹数据到 localStorage
-  function saveFootprintData(roleId, data) {
-    if (!roleId) return;
-    try {
-      localStorage.setItem('footprint_' + roleId, JSON.stringify(data));
-    } catch (e) {}
+  function itemsOf(roleId, date) {
+    if (!roleId) return [];
+    const data = loadFootprintData(roleId);
+    return Array.isArray(data?.[date]) ? data[date].filter(item => item && item.id != null) : [];
   }
-  
-  // Records are strictly keyed by immutable character ID, never by display name.
-  const itemsOf = (_role, date) => {
-    if (!currentRoleId) return [];
-    const data = loadFootprintData(currentRoleId);
-    return Array.isArray(data[date]) ? data[date] : [];
-  };
+
+  function roleIdOf(role) {
+    return role?.id == null ? '' : String(role.id);
+  }
 
   function loadRealRoles() {
     try {
       // 优先走 PhoneStorage（项目统一存储），其次直接读 localStorage
       if (window.PhoneStorage && typeof window.PhoneStorage.getCharacters === 'function') {
         const arr = window.PhoneStorage.getCharacters();
-        if (Array.isArray(arr) && arr.length) return arr.filter(r => r && (r.name || r.id));
+        if (Array.isArray(arr) && arr.length) return arr.filter(r => roleIdOf(r));
       }
       const raw = localStorage.getItem('ai_custom_characters');
       if (!raw) return [];
       const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr.filter(r => r && (r.name || r.id)) : [];
+      return Array.isArray(arr) ? arr.filter(r => roleIdOf(r)) : [];
     } catch (e) { return []; }
   }
 
@@ -542,13 +541,11 @@
   function renderRoles() {
     realRoles = loadRealRoles();
     // 使用角色 ID 维持选择，避免重名角色串用足迹。
-    let selected = realRoles.find(r => String(r.id != null ? r.id : r.name) === String(currentRoleId));
+    let selected = realRoles.find(r => roleIdOf(r) === currentRoleId);
     if (!selected && !ecoRouteRoleId) selected = realRoles[0] || null;
     if (selected) {
-      currentRole = selected.name || '角色';
-      currentRoleId = String(selected.id != null ? selected.id : selected.name);
+      currentRoleId = roleIdOf(selected);
     } else {
-      currentRole = '';
       currentRoleId = '';
     }
 
@@ -561,7 +558,7 @@
       }
       box.innerHTML = realRoles.map(r => {
         const nm = r.name || '角色';
-        const rid = r.id != null ? String(r.id) : String(r.name || '');
+        const rid = roleIdOf(r);
         const active = rid === currentRoleId ? ' active' : '';
         return '<button class="role-item' + active + '" data-role-name="' +
                  escapeFootprintHtml(nm) + '" data-role-id="' + escapeFootprintHtml(rid) + '">' +
@@ -607,7 +604,7 @@
 
   function renderTimeline() {
     const box = document.querySelector('.timeline');
-    const items = itemsOf(currentRole, currentDate);
+    const items = itemsOf(currentRoleId, currentDate);
     const eventResult = worldEventsForDay(currentDate);
     const events = eventResult.ok ? eventResult.value : [];
     if (!items.length && !events.length && eventResult.ok) {
@@ -657,7 +654,7 @@
 
   function updateCount() {
     const events = worldEventsForDay(currentDate);
-    const n = itemsOf(currentRole, currentDate).length +
+    const n = itemsOf(currentRoleId, currentDate).length +
       (events.ok ? events.value.length : 0);
     document.querySelector('.today-count strong').textContent = n;
   }
@@ -698,7 +695,7 @@
   }
 
   function renderCalList() {
-    const items = itemsOf(currentRole, currentDate);
+    const items = itemsOf(currentRoleId, currentDate);
     const ecoEvents = worldEventsForDay(currentDate);
     const events = ecoEvents.ok ? ecoEvents.value : [];
     const mm = currentDate.slice(5, 7), dd = currentDate.slice(8, 10);
@@ -730,37 +727,90 @@
   }
 
   // ================= 详情联动（按角色 ID，不混用其他角色） =================
-  function findItem(id) {
-    const days = loadFootprintData(currentRoleId);
-    for (const date of Object.keys(days)) {
-      const entries = Array.isArray(days[date]) ? days[date] : [];
-      const item = entries.find(function(row) { return row && String(row.id) === String(id); });
-      if (item) return {item:item,date:date};
-    }
-    return null;
+  let activeDetail = null;
+  let detailPhotoUrl = null;
+  let detailPhotoVersion = 0;
+
+  function readDetail(selection) {
+    if (!selection || selection.roleId !== currentRoleId || selection.date !== currentDate ||
+        selection.scope !== window.__MAO_ACCOUNT_SCOPE__ ||
+        selection.accountId !== window.__MAO_ACCOUNT_SCOPE__?.accountId ||
+        !loadRealRoles().some(role => roleIdOf(role) === selection.roleId)) return null;
+    return itemsOf(selection.roleId, selection.date).find(row => String(row.id) === selection.id) || null;
+  }
+
+  function detailSelection(id) {
+    return {
+      roleId: currentRoleId,
+      date: currentDate,
+      id: String(id),
+      scope: window.__MAO_ACCOUNT_SCOPE__,
+      accountId: window.__MAO_ACCOUNT_SCOPE__?.accountId
+    };
   }
 
   function openDetail(id) {
-    const found = findItem(id);
-    if (!found) { showToast('足迹不存在或已被更新'); return; }
-    const it = found.item;
-    const action = String(it.action || it.title || '');
-    const status = String(it.status || it.tag || '');
-    const thought = String(it.thought || it.story || it.desc || '');
-    document.querySelector('#page-detail .detail-title').textContent = action;
-    document.querySelector('#page-detail .story').textContent = thought;
-    document.querySelector('#page-detail .tag').textContent = '状态 · ' + status;
-    const photo = document.querySelector('#page-detail .main-photo-wrapper');
-    if (photo) {
-      photo.style.display = it.img ? '' : 'none';
-      if (it.img) photo.querySelector('img').src = it.img;
+    activeDetail = detailSelection(id);
+    if (!readDetail(activeDetail)) {
+      activeDetail = null;
+      showToast('足迹不存在或已被更新');
+      return;
     }
-    document.querySelector('#page-detail .date-text').innerHTML =
-      escapeFootprintHtml(found.date.slice(5,7)+' / '+found.date.slice(8,10)) +
-      '<br>' + escapeFootprintHtml(it.time);
-    const location = document.querySelector('#page-detail .location span');
-    if (location) location.textContent = '时间 · ' + String(it.time || '');
     switchPage('detail');
+  }
+
+  function showDetailPhoto(source) {
+    const img = document.getElementById('footprintPhoto');
+    document.getElementById('addPhotoBtn').hidden = Boolean(source);
+    document.getElementById('replacePhotoBtn').hidden = !source;
+    if (source) img.src = source;
+    else img.removeAttribute('src');
+  }
+
+  function clearDetailPhoto() {
+    detailPhotoVersion += 1;
+    if (detailPhotoUrl) detailPhotoUrl.revoke();
+    detailPhotoUrl = null;
+    showDetailPhoto('');
+  }
+
+  function renderDetail() {
+    const selection = activeDetail;
+    const entry = readDetail(selection);
+    const page = document.getElementById('page-detail');
+    clearDetailPhoto();
+    page.querySelector('.fp-detail-empty').hidden = Boolean(entry);
+    page.querySelector('.collage-area').hidden = !entry;
+    page.querySelector('.detail-content').hidden = !entry;
+    page.querySelector('.divider').hidden = !entry;
+    page.querySelector('.more-dots').hidden = !entry;
+    page.querySelector('.detail-title').textContent = entry?.action || entry?.title || '';
+    page.querySelector('.story').textContent = entry?.thought || entry?.story || entry?.desc || '';
+    page.querySelector('.tag').textContent = entry ? '状态 · ' + (entry.status || entry.tag || '') : '';
+    page.querySelector('.date-text').innerHTML = entry
+      ? escapeFootprintHtml(selection.date.slice(5,7) + ' / ' + selection.date.slice(8,10)) +
+        '<br>' + escapeFootprintHtml(entry.time)
+      : '';
+    page.querySelector('.location span').textContent = entry ? '时间 · ' + (entry.time || '') : '';
+    if (!entry) return;
+
+    if (!entry.photoAssetId) {
+      showDetailPhoto(entry.img || '');
+      return;
+    }
+    const media = window.PhoneStorage?.repository?.media?.();
+    if (!media) return;
+    const version = detailPhotoVersion;
+    media.toObjectUrl(entry.photoAssetId).then(result => {
+      if (!result.ok) return;
+      if (version !== detailPhotoVersion || activeDetail !== selection ||
+          readDetail(selection)?.photoAssetId !== entry.photoAssetId) {
+        result.value.revoke();
+        return;
+      }
+      detailPhotoUrl = result.value;
+      showDetailPhoto(result.value.url);
+    }).catch(() => {});
   }
 
   // ================= 按需生成：不在页面打开时静默计费 =================
@@ -776,12 +826,14 @@
     if (footprintGenerating) return;
     const requestRoleId = String(currentRoleId || '');
     const requestDate = String(currentDate);
+    const requestScope = window.__MAO_ACCOUNT_SCOPE__;
+    const requestAccountId = requestScope?.accountId;
     const button = document.querySelector('.top-bar .icon-btn');
     // Reload the saved character each time; never generate from a stale
     // in-memory profile captured before persona or life-line edits.
     const roles = loadRealRoles();
     const role = roles.find(function(item) {
-      return String(item.id != null ? item.id : item.name) === requestRoleId;
+      return roleIdOf(item) === requestRoleId;
     });
     if (!requestRoleId || !role || !window.FootprintAI) {
       footprintStatus('请先创建并选择角色，再生成足迹。','error');
@@ -814,7 +866,7 @@
       footprintStatus(String(error && error.message || '生成设置不可用'),'error');
       return;
     }
-    const exists = itemsOf(currentRole,requestDate).length > 0;
+    const exists = itemsOf(currentRoleId,requestDate).length > 0;
     const prompt = '将调用一次当前选中的模型 API 生成该角色 '+requestDate+' 的足迹，可能产生费用。' +
       (exists ? '成功后将替换该角色这一天的旧足迹；失败则保留原记录。' : '失败不会写入默认假行程。') +
       ' 确认继续？';
@@ -845,9 +897,10 @@
       }
       // A slow model must never save into a different character, date, or
       // a profile whose persona/life line changed during the paid request.
-      const stillSelected=String(currentRoleId)===requestRoleId && currentDate===requestDate;
+      const stillSelected = currentRoleId === requestRoleId && currentDate === requestDate &&
+        window.__MAO_ACCOUNT_SCOPE__ === requestScope && requestScope?.accountId === requestAccountId;
       const latest=loadRealRoles().find(function(item){
-        return String(item.id != null ? item.id : item.name)===requestRoleId;
+        return roleIdOf(item)===requestRoleId;
       });
       if (!stillSelected || !latest || JSON.stringify(model.context(latest,requestDate))!==fingerprint) {
         throw new Error('生成期间切换了角色/日期或修改了人设，本次结果未写入');
@@ -884,6 +937,16 @@
 
   // ================= 页面切换 =================
   function switchPage(pageId) {
+    closeFpMenu();
+    if (pageId === 'detail') {
+      if (!readDetail(activeDetail)) {
+        const entry = itemsOf(currentRoleId, currentDate)[0];
+        activeDetail = entry ? detailSelection(entry.id) : null;
+      }
+      renderDetail();
+    } else {
+      clearDetailPhoto();
+    }
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById('page-' + pageId).classList.add('active');
 
@@ -935,11 +998,12 @@
     // 角色切换（主页 + 日历两条角色条同步高亮）
     const item = e.target.closest('.role-item');
     if (item) {
-      const key = item.dataset.roleName || (item.querySelector('.role-name') || {}).textContent;
       const rid = item.dataset.roleId || '';
-      if (key) {
-        currentRole = key;
-        currentRoleId = String(rid || key);
+      if (rid && rid !== currentRoleId && loadRealRoles().some(role => roleIdOf(role) === rid)) {
+        activeDetail = null;
+        clearDetailPhoto();
+        footprintStatus('选择角色后，点击右上角按钮生成符合人设的足迹。');
+        currentRoleId = rid;
         renderRoles();          // 重渲两条角色条，同步 active 高亮
         renderTimeline();
         updateCount();
@@ -950,6 +1014,7 @@
     // 周历胶囊切换（黑色胶囊移动，数据刷新为该日期）
     const day = e.target.closest('.w-day');
     if (day && day.dataset.date) {
+      activeDetail = null;
       currentDate = day.dataset.date;
       viewMonth = currentDate.slice(0, 7);
       syncWeekCapsule();
@@ -964,6 +1029,7 @@
     // 日历选日期（纯黑反白 + 列表切换）
     const calDay = e.target.closest('.cal-day');
     if (calDay && calDay.dataset.day) {
+      activeDetail = null;
       currentDate = viewMonth + '-' + pad(Number(calDay.dataset.day));
       syncWeekCapsule();
       renderCalendar();
@@ -1014,7 +1080,7 @@
   });
 
   // ================= 初始化 =================
-  renderRoles();      // 先按真实角色重渲两条角色条，并校正 currentRole
+  renderRoles();
   syncWeekCapsule();  // 首次打开就显示真实日期所在的一周
   renderTimeline();
   updateCount();
@@ -1024,45 +1090,66 @@
 </script>
 
 <script>
-  // ================= 静默换图：点击照片直接从相册选图，无缝替换为原色（无任何标识） =================
   (function () {
     const picker = document.getElementById('photoPicker');
-    if (!picker) return;
-    const SELECTOR = '.hero-image img, .main-photo-wrapper img, .small-photo-wrapper img, .thumb';
-    let targetImg = null;
+    const photo = document.getElementById('footprintPhoto');
+    let pending = null;
+    let heroPreview = null;
 
-    document.addEventListener('click', function (e) {
-      const addBtn = e.target.closest ? e.target.closest('#addPhotoBtn') : null;
-      if (addBtn) {
-        targetImg = document.querySelector('#page-detail .note-photo');
-        if (targetImg) {
-          picker.value = '';
-          picker.click();
-        }
-        e.preventDefault();
-        return;
-      }
-      const img = e.target.closest ? e.target.closest(SELECTOR) : null;
-      if (!img) return;
-      // 仅限记忆照片，避开角色头像与时间线缩略图（它们已有各自交互）
-      if (img.closest('.role-item') || img.classList.contains('t-img')) return;
-      targetImg = img;
+    photo.addEventListener('error', () => clearDetailPhoto());
+
+    document.addEventListener('click', event => {
+      const detailButton = event.target.closest('#addPhotoBtn, #replacePhotoBtn');
+      const hero = event.target.closest('.hero-image img');
+      if (!detailButton && !hero) return;
+      const entry = detailButton ? readDetail(activeDetail) : null;
+      if (detailButton && !entry) return;
+      pending = detailButton ? { selection: activeDetail, entry } : { hero };
       picker.value = '';
       picker.click();
-      if (e.cancelable) e.stopPropagation();
-    }, true);
+    });
 
-    picker.addEventListener('change', function () {
-      const file = picker.files && picker.files[0];
-      if (!file || !targetImg) return;
-      const url = URL.createObjectURL(file);
-      targetImg.src = url;
-      targetImg.style.display = 'block';
-      targetImg.style.filter = 'none';
-      // 白卡内部选图：选完后隐藏相机按钮，变成已贴照片
-      if (targetImg.classList && targetImg.classList.contains('note-photo')) {
-        const btn = document.querySelector('#page-detail #addPhotoBtn');
-        if (btn) btn.style.display = 'none';
+    picker.addEventListener('change', async () => {
+      const file = picker.files?.[0];
+      const target = pending;
+      pending = null;
+      if (!file || !target) return;
+      if (!/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type)) {
+        showToast('请选择手机相册中的照片');
+        return;
+      }
+      if (target.hero) {
+        if (heroPreview) URL.revokeObjectURL(heroPreview);
+        heroPreview = URL.createObjectURL(file);
+        target.hero.src = heroPreview;
+        target.hero.style.filter = 'none';
+        return;
+      }
+
+      const { selection, entry } = target;
+      const matches = () => activeDetail === selection &&
+        JSON.stringify(readDetail(selection)) === JSON.stringify(entry);
+      const media = window.PhoneStorage?.repository?.media?.();
+      if (!matches() || !media) { showToast('足迹已切换或照片存储不可用'); return; }
+      const ownerType = 'footprint-photo';
+      const ownerId = JSON.stringify([selection.accountId || '', selection.roleId, selection.date, selection.id]);
+      const key = 'footprint_' + selection.roleId;
+      try {
+        const result = await media.putBlob(file, { ownerType, ownerId, type: 'image' });
+        if (!result.ok) throw new Error('media');
+        const assetId = result.value.assetId;
+        if (!matches()) throw new Error('stale');
+        const records = loadFootprintData(selection.roleId);
+        const index = records[selection.date].findIndex(row => row && String(row.id) === selection.id);
+        if (index < 0) throw new Error('stale');
+        records[selection.date][index] = { ...entry, photoAssetId: assetId };
+        const bytes = JSON.stringify(records);
+        localStorage.setItem(key, bytes);
+        if (localStorage.getItem(key) !== bytes) throw new Error('storage');
+        renderDetail();
+        showToast('已保存到这条足迹');
+      } catch (_) {
+        showToast('照片未保存，请重新打开这条足迹后再试');
       }
     });
   })();
