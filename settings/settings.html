@@ -358,16 +358,19 @@ function itemPosition(item){const r=item.getBoundingClientRect(),p=phone.getBoun
 // The sheet and directory become interactive at reveal. The liquid effect
 // may finish later, but must never mutate a subsequent navigation.
 let directoryTransition=0;
-function enterPage(idx,item){if(isAnimating||opened||!screens[idx])return;const transition=++directoryTransition;isAnimating=true;opened=true;const num=item.querySelector('.lp-num');const [x,y]=itemPosition(item);warp(num);if(!reduced()){resetLiquid(x,y,12);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(transition!==directoryTransition)return;const size=liquidMaxSize();Object.assign(liquid.style,{transition:'width .72s cubic-bezier(.62,0,.2,1),height .72s cubic-bezier(.62,0,.2,1),border-radius .6s cubic-bezier(.62,0,.2,1),opacity .4s',width:size+'px',height:size+'px',borderRadius:'0%'})}))}
+function enterPage(idx,item){if(isAnimating||opened||!screens[idx])return;const transition=++directoryTransition;const started=performance.now();isAnimating=true;opened=true;const num=item.querySelector('.lp-num');const [x,y]=itemPosition(item);warp(num);if(!reduced()){resetLiquid(x,y,12);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(transition!==directoryTransition)return;const size=liquidMaxSize();Object.assign(liquid.style,{transition:'width .72s cubic-bezier(.62,0,.2,1),height .72s cubic-bezier(.62,0,.2,1),border-radius .6s cubic-bezier(.62,0,.2,1),opacity .4s',width:size+'px',height:size+'px',borderRadius:'0%'})}))}
  placeDeck(idx*deck.clientWidth);currentIdx=-1;setActive(idx,true);
+ // Include synchronous mounting in the reveal interval. Never reveal
+ // before setActive has returned, even if the mount consumed the interval.
+ const remaining=Math.max(0,180-(performance.now()-started));
  const appleEntry=window.__MAO_APPLE_SETTINGS_ENTRY__;
- delay(180,()=>{
+ delay(remaining,()=>{
    deck.inert=false;deckUi.inert=false;launchpad.inert=true;
    deck.classList.add('active');deckUi.classList.add('active');launchpad.classList.add('hide');
    placeDeck(idx*deck.clientWidth);
    isAnimating=false;
  });
- if(appleEntry){appleEntry(idx,num);return}
+ if(appleEntry){appleEntry(idx,num,remaining);return}
  delay(480,()=>{
    if(transition!==directoryTransition)return;
    liquid.style.transition='opacity .42s ease';liquid.style.opacity='0';
@@ -1125,7 +1128,7 @@ function toast(){return undefined;}
       if (opened && !isAnimating && !modal && !innerPage) cancelAppleEntry();
       return legacyAppleBack.apply(this, arguments);
     };
-    window.__MAO_APPLE_SETTINGS_ENTRY__ = (idx, num) => {
+    window.__MAO_APPLE_SETTINGS_ENTRY__ = (idx, num, remaining) => {
       const epoch = ++appleEntryEpoch;
       if (liveSheets) deck.setAttribute('data-directory-entry','');
       const screen = screens[idx];
@@ -1134,7 +1137,7 @@ function toast(){return undefined;}
       const stillEntering = () => epoch === appleEntryEpoch && opened && deck.classList.contains('active');
       // The shared reveal callback already released the lock. This visual
       // callback must never unlock a later gesture or a pending return.
-      delay(180, () => {
+      delay(remaining, () => {
         if (!stillEntering() || currentIdx !== idx) return;
         requestAnimationFrame(() => {
           if (!stillEntering() || currentIdx !== idx || swipe || isAnimating || reduced()) return;

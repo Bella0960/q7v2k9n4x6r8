@@ -325,11 +325,25 @@ function transformCss(code, stats, label = '') {
   return root.toString();
 }
 
+// Keep global identifiers, evaluation order and template text intact. Only
+// compact whitespace in the large classic scripts on measured mobile routes.
+const compactScripts = new Set([
+  'shared/js/chat-v21-bridge.js', 'shared/js/chat-v21-chat-runtime.js',
+  'shared/js/chat-v21-p0.js', 'settings/js/v9-real-bridge.js'
+]);
+const compactEntries = new Set([
+  'index.html', 'chat/v21/home.html', 'chat/v21/r21.html', 'settings/settings.html',
+  'diary/diary-v19-hidden-functions-v4.html', 'library/library.html',
+  'music/music.html', 'cafe/cafe.html'
+]);
+
 async function transformJs(code, stats, label) {
   try {
     const result = await transform(code, {
       loader: 'js',
       target: TARGET,
+      minifyWhitespace: compactScripts.has(label) ||
+        (code.length >= 8192 && compactEntries.has(label.split('#inline-')[0])),
       legalComments: 'none',
       sourcemap: false
     });
