@@ -16,11 +16,15 @@
   <link rel="stylesheet" href="./studio-editorial.css">
   <script>if(new URLSearchParams(location.search).get("workbench")==="1")document.documentElement.dataset.workbenchV2="1";</script>
   <link rel="stylesheet" href="./studio-editor-v2.css">
+  <link rel="stylesheet" href="../shared/css/chat-interface-skin.css">
+  <link rel="stylesheet" href="chat-interface.css">
   <link rel="stylesheet" href="../shared/css/theme-studio-live.css">
   <script defer src="../shared/js/workbench-preview-window.js"></script>
   <script defer src="../shared/js/workbench-safe-slider.js"></script>
   <script defer src="../shared/js/workbench-code-input.js"></script>
+<script defer src="../shared/js/chat-interface-skin.js"></script>
 <script defer src="./studio.js?v=2"></script>
+<script defer src="./chat-interface.js"></script>
 <link rel="stylesheet" href="inner-motion.css">
 <script defer src="inner-motion.js"></script>
 </head>
@@ -79,6 +83,12 @@
           </div>
           <div class="mock-composer input-dock"><span class="mock-add">[ + ]</span><div class="mock-input input-capsule">Write something…</div><span class="mock-send-pair">[ GEN | <span class="mock-send send-icon-btn">SEND</span> ]</span></div>
         </section>
+<section id="skinPreview" hidden class="skin-preview" data-preview-mode="detail" aria-label="实时聊天界面预览">
+<header class="chat-head"><button type="button" data-preview-slot="back">[ BACK ]</button><div class="chat-identity"><span class="name">角色称呼</span><button type="button" class="status" data-preview-slot="status">ARCHIVE / CHAT</button></div><button type="button" data-preview-slot="menu">[ MENU ]</button></header>
+<div class="stream"><div class="date-divider">今天 15:30</div><div class="msg them"><span class="skin-avatar"></span><div class="msg-body" data-mao-text-bubble>今天下午去喝杯咖啡吗？</div></div><div class="quoted-message">今天下午去喝杯咖啡吗？</div><div class="msg me"><span class="skin-avatar"></span><div class="msg-body" data-mao-text-bubble>好啊，老地方见～</div></div><div class="msg-meta">15:31 已读</div><div class="sysnote">轻轻拍了拍你</div></div>
+<footer class="composer"><div class="composer-row"><button type="button" class="plus" data-preview-slot="plus">[ <span class="fold-glyph">+</span> ]</button><input data-mao-ui-input data-preview-slot="placeholder" readonly placeholder="Write something…" aria-label="编辑输入提示"><span class="send-pair" role="group"><span aria-hidden="true">[</span><button type="button" class="gen" data-preview-slot="gen">GEN</button><span aria-hidden="true">|</span><button type="button" class="send" data-preview-slot="send">SEND</button><span aria-hidden="true">]</span></span></div></footer>
+<section class="skin-menu-preview" aria-label="聊天功能样式预览"><div class="overlay-content"><div class="sysheader">聊天功能</div><div class="matrix-grid"><button type="button" disabled>相册</button><button type="button" disabled>语音</button><button type="button" disabled>红包</button><button type="button" disabled>转账</button><button type="button" disabled>位置</button><button type="button" disabled>表情</button></div><p>此处仅为外观预览</p></div></section>
+</section>
       </div>
     </section>
     <nav class="editor-tabs" id="editorTabs" aria-label="编辑区域">
@@ -91,22 +101,45 @@
       <div class="scope" id="bubbleScopeRow" hidden><label for="bubbleScope">应用范围</label><select id="bubbleScope"><option value="global">全部角色</option></select></div>
       <div class="studio-component-links" id="studioComponentLinks" hidden><a href="message-cards.html?workbench=1&amp;from=workspace&amp;kind=myAvatarFrame">头像框与动态气泡 · 消息组件</a><a href="../beauty/beauty.html?workbench=1&amp;panel=visual">高级气泡参数</a></div>
 
-      <a id="studioInterfaceLink" class="studio-interface-entry" href="chat-interface.html" hidden><span>完整聊天换肤</span><small>多款皮肤 · 控件文字与图标</small></a>
-      <details class="css-exchange" id="cssExchange" aria-labelledby="cssExchangeTitle">
-        <summary><span id="cssExchangeTitle">AI 样式代码</span><small>复制 · 粘贴</small></summary>
+<div class="skin-scope" hidden><label for="skinScope">对话控件范围</label><select id="skinScope"><option value="global">全部对话</option></select></div>
+            <details class="css-exchange" id="cssExchange" aria-labelledby="cssExchangeTitle">
+        <summary><span id="cssExchangeTitle">样式代码</span><small>复制 · 粘贴</small></summary>
         <div class="code-primary"><button type="button" id="copyCssText">复制给 AI</button><button type="button" id="importCssText">粘贴代码</button></div>
         <textarea id="cssExchangeText" aria-label="粘贴 AI 返回的 CSS 变量" placeholder="把 AI 返回的 CSS 粘贴到这里…&#10;自动预览，确认后应用。" spellcheck="false" autocapitalize="off" autocomplete="off" rows="4"></textarea>
         <output id="cssExchangeStatus" aria-live="polite"></output>
         <div class="css-exchange-actions"><button type="button" id="refreshCssText">查看当前代码</button><button type="button" id="importCssFile">导入文件</button><button type="button" id="downloadCssText">导出 CSS</button></div>
+<details class="skin-section" id="skinCodeSection"><summary>皮肤与控件代码<span>CSS 或 JSON</span></summary><div class="skin-code"><div class="skin-fields"><label for="skinCodeFormat">格式</label><select id="skinCodeFormat"><option value="css">CSS 界面变量</option><option value="json" selected>全部界面参数 JSON</option></select></div><div class="skin-code-primary"><button id="skinCopy" type="button">复制给 AI</button><button id="skinPaste" type="button">粘贴代码</button></div>
+<textarea id="skinCode" rows="4" spellcheck="false" autocomplete="off" placeholder="粘贴 AI 返回的样式代码，自动预览"></textarea><output id="skinCodeState" aria-live="polite"></output><div class="skin-code-secondary"><button id="skinRead" type="button">查看当前代码</button><button id="skinReadSaved" type="button" hidden>读取上次样式</button><button id="skinImport" type="button">导入文件</button><button id="skinExport" type="button">导出文件</button></div><p class="skin-note">CSS 可修改所有界面分层颜色、字号、位置；仅接受 .mao-chat-interface 内列出的变量，initial 恢复原样（例如 --mao-ui-surface-head-bg: rgba(255,255,255,0.8);）。JSON 包含完整界面和控件参数，null 恢复原样。两种均不包含聊天数据、账号、角色及本机图片；图标独立上传。</p></div></details>
+
       </details>
       <nav id="editSectionRail" class="edit-section-rail" aria-label="快速定位编辑部位" hidden></nav>
       <div id="editorFields" class="fields"></div>
+      <div id="skinSections" hidden>
+        <nav class="skin-preview-tabs" aria-label="对话预览部位"><button type="button" data-skin-view="detail" aria-pressed="true">对话控件</button><button type="button" data-skin-view="menu" aria-pressed="false">菜单预览</button></nav>
+<details id="skinPresetSection" class="skin-section skin-styles"><summary>快捷皮肤<span>7 种风格 · 点开选择</span></summary><div class="skin-section-caption"><button type="button" id="skinFollowPreset">控件跟随皮肤</button><button type="button" id="skinPalette">整套协调配色</button></div><div id="skinPresets" class="skin-presets"></div></details>
+<details id="skinTop" class="skin-section"><summary>顶部控件<span>返回 · 菜单 · 状态文字</span></summary><div id="skinTopFields"></div></details>
+<details id="skinBottom" class="skin-section"><summary>底部控件<span>加号 · 生成 · 发送</span></summary><div id="skinBottomFields"></div></details>
+<details id="skinInput" class="skin-section"><summary>输入文字与符号<span>提示词 · 括号 · 分隔符</span></summary>
+<div class="skin-fields"><label for="skinPlaceholderMode">输入提示</label><select id="skinPlaceholderMode"><option value="preset">跟随皮肤</option><option value="original">恢复原版</option><option value="text">自定义文字</option></select>
+<label for="skinPlaceholder">提示文字</label><input id="skinPlaceholder" maxlength="80" placeholder="输入自定义提示">
+<label for="skinOrnaments">生成/发送装饰</label><select id="skinOrnaments"><option value="preset">跟随皮肤</option><option value="original">原版括号和竖线</option><option value="none">无装饰</option><option value="custom">自定义分隔符</option></select>
+<label for="skinSeparator">分隔符</label><input id="skinSeparator" maxlength="4" placeholder="|"></div>
+</details>
+<details class="skin-section" id="skinSurfaceList" data-surface-preview="list"><summary>时间、字重与底栏<span>仅此首页</span></summary><p class="skin-section-note">仅控制全部对话的首页。未勾选项目保持首页原设置。</p><div id="skinSurfaceListFields"></div></details>
+<details class="skin-section" id="skinSurfaceChat" data-surface-preview="detail"><summary>对话纸面与输入框<span>分层颜色 · 透明度 · 字号</span></summary><p class="skin-section-note">选择需要覆盖的单项。已有聊天壁纸不会被删除；透明背景只改变底纸，不会让文字一起变淡。</p><div id="skinSurfaceChatFields"></div></details>
+<details class="skin-section" id="skinSurfaceMeta" data-surface-preview="detail"><summary>日期、状态与引用<span>时间 · 系统消息 · 引用</span></summary><div id="skinSurfaceMetaFields"></div></details>
+<details class="skin-section" id="skinSurfaceMenu" data-surface-preview="menu"><summary>聊天功能菜单<span>底纸 · 文字 · 细线</span></summary><p class="skin-section-note">只美化聊天功能和消息长按操作菜单，不改变交易信息或确认行为。</p><div id="skinSurfaceMenuFields"></div></details>
+
+        <details id="skinRecovery" class="skin-section"><summary>恢复与继承<span>只处理控件皮肤</span></summary><div class="skin-section-caption"><button type="button" id="skinInherit" hidden>跟随全局</button><button type="button" id="skinDisable">还原整套控件皮肤</button></div></details>
+<p id="skinState" role="status" aria-live="polite" class="skin-note"></p>
+<input type="file" id="skinImageFile" accept="image/png,image/jpeg,image/webp" hidden><input type="file" id="skinCodeFile" accept=".css,.json,.txt,text/css,application/json,text/plain" hidden>
+      </div>
       <div class="subsection image-panel" id="imagePanel">
         <div class="subsection-head"><h3>图片素材</h3><small>支持上传 · 可随时移除</small></div>
         <div id="imageSlots" class="image-slot-list"></div>
         <p class="image-note">图片保存在本机 IndexedDB，不挤占聊天记录空间。JSON / CSS 导出仅包含本机素材引用；跨设备需要重新导入图片。</p>
       </div>
-      <div class="subsection"><div class="subsection-head"><h3>保存的方案</h3><button type="button" id="savePreset">保存为方案</button></div><div id="presetList" class="preset-list"><p>还没有保存方案</p></div></div>
+      <div class="subsection"><div class="subsection-head"><h3>保存的方案</h3><button type="button" id="savePreset">保存此排版方案</button></div><div id="presetList" class="preset-list"><p>还没有保存方案</p></div></div>
       <div class="utilities">
         <button type="button" id="importButton">导入 JSON / CSS</button>
         <button type="button" id="exportCssButton">导出当前区域 CSS</button>
@@ -114,7 +147,7 @@
         <a href="../theme-store/theme-store.html">主题商城</a>
       </div>
 
-      <p class="explain">上方为当前聊天结构的草稿预览。调整只影响当前选中的区域，点击「应用」才保存；聊天记录、角色设定及其他应用不变。</p>
+      <p class="explain">切换标签会保留草稿，点击「应用」才保存。首页排版对所有聊天生效；详情控件可单独选择角色或群聊。整套配色、整套控件代码按所选范围应用。</p>
     </main>
     <footer class="actions">
       <button type="button" class="secondary" id="disableButton">停用当前定制</button>
