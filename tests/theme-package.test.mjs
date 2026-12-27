@@ -155,3 +155,14 @@ test('market builtin snapshot writes atomically; restores exact untouched rows o
  assert.equal(c.entry('myBubbleSlice','role','r').values.baseOpacity,35);assert.equal(c.entry('gift','role','r').values.background,'#998877');
  change(ACCOUNT_B);assert.equal(g.localStorage.getItem(marker),null);assert.equal((await a.stopMarketBuiltin('role','r')).ok,false);
 });
+test('opt-in home label/layout package survives export/import; pre-extension home packages remain valid without unsafe fields',async()=>{
+ const x=boot(),{s,a,style,change}=x;style();let q=s.read();q.list.navChats='消息';q.list.coverQuote='雪夜 / 01';q.list.indexRail='hide';q.list.textFlow='summaryLeft';s.save(q);
+ let saved=await a.save('首页试样','global','',['list']);assert.ok(saved.ok,saved.error);let portableOut=await a.exportFile(saved.value.id);assert.ok(portableOut.ok,portableOut.error);
+ let data=JSON.parse(await portableOut.value.blob.text());change(ACCOUNT_B);
+ let imported=await a.importFile(file(data));assert.ok(imported.ok,imported.error);assert.equal(s.read().liveEnabled.list,false);
+ assert.ok((await a.apply(imported.value.id,'global','',['list'])).ok);assert.equal(s.read().list.coverQuote,'雪夜 / 01');assert.equal(s.read().list.textFlow,'summaryLeft');
+ for(const k of s.homeOptional)delete data.manifest.parts.list[k];const old=await a.importFile(file(data));assert.ok(old.ok,old.error);assert.ok((await a.apply(old.value.id,'global','',['list'])).ok);
+ assert.equal(s.read().list.navChats,'');assert.equal(s.read().list.indexRail,'show');assert.equal(s.read().list.headerBg,'#123456');
+ for(const bad of ['<b>xxx</b>','https://example.invalid','a'.repeat(65),'a\u202eb']){data.manifest.parts.list.navChats=bad;assert.equal((await a.importFile(file(data))).ok,false);}
+ delete data.manifest.parts.list.navChats;delete data.manifest.parts.list.headerBg;assert.equal((await a.importFile(file(data))).ok,false);
+});

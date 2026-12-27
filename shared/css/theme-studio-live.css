@@ -28,3 +28,39 @@ html[data-mao-live-studio-detail="1"][data-ts-detail-image="1"] #p-chat:not(.r3-
 html[data-mao-live-studio-list="1"] #p-home .conversation .data>span:first-child{justify-content:var(--mao-studio-list-name-justify,flex-start)}
 html[data-mao-live-studio-detail="1"] #p-chat .chat-identity{justify-self:var(--mao-studio-detail-name-align,left);text-align:var(--mao-studio-detail-name-align,left)}
 html[data-mao-live-studio-detail="1"] #p-chat .chat-head .name,html[data-mao-live-studio-detail="1"] #p-chat .chat-head .status{text-align:var(--mao-studio-detail-name-align,left)}
+/* The preview and native list use the same optional layout rules. No default
+   home DOM acquires flags. The real swipe clip and conversation buttons remain intact. */
+html[data-mao-live-studio-list="1"] #p-home{--home-edge:var(--mao-studio-list-item-border-color);--home-edge-width:var(--mao-studio-list-item-border-width);--home-page:var(--mao-studio-list-list-bg);--home-card:var(--mao-studio-list-item-bg);--home-round:var(--mao-studio-list-item-radius);--home-name-align:var(--mao-studio-list-name-align,left)}
+#mockList{--home-edge:var(--p-list-item-border-color);--home-edge-width:var(--p-list-item-border-width);--home-page:var(--p-list-list-bg);--home-card:var(--p-list-item-bg);--home-round:var(--p-list-item-radius);--home-name-align:var(--p-list-name-align,left)}
+:is(#p-home,#mockList)[data-mao-home-nav-labels] :is(.tabs,.mock-archive-tabs){flex:2 1 0;min-width:0}
+:is(#p-home,#mockList)[data-mao-home-nav-labels] :is(.rootactions,.mock-archive-actions){flex:1 1 0;min-width:0;justify-content:flex-end}
+:is(#p-home,#mockList)[data-mao-home-nav-labels] :is(.tabs,.rootactions,.mock-archive-tabs,.mock-archive-actions)>*{flex:0 1 auto;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+:is(#p-home,#mockList)[data-mao-home-cover-labels] :is(.caption .mono,.mock-cover-top){display:flex;gap:6px;min-width:0}
+:is(#p-home,#mockList)[data-mao-home-cover-labels] :is(.caption .mono>span,.mock-cover-top>span,.caption .serif,.mock-cover-quote){min-width:0;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+:is(#p-home,#mockList)[data-mao-home-cover-labels] :is(.caption .mono>span:last-child,.mock-cover-date){text-align:right}
+:is(#p-home,#mockList)[data-mao-home-return-label] :is(.r21-desktop-return,.mock-conversation-heading){max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#p-home,#mockList)[data-mao-home-index-rail=hide] :is(.conversation-list,.mock-list-rows){margin-left:0;padding-left:0;border-left:0}
+:is(#p-home,#mockList)[data-mao-home-index-rail=hide] :is(.archive-swipe,.mock-card)::before{content:none;display:none}
+:is(#p-home,#mockList)[data-mao-home-portrait-id=hide] :is(.portrait>.mono,.portrait>.underline,.mock-portrait-code,.mock-portrait::after){display:none!important;content:none}
+:is(#p-home,#mockList)[data-mao-home-avatar-side=left] :is(.portrait,.mock-portrait){order:-1}
+:is(#p-home,#mockList)[data-mao-home-summary-align=center] :is(.conversation .preview,.chat-last-msg){text-align:center}
+:is(#p-home,#mockList)[data-mao-home-summary-align=right] :is(.conversation .preview,.chat-last-msg){text-align:right}
+:is(#p-home,#mockList)[data-mao-home-text-flow=summaryFirst] :is(.conversation .preview,.chat-last-msg){order:-1}
+:is(#p-home,#mockList):is([data-mao-home-text-flow=nameLeft],[data-mao-home-text-flow=summaryLeft]) :is(.conversation .data,.mock-card-copy){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px}
+:is(#p-home,#mockList)[data-mao-home-text-flow=summaryLeft] :is(.conversation .preview,.chat-last-msg){order:-1}
+:is(#p-home,#mockList)[data-mao-home-text-flow] :is(.conversation .data>span:first-child,.mock-title-row){min-width:0}
+:is(#p-home,#mockList)[data-mao-home-time-position] :is(.conversation .name,.chat-name){flex:1 1 0;min-width:0;text-align:var(--home-name-align)}
+:is(#p-home,#mockList)[data-mao-home-time-position] :is(.conversation .time,.chat-time){min-width:0;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:0}
+:is(#p-home,#mockList)[data-mao-home-time-position] :is(.conversation .data>span:first-child,.mock-title-row){gap:4px}
+:is(#p-home,#mockList)[data-mao-home-time-position=leading] :is(.conversation .time,.chat-time){order:-1}
+:is(#p-home,#mockList)[data-mao-home-time-position=below] :is(.conversation .data>span:first-child,.mock-title-row){flex-wrap:wrap}
+:is(#p-home,#mockList)[data-mao-home-time-position=below] :is(.conversation .time,.chat-time){flex:1 0 100%;max-width:100%;text-align:var(--home-name-align)}
+html :is(#p-home,#mockList):is([data-mao-home-list-structure=archive],[data-mao-home-list-structure=flat]) :is(.archive-swipe,.mock-list-rows) :is(.conversation,.mock-card){border:0;background-color:var(--home-page);border-radius:var(--home-round)}
+html :is(#p-home,#mockList)[data-mao-home-list-structure=card] :is(.archive-swipe,.mock-list-rows) :is(.conversation,.mock-card){border:var(--home-edge-width) solid var(--home-edge);background-color:var(--home-card);border-radius:var(--home-round)}
+html :is(#p-home,#mockList)[data-mao-home-list-structure=archive] :is(.archive-swipe,.mock-row-shell){border-bottom:var(--home-edge-width) dashed var(--home-edge)}
+html :is(#p-home,#mockList)[data-mao-home-list-structure=flat] :is(.archive-swipe,.mock-row-shell){border-bottom:var(--home-edge-width) solid var(--home-edge)}
+html :is(#p-home,#mockList)[data-mao-home-divider-style] :is(.archive-swipe,.mock-row-shell){border-bottom:var(--home-edge-width) var(--home-separator) var(--home-edge)}
+:is(#p-home,#mockList)[data-mao-home-divider-style=none]{--home-separator:none}
+:is(#p-home,#mockList)[data-mao-home-divider-style=solid]{--home-separator:solid}
+:is(#p-home,#mockList)[data-mao-home-divider-style=dashed]{--home-separator:dashed}
+:is(#p-home,#mockList)[data-mao-home-divider-style=dotted]{--home-separator:dotted}

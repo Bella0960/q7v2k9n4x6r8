@@ -53,6 +53,15 @@
     ['previewSize','消息摘要字号','头像与文字'],
     ['timeColor','时间文字颜色','头像与文字']
   ];
+  var HOME_EXTRA=[
+    ['navChats','聊天','标题与封面','导航文案'],['navContacts','联系人','标题与封面','导航文案'],['navMoments','动态','标题与封面','导航文案'],['navMe','我的','标题与封面','导航文案'],
+    ['actionSearch','搜索','标题与封面','导航文案'],['actionAdd','添加','标题与封面','导航文案'],
+    ['coverPlace','地点','标题与封面','封面文案'],['coverCoordinate','坐标','标题与封面','封面文案'],['coverDate','日期','标题与封面','封面文案'],['coverQuote','引文','标题与封面','封面文案'],
+    ['desktopLabel','返回桌面文案','主页结构'],['listStructure','列表样式','主页结构'],['indexRail','左侧索引线和标记','主页结构'],['portraitId','头像编号与短线','主页结构'],
+    ['dividerStyle','行分割线','聊天卡片'],['avatarSide','头像位置','头像与文字','排列细节'],['textFlow','昵称与摘要顺序','头像与文字','排列细节'],['summaryAlign','摘要对齐','头像与文字','排列细节'],['timePosition','时间位置','头像与文字','排列细节']
+  ];
+  var nestedGroups=Object.fromEntries(HOME_EXTRA.filter(function(p){return p[3];}).map(function(p){return [p[0],p[3]];}));
+  LIST=LIST.concat(HOME_EXTRA.map(function(p){return p.slice(0,3);}));
   var DETAIL = [
     ['headerBg','顶部背景','顶部栏'],
     ['headerText','角色名称颜色','顶部栏'],
@@ -144,7 +153,7 @@
     editor.dataset.tab=groupTab;
     if(window.MaoWorkbenchSlider)editor.querySelectorAll('input[type=range]').forEach(function(input){window.MaoWorkbenchSlider.cancel(input);});
     editor.replaceChildren();
-    var groups=new Map(),opened=sectionState[groupTab]||(sectionState[groupTab]=Object.create(null));
+    var groups=new Map(),subgroups=new Map(),opened=sectionState[groupTab]||(sectionState[groupTab]=Object.create(null));
     fieldsFor(tab).forEach(function(field){
       var title=field[7]||'基础设置';
       var group=groups.get(title);
@@ -159,19 +168,35 @@
         section.addEventListener('toggle',function(){if(section.isConnected)opened[title]=section.open;});
         editor.append(section);
       }
+      var nested=groupTab==='list'&&nestedGroups[field[0]];
+      if(nested){
+        if(!subgroups.has(nested)){
+          var extra=document.createElement('section');extra.className='field-subfolder';
+          var sum=document.createElement('button');sum.type='button';sum.className='field-subtoggle';sum.textContent=nested;extra.append(sum);
+          var items=document.createElement('div');items.className='field-subgrid';extra.append(items);group.append(extra);subgroups.set(nested,items);
+          items.id='home-extra-'+field[0];sum.setAttribute('aria-controls',items.id);items.hidden=!opened['sub:'+nested];sum.setAttribute('aria-expanded',String(!items.hidden));sum.addEventListener('click',function(){items.hidden=!items.hidden;sum.setAttribute('aria-expanded',String(!items.hidden));opened['sub:'+nested]=!items.hidden;});
+        }
+        group=subgroups.get(nested);
+      }
       var wrap=document.createElement('div');wrap.className='field';wrap.dataset.fieldType=field[2];
       var label=document.createElement('label');label.htmlFor='edit-'+field[0];label.textContent=field[1];
       var output=document.createElement('output');label.appendChild(output);
       var input=document.createElement(field[2]==='choice'?'select':'input');input.id='edit-'+field[0];
       input.dataset.key=field[0];
-      var labels={left:'靠左',center:'居中',right:'靠右'};
+      var labels={left:'靠左',center:'居中',right:'靠右',inherit:'沿用现有方案',archive:'原稿直列',flat:'简洁直列',card:'独立卡片',show:'显示',hide:'隐藏',nameFirst:'昵称在上',summaryFirst:'摘要在上',nameLeft:'昵称在左',summaryLeft:'摘要在左',inline:'跟随昵称',leading:'行首',trailing:'行末',below:'另起一行',auto:'跟随样式',none:'无',solid:'实线',dashed:'虚线',dotted:'点线'};
       if(field[2]==='choice'){field[4].forEach(function(value){var option=document.createElement('option');option.value=value;option.textContent=labels[value]||value;input.append(option);});}
+      else if(field[2]==='label'){input.type='text';input.maxLength=field[4];input.placeholder=api.HOME_LABELS[field[0]][0];input.autocomplete='off';}
       else input.type=field[2]==='color'?'color':'range';
       if(field[2]==='number'){input.min=field[4];input.max=field[5];input.step='1';}
-      input.value=String(drafts[groupTab][field[0]]); output.textContent=field[2]==='choice'?labels[input.value]:input.value+(field[6]||'');
+      input.value=String(drafts[groupTab][field[0]]); output.textContent=field[2]==='label'?'':field[2]==='choice'?labels[input.value]:input.value+(field[6]||'');
       var choiceStrip=null;
       input.addEventListener(field[2]==='choice'?'change':'input',function(){
         var value=field[2]==='color'||field[2]==='choice'?input.value:Number(input.value);
+        if(field[2]==='label'){
+          value=api.labelValue(field[0],input.value);
+          input.setCustomValidity(value===null?'仅支持普通文字，不支持网址或代码。':'');
+          if(value===null){output.textContent='仅支持普通文字';return;}
+        }
         drafts[groupTab][field[0]]=value;if(groupTab==='bubble')bubbleDraftChanged=true;output.textContent=field[2]==='choice'?labels[value]:input.value+(field[6]||'');
         if(choiceStrip)choiceStrip.querySelectorAll('button').forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.choice===value));});
         if(tab===groupTab)drawPreview();
@@ -189,6 +214,12 @@
           button.append(diagram,caption);button.addEventListener('click',function(){input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));});choiceStrip.append(button);
         });
         wrap.appendChild(choiceStrip);
+      }
+      if(groupTab==='list'){
+        var reset=document.createElement('button');reset.type='button';reset.className='home-reset';reset.textContent='恢复默认';
+        reset.setAttribute('aria-label','恢复默认：'+field[1]);reset.addEventListener('click',function(){
+          input.value=String(field[3]);input.dispatchEvent(new Event(field[2]==='choice'?'change':'input',{bubbles:true}));
+        });wrap.append(reset);
       }
       group.appendChild(wrap);
       if(input.type==='range'&&window.MaoWorkbenchSlider)window.MaoWorkbenchSlider.install(input);
@@ -221,6 +252,11 @@
   }
   function cssValue(group,key) {
     var item=api.SPECS[group][key],value=drafts[group][key];
+    if(item[0]==='label'){
+      // Quoted data only. Encode declaration, comment and block delimiters
+      // so arbitrary punctuation survives the whitelist CSS exchange grammar.
+      return JSON.stringify(value).replace(/[;{}\/*]/g,function(c){return '\\u'+c.charCodeAt(0).toString(16).padStart(4,'0');});
+    }
     return value+(item[0]==='number'?
       (key==='avatarRadius'||key==='coverPosition'||key==='chatImagePosition'||key==='coverOpacity'?'%':'px'):'');
   }
@@ -242,7 +278,7 @@
     var stage=$('previewSurface');
     ['list','detail'].forEach(function(group){
       Object.keys(api.SPECS[group]).forEach(function(key){
-        if(api.SPECS[group][key][0]==='asset')return;
+        if(['asset','label'].includes(api.SPECS[group][key][0]))return;
         var value=drafts[group][key];
         if(key==='coverOpacity')value=Number(value)/100;
         else if(key==='avatarRadius'||key==='coverPosition'||key==='chatImagePosition')value+='%';
@@ -317,6 +353,7 @@
   function drawPreview() {
     previewStyles();
     var showList=tab==='list';
+    if(showList)api.homePresentation($('mockList'),drafts.list,true);
     $('mockList').hidden=!showList;$('mockDetail').hidden=showList;
     $('previewLabel').textContent=showList?'聊天主页 · 应用后效果':tab==='detail'?'聊天详情':'聊天气泡';
     // Historical mock is retained for compatibility but never shown in the new workbench.
@@ -391,7 +428,15 @@
     $('disableButton').textContent=next==='bubble'?'清除气泡覆盖':'停用当前定制';
     $('editor').scrollTop=0;drawFields();drawPreview();renderImageSlots();renderPresets();
   }
+  function validHomeDraft(){
+    if(tab!=='list')return true;
+    var invalid=$('editorFields').querySelector('input[type=text]:invalid');
+    if(!invalid)return true;
+    toast('请先修正不合法的文字；未覆盖原方案');invalid.closest('.field-folder').open=true;
+    var sub=invalid.closest('.field-subfolder');if(sub&&sub.querySelector('.field-subgrid').hidden)sub.querySelector('button').click();invalid.focus();return false;
+  }
   function saveCurrent() {
+    if(!validHomeDraft())return;
     if(codeInput&&!codeInput.flush()){toast('请先修正代码；没有应用旧草稿');return;}
     if(tab==='bubble'){
       if(!window.MaoBubbleStyle){toast('聊天美化模块未加载');return;}
@@ -424,6 +469,7 @@
     }
   }
   function storePreset() {
+    if(!validHomeDraft())return;
     var name=window.prompt('给当前方案起个名字');
     if(!name||!name.trim())return;
     name=name.trim().slice(0,24);
@@ -507,7 +553,9 @@
         var d=defs.filter(function(def){return def[0]===key;})[0];if(!d||(track&&group!==tab)){ignoredCode++;continue;}
         var value=match[3].trim();
         var checked;
-        if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value))checked=value;
+        if(d[1]==='label'){
+          try{var rawText=JSON.parse(value);var safe=api.labelValue(key,rawText);if(safe!==null)checked=safe;}catch(_){}
+        }else if(d[1]==='color' && /^#[0-9a-f]{6}$/i.test(value))checked=value;
         else if(d[1]==='choice'&&d[2].includes(value))checked=value;
         else if(d[1]==='number'&&/^-?\d+(?:\.\d+)?(?:px|%)?$/.test(value)){
           var number=Number(value.replace(/(px|%)$/,''));if(number>=d[2]&&number<=d[3])checked=number;
@@ -527,7 +575,12 @@
     }else{
       var value=JSON.parse(text);
       if(value.format!=='maomao-theme-studio'||value.version!==1)throw new Error('主题格式不兼容');
-      if(value.list)drafts.list=api.clean('list',value.list);
+      if(value.list){
+        Object.keys(api.HOME_LABELS).forEach(function(k){
+          if(Object.hasOwn(value.list,k)&&api.labelValue(k,value.list[k])===null)throw Error('文案字段无效：'+k+'，草稿未变更');
+        });
+        drafts.list=api.clean('list',value.list);
+      }
       if(value.detail)drafts.detail=api.clean('detail',value.detail);
       if(value.bubble){drafts.bubble=cleanBubble(value.bubble);bubbleDraftChanged=true;}
     }

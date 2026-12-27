@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit,devices} from 'playwright';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer(),browser=await(apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
+const A='MAO-HOMEWORKBENCHA',B='MAO-HOMEWORKBENCHB';
+const seed={ai_custom_characters:JSON.stringify([{id:'fixture-x',name:'原联系人名',persona:'fixture'}]),'chat_history_fixture-x':JSON.stringify([{mid:'1',role:'assistant',type:'text',text:'原来的最后一条消息',time:1700000000000}])};
+try{
+ const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce',acceptDownloads:true});
+ const errors=[];
+ async function make(account){const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(12000);await p.route('**/*',async r=>{let u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});if(!u.pathname.endsWith('.html'))return r.continue();let rr=await r.fetch(),tags='<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script><script>for(const [k,v] of Object.entries('+JSON.stringify(seed)+'))if(localStorage.getItem(k)===null)localStorage.setItem(k,v)</script>';return r.fulfill({response:rr,body:(await rr.text()).replace(/<head\b[^>]*>/i,h=>h+tags)})});return p;}
+ const p=await make(A),q=await make(B);
+ const home=async page=>{await page.goto(server.origin+'/chat/v21/home.html');await page.locator('#conversationList .conversation').first().waitFor();};
+ const edit=async()=>{await p.goto(server.origin+'/theme-studio/theme-studio.html?workbench=1&panel=list');await p.locator('#edit-navChats').waitFor({state:'attached'});};
+ async function control(k){const item=p.locator('#edit-'+k),group=item.locator('xpath=ancestor::details[contains(@class,"field-folder")][1]');
+   if(!(await group.evaluate(n=>n.open)))await p.locator('[data-section-target]').filter({hasText:await group.getAttribute('data-section')}).first().tap();
+   const toggle=p.locator('.field-subfolder:has(#edit-'+k+') > .field-subtoggle');
+   if(await toggle.count() && (await toggle.getAttribute('aria-expanded'))==='false')await toggle.tap();
+   await item.waitFor();return item;}
+ const label=async(k,v)=>(await control(k)).fill(v);
+ const choice=async(k,v)=>(await control(k)).selectOption(v);
+ await home(p);const original=await p.locator('#p-home').evaluate(e=>({nav:e.querySelector('.rootnav').innerHTML,cover:e.querySelector('.caption').innerHTML,ret:e.querySelector('.r21-desktop-return').outerHTML,name:e.querySelector('.name').textContent,last:e.querySelector('.preview').textContent}));
+ await edit();for(const [k,v] of Object.entries({navChats:'聊天',navContacts:'联系人与朋友',navMoments:'朋友圈',navMe:'我',actionSearch:'找一找',actionAdd:'添加',coverPlace:'武汉',coverCoordinate:'30.59°N',coverDate:'冬至',coverQuote:'“雨夜；白纸 / 001; {样本}”',desktopLabel:'回到我的桌面'}))await label(k,v);
+ for(const [k,v] of Object.entries({avatarSide:'left',listStructure:'flat',indexRail:'hide',portraitId:'hide',textFlow:'summaryFirst',summaryAlign:'right',timePosition:'below',dividerStyle:'dashed'}))await choice(k,v);
+ assert.equal(await p.locator('.mock-archive-tabs>span').nth(0).textContent(),'聊天');assert.equal(await p.locator('.mock-cover-place').textContent(),'武汉 / 30.59°N');assert.equal(await p.locator('.mock-cover-date').textContent(),'冬至');
+ await p.locator('#refreshCssText').evaluate(n=>n.click());const css=await p.locator('#cssExchangeText').inputValue();assert.match(css,/--ts-list-nav-chats: "聊天"/);assert.ok(css.includes('\\u003b'));
+ await p.locator('#cssExchange').evaluate(d=>d.open=true);await p.locator('#cssExchangeText').fill(css.replace('"聊天"','"消息"'));await p.waitForFunction(()=>document.querySelector('.mock-archive-tabs span').textContent==='消息');
+ await p.locator('#cssExchangeText').fill('--ts-list-nav-chats: "https://example.invalid";');await p.waitForFunction(()=>document.getElementById('cssExchangeStatus').textContent.includes('无效'));assert.equal(await p.locator('.mock-archive-tabs span').first().textContent(),'消息');await p.locator('#applyButton').tap();assert.equal(await p.evaluate(()=>MAOMAOThemeStudio.read().liveEnabled.list),false);
+ await p.locator('#cssExchangeText').fill(css);await p.waitForFunction(()=>document.querySelector('.mock-archive-tabs span').textContent==='聊天');await p.locator('#applyButton').tap();
+ p.once('dialog',d=>d.accept('测试首页'));await p.locator('#savePreset').evaluate(e=>e.click());assert.equal(await p.evaluate(()=>MAOMAOThemeStudio.read().presets.at(-1).values.coverDate),'冬至');
+ await home(p);const persisted=await p.evaluate(()=>MAOMAOThemeStudio.read().list);assert.equal(persisted.textFlow,'summaryFirst');
+ const live=p.locator('#p-home');assert.equal(await live.locator('.tabs button').nth(1).textContent(),'联系人与朋友');assert.equal(await live.locator('.r21-desktop-return').textContent(),'回到我的桌面');assert.equal(await live.locator('.caption .serif').textContent(),persisted.coverQuote);assert.equal(await live.locator('.name').first().textContent(),original.name);assert.equal(await live.locator('.preview').first().textContent(),original.last);
+ const state=async()=>live.locator('.conversation').first().evaluate(e=>{const r=k=>e.querySelector(k).getBoundingClientRect();return {pic:r('.photo').x,name:r('.name').x,previewY:r('.preview').top,nameY:r('.name').top,timeY:r('.time').top,timeStyle:getComputedStyle(e.querySelector('.time')).overflow,previewAlign:getComputedStyle(e.querySelector('.preview')).textAlign,id:getComputedStyle(e.querySelector('.portrait .mono')).display,rail:parseFloat(getComputedStyle(document.getElementById('conversationList')).paddingLeft),mark:getComputedStyle(e.closest('.archive-swipe'),'::before').content}});
+ for(const w of [360,390,411,430,600,768]){await p.setViewportSize({width:w,height:844});let v=await state();assert.ok(v.pic<v.name);assert.ok(v.previewY<v.nameY);assert.ok(v.timeY>=v.nameY);assert.equal(v.previewAlign,'right');assert.equal(v.id,'none');assert.equal(v.rail,0);assert.ok(['none','normal'].includes(v.mark));assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+ await live.locator('.rootactions button').first().tap();await p.locator('#overlaySearch').waitFor();
+ await home(q);assert.equal(await q.locator('#p-home .tabs button').first().textContent(),'CHATS');assert.equal(await q.evaluate(()=>MAOMAOThemeStudio.read().liveEnabled.list),false);
+ await edit();await label('navContacts','ABCDEFGHIJKL abcdef朋友们');await choice('textFlow','nameLeft');await choice('timePosition','trailing');await choice('listStructure','card');await choice('dividerStyle','none');
+ await (await control('navChats')).locator('..').getByRole('button',{name:'恢复默认：聊天',exact:true}).tap();assert.equal(await p.locator('.mock-archive-tabs span').first().textContent(),'CHATS');
+ await p.locator('#applyButton').tap();await home(p);assert.equal(await live.getAttribute('data-mao-home-text-flow'),'nameLeft');assert.equal(await live.locator('.conversation .data').evaluate(e=>getComputedStyle(e).display),'grid');assert.equal(await live.locator('.tabs button').nth(1).textContent(),'ABCDEFGHIJKL abcdef朋友们');
+ await edit();await p.locator('#disableButton').tap();await home(p);assert.equal(await live.locator('.rootnav').innerHTML(),original.nav);assert.equal(await live.locator('.caption').innerHTML(),original.cover);assert.equal(await live.locator('.r21-desktop-return').evaluate(e=>e.outerHTML),original.ret);assert.equal(await p.evaluate(()=>MAOMAOThemeStudio.read().presets.length),1);
+ assert.deepEqual(errors,[]);console.log('PASS home custom labels, quoted CSS roundtrip, refusal + reset, actual separate positions, six widths, route buttons, disable and account isolation',apple?'WebKit':'Chromium');
+}finally{await browser.close();await server.close();}
