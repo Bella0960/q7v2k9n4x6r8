@@ -2804,6 +2804,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             ? { id: currentRoleId, name: (currentGroup && currentGroup.name) || '群聊', avatar: (currentGroup && (currentGroup.avatar || currentGroup.cover)) || '', avatarBg: '#3B9EFF' }
             : (getRoleById(currentRoleId) || { id: currentRoleId || 'default', name: '聊天', avatarBg: '#3B9EFF' });
         const contactName = currentCharacter.name || '聊天';
+        const USER_SVG = '';
         const chatHeaderAvatar = document.getElementById('chat-header-avatar');
         if (chatHeaderAvatar) {
             const headerAvatarSource = String(currentCharacter.avatar || currentCharacter.avatarUrl || '').trim();
@@ -3671,7 +3672,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
 
         // 头像占位：默认统一为纯灰 #dedede（无兔子/动物/人物/Emoji/网图）。
-        const USER_SVG = '';
 
         // 我的头像：从 myProfile.avatar 实时读取
         // Fix B（头像缓存）：原实现在每条"自己发的消息"渲染时都执行
@@ -3681,7 +3681,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // 用户改头像后 localStorage 字符串变化，缓存自动失效，不丢正确性。
         let _chatPairAvatarUrl = '';
         let _myAvatarCache = { raw: null, avatar: '' };
+        // Snapshot only within one synchronous full render. A later render
+        // must re-read the scoped profile, including pair-avatar changes.
+        var renderAvatars;
         function getMyAvatar() {
+            if (renderAvatars) return renderAvatars.self;
             if (!isGroupChat && _chatPairAvatarUrl) return _chatPairAvatarUrl;
             try {
                 const raw = localStorage.getItem('myProfile');
@@ -5202,7 +5206,13 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // 原来是逐条 appendChild 到 live DOM，N 条消息 = N 次潜在重排；
             // 长对话里这是"每收到一条回复就卡一下"的主要来源。
             var frag = document.createDocumentFragment();
-            visibleList.forEach(function (m, i) { appendMessageToDOM(m, i, frag); });
+            const previousAvatars = renderAvatars;
+            renderAvatars = {self: getMyAvatar(), checked: new Map()};
+            try {
+                visibleList.forEach(function (m, i) { appendMessageToDOM(m, i, frag); });
+            } finally {
+                renderAvatars = previousAvatars;
+            }
             chatMessages.appendChild(frag);
             scrollToBottom(true);
             return raw;
@@ -10329,11 +10339,18 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // 头像渲染统一入口：先过协议白名单，非法来源回落占位 SVG。
         // 用 createElement + .src 赋值而非 innerHTML 拼接——即便白名单将来被绕过，
         // 属性赋值也无法用引号闭合出新的标签。
-        function fillAvatar(el, src, fallbackHtml) {
+        function checkedAvatar(src) {
+            var cache = renderAvatars && typeof src === 'string' && renderAvatars.checked;
+            if (cache && cache.has(src)) return cache.get(src);
             var s = safeUrl(src);
             try {
                 if (s && window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(s)) s = '';
             } catch (error) { s = ''; }
+            if (cache) cache.set(src, s);
+            return s;
+        }
+        function fillAvatar(el, src, fallbackHtml) {
+            var s = checkedAvatar(src);
             // V19 standardized default: plain gray block, no person SVG / letter / emoji.
             el.classList.remove('archive-gray-avatar');
             if (!s) {

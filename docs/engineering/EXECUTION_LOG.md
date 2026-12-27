@@ -1811,3 +1811,7 @@ Based on QA 464. Set touch-action manipulation at zero specificity in phone entr
 ## 2026-12-27 · PERF-NAV-1227 设置目录
 
 perf/settings-ready-1227 接在 2da4fecf1dc3b8e9c0b00be247e866900a403ea2 之后。进入与返回的交互锁随实际界面开放而释放，旧动画回调不可影响新导航。两轮各 5 次连续进入和返回，Chromium 返回中位数 933 → 179 ms，WebKit 935 → 230 ms，WebKit 进入 285 → 313 ms。详见 [实测与门禁限制](PERF-NAV-1227.md)。未触碰发布队列。
+
+## PERF-ROUTES-1227 · 恢复聊天性能门禁
+
+60668777 的 chat-detail.html 首行脚本已重定向到 R21。perf/gate.mjs 现在先从真实桌面点入聊天列表、单聊，验证 1000/2000 条的渲染窗口、实际发送以及经旧链接重进后的记录。仅在回环服务器单独提供历史渲染器以保留原有 12 个性能预算。旧实现的 USER_SVG 初始化次序已修正，重复的大头像校验限定在同一同步全量绘制，结束时释放。Chromium 本地 PERF_BROWSER=chromium npm run perf:gate 通过 14/14，R21 窗口刷新 5.4/10 ms，旧实现全量绘制 174.9/385.9 → 28.7/63.9 ms。聊天静态及逻辑检查 173/173。CI 仍默认 Edge。未运行正式 QA。独立回退不涉及数据迁移。

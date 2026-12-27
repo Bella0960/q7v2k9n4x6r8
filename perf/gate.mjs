@@ -31,6 +31,16 @@ const MIME = {
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
+  // Test-only fixture for the retired renderer. Production and the real
+  // alias below still navigate to R21. Keep all historical A/B/C checks.
+  if (p === '/chat/chat/legacy-perf.html') {
+    const html = fs.readFileSync(path.join(ROOT, 'chat/chat/chat-detail.html'), 'utf8');
+    const redirect = "<script>location.replace('../v21/r21.html' + location.search + location.hash);</script>";
+    assert.ok(html.includes(redirect), 'Review the alias and legacy fixture together');
+    res.writeHead(200, {'Content-Type': MIME['.html']});
+    res.end(html.replace(redirect, ''));
+    return;
+  }
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404); res.end('not found'); return;
@@ -38,7 +48,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 });
-await new Promise(r => server.listen(PORT, r));
+await new Promise(r => server.listen(PORT, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROLE_ID = 'perf-gate';
 
@@ -68,7 +78,7 @@ const BUDGET = {
   fixB_parseCount: 1,         // 强制失效后 3 次重渲染只解析 myProfile 1 次
 };
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--force-device-scale-factor=1'] });
+const browser = await chromium.launch({ ...(process.env.PERF_BROWSER === 'chromium' ? {} : { channel: 'msedge' }), headless: true, args: ['--force-device-scale-factor=1'] });
 const checks = [];
 function record(name, value, limit, pass, note = '') {
   checks.push({ name, value, limit, pass, note });
@@ -79,7 +89,51 @@ console.log('\n═════════════════════�
 console.log(`  性能预算门禁  |  Chromium / 390×844  |  CPU 降频 ${THROTTLE}× ${THROTTLE > 1 ? '(移动端对照)' : '(桌面 CI)'}`);
 console.log('══════════════════════════════════════════════════════════════════\n');
 
-// Default route uses the mounted window. A refresh reuses identical rows;
+// Live path: actual desktop tile, conversation, windowed history and composer.
+for (const n of [1000, 2000]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  try {
+    const page = await ctx.newPage();
+    await ctx.route('**/*', r => r.request().url().startsWith(BASE + '/') ? r.continue() : r.abort());
+    if (THROTTLE > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+    await page.goto(BASE + '/index.html');
+    await page.evaluate(({id, history, profile}) => {
+      localStorage.ai_custom_characters = JSON.stringify([{id, name: '性能测试', createdAt: 1}]);
+      localStorage['chat_history_' + id] = JSON.stringify(history);
+      localStorage.myProfile = JSON.stringify(profile);
+    }, {id: ROLE_ID, history: makeHistory(n), profile: makeProfile(60)});
+    await page.locator('[data-drag="app_chat"]').tap();
+    await page.locator('#conversationList .conversation').filter({hasText:'性能测试'}).first().tap();
+    await page.waitForURL(u => u.pathname === '/chat/v21/r21.html');
+    const ready = n => window.chatLoadedRange?.()?.list.length === n &&
+      document.querySelector('#chatStream')?.textContent.includes('第 ' + (n - 1) + ' 条');
+    await page.waitForFunction(ready, n);
+    const sample = await page.evaluate(() => {
+      const stream = document.querySelector('#chatStream');
+      const times = [];
+      for (let i = 0; i < 3; i++) {
+        const begin = performance.now();
+        window.renderChat();
+        times.push(performance.now() - begin);
+      }
+      return {times, mounted: stream.querySelectorAll('[data-archive-message]').length};
+    });
+    assert.ok(sample.mounted > 1 && sample.mounted < n);
+    const limit = n === 1000 ? BUDGET.fixA_withA_1000_max : BUDGET.fixA_withA_2000_max;
+    record('R21 窗口刷新 N=' + n, median(sample.times).toFixed(2) + 'ms', '< ' + limit + 'ms', median(sample.times) < limit);
+    const input = page.locator('#p-chat.active #messageInput');
+    await input.fill('本地增量追加');
+    await page.locator('.composer-row .send').tap();
+    await page.waitForFunction(() => document.querySelector('#chatStream').textContent.includes('本地增量追加'));
+    assert.equal(await input.inputValue(), '');
+    await page.goto(BASE + '/chat/chat/chat-detail.html?id=' + ROLE_ID);
+    await page.waitForURL(u => u.pathname === '/chat/v21/r21.html' && u.searchParams.get('id') === ROLE_ID);
+    await page.waitForFunction(n => window.chatLoadedRange?.()?.list.length === n + 1 &&
+      document.querySelector('#chatStream')?.textContent.includes('本地增量追加'), n);
+  } finally { await ctx.close(); }
+}
+
+// Legacy window fixture uses the mounted window. A refresh reuses identical rows;
 // it must not serve as the denominator for the full-render ratio below.
 for (const N of [1000, 2000]) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -95,7 +149,7 @@ for (const N of [1000, 2000]) {
     const client = await ctx.newCDPSession(page);
     await client.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
   }
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}`);
+  await page.goto(`${BASE}/chat/chat/legacy-perf.html?id=${ROLE_ID}`);
   await page.waitForSelector('.vl-window .msg-row[data-idx="' + (N - 1) + '"]');
   const result = await page.evaluate(() => {
     const rows = () => document.querySelectorAll('#chat-messages .msg-row').length;
@@ -136,7 +190,7 @@ for (const N of [1000, 2000]) {
   );
   const page = await ctx.newPage();
   if (THROTTLE > 1) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE }); }
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/chat/chat/legacy-perf.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => { const el = document.getElementById('chat-messages'); return el && el.querySelectorAll('.msg-row').length > 0; }, null, { timeout: 60000 });
   await page.waitForTimeout(400);
   assert.equal(await page.locator('#chat-messages .msg-row').count(), N);
@@ -180,7 +234,7 @@ for (const N of [1000, 2000]) {
   );
   const page = await ctx.newPage();
   if (THROTTLE > 1) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE }); }
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/chat/chat/legacy-perf.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => { const el = document.getElementById('chat-messages'); return el && el.querySelectorAll('.msg-row').length > 0; }, null, { timeout: 60000 });
   await page.waitForTimeout(400);
   assert.equal(await page.locator('#chat-messages .msg-row').count(), N);
