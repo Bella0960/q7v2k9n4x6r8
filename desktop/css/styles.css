@@ -2224,7 +2224,7 @@ body.maomao-home #gridPage0.is-default-layout {
    Size just its occupied rows from its actual content (including custom text
    and font metrics), leaving the saved footprint and other pages unchanged.
    During a drag the empty placeholder represents that same intrinsic height. */
-body.maomao-home .desktop-grid:has(> .ds-ins, > .ds-profile, > .ds-social, > .drag-placeholder[data-flow-widget]) {
+body.maomao-home .desktop-grid:has(> .ds-ins, > .ds-profile, > .ds-social, > .mao-custom-widget, > .drag-placeholder[data-flow-widget]) {
   grid-auto-rows: minmax(var(--desktop-track-row), max-content) !important;
 }
 body.maomao-home .desktop-grid > :is(.ds-ins, .ds-profile, .ds-social) {

@@ -21,3 +21,7 @@
    resolving the large aspect ratio. Reserve the true docked large footprint. */
 .cw-preview-layout:has(> #cwPreview .mao-custom-specimen[data-cw-height="4"]){min-height:270px}
 .cw-preview-layout > #cwPreview:has(.mao-custom-specimen[data-cw-height="4"]){height:270px;min-height:270px;aspect-ratio:auto}
+
+/* Same proportions as a placed specimen, even in a narrow or floating preview. */
+.cw-preview .mao-custom-specimen[data-cw-height="2"]{height:auto;aspect-ratio:1 / 1}
+.cw-preview .mao-custom-specimen[data-cw-width="4"][data-cw-height="2"]{height:auto;aspect-ratio:2 / 1}
