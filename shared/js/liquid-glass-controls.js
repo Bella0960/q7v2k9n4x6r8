@@ -103,11 +103,12 @@
     });
   }
 
-  function syncLiquidGlassIcons() {
+  var releasedIcons = new WeakSet();
+  function syncLiquidGlassIcons(changedIcon) {
     var root = document.documentElement;
     var liquidTheme = root.getAttribute('data-theme') === 'liquid-glass';
     var shouldUseGlass = liquidTheme && state.style !== 'default';
-    var icons = document.querySelectorAll('body.maomao-home .desktop-grid .app-icon, body.maomao-home .dock-bar .app-icon');
+    var icons = changedIcon ? [changedIcon] : document.querySelectorAll('body.maomao-home .desktop-grid .app-icon, body.maomao-home .dock-bar .app-icon');
     var addedGlass = false;
     var rgb = getTintRgb();
     var toneAmount = state.tone / 100;
@@ -115,6 +116,11 @@
     icons.forEach(function (icon) {
       if (!shouldUseGlass || icon.hasAttribute('data-mao-custom-icon') || icon.hasAttribute('data-mao-icon-shape')) {
         if (icon.classList.contains('maomao-liquid-glass-icon')) {
+          if (window.LiquidGlass && typeof window.LiquidGlass.destroy === 'function' &&
+              typeof window.LiquidGlass.register === 'function') {
+            window.LiquidGlass.destroy(icon);
+            releasedIcons.add(icon);
+          }
           icon.classList.remove('glass', 'maomao-liquid-glass-icon');
           icon.removeAttribute('data-glass');
           icon.removeAttribute('data-glass-dim');
@@ -144,6 +150,7 @@
       }
       if (!icon.classList.contains('maomao-liquid-glass-icon')) addedGlass = true;
       icon.classList.add('glass', 'maomao-liquid-glass-icon');
+      if (releasedIcons.delete(icon)) window.LiquidGlass.register(icon);
       // Desktop touch/long-press is handled by the home drag engine. A second
       // glass press/stretch spring makes icons look flattened and competes
       // with native paging. Keep optical glass, not duplicate interaction.
@@ -403,7 +410,9 @@
 
   /* Expose one explicit entry point for the long-press menu and edit toolbar. */
   window.MAOMAOOpenIconCustomize = openPanel;
-  window.addEventListener('mao:desktop-icon-shape',syncLiquidGlassIcons);
+  window.addEventListener('mao:desktop-icon-shape', function (event) {
+    syncLiquidGlassIcons(event.detail && event.detail.icon);
+  });
 
   document.addEventListener('click', function (event) {
     var target = event.target && event.target.closest ? event.target : null;

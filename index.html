@@ -2203,11 +2203,11 @@
             startDrag(t, startX, startY);
           }, 40);
         } else {
-          // 常态下长按 420ms 触发编辑模式与拖拽
+          // 常态下长按 340ms 触发编辑模式与拖拽
           pressTimer = setTimeout(function () {
             pressTimer = null;
             startDrag(t, startX, startY);
-          }, 420);
+          }, 340);
         }
       }, { passive: true });
 
@@ -3815,11 +3815,10 @@
       var appliedIcons = new WeakMap();
       var iconRefreshRevision = 0;
       var iconRefreshTimer = null;
-      var shapeSyncPending=false;
-      function noteShapeChanged(){
-        if(shapeSyncPending||document.documentElement.dataset.theme!=='liquid-glass')return;
-        shapeSyncPending=true;
-        requestAnimationFrame(function(){shapeSyncPending=false;if(!document.hidden)window.dispatchEvent(new CustomEvent('mao:desktop-icon-shape'));});
+      // Release the affected lens before painting the new bitmap. The first
+      // animation frame can arrive late, or never arrive on a hidden page.
+      function noteShapeChanged(icon) {
+        window.dispatchEvent(new CustomEvent('mao:desktop-icon-shape', {detail:{icon:icon}}));
       }
 
       function applyIcon(source, iconEl, revision) {
@@ -3832,7 +3831,7 @@
           if(dataUrl)iconEl.dataset.maoCustomIcon='';else delete iconEl.dataset.maoCustomIcon;
           if(dataUrl&&shape)iconEl.dataset.maoIconShape=shape;
           else delete iconEl.dataset.maoIconShape;
-          if(previousShape!==shape||wasCustom!==!!dataUrl)noteShapeChanged();
+          if(previousShape!==shape||wasCustom!==!!dataUrl)noteShapeChanged(iconEl);
           var svg = iconEl.querySelector('svg');
           if (!dataUrl) {
             // 预设切换或单个恢复为默认图标时，清除上一次自定义图标留下的内联样式。
