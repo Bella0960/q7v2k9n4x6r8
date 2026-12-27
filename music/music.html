@@ -653,6 +653,7 @@
 .hero-card h2{font:400 clamp(26px,8.3vw,35px)/1.2 var(--mao-music-serif);letter-spacing:1.15px;color:#28282b;margin:0 0 9px}
 .hero-card .sub{font:11px/1.4 'Courier New',monospace;letter-spacing:.4px;color:#98989b;margin:0 0 18px}
 .hero-cover{width:clamp(111px,38vw,156px);height:clamp(111px,38vw,156px);border:0;border-radius:15px;box-shadow:none;background:var(--music-placeholder);overflow:hidden;position:relative}
+button[data-music-collection]{padding:0;cursor:pointer;appearance:none;overflow:hidden}button.music-library-open{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .hero-cover:before,.hero-cover:after,.music-placeholder-art:before,.music-placeholder-art:after{content:none!important}
 .hero-cover>.music-placeholder-art,.album-cover>.music-placeholder-art,.big-cover>.music-placeholder-art,.np-cover>.music-placeholder-art,.t-cover>.music-placeholder-art{background:var(--music-placeholder)!important}
 .hero-btn,.btn-dark,.btn-light{color:#555558;font:12px var(--mao-music-serif);letter-spacing:.55px;border:0;border-radius:999px;background:#ebebed;padding:10px 15px;min-height:35px;box-shadow:none;transition:background .16s,transform .16s}
@@ -751,9 +752,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
               <span id="heroPlayLabel">导入音乐</span>
             </button>
           </div>
-          <div class="hero-cover">
-            <span class="music-placeholder-art" aria-hidden="true"></span>
-          </div>
+          <button type="button" class="hero-cover" data-music-collection="collection:records" aria-label="更换我的唱片封面"><span class="music-placeholder-art" aria-hidden="true"></span></button>
         </div>
 
         <div class="section-head"><h3>精选专辑</h3></div>
@@ -794,9 +793,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
       </div>
       <div class="content">
         <div class="album-head">
-          <div class="big-cover">
-            <span class="music-placeholder-art" aria-hidden="true"></span>
-          </div>
+          <button type="button" class="big-cover" data-music-collection="collection:library" aria-label="更换本地音乐封面"><span class="music-placeholder-art" aria-hidden="true"></span></button>
           <div class="a-title">本地音乐</div>
           <div class="a-meta">我的曲库</div>
           <div class="play-btns">
@@ -947,6 +944,8 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
           <select id="musicInviteRoleSelect" aria-label="选择要邀请的角色"><option value="">选择已有角色</option></select>
           <button type="button" class="music-extra-action" onclick="inviteMusicRole()">邀请角色一起听</button>
         </div>
+        <button type="button" onclick="resetMusicCollectionCover('collection:records')" class="music-extra-action">恢复我的唱片默认封面</button>
+        <button type="button" onclick="resetMusicCollectionCover('collection:library')" class="music-extra-action">恢复本地音乐默认封面</button>
         <button type="button" onclick="resetMusicCover();closeImportSheet()" class="music-extra-action">恢复当前歌曲默认封面</button>
         <button type="button" onclick="resetMusicBackground();closeImportSheet()" class="music-extra-action">恢复默认页面背景</button>
         <div onclick="closeImportSheet()" style="display:flex;align-items:center;justify-content:center;padding:12px;border-radius:14px;cursor:pointer;color:#999;font-size:14px;">取消</div>
@@ -1111,6 +1110,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
 <!-- 真实音频播放器 -->
 <audio id="audioPlayer" preload="metadata"></audio>
 <!-- 封面上传 -->
+<input type="file" id="musicCollectionPicker" accept="image/jpeg,image/png,image/webp" hidden>
 <input type="file" id="coverUpload" accept="image/*" hidden>
 <input type="file" id="lyricsUpload" accept=".lrc,.txt,text/plain" hidden>
 <input type="file" id="musicBackgroundUpload" accept="image/*" hidden>
@@ -1129,6 +1129,10 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
   const MEDIA_DB_VERSION = 2;   // 含 wallpapers + audio store
   const AUDIO_STORE_NAME = 'audio';
   const LOCAL_TRACKS_KEY = 'music_local_tracks';  // 保留旧音频元数据键
+  // Reserved collection owners share the existing account-scoped media/backup/ref lifecycle, not a track.
+  const MUSIC_COLLECTIONS = Object.freeze({'collection:records':'我的唱片','collection:library':'本地音乐'});
+  const musicCollectionArt = new Map();
+  var pendingCollectionCover = null;
   const MUSIC_COVERS_KEY = 'music_cover_assets_v1';
   const MUSIC_LYRICS_KEY = 'music_lyrics_v1';
   const MUSIC_PLAYLISTS_KEY = 'music_playlists_v1';
@@ -1221,7 +1225,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
   }
   function musicAssetCurrent(token){
     return !musicClearBlocked()&&musicOwnerCurrent(token)&&musicAssetActions.get(token.key)===token&&
-      (token.kind==='background'||!!getTrackById(token.id))&&
+      (token.kind==='background'||(token.kind==='cover'&&Object.prototype.hasOwnProperty.call(MUSIC_COLLECTIONS,token.id)?collectionScopeReady(token.id):!!getTrackById(token.id)))&&
       JSON.stringify(musicAssetValue(token.kind,token.id))===token.expected;
   }
   function musicAssetSet(token,value){
@@ -1315,7 +1319,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     var img=document.createElement('img');img.alt='';img.src=record.url;img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit';
     state.el.dataset.musicAssetId=state.assetId;state.el.replaceChildren(img);record.users.add(state);state.attached=true;
   }
-  function musicThumbDerivative(blob,registerCancel){
+  function musicThumbDerivative(blob,registerCancel,squareEdge){
     return new Promise(function(resolve){
       var img=new Image(),url=URL.createObjectURL(blob),timer=setTimeout(function(){finish(null);},6000),done=false;
       function finish(result){if(done)return;done=true;clearTimeout(timer);img.onload=img.onerror=null;img.removeAttribute('src');URL.revokeObjectURL(url);resolve(result);}
@@ -1325,7 +1329,12 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
         var w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w>8192||h>8192||w*h>24000000){finish(null);return;}
         var ratio=Math.min(1,96/Math.max(w,h)),canvas=document.createElement('canvas');
         canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));
-        try{canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);canvas.toBlob(function(result){finish(result);},'image/png');}catch(e){finish(null);}
+        try{
+          if(squareEdge){var crop=Math.min(w,h),edge=Math.min(crop,squareEdge);canvas.width=edge;canvas.height=edge;
+            canvas.getContext('2d').drawImage(img,(w-crop)/2,(h-crop)/2,crop,crop,0,0,edge,edge);
+          }else canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+          canvas.toBlob(function(result){finish(result);},'image/png');
+        }catch(e){finish(null);}
       };
       img.src=url;
     });
@@ -1396,12 +1405,12 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     ++coverRevision;++musicBackgroundRevision;
     if(musicCurrentCoverCancel)musicCurrentCoverCancel();musicCurrentCoverCancel=null;
     if(musicBackgroundCancel)musicBackgroundCancel();musicBackgroundCancel=null;
-    musicClearCurrentCover();
+    musicClearCurrentCover();Object.keys(MUSIC_COLLECTIONS).forEach(clearCollectionArt);
     if(musicBackgroundUrl)URL.revokeObjectURL(musicBackgroundUrl);musicBackgroundUrl=null;musicDisplayedBackgroundAsset=null;
     document.querySelectorAll('.app,.np-overlay').forEach(function(el){el.style.backgroundImage='';el.style.backgroundSize='';el.style.backgroundPosition='';});
     musicRefreshThumbs();musicCoverUrlCache.forEach(function(_record,id){musicForgetCoverUrl(id);});
   }
-  function musicResumeArtwork(){if(musicStopAfterExternalClear())return;musicRefreshThumbs();musicApplyCurrentCover().catch(function(){});musicApplyBackground().catch(function(){});musicSyncPlaybackUI();}
+  function musicResumeArtwork(){if(musicStopAfterExternalClear())return;syncAllCollectionArt();musicRefreshThumbs();musicApplyCurrentCover().catch(function(){});musicApplyBackground().catch(function(){});musicSyncPlaybackUI();}
   window.addEventListener('pagehide',function(){
     // A document navigation destroys its native audio element; do not advertise stale playback.
     // visibilitychange (switching apps / locking the device) does NOT take this path.
@@ -1456,9 +1465,52 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     }
   });
   var musicDisplayedCoverTrack=null,musicDisplayedCoverAsset=null,musicCurrentCoverCancel=null;
+  function collectionScopeReady(slot){
+    var owner=musicDurationScope();
+    // Imported songs use local_* IDs. A malformed legacy row must not be overwritten by a collection slot.
+    return !!owner.scope && owner.scope.ready===true && !!owner.id && !getTrackById(slot);
+  }
+  function collectionNodes(slot){
+    return [...document.querySelectorAll('[data-music-collection="'+slot+'"]')];
+  }
+  function clearCollectionArt(slot){
+    var state=musicCollectionArt.get(slot);
+    musicCollectionArt.delete(slot);
+    if(state?.cancel)state.cancel();if(state?.url)URL.revokeObjectURL(state.url);
+    collectionNodes(slot).forEach(el=>{if(el.querySelector('img'))musicThumbPlaceholder(el);});
+  }
+  function paintCollectionArt(slot,state){
+    collectionNodes(slot).filter(el=>musicThumbVisible(el)).forEach(el=>{
+      var old=el.querySelector('img');if(old?.getAttribute('src')===state.url)return;
+      var img=document.createElement('img');img.alt='';img.src=state.url;
+      img.style.cssText='width:100%;height:100%;object-fit:cover;object-position:center;border-radius:inherit;display:block';
+      el.replaceChildren(img);
+    });
+  }
+  async function syncCollectionArt(slot){
+    var scope=musicDurationScope(), id;
+    try{id=musicAssetValue('cover',slot);}catch(_){return;}
+    if(!id||!collectionScopeReady(slot)||!musicMedia||!collectionNodes(slot).some(el=>musicThumbVisible(el))){clearCollectionArt(slot);return;}
+    var old=musicCollectionArt.get(slot);
+    if(old?.id===id&&musicOwnerCurrent(old)){if(old.url)paintCollectionArt(slot,old);return;}
+    clearCollectionArt(slot);
+    var state={id:id,scope:scope.scope,account:scope.id,url:null,cancel:null};musicCollectionArt.set(slot,state);
+    var live=()=>musicCollectionArt.get(slot)===state&&musicOwnerCurrent(state)&&!document.hidden&&musicAssetValue('cover',slot)===id;
+    var url;
+    try{
+      var result=await musicMedia.getBlob(id);
+      if(!result.ok||!live())return;
+      // The original remains a single deduplicated blob. Keep at most a 512px square for this visible collection.
+      var crop=await musicThumbDerivative(result.value,fn=>{state.cancel=fn;},512);
+      if(!crop||!live())return;url=URL.createObjectURL(crop);
+      state.url=url;url=null;paintCollectionArt(slot,state);
+    }catch(_){/* Never delete persisted media on visibility/decode failure. */}
+    finally{state.cancel=null;if(url)URL.revokeObjectURL(url);if(!state.url&&musicCollectionArt.get(slot)===state)musicCollectionArt.delete(slot);}
+  }
+  function syncAllCollectionArt(){Object.keys(MUSIC_COLLECTIONS).forEach(slot=>syncCollectionArt(slot).catch(()=>{}));}
   function musicClearCurrentCover(){
     if(currentCoverUrl)URL.revokeObjectURL(currentCoverUrl);currentCoverUrl=null;musicDisplayedCoverAsset=null;
-    document.querySelectorAll('#npCover, .m-cover, .hero-cover, .big-cover').forEach(function(el){el.innerHTML='<span class="music-placeholder-art" aria-hidden="true"></span>';});
+    document.querySelectorAll('#npCover, .m-cover').forEach(function(el){el.innerHTML='<span class="music-placeholder-art" aria-hidden="true"></span>';});
   }
   async function musicApplyCurrentCover() {
     var t=tracks[currentIdx],revision=++coverRevision,scope=musicDurationScope(),trackId=t&&t.id;
@@ -1477,8 +1529,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     var url=URL.createObjectURL(result.value);
     try{await musicImageDimensions(url,function(cancel){musicCurrentCoverCancel=cancel;});if(!valid()){URL.revokeObjectURL(url);return;}}
     catch(e){URL.revokeObjectURL(url);return;}finally{if(revision===coverRevision)musicCurrentCoverCancel=null;}
-    // The collection has no independent artwork. Keep its neutral original placeholder;
-    // only actual current-song surfaces receive the current song's image.
+    // Track artwork never replaces either independently chosen collection cover.
     document.querySelectorAll('#npCover, .m-cover').forEach(function(el){
       var img=document.createElement('img');img.src=url;img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit';el.replaceChildren(img);
     });
@@ -1928,17 +1979,14 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     var box = document.getElementById('musicAlbumRow');
     box.replaceChildren();
     if (!tracks.length) {
-      box.innerHTML = '<div class="music-empty-state">暂无专辑</div>';
+      box.innerHTML = '<div class="music-empty-state">暂无专辑</div>';syncAllCollectionArt();
       return;
     }
     // 原稿专辑入口保留，展示真实本地曲库和用户歌单，不虚构专辑名或歌手。
     var item = document.createElement('div');
     item.className = 'album-item';
-    item.setAttribute('role','button');
-    item.tabIndex = 0;
-    item.innerHTML = '<div class="album-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="name">本地音乐</div><div class="artist">' + tracks.length + ' 首</div>';
+    item.innerHTML = '<button type="button" class="album-cover" data-music-collection="collection:library" aria-label="更换本地音乐封面"><span class="music-placeholder-art" aria-hidden="true"></span></button><button type="button" class="name music-library-open" aria-label="打开本地音乐曲库">本地音乐</button><div class="artist">' + tracks.length + ' 首</div>';
     item.onclick = openAlbum;
-    item.onkeydown = function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openAlbum();}};
     box.appendChild(item);
     try {
       var lists = musicReadMap(MUSIC_PLAYLISTS_KEY);
@@ -1953,6 +2001,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
         box.appendChild(card);
       });
     } catch (e) { /* 原有歌单存档保持不变 */ }
+    syncAllCollectionArt();
   }
   function renderAlbum() {
     updateAlbumCounts();
@@ -1993,8 +2042,9 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     var entries = readRecentIds().map(function(id){return index.get(id);}).filter(Boolean).slice(0,20);
     musicHotlistIds=validMusicQueueIds(entries.map(function(t){return t.id;}));
     hotlistEl.innerHTML = entries.length ? entries.map(function(t,i){
-      return '<div class="rank-item" onclick="playTrack('+musicSafeText(JSON.stringify(t.id))+',&quot;hotlist&quot;)"><div class="r-num">'+(i+1)+'</div><div class="t-cover"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="t-info"><div class="t-name">'+musicSafeText(t.name)+'</div><div class="t-artist">'+musicSafeText(musicDisplayArtist(t))+'</div></div></div>';
+      return '<div class="rank-item" onclick="playTrack('+musicSafeText(JSON.stringify(t.id))+',&quot;hotlist&quot;)"><div class="r-num">'+(i+1)+'</div><div class="t-cover" data-music-track-id="'+musicSafeText(t.id)+'"><span class="music-placeholder-art" aria-hidden="true"></span></div><div class="t-info"><div class="t-name">'+musicSafeText(t.name)+'</div><div class="t-artist">'+musicSafeText(musicDisplayArtist(t))+'</div></div></div>';
     }).join('') : '<div class="music-empty-state">暂无播放记录</div>';
+    musicApplyTrackThumbnails(hotlistEl);
   }
   renderHotlist();
 
@@ -2021,7 +2071,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
     document.getElementById('page-' + name).classList.add('active');
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelector(`.tab[data-tab="${name}"]`).classList.add('active');
-    musicRefreshThumbs();
+    syncAllCollectionArt();musicRefreshThumbs();
   }
 
   // ===== 真实音频播放 =====
@@ -2555,6 +2605,32 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
 
   // ===== 换封面：点播放页或歌曲列表的默认图，为对应歌曲选择图片 =====
   var musicPendingCoverTrackId = null;
+  document.addEventListener('click',function(e){
+    var cover=e.target.closest?.('[data-music-collection]');if(!cover)return;
+    e.preventDefault();e.stopPropagation();
+    var slot=cover.dataset.musicCollection;if(!Object.prototype.hasOwnProperty.call(MUSIC_COLLECTIONS,slot)||musicClearBlocked())return;
+    if(!collectionScopeReady(slot)){toast('账号或封面资料尚未就绪，原图保留');return;}
+    try{pendingCollectionCover=musicAssetToken('cover',slot);document.getElementById('musicCollectionPicker').click();}
+    catch(_){pendingCollectionCover=null;toast('封面无法读取，原图保留');}
+  },true);
+  var collectionPicker=document.getElementById('musicCollectionPicker');
+  collectionPicker.addEventListener('cancel',()=>{pendingCollectionCover=null;collectionPicker.value='';});
+  collectionPicker.addEventListener('change',async function(e){
+    var file=this.files[0],token=pendingCollectionCover;this.value='';pendingCollectionCover=null;
+    if(!file||!token||!musicMedia||!musicAssetCurrent(token))return;
+    try{
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('请选择 JPG、PNG 或 WebP 图片');
+      if(await musicStageAsset(file,token)&&musicOwnerCurrent(token)){await syncCollectionArt(token.id);toast(MUSIC_COLLECTIONS[token.id]+'封面已保存');}
+    }catch(err){if(musicOwnerCurrent(token))toast('封面保存失败，原图保留：'+err.message);}
+  });
+  async function resetMusicCollectionCover(slot){
+    if(!Object.prototype.hasOwnProperty.call(MUSIC_COLLECTIONS,slot)||musicClearBlocked())return;
+    try{var t=musicAssetToken('cover',slot);if(!musicAssetValue('cover',slot)){toast('已经是默认封面');return;}
+      if(!confirm('恢复「'+MUSIC_COLLECTIONS[slot]+'」默认封面？歌曲和歌单不会改变。'))return;
+      if(await musicResetAsset(t)&&musicOwnerCurrent(t)){await syncCollectionArt(slot);toast('已恢复默认封面');}
+    }catch(_){toast('恢复失败，原图保留');}
+  }
+  window.addEventListener('storage',function(e){if(!e.key||e.key===MUSIC_COVERS_KEY||e.key.endsWith(':'+MUSIC_COVERS_KEY))syncAllCollectionArt();});
   function pickMusicCoverForTrack(trackId) {
     if (!getTrackById(trackId)) return;
     try{musicPendingCoverTrackId=musicAssetToken('cover',trackId);}catch(err){toast('封面设置读取失败');return;}
@@ -2603,7 +2679,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
       if(!token)return;
       if(await musicStageAsset(file,token)&&musicOwnerCurrent(token)){
         if(tracks[currentIdx]?.id===token.id)await musicApplyCurrentCover();
-        renderRecent();applySearchFilter();renderFav();toast('封面已保存');
+        renderRecent();renderHotlist();applySearchFilter();renderFav();toast('封面已保存');
       }
     }catch(err){if(!token||musicOwnerCurrent(token))toast('封面保存失败，已有封面不会被删除：'+err.message);}
   });
@@ -2689,7 +2765,7 @@ body.mao-music-audible:not(.mao-music-hidden) .np-overlay.show .np-cover>img{ani
   }
   async function resetMusicCover(){
     var t=tracks[currentIdx];if(!t||!window.confirm('恢复这首歌的浅灰默认封面？'))return;
-    try{var token=musicAssetToken('cover',t.id);if(await musicResetAsset(token)&&musicOwnerCurrent(token)){if(tracks[currentIdx]?.id===t.id)await musicApplyCurrentCover();renderRecent();applySearchFilter();renderFav();toast('已恢复浅灰封面');}}
+    try{var token=musicAssetToken('cover',t.id);if(await musicResetAsset(token)&&musicOwnerCurrent(token)){if(tracks[currentIdx]?.id===t.id)await musicApplyCurrentCover();renderRecent();renderHotlist();applySearchFilter();renderFav();toast('已恢复浅灰封面');}}
     catch(err){toast('恢复失败，现有封面已保留：'+err.message);}
   }
   async function resetMusicBackground(){
