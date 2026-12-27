@@ -130,7 +130,8 @@ test('R21 image survives reload/re-render and file restores as an identical down
   const bytes = Buffer.from('V19 file archive fixture\n档案内容', 'utf8');
   await page.locator('#plusBtn').click();
   await page.locator('#matrix.active').waitFor({ state: 'visible' });
-  await page.locator('#matrixGrid button[onclick="matrixAction(2)"]').click();
+  await page.locator('#matrixExtra .folder-head').first().click();
+  await page.locator('#matrixExtra button[onclick="matrixAction(2)"]').click();
   await page.locator('#overlay.active').waitFor({ state: 'visible' });
   const fileChooserPromise = page.waitForEvent('filechooser');
   await page.locator('#overlayContent button[onclick="window.v21PickLocalFile()"]').click();

@@ -89,7 +89,7 @@ try{
  assert.ok(await p.evaluate(async()=>{try{await MaoLivePhoto.splitMotion(new File([new Uint8Array(128)],'bad.heic',{type:'image/heic'}));return false}catch(e){return true}}));
  const open=async id=>{await p.goto(server.origin+'/chat/v21/r21.html?chat='+id+'&type=role');await p.waitForFunction(id=>window.MaoV21Chat?.current()?.id===id&&document.querySelector('#p-chat.active'),id);};
  await open('a');
- const choose=async file=>{await p.locator('#plusBtn').click();await p.locator('#matrixExtra .folder .folder-head').first().click();await p.locator('#matrixExtra [data-extra="18"]').click();await p.locator('#chatLiveMotionFile').setInputFiles({name:'original.MP.jpg',mimeType:'image/jpeg',buffer:file});};
+ const choose=async file=>{await p.locator('#plusBtn').click();await p.locator('#matrixGrid [data-extra="18"]').click();await p.locator('#chatLiveMotionFile').setInputFiles({name:'original.MP.jpg',mimeType:'image/jpeg',buffer:file});};
  await choose(valid.file);
  const originalViewport=p.viewportSize();
  async function fitPicker(input,action){

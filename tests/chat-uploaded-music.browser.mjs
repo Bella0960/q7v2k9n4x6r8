@@ -36,7 +36,8 @@ try {
   await p.goto(server.origin+'/chat/v21/r21.html?type=role&chat=music-test&name='+encodeURIComponent('测试角色'));
   await p.locator('#messageInput').waitFor();
   await p.locator('#plusBtn').tap();
-  await p.locator('#matrixGrid button').filter({hasText:'MUSIC'}).tap();
+  await p.locator('#matrixExtra .folder-head').first().tap();
+  await p.locator('#matrixExtra button[data-main="3"]').tap();
   await p.locator('#r4LocalSong').selectOption(id);
   await p.locator('#overlayContent').getByRole('button',{name:'[ SEND ]',exact:true}).tap();
   await p.waitForFunction(id=>JSON.parse(localStorage.getItem('chat_history_music-test')||'[]').some(m=>m.type==='music_invite'&&m.music?.trackId===id&&m.music.status==='pending'),id);

@@ -32,8 +32,7 @@ try{
  console.log('decoder',await p.evaluate(()=>document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')));
  const select=async(pf=photoFile,vf=clipFile)=>{
    await p.locator('#plusBtn').click();
-   const btn=p.locator('#matrixExtra [data-extra="18"]');
-   await p.locator('#matrixExtra .folder .folder-head').first().click();
+   const btn=p.locator('#matrixGrid [data-extra="18"]');
    await btn.click();
    await p.locator('#chatLiveCover').setInputFiles(pf);await p.locator('#chatLiveClip').setInputFiles(vf);
  };

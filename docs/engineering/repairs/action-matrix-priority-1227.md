@@ -1,0 +1,9 @@
+# R21 conversation actions and takeout receipt · December 27
+
+The owner requested the same two-column matrix, with stickers, transfer, replay, continue, Moments and Live Photo available without opening More. The media and communication headings each have six buttons, so neither section leaves an odd gap. Files, favorites and contact cards are in More. Display numbers are separate from the original action IDs. Group-only actions, extensions and customized menu surface selectors remain unchanged. The retired chat-detail document redirects into this same R21 runtime; it was not independently rewritten.
+
+Two similarly named operations were not duplicates: Voice Message composes a timed text-backed voice bubble; Draft Text inserts typed text in the composer but does not send it. Neither requests a microphone. The paid receipt now shows delivery time without a dangling separator. Pending payment still discloses use of the character's virtual balance at the decision; historical read-only disclosure remains. No wallet, order or account logic changed.
+
+Regression: actual single/group matrix, bilingual labels, all six promoted actions, numerical dispatch stability, typing and no microphone request, old/pending/paid receipt cases, real attachment upload/download, and local music invitation. No real provider calls or external transactions. No physical device or formal QA release claimed.
+
+Separate performance handoff (no loading code changed here): on one synthetic Chromium run, cold chat fetched the saved 16,039-character local background after document completion at about 641ms (5ms read). Returning once from chat settings read the same role's background twice (12ms/14ms): the R21 route calls r3ApplyWallpaper/r3ReadBg, and the P0 route wrapper calls loadInto/readKey. The beauty fallback in chat-v21-bridge.js also attaches applySettingsClients to window.load. These are measured paths, not a universal estimate for physical phones.

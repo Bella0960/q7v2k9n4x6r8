@@ -170,7 +170,7 @@ try {
         assert.ok(panel.y >= shellBox.y && panel.y + panel.height <= shellBox.y + shellBox.height - safeBottom + 1, 'matrix clears safe area');
         assert.equal(await page.locator('.plus-action-row:visible').count(), 0, 'retired grid stays hidden');
         const primaryCount = await matrix.locator('#matrixGrid button').count();
-        assert.equal(primaryCount, 10, 'signed R21 matrix keeps its ten primary actions');
+        assert.equal(primaryCount, 12, 'six common action rows, with no empty slots');
         const layout = await matrix.locator('#matrixGrid button').evaluateAll(nodes => {
           const panel = nodes[0].closest('.overlay-content').getBoundingClientRect();
           const rects = nodes.map(e => e.getBoundingClientRect());
