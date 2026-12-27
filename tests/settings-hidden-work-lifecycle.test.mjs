@@ -8,9 +8,18 @@ const section=(src,start,end)=>{const a=src.indexOf(start),b=src.indexOf(end,a);
 test('the exact committed appearance hydrate does not read hidden icon metadata',()=>{
   let batches=0,keys=0;
   const store={getExistingKeys(k){batches++;keys+=k.length;return Promise.resolve([])}};
-  const root={getElementById(){return {}}};
+  let inputListeners=0,inputHandler;
+  const range={value:'14',dataset:{},addEventListener(event,fn){assert.equal(event,'input');inputListeners++;inputHandler=fn}};
+  const sample={style:{}},preview={style:{}},label={textContent:''},caption={textContent:''};
+  const elements={fontSize:range,fontSizeValue:label,specimenFont:caption,fontPreviewCn:preview};
+  const root={getElementById(id){return elements[id]||null},querySelector(selector){return selector==='.specimen-cn'?sample:null}};
   const hydrate=section(bridge,'  function hydrate05(root) {','  function saveWallSlot(root, slot, file) {');
-  new Function('store','root',`var COLOR_MODES=['light','dark','system'],ICON_ROW_MAP={聊天:'app_chat'},ICON_IMAGE_PREFIX='home_icon_img_',mediaStore=()=>store,getItem=()=>null,getJSON=()=>null,paintFontChoices=()=>{},hydrateSavedFont=()=>{},paintFontWeight=()=>{},paintDesktop=()=>{},bindWallSlotPreviews=()=>{},paintIconRow=()=>{};`+hydrate+'\nhydrate05(root);')(store,root);
+  const run=new Function('store','root',`var COLOR_MODES=['light','dark','system'],ICON_ROW_MAP={聊天:'app_chat'},ICON_IMAGE_PREFIX='home_icon_img_',mediaStore=()=>store,getItem=()=>null,getJSON=()=>null,paintFontChoices=()=>{},hydrateSavedFont=()=>{},paintFontWeight=()=>{},paintDesktop=()=>{},bindWallSlotPreviews=()=>{},paintIconRow=()=>{};`+hydrate+'\nhydrate05(root);hydrate05(root);');
+  run(store,root);
+  assert.equal(inputListeners,1,'repeated hydration binds only one font preview handler');
+  assert.equal(sample.style.fontSize,'14px');assert.equal(preview.style.fontSize,'14px');
+  range.value='16';inputHandler();
+  assert.equal(sample.style.fontSize,'16px');assert.equal(preview.style.fontSize,'16px');
   assert.equal(batches,0);assert.equal(keys,0);
 });
 
