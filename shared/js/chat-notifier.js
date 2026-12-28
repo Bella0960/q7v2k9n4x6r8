@@ -64,6 +64,29 @@
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
+    // Batch-3 perf: the 1.5s badge poll used to JSON.parse every
+    // conversation history plus ai_custom_characters (with base64 avatars)
+    // on every tick. Cache parsed values keyed by their exact stored bytes;
+    // unchanged storage is a string compare, a landed message re-parses
+    // only its own conversation. Cached values are treated as read-only.
+    var parsedCache = Object.create(null);
+    var parsedCacheKeys = [];
+    function readParsedCached(key) {
+        var raw = safeGet(key);
+        var hit = parsedCache[key];
+        if (hit && hit.raw === raw) return hit.value;
+        var value = safeJsonParse(raw);
+        if (!hit) {
+            parsedCacheKeys.push(key);
+            // Retention cap (review P2-2): only characters/groups use this
+            // today, but never let it grow without bound.
+            while (parsedCacheKeys.length > 8) {
+                delete parsedCache[parsedCacheKeys.shift()];
+            }
+        }
+        parsedCache[key] = { raw: raw, value: value };
+        return value;
+    }
     function readHistory(roleId) {
         var arr = safeJsonParse(safeGet('chat_history_' + roleId));
         return Array.isArray(arr) ? arr : [];
@@ -97,11 +120,11 @@
         } catch (e) { return false; }
     }
     function readCharacters() {
-        var arr = safeJsonParse(safeGet('ai_custom_characters'));
+        var arr = readParsedCached('ai_custom_characters');
         return Array.isArray(arr) ? arr : [];
     }
     function readGroups() {
-        var arr = safeJsonParse(safeGet('phone_groups'));
+        var arr = readParsedCached('phone_groups');
         return Array.isArray(arr) ? arr : [];
     }
     // 判断当前页面是不是某个会话的聊天详情页
@@ -144,9 +167,18 @@
     /* ---------- 未读统计 ---------- */
     // 统计单个会话未读：该会话里 time > lastread 的 assistant 消息条数。
     // 多气泡回复按 turnId 去重：同一轮回复拆成多条消息也只算 1 条未读。
+    var unreadCache = Object.create(null);
+    var unreadCacheKeys = [];
+    // Retention cap (review P2-2): each entry retains one conversation's
+    // raw history string for byte comparison; bound how many stay resident.
+    var UNREAD_CACHE_MAX = 24;
     function unreadOf(contact) {
+        var raw = safeGet('chat_history_' + contact.id);
+        var lastreadRaw = safeGet('chat_lastread_' + contact.id);
+        var hit = unreadCache[contact.id];
+        if (hit && hit.raw === raw && hit.lastreadRaw === lastreadRaw) return hit.result;
         var history = readHistory(contact.id);
-        var lastread = Number(safeGet('chat_lastread_' + contact.id)) || 0;
+        var lastread = Number(lastreadRaw) || 0;
         var count = 0, newest = null;
         var seenTurns = Object.create(null);
         for (var i = 0; i < history.length; i++) {
@@ -169,7 +201,15 @@
                 if (!newest || t > Number(newest.time)) newest = m;
             }
         }
-        return { count: count, newest: newest };
+        var result = { count: count, newest: newest };
+        if (!unreadCache[contact.id]) {
+            unreadCacheKeys.push(contact.id);
+            while (unreadCacheKeys.length > UNREAD_CACHE_MAX) {
+                delete unreadCache[unreadCacheKeys.shift()];
+            }
+        }
+        unreadCache[contact.id] = { raw: raw, lastreadRaw: lastreadRaw, result: result };
+        return result;
     }
 
     function isMuted(contact) {
@@ -350,6 +390,9 @@
 
     /* ---------- 轮询：刷角标 + 发现新未读就弹窗 ---------- */
     function tick() {
+        // Badge/popup are invisible while hidden; skip the scan entirely
+        // and catch up on visibilitychange (registered in start()).
+        if (document.visibilityState === 'hidden') return;
         var detailId = currentDetailRoleId();
         var contacts = buildContactIndex();
         var total = 0;
@@ -1138,6 +1181,9 @@
         }
         tick();
         setInterval(tick, POLL_MS);
+        global.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') tick();
+        });
         startProactiveScheduler();
         // 其它标签页/localStorage 变化时立刻响应
         global.addEventListener('storage', function (e) {

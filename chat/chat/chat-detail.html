@@ -58,7 +58,7 @@
     <script src="../../shared/js/phone/group-private-receipt-recovery.js?v=20261115gpr1"></script>
     <script src="../../shared/js/phone/group-memory-events.js?v=20261116gme4"></script>
     <script src="../../shared/js/phone/group-game-chat-receipts.js?v=20261116receipt2"></script>
-    <script src="../../shared/js/chat-notifier.js?v=20261119scheduled1"></script>
+    <script src="../../shared/js/chat-notifier.js?v=20261228perf2"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -4918,7 +4918,32 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         // 计算可见消息列表（补齐 mid/time、剥离推理草稿、清理定位失败残留、过滤隐藏消息）。
         // 抽成独立函数，renderAllMessages 与 vlRefresh 共用，避免逻辑分叉。
+        // Batch-3 perf: raw-keyed cache. While the stored history bytes are
+        // unchanged, re-renders (reply landing, delete/edit refresh, pageshow)
+        // reuse the computed list instead of re-parsing + re-stripping the
+        // whole history. Any append/edit/delete changes the bytes and
+        // invalidates naturally; unreadable/legacy histories never cache.
+        let _visibleListCache = null;
         function computeVisibleList() {
+            const policyFn = (window.ChatMessagePolicy &&
+                typeof window.ChatMessagePolicy.isHiddenFromOnlineTimeline === 'function')
+                ? window.ChatMessagePolicy.isHiddenFromOnlineTimeline : null;
+            if (_visibleListCache && !_chatHistoryUnreadable &&
+                _visibleListCache.storageKey === storageKey &&
+                _visibleListCache.policyFn === policyFn &&
+                _visibleListCache.account === window.__MAO_ACCOUNT_SCOPE__) {
+                try {
+                    if (localStorage.getItem(storageKey) === _visibleListCache.raw) {
+                        // A pending cleanup (mid/reasoning fixes) whose save
+                        // failed must be retried even on a cache hit;
+                        // scheduleHistoryCleanup dedupes in-flight jobs.
+                        if (_visibleListCache.cleanupList) {
+                            scheduleHistoryCleanup(_visibleListCache.cleanupList);
+                        }
+                        return { visible: _visibleListCache.visible, raw: _visibleListCache.raw };
+                    }
+                } catch (e) { /* fall through to full compute */ }
+            }
             const list = loadMessages();
             let midAdded = false, reasoningRemoved = false;
             list.forEach(function (m) {
@@ -4937,18 +4962,35 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 const t = String((m && (m.text || m.content)) || '');
                 return !(t.indexOf('定位失败') !== -1 || t.indexOf('Timeout expired') !== -1);
             });
+            let cleanupList = null;
             if (!_chatHistoryUnreadable &&
                 (cleaned.length !== list.length || midAdded || reasoningRemoved)) {
-                scheduleHistoryCleanup(_inheritChatBaseline(cleaned, list));
+                cleanupList = _inheritChatBaseline(cleaned, list);
+                scheduleHistoryCleanup(cleanupList);
             }
             const visible = cleaned.filter(m => {
-                if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isHiddenFromOnlineTimeline === 'function') {
-                    return !window.ChatMessagePolicy.isHiddenFromOnlineTimeline(m);
-                }
+                if (policyFn) return !policyFn(m);
                 var mt = String((m && (m.text || m.content)) || '');
                 return !(m && (m.mode === 'date' || m.silent || m.arrivalStart || mt.indexOf('[语音消息]') === 0));
             });
-            return { visible: visible, raw: _chatHistoryBaselines.get(list) };
+            const raw = _chatHistoryBaselines.get(list);
+            // Only cache when the computed list provably came from the
+            // primary stored bytes (baseline raw === current stored raw).
+            // Cleanup-pending lists (mid/reasoning fixes not yet saved) are
+            // still cached: the cleanup save changes the bytes, which
+            // invalidates; until then the visible result is identical.
+            if (!_chatHistoryUnreadable && typeof raw === 'string') {
+                try {
+                    if (localStorage.getItem(storageKey) === raw) {
+                        _visibleListCache = {
+                            storageKey: storageKey, raw: raw, visible: visible,
+                            cleanupList: cleanupList,
+                            policyFn: policyFn, account: window.__MAO_ACCOUNT_SCOPE__
+                        };
+                    } else _visibleListCache = null;
+                } catch (e) { _visibleListCache = null; }
+            } else _visibleListCache = null;
+            return { visible: visible, raw: raw };
         }
 
         // A height index keeps DOM work proportional to the viewport. Unseen
@@ -5009,10 +5051,16 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 const mid = String(message.mid);
                 const occurrence = occurrences.get(mid) || 0;
                 occurrences.set(mid, occurrence + 1);
-                const key = JSON.stringify([mid, occurrence]);
+                // Internal map key only; occurrence is digits, so the last
+                // separator is unambiguous. Avoids a JSON.stringify per row.
+                const key = mid + '\u0001' + occurrence;
                 state.indices.set(key, index);
                 const known = state.measured.get(key);
-                if (known && JSON.stringify(previous[previousIndices.get(key)]) === JSON.stringify(message)) {
+                const previousMessage = previous[previousIndices.get(key)];
+                // Identity fast path (visible-list cache reuses objects):
+                // avoid JSON.stringify-ing every message on each refresh.
+                if (known && (previousMessage === message ||
+                    JSON.stringify(previousMessage) === JSON.stringify(message))) {
                     heights.push(known);
                 }
                 else {
@@ -10170,9 +10218,20 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             });
         }
 
+        // fitInputHeight forces synchronous layout (height:auto + scrollHeight
+        // read). Coalesce bursts (IME composition, paste, fast typing) to one
+        // measurement per frame; the send-button state stays immediate.
+        let fitInputFrame = 0;
+        function scheduleFitInputHeight() {
+            if (fitInputFrame) return;
+            fitInputFrame = requestAnimationFrame(function () {
+                fitInputFrame = 0;
+                fitInputHeight();
+            });
+        }
         if (chatInput) {
             chatInput.addEventListener('input', function () {
-                fitInputHeight();
+                scheduleFitInputHeight();
                 updateSendBtnState();
             });
         }

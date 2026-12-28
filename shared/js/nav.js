@@ -386,7 +386,7 @@
 
     // 注入跨页未读角标 + 顶部消息弹窗模块（它会自己判断是否需要轮询）
     var notifierScript = document.createElement('script');
-    notifierScript.src = appBase + 'shared/js/chat-notifier.js?v=20261119scheduled1';
+    notifierScript.src = appBase + 'shared/js/chat-notifier.js?v=20261228perf2';
     document.head.appendChild(notifierScript);
 
     // NPC discovery is opt-in and runs only on foreground chat/Contacts pages.

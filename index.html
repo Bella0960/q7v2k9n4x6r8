@@ -2648,7 +2648,28 @@
 
       applyClockColor(savedColor, false);
       tick();
-      if (smallTime || largeTime) window.setInterval(tick, 1000);
+      // The clock displays HH:MM only: wake on minute boundaries instead
+      // of every second, pause while hidden, catch up on return.
+      if (smallTime || largeTime) {
+        var clockTimer = null;
+        var scheduleClock = function () {
+          if (clockTimer) window.clearTimeout(clockTimer);
+          clockTimer = window.setTimeout(function () {
+            clockTimer = null;
+            tick();
+            scheduleClock();
+          }, 60000 - (Date.now() % 60000) + 50);
+        };
+        scheduleClock();
+        document.addEventListener('visibilitychange', function () {
+          if (document.hidden) {
+            if (clockTimer) { window.clearTimeout(clockTimer); clockTimer = null; }
+          } else {
+            tick();
+            scheduleClock();
+          }
+        });
+      }
 
       [smallTime, largeTime].forEach(function (el) {
         if (el) el.addEventListener('click', function (e) { openPalette(el, e); });
@@ -2944,7 +2965,10 @@
         }
       }
       render();
-      setInterval(render, 60000);
+      setInterval(function () { if (!document.hidden) render(); }, 60000);
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) render();
+      });
     })();
 
     // ===== 倒数日组件：剩余天数，可编辑名称与目标日期 =====
@@ -3000,7 +3024,10 @@
       });
 
       refresh();
-      setInterval(refresh, 60000);
+      setInterval(function () { if (!document.hidden) refresh(); }, 60000);
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) refresh();
+      });
     })();
 
     // ===== 便签组件：随手写，localStorage 持久化 =====
@@ -3456,6 +3483,6 @@
 
 <script src="shared/js/dock-control.js?v=20261023v1"></script>
 <script src="shared/js/liquid-glass-controls.js?v=20261125motion2"></script>
-<script src="shared/js/chat-notifier.js?v=20261119scheduled1"></script>
+<script src="shared/js/chat-notifier.js?v=20261228perf2"></script>
 </body>
 </html>

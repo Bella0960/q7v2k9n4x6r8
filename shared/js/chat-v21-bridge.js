@@ -904,8 +904,34 @@
       return Array.isArray(list) ? list[index] : null;
     }
 
+    // Menu/edit overlays capture a window index, but expanding the
+    // history window (loadOlder) or appending a message while they are
+    // open shifts every index (review P1-1). The menu records the target
+    // mid when it opens; re-locate it here, at the outermost entry.
+    // Returns -1 when the captured message left the window: aborting is
+    // correct, acting on whatever now sits at the index is not.
+    function resolveMenuIndex(index) {
+      var target = window.__MAO_V21_MENU_TARGET__;
+      var state = window.__MAO_V21_R21_STATE__;
+      if (!target || !state || target.contact !== state.contact ||
+          target.index !== index) return index;
+      var list = state.messages && state.messages[state.contact];
+      if (!Array.isArray(list)) return index;
+      if (target.mid != null) {
+        return list.findIndex(function (m) {
+          return m && m.mid != null && String(m.mid) === String(target.mid);
+        });
+      }
+      // Mid-less (demo) rows relocate by object identity; once the object
+      // has left the window there is nothing safe to act on, so abort (-1)
+      // rather than fall back to the stale index.
+      return list.indexOf(target.message);
+    }
+
     var originalSaveMessage = window.saveMessage;
     window.saveMessage = async function (index) {
+      index = resolveMenuIndex(index);
+      if (index < 0) return;
       var message = activeViewMessage(index);
       var input = document.getElementById('editMessage');
       var value = input ? input.value : '';
@@ -924,6 +950,11 @@
 
     var originalMessageAction = window.messageAction;
     window.messageAction = function (index, action) {
+      index = resolveMenuIndex(index);
+      if (index < 0) {
+        if (typeof window.closeOverlay === 'function') window.closeOverlay();
+        return;
+      }
       var message = activeViewMessage(index);
       if (action === 3 && message && message.mid && runtime) {
         if (typeof window.confirmAction !== 'function') return;
@@ -938,7 +969,10 @@
         });
         return;
       }
-      var returned = originalMessageAction.apply(this, arguments);
+      // Pass the re-located index explicitly: this IIFE is strict mode, so
+      // `arguments` does not alias the reassigned `index` parameter and
+      // forwarding it would hand the original the stale menu index.
+      var returned = originalMessageAction.call(this, index, action);
       if (action === 8 && message && message.mid && runtime) {
         var favored = false;
         try {
@@ -953,6 +987,8 @@
 
     var originalExtraMessageAction = window.extraMessageAction;
     window.extraMessageAction = function (index, action) {
+      index = resolveMenuIndex(index);
+      if (index < 0) return;
       var message = activeViewMessage(index);
       if (action === 6 && message && message.mid && runtime) {
         if (typeof window.closeOverlay === 'function') window.closeOverlay();
@@ -967,7 +1003,9 @@
         });
         return;
       }
-      return originalExtraMessageAction.apply(this, arguments);
+      // Explicit re-located index, not `arguments` (strict mode: see
+      // messageAction above).
+      return originalExtraMessageAction.call(this, index, action);
     };
 
     var originalDeleteSelected = window.deleteSelected;
@@ -978,7 +1016,14 @@
       var indices = Array.prototype.slice.call(
         document.querySelectorAll('#chatStream [data-archive-message][data-selected="true"]')
       ).map(function (node) { return Number(node.dataset.archiveMessage); });
-      var mids = indices.map(activeViewMessage).filter(Boolean).map(function (m) { return m.mid; });
+      var seenMids = Object.create(null);
+      var mids = indices.map(activeViewMessage).filter(Boolean)
+        .map(function (m) { return m.mid; })
+        .filter(function (mid) {
+          if (mid == null || seenMids[String(mid)]) return false;
+          seenMids[String(mid)] = true;
+          return true;
+        });
       if (!mids.length) return;
       if (typeof window.confirmAction !== 'function') return;
       window.confirmAction('隐藏所选消息？', '原始聊天记录仍会保留，不会批量物理删除。', async function () {
@@ -1449,7 +1494,7 @@
         if (!id || !name) return;
         runtime.open({ id: String(id), name: String(name), type: type === 'group' ? 'group' : 'role' });
         if (typeof window.openChat === 'function') window.openChat(String(name));
-        runtime.refresh();
+        runtime.refresh({ forceBottom: true });
         try {
           var query = new URLSearchParams({ chat: String(id), name: String(name), type: type === 'group' ? 'group' : 'role' });
           window.history.replaceState(null, '', 'r21.html?' + query.toString());
@@ -1530,7 +1575,7 @@
         if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });
         if (typeof window.openChat === 'function') window.openChat(chatName);
         if (runtime) {
-          runtime.refresh();
+          runtime.refresh({ forceBottom: true });
           syncFavorites();
         }
       }, 0);

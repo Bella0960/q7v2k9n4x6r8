@@ -11,13 +11,75 @@
   var busy = false;
   var streamTimer = 0;
   var streamText = '';
+  // History windowing (batch-3 perf): render only the latest page of a long
+  // conversation; scrolling to the top expands the window by one page.
+  // Matches the bridge's existing slice(-200) history window.
+  var VIEW_PAGE = 200;
+  var viewWindow = { id: null, count: VIEW_PAGE, total: 0 };
+  var streamBodyEl = null;
+  var scrollHookInstalled = false;
+  var autoExpandDepth = 0;
 
+  // Raw-keyed parse cache: unchanged localStorage bytes are never re-parsed.
+  // Callers treat parsed values as read-only (mutations go through deep
+  // copies or the atomic writer); loadRaw additionally returns a shallow
+  // copy so append fallbacks cannot mutate the cached array.
+  var parseCache = new Map();
+  var parseCacheChars = 0;
+  // Retention caps (review P2-2): the cache trades memory for parse time,
+  // so bound it. At most 2 conversation histories stay resident (a search
+  // across every conversation must not pin all of them for the page
+  // lifetime), at most 32 keys, and ~3M raw chars total; LRU eviction.
+  var PARSE_CACHE_MAX_KEYS = 32;
+  var PARSE_CACHE_MAX_CHARS = 3000000;
+  var PARSE_CACHE_MAX_HISTORIES = 2;
+  function parseCacheEvict(keepKey) {
+    var histories = 0;
+    var keys = Array.from(parseCache.keys());
+    for (var i = keys.length - 1; i >= 0; i -= 1) {
+      if (keys[i].indexOf('chat_history_') === 0) {
+        histories += 1;
+        if (histories > PARSE_CACHE_MAX_HISTORIES && keys[i] !== keepKey) {
+          parseCacheChars -= parseCache.get(keys[i]).raw.length;
+          parseCache.delete(keys[i]);
+        }
+      }
+    }
+    keys = Array.from(parseCache.keys());
+    for (var j = 0; j < keys.length; j += 1) {
+      if (parseCache.size <= PARSE_CACHE_MAX_KEYS &&
+          parseCacheChars <= PARSE_CACHE_MAX_CHARS) break;
+      if (keys[j] === keepKey) continue;
+      parseCacheChars -= parseCache.get(keys[j]).raw.length;
+      parseCache.delete(keys[j]);
+    }
+  }
   function readJSON(key, fallback) {
     try {
       var raw = global.localStorage.getItem(key);
       if (raw == null || raw === '') return fallback;
-      return JSON.parse(raw);
+      var hit = parseCache.get(key);
+      if (hit && hit.raw === raw) {
+        // Refresh LRU position.
+        parseCache.delete(key);
+        parseCache.set(key, hit);
+        return hit.value;
+      }
+      var value = JSON.parse(raw);
+      if (hit) parseCacheChars -= hit.raw.length;
+      parseCache.delete(key);
+      parseCache.set(key, { raw: raw, value: value });
+      parseCacheChars += raw.length;
+      parseCacheEvict(key);
+      return value;
     } catch (_) { return fallback; }
+  }
+  function invalidateParseCache(key) {
+    var hit = parseCache.get(key);
+    if (hit) {
+      parseCacheChars -= hit.raw.length;
+      parseCache.delete(key);
+    }
   }
 
   function writeJSON(key, value) {
@@ -41,7 +103,8 @@
     var p = readJSON('myProfile', {});
     return {
       name: String(p.nickname || p.name || p.wechatId || '我').trim() || '我',
-      raw: p
+      // Shallow copy: p is the cached parse; callers must not mutate it.
+      raw: Object.assign({}, p)
     };
   }
 
@@ -78,9 +141,14 @@
       id: String(selection.id),
       type: type,
       name: name,
-      entity: entity,
+      // Shallow copy: entity comes from the parse cache.
+      entity: entity ? Object.assign({}, entity) : entity,
       openedAt: Date.now()
     };
+    // Every (re)open starts from the latest page again; an expanded
+    // window must not stick to the conversation for the page lifetime.
+    viewWindow = { id: current.id, count: VIEW_PAGE, total: 0 };
+    streamBodyEl = null;
     return current;
   };
 
@@ -90,7 +158,11 @@
 
   function loadRaw(id) {
     var list = readJSON(historyKey(id), []);
-    return Array.isArray(list) ? list.filter(function (m) { return m && typeof m === 'object'; }) : [];
+    // Shallow copy: the parsed array is cached and shared; callers may
+    // push/splice their copy without corrupting the cache.
+    return Array.isArray(list)
+      ? list.filter(function (m) { return m && typeof m === 'object'; })
+      : [];
   }
 
   function appendMessages(id, messages) {
@@ -203,24 +275,108 @@
     return view;
   }
 
-  function renderViews(rawList, streaming) {
+  function installScrollHook() {
+    if (scrollHookInstalled) return;
+    var stream = global.document && typeof global.document.getElementById === 'function'
+      ? global.document.getElementById('chatStream') : null;
+    if (!stream || typeof stream.addEventListener !== 'function') return;
+    scrollHookInstalled = true;
+    stream.addEventListener('scroll', function () {
+      if (!current || viewWindow.id !== current.id) return;
+      if (stream.scrollTop < 240 && viewWindow.count < viewWindow.total) {
+        NS.loadOlderMessages();
+      }
+    }, { passive: true });
+  }
+
+  function renderViews(rawList, streaming, options) {
     if (!current) return;
     var state = global.__MAO_V21_R21_STATE__;
     if (!state) return;
-    var views = rawList.map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
+    if (viewWindow.id !== current.id) {
+      viewWindow = { id: current.id, count: VIEW_PAGE, total: 0 };
+    }
+    viewWindow.total = rawList.length;
+    // Window before mapping: view-model construction is O(window), not
+    // O(history), and renderChat only builds DOM for the window.
+    var start = Math.max(0, rawList.length - viewWindow.count);
+    var views = rawList.slice(start)
+      .map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
     if (streaming) {
       views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text });
     }
     state.messages[current.name] = views;
+    streamBodyEl = null;
     if (state.page === 'chat' && typeof global.renderChat === 'function') {
+      installScrollHook();
+      var stream = global.document && global.document.getElementById
+        ? global.document.getElementById('chatStream') : null;
+      var preserve = options && options.preserveScroll && stream;
+      var prevHeight = stream ? stream.scrollHeight : 0;
+      var prevTop = stream ? stream.scrollTop : 0;
+      // Follow-scroll only when the reader is already near the bottom
+      // (review P1-2): streaming first frame, clearPaint, and edit/hide/
+      // favorite refreshes must not yank someone reading history back to
+      // the bottom. forceBottom is reserved for opening a conversation
+      // and sending one's own message.
+      var nearBottom = !stream ||
+        stream.scrollHeight - stream.scrollTop - stream.clientHeight < 160;
       global.renderChat();
-      if (typeof global.scrollChat === 'function') global.scrollChat();
+      if (preserve) {
+        // Older rows were prepended: keep the reader's place.
+        stream.scrollTop = prevTop + (stream.scrollHeight - prevHeight);
+      } else if ((options && options.forceBottom) || nearBottom) {
+        if (typeof global.scrollChat === 'function') global.scrollChat();
+        else if (stream) stream.scrollTop = stream.scrollHeight;
+      } else if (stream) {
+        stream.scrollTop = prevTop;
+      }
+      // Window not scrollable yet (e.g. latest page is mostly hidden /
+      // system rows): no scroll event will ever fire, so older history
+      // would be unreachable. Expand until the stream can scroll.
+      if (!streaming && stream && viewWindow.count < viewWindow.total &&
+          stream.scrollHeight <= stream.clientHeight &&
+          autoExpandDepth < 20) {
+        autoExpandDepth += 1;
+        try { NS.loadOlderMessages(); } finally { autoExpandDepth -= 1; }
+        return;
+      }
+      if (streaming && stream && typeof stream.querySelectorAll === 'function') {
+        var rows = stream.querySelectorAll('.msg');
+        var last = rows && rows[rows.length - 1];
+        var body = last && typeof last.querySelector === 'function'
+          ? last.querySelector('.msg-body') : null;
+        if (body) {
+          if (last.dataset) last.dataset.maoStreaming = '1';
+          streamBodyEl = body;
+        }
+      }
     }
   }
 
-  NS.refresh = function () {
+  NS.refresh = function (options) {
     if (!current) return;
-    renderViews(loadRaw(current.id));
+    renderViews(loadRaw(current.id), null, options);
+  };
+
+  // Expand the rendered window by one page of older history.
+  NS.loadOlderMessages = function () {
+    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    var raw = loadRaw(current.id);
+    if (viewWindow.id !== current.id) {
+      viewWindow = { id: current.id, count: VIEW_PAGE, total: raw.length };
+    }
+    if (viewWindow.count >= raw.length) {
+      return { ok: true, expanded: false, shown: Math.min(viewWindow.count, raw.length), total: raw.length };
+    }
+    viewWindow.count = Math.min(raw.length, viewWindow.count + VIEW_PAGE);
+    renderViews(raw, null, { preserveScroll: true });
+    return { ok: true, expanded: true, shown: Math.min(viewWindow.count, raw.length), total: raw.length };
+  };
+
+  NS.viewWindowInfo = function () {
+    return { id: viewWindow.id, shown: Math.min(viewWindow.count, viewWindow.total),
+             total: viewWindow.total, pageSize: VIEW_PAGE };
   };
 
   async function commitMutation(mid, mutator) {
@@ -370,11 +526,25 @@
   };
 
   function writeMoments(list) {
-    writeJSON('moments', Array.isArray(list) ? list : []);
+    try {
+      writeJSON('moments', Array.isArray(list) ? list : []);
+    } catch (error) {
+      // A failed write (e.g. quota) must not leave a phantom cached
+      // state behind: drop the cache so the next read re-parses storage.
+      invalidateParseCache('moments');
+      throw error;
+    }
+  }
+
+  // Mutations work on a deep copy: listMoments() returns the cached parse,
+  // and mutating it in place would fork cache from storage when the
+  // write then fails (review P2-1).
+  function momentsForWrite() {
+    return JSON.parse(JSON.stringify(NS.listMoments()));
   }
 
   NS.setMomentLike = function (id, liked) {
-    var list = NS.listMoments();
+    var list = momentsForWrite();
     var post = list.find(function (item) { return item && String(item.id) === String(id); });
     if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
     var nextLiked = liked !== false;
@@ -389,7 +559,7 @@
   };
 
   NS.hideMoment = function (id) {
-    var list = NS.listMoments();
+    var list = momentsForWrite();
     var post = list.find(function (item) { return item && String(item.id) === String(id); });
     if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
     post.deletedInV21 = true;
@@ -399,7 +569,7 @@
   };
 
   NS.addMomentComment = function (id, comment) {
-    var list = NS.listMoments();
+    var list = momentsForWrite();
     var post = list.find(function (item) { return item && String(item.id) === String(id); });
     if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
     var text = String(comment && (comment.text || comment.content) || '').trim();
@@ -423,7 +593,7 @@
     var text = String(input.text || '').trim();
     var images = Array.isArray(input.images) ? input.images.filter(Boolean) : [];
     if (!text && !images.length) return { ok: false, code: 'EMPTY_MOMENT' };
-    var list = NS.listMoments();
+    var list = momentsForWrite();
     var now = Date.now();
     var post = {
       id: 'moment_me_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
@@ -470,7 +640,8 @@
           contactId: target.id,
           contactName: target.name,
           conversationType: target.type,
-          message: message,
+          // Deep copy: message belongs to the cached parse.
+          message: JSON.parse(JSON.stringify(message)),
           favoritedAt: Number(message.favoritedAt || message.time || 0)
         });
       });
@@ -663,12 +834,41 @@
     return fields;
   }
 
+  function escapeStreamText(text) {
+    return String(text == null ? '' : text)
+      .replace(/[&<>"']/g, function (x) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x];
+      })
+      .replace(/\n/g, '<br>');
+  }
+
   function paint(text, speakerName) {
     streamText = String(text || '');
     if (streamTimer) return;
     streamTimer = global.setTimeout(function () {
       streamTimer = 0;
       if (!current) return;
+      // Background: skip DOM work entirely; the next visible paint (or the
+      // final refresh) shows the accumulated text.
+      if (global.document && global.document.hidden) return;
+      // Fast path: update only the streaming tail bubble instead of
+      // rebuilding the whole message list every chunk.
+      if (streamBodyEl && streamBodyEl.isConnected !== false) {
+        var stream = global.document && global.document.getElementById
+          ? global.document.getElementById('chatStream') : null;
+        var nearBottom = !stream ||
+          stream.scrollHeight - stream.scrollTop - stream.clientHeight < 160;
+        streamBodyEl.innerHTML = escapeStreamText(streamText);
+        // Keep the view model in sync so leaving and re-entering the
+        // chat mid-stream does not show the first frame's text.
+        var state = global.__MAO_V21_R21_STATE__;
+        var views = state && state.messages && state.messages[current.name];
+        if (Array.isArray(views) && views.length) {
+          views[views.length - 1].text = streamText;
+        }
+        if (stream && nearBottom) stream.scrollTop = stream.scrollHeight;
+        return;
+      }
       var raw = loadRaw(current.id);
       renderViews(raw, { text: streamText, name: speakerName });
     }, 60);
@@ -806,7 +1006,7 @@
 
     try {
       await appendMessages(current.id, [userMessage]);
-      NS.refresh();
+      NS.refresh({ forceBottom: true });
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
     }
@@ -848,7 +1048,7 @@
     }
     try {
       await appendMessages(current.id, [message]);
-      NS.refresh();
+      NS.refresh({ forceBottom: true });
       return { ok: true, message: message };
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
