@@ -20,17 +20,32 @@ const entries = new Map([
   ['chat/v21/r21.html', ['conversation', 'function chatRowHTML(']],
 ]);
 
-// Reviewed leaf scripts of the r21 chat entry that may defer: nothing on
-// the parse-time path reads their globals, so they stop blocking the
-// parser while keeping document order among themselves. Injected at build
-// time (not in source r21.html) so the 428KB source document never needs
-// a whole-file edit for a loading attribute. This list is locked: the
-// build fails if any entry is missing/duplicated or already carries
+// Reviewed scripts of the r21 chat entry that may defer: nothing on the
+// parse-time path reads their globals, so they stop blocking the parser
+// while keeping document order among themselves. Injected at build time
+// (not in source r21.html) so the 428KB source document never needs a
+// whole-file edit for a loading attribute. This list is locked: the build
+// fails if any entry is missing/duplicated or already carries
 // defer/async, and the contract test asserts the exact deferred set in
 // dist. sound-system is deliberately absent and guarded below: it stays
 // synchronous because chat-v21-bridge checks window.SoundSystem at parse
 // time and would inject a mao_retry duplicate, replacing the live
 // AudioContext, if the static tag had not executed yet.
+//
+// Core-split audit (2026-12-28) extended the list from leaf features to
+// the send-path policy/context namespaces (~489KB): each is a namespace
+// IIFE whose only top-level capture is PhoneStorage (stays synchronous,
+// earlier in the document) and whose globals are read only inside
+// functions of the core trio / p0 install, which run at or after
+// DOMContentLoaded — deferred scripts execute before that event, in
+// document order, so every consumer still sees them. Deliberately NOT
+// deferred: phone_storage (captured at top level by the files above),
+// role-avatar-library / role_family_cards / live-photo / takeout-request
+// (first-frame message rendering), mask + archive-v19-text-snow +
+// couple-ai-card (read/mounted by parse-time inline code),
+// chat-bubble-optin / chat-layout-details (visual, frozen),
+// avatar-appearance / safe-area / inspect_account_guard (prepaint and
+// account guard). life-memory needs no entry: type=module already defers.
 const R21_DEFER_LEAF_SCRIPTS = [
   '../../wallet/js/wallet-ledger.js',
   '../../shared/js/phone/image-generation.js',
@@ -42,6 +57,31 @@ const R21_DEFER_LEAF_SCRIPTS = [
   '../../chat/chat/js/chat-fanwai.js',
   '../../shared/js/chat-fanwai-r21.js',
   '../../shared/js/chat-poke-r21.js',
+  // Send-path policy/context namespaces (core-split audit above).
+  '../../shared/js/phone/storage/media-repository.js',
+  '../../shared/js/phone/chat-role-avatar-request.js',
+  '../../shared/js/phone/r21-photo-turn.js',
+  '../../shared/js/phone/couple-ai-invitation.js',
+  '../../shared/js/phone/role-sticker-library.js',
+  '../../shared/js/phone/ai-response-parser.js',
+  '../../shared/js/phone/phone_api.js',
+  '../../shared/js/phone/worldbook-trigger-policy.js',
+  '../../shared/js/phone/phone_context.js',
+  '../../shared/js/phone/chat-context-policy.js',
+  '../../shared/js/phone/rp-default-protocol.js',
+  '../../shared/js/phone/role-worldbook-bindings.js',
+  '../../shared/js/phone/role-public-timeline.js',
+  '../../shared/js/phone/chat-role-context.js',
+  '../../shared/js/phone/memory_recall.js',
+  '../../shared/js/phone/chat-message-policy.js',
+  '../../shared/js/phone/chat-heart-policy.js',
+  '../../shared/js/phone/group-chat-policy.js',
+  '../../shared/js/group-governance.js',
+  '../../shared/js/phone/chat-history-atomic.js',
+  '../../shared/js/phone/phone_stream.js',
+  '../../shared/js/phone/chat-service.js',
+  '../../shared/js/chat-time-settings.js',
+  '../../shared/js/chat-group-notification-prefs.js',
 ];
 const R21_SYNC_GUARD_SCRIPT = '../../shared/js/sound-system.js';
 
