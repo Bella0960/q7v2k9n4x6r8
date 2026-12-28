@@ -970,19 +970,24 @@
       if (event && typeof event.preventDefault === 'function') event.preventDefault();
       var input = document.getElementById('messageInput');
       var text = input ? input.value.trim() : '';
+      // Busy check before the empty-text check: while generating this
+      // control is STOP, and GEN-triggered generation (or a draft the
+      // user cleared mid-generation) leaves the input empty — an empty
+      // draft must not swallow the stop click (round2 review P1).
+      if (runtime && typeof runtime.isBusy === 'function' && runtime.isBusy()) {
+        var stopped = typeof runtime.stopGeneration === 'function' &&
+          runtime.stopGeneration();
+        // No toast on a successful stop here: the runtime toasts when a
+        // partial reply is kept, and the original caller below toasts on
+        // GENERATION_STOPPED — exactly one toast either way.
+        if (!stopped && typeof window.toast === 'function') {
+          window.toast('TA 正在回复中，稍等一下');
+        }
+        return;
+      }
       if (!text) return;
       if (!runtime || typeof runtime.sendText !== 'function') {
         reportChatError('RUNTIME_UNAVAILABLE');
-        return;
-      }
-      if (runtime.isBusy()) {
-        // While generating the send control is the stop control.
-        if (typeof runtime.stopGeneration === 'function' &&
-            runtime.stopGeneration()) {
-          if (typeof window.toast === 'function') window.toast('已停止生成');
-        } else if (typeof window.toast === 'function') {
-          window.toast('TA 正在回复中，稍等一下');
-        }
         return;
       }
 
@@ -996,6 +1001,7 @@
           input.style.height = 'auto';
         }
         if (quote && typeof window.clearChatQuote === 'function') window.clearChatQuote();
+        if (typeof window.toast === 'function') window.toast('已停止生成');
         return;
       }
       if (!result || result.ok === false) {
@@ -1024,7 +1030,10 @@
       }
       var result = await runtime.generate();
       syncStopControl();
-      if (result && result.code === 'GENERATION_STOPPED') return;
+      if (result && result.code === 'GENERATION_STOPPED') {
+        if (typeof window.toast === 'function') window.toast('已停止生成');
+        return;
+      }
       if (!result || result.ok === false) reportChatError(result && result.code || 'GENERATION_FAILED');
     };
 

@@ -174,6 +174,115 @@ test('late response isolation: reply lands in origin conversation only', async (
     'nothing leaks into the newly opened conversation');
 });
 
+// Extract the real bridge sendMsg/v19GenerateReply and drive them with a
+// stub runtime: STOP is the submit button, so a STOP click arrives as a
+// form submit into sendMsg whatever the draft contains.
+function makeBridgeSend(runtime, input) {
+  const start = bridge.indexOf('window.sendMsg = async function (event) {');
+  assert.ok(start > 0, 'bridge must define window.sendMsg');
+  const end = bridge.indexOf('\n    window.sendMoney', start);
+  assert.ok(end > start);
+  const toasts = [];
+  const win = { toast: m => toasts.push(m) };
+  const doc = { getElementById: id => (id === 'messageInput' ? input : null) };
+  const install = new Function(
+    'window', 'document', 'runtime', 'quoteSnapshot', 'reportChatError',
+    'syncStopControl',
+    bridge.slice(start, end) + '\nreturn window;');
+  const api = install(win, doc, runtime, () => null, () => {}, () => {});
+  return { api, toasts };
+}
+const submitEvent = () => ({ prevented: false,
+  preventDefault() { this.prevented = true; } });
+// Fail fast instead of hanging the suite if STOP regresses to a no-op.
+const withTimeout = p => Promise.race([p, new Promise((_, reject) =>
+  setTimeout(() => reject(new Error('generation never settled: STOP was a no-op')), 2000))]);
+
+test('STOP with empty input stops generation (review P1)', async () => {
+  let stops = 0, sends = 0;
+  const runtime = {
+    isBusy: () => true,
+    stopGeneration: () => { stops++; return true; },
+    sendText: async () => { sends++; return { ok: true }; },
+  };
+  const input = { value: '', style: {} };
+  const { api } = makeBridgeSend(runtime, input);
+  const event = submitEvent();
+  await api.sendMsg(event);
+  assert.equal(event.prevented, true);
+  assert.equal(stops, 1, 'empty draft must not swallow the STOP click');
+  assert.equal(sends, 0, 'STOP click never sends');
+});
+
+test('STOP during GEN-triggered generation (empty input) stops, one toast', async () => {
+  // GEN leaves the input empty; generation resolves GENERATION_STOPPED
+  // (nothing received) once stopGeneration is called.
+  let busy = false, stops = 0, release;
+  const runtime = {
+    isBusy: () => busy,
+    stopGeneration: () => { stops++; release(); return true; },
+    generate: () => { busy = true; return new Promise(resolve => {
+      release = () => { busy = false;
+        resolve({ ok: false, code: 'GENERATION_STOPPED' }); };
+    }); },
+    sendText: async () => ({ ok: true }),
+  };
+  const input = { value: '', style: {} };
+  const { api, toasts } = makeBridgeSend(runtime, input);
+  const generating = api.v19GenerateReply();
+  assert.equal(busy, true);
+  await api.sendMsg(submitEvent()); // STOP click, input still empty
+  await withTimeout(generating);
+  assert.equal(stops, 1, 'STOP reaches runtime during GEN generation');
+  assert.deepEqual(toasts, ['已停止生成'],
+    'exactly one stop toast (no bridge+runtime double toast)');
+});
+
+test('STOP with partial reply kept: bridge adds no second toast', async () => {
+  // Partial-kept path: runtime itself toasts 已停止生成，以上为已收到的回复
+  // (asserted in the runtime harness test above); the bridge must not
+  // stack its own toast on top.
+  let busy = false, release;
+  const runtime = {
+    isBusy: () => busy,
+    stopGeneration: () => { release(); return true; },
+    generate: () => { busy = true; return new Promise(resolve => {
+      release = () => { busy = false; resolve({ ok: true, reply: {} }); };
+    }); },
+    sendText: async () => ({ ok: true }),
+  };
+  const { api, toasts } = makeBridgeSend(runtime, { value: '', style: {} });
+  const generating = api.v19GenerateReply();
+  await api.sendMsg(submitEvent());
+  await withTimeout(generating);
+  assert.deepEqual(toasts, [], 'runtime partial toast is the only one');
+});
+
+test('sendMsg order: idle empty is a no-op, idle text sends, busy draft kept', async () => {
+  let stops = 0; const sent = [];
+  let busy = false;
+  const runtime = {
+    isBusy: () => busy,
+    stopGeneration: () => { stops++; return true; },
+    sendText: async text => { sent.push(text); return { ok: true }; },
+  };
+  const input = { value: '   ', style: {} };
+  const { api, toasts } = makeBridgeSend(runtime, input);
+  await api.sendMsg(submitEvent());
+  assert.deepEqual(sent, [], 'idle empty submit sends nothing');
+  assert.equal(stops, 0);
+  input.value = '你好';
+  await api.sendMsg(submitEvent());
+  assert.deepEqual(sent, ['你好'], 'idle non-empty still sends');
+  assert.equal(input.value, '', 'sent text clears the input');
+  busy = true;
+  input.value = '生成中写的新草稿';
+  await api.sendMsg(submitEvent());
+  assert.equal(stops, 1, 'busy submit is STOP even with a draft');
+  assert.equal(input.value, '生成中写的新草稿', 'draft survives the stop');
+  assert.deepEqual(toasts, []);
+});
+
 test('group chat on r21: policy available, 3-round cap, no auto chain', async () => {
   // Policy script is loaded by the live page before the runtime.
   assert.ok(r21.indexOf('group-chat-policy.js') > 0 &&
