@@ -4,6 +4,7 @@ import { r34ListAssets } from './scripts/r34-list-assets.mjs';
 import { resolve } from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { emitMobileEntries } from './scripts/mobile-entry-assets.mjs';
 import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 import { prepareBuiltinVoicePack } from './scripts/prepare-builtin-voice-pack.mjs';
 import { prepareForeignVoicePack } from './scripts/prepare-foreign-voice-pack.mjs';
@@ -308,6 +309,7 @@ export default defineConfig({
         fs.rmSync(resolve(__dirname, 'dist', file), {force:true});
       }
       await transpileChrome61(resolve(__dirname, 'dist'));
+      emitMobileEntries(resolve(__dirname, 'dist'));
       stampPwaRelease(resolve(__dirname, 'dist'));
     }
   }],
