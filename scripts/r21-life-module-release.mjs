@@ -4,8 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {parseAst} from 'vite';
+const chatPages = ['chat/v21/r21.html', 'chat/v21/home.html'];
 function planR21LifeModule(outputDir,relativeFile,html,release){
- if(relativeFile!=='chat/v21/r21.html'||!/^[a-f0-9]{24}$/.test(release))return null;
+ if(!chatPages.includes(relativeFile)||!/^[a-f0-9]{24}$/.test(release))return null;
  const scripts=[];
  // Comments, script text and template strings cannot act as entry declarations.
  html.replace(/<!--[\s\S]*?-->|<script\b([^>]*?)>[\s\S]*?<\/script\s*>/gi,(block,attrs,pos)=>{
@@ -24,11 +25,13 @@ function planR21LifeModule(outputDir,relativeFile,html,release){
  return {alias,out,generated,entry};
 }
 export function r21LifeReleaseInput(outputDir){
- const file=path.join(outputDir,'chat/v21/r21.html');if(!fs.existsSync(file))return '';
- const plan=planR21LifeModule(outputDir,'chat/v21/r21.html',fs.readFileSync(file,'utf8'),'0'.repeat(24));
- // Identity includes the public derived output as well as the canonical files;
- // use a fixed placeholder here to avoid a circular hash.
- return plan?'r21-life-alias\0'+plan.alias+'\0'+plan.generated:'';
+ // Include each alias consumer so a newly reused dependency invalidates old caches.
+ return chatPages.map(page=>{
+   const file=path.join(outputDir,page);
+   if(!fs.existsSync(file))return '';
+   const plan=planR21LifeModule(outputDir,page,fs.readFileSync(file,'utf8'),'0'.repeat(24));
+   return plan?'r21-life-alias\0'+page+'\0'+plan.alias+'\0'+plan.generated:'';
+ }).join('');
 }
 export function stampR21LifeModule(outputDir,relativeFile,html,release){
  const plan=planR21LifeModule(outputDir,relativeFile,html,release);if(!plan)return html;
