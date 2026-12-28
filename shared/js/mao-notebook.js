@@ -36,10 +36,66 @@
     return item && ((item.accountId == null && item.ownerAccountId == null) || owns(item)) &&
       [item.characterId,item.sourceRoleId,item.roleId].every(v => v == null || String(v) === id);
   }
+  // Withdrawn content must not reach diary/memory generation raw: whole-
+  // message hides are filtered and hiddenSegments are projected through
+  // ChatMessagePolicy. Pages that did not load the policy fail closed
+  // (the marked message is withheld), never leak the stored original.
+  const hasHiddenSegments = m => {
+    const raw = m && m.hiddenSegments;
+    return raw != null && raw !== false && raw !== 0 && raw !== '' &&
+      !(Array.isArray(raw) && !raw.length);
+  };
+  const quoteWithdrawn = (quote, source) => {
+    if (!quote || !source) return false;
+    if (source.hiddenInV21 === true || source.type === 'recalled' ||
+        source.deleted || source.recalled) return true;
+    const policy = window.ChatMessagePolicy;
+    if (policy && typeof policy.isQuoteWithdrawn === 'function') {
+      return !!policy.isQuoteWithdrawn(quote, source);
+    }
+    if (!hasHiddenSegments(source)) return false;
+    const raw = source.hiddenSegments;
+    if (!Array.isArray(raw)) return true;
+    const hidden = new Set();
+    for (const index of raw) {
+      if (Number.isInteger(index) && index >= 0) hidden.add(index);
+      else return true;
+    }
+    const bubble = quote.bubbleId == null ? '' : String(quote.bubbleId);
+    const hash = bubble.lastIndexOf('#');
+    if (!(hash > 0 && /^\d+$/.test(bubble.slice(hash + 1)))) return true;
+    if (bubble.slice(0, hash) !== String(source.mid ?? '')) return true;
+    return hidden.has(parseInt(bubble.slice(hash + 1), 10));
+  };
   function history(id) {
     role(id);
-    return PhoneStorage.getChatHistory(id).filter(m => scoped(m,id) && !(m.mode === 'date' && m.dateStoryMemoryScope === 'story-only') && !m.deleted && !m.recalled &&
-      typeof (m.text || m.content) === 'string').map(m => ({...m,text:m.text || m.content}));
+    const rawList = PhoneStorage.getChatHistory(id);
+    const byMid = new Map((Array.isArray(rawList) ? rawList : [])
+      .filter(m => m && m.mid != null).map(m => [String(m.mid), m]));
+    const policy = window.ChatMessagePolicy;
+    return rawList.filter(m => scoped(m,id) && !(m.mode === 'date' && m.dateStoryMemoryScope === 'story-only') &&
+      !m.deleted && !m.recalled && !m.hidden && m.hiddenInV21 !== true && m.type !== 'recalled' &&
+      typeof (m.text || m.content) === 'string').map(m => {
+        let out;
+        if (!hasHiddenSegments(m)) {
+          out = {...m, text: m.text || m.content};
+        } else {
+          if (!policy || typeof policy.visibleSegmentText !== 'function') return null;
+          const visible = policy.visibleSegmentText(m);
+          if (visible === null || !visible.trim()) return null;
+          const projected = typeof policy.projectVisibleMessage === 'function'
+            ? policy.projectVisibleMessage(m) : {...m};
+          out = {...projected, text: visible};
+          if ('content' in out) out.content = visible;
+        }
+        // A quote snapshot predating a segment hide still holds the
+        // withdrawn text; strip it when the source resolves in this list.
+        if (out.quote && quoteWithdrawn(out.quote, byMid.get(String(out.quote.mid)))) {
+          out = {...out};
+          delete out.quote;
+        }
+        return out;
+      }).filter(Boolean);
   }
   async function generate(id,task,input) {
     const r = role(id);

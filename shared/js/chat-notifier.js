@@ -33,6 +33,17 @@
     var ChatNotifier = {};
 
     /* ---------- 小工具 ---------- */
+    // Withdrawn segments (hiddenSegments) must not reach previews or
+    // proactive/follow-up AI context raw; fail closed without the policy.
+    function visibleRawText(message, raw) {
+        var segMark = message && message.hiddenSegments;
+        if (segMark == null || segMark === false || segMark === 0 || segMark === '' ||
+            (Array.isArray(segMark) && !segMark.length)) return raw;
+        var policy = global.ChatMessagePolicy;
+        if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+        var visible = policy.visibleSegmentText(message);
+        return visible === null ? '' : visible;
+    }
     function safeGet(key) {
         try { return localStorage.getItem(key); } catch (e) { return null; }
     }
@@ -408,7 +419,7 @@
             ? '<img src="' + escapeHtml(avSrc) + '" alt="">'
             : '';
 
-        var preview = String(message.text || '').replace(/\s+/g, ' ').trim();
+        var preview = String(visibleRawText(message, message.text || '')).replace(/\s+/g, ' ').trim();
         if (message.type === 'image') preview = '[图片]';
         else if (message.type === 'gift') preview = '[礼物] ' + (message.gift && message.gift.name ? message.gift.name : '');
         else if (message.type === 'redpacket') preview = '[红包]';
@@ -457,7 +468,13 @@
 
     function compactUnreadMessage(message) {
         if (!message) return null;
-        return {time:message.time, type:message.type, text:message.text, name:message.name,
+        // Project here: the compact copy drops hiddenSegments, so a later
+        // projection in showPopup would no longer see the mark.
+        var withdrawn = message.hiddenInV21 === true || message.deleted ||
+            message.recalled || message.type === 'recalled';
+        return {time:message.time, type:message.type,
+            text: withdrawn ? '' : visibleRawText(message, message.text || ''),
+            name:message.name,
             gift:message.gift && {name:message.gift.name}};
     }
 
@@ -697,12 +714,13 @@
         for (var i = history.length - 1; i >= 0; i--) {
             var item = history[i];
             if (!item || item.silent || item.isError || item.role === 'system_error') continue;
+            if (item.hidden || item.hiddenInV21 || item.deleted || item.recalled) continue;
             if (item.type && item.type !== 'text') continue;
             if (item.mode === 'date' || item.mode === 'narration' || item.mode === 'offline' ||
                 item.voiceMode === 'date' || item.voiceMode === 'narration' || item.voiceMode === 'offline') continue;
             if (item.role !== 'user' && item.role !== 'sent' &&
                 item.role !== 'assistant' && item.role !== 'received') continue;
-            var text = String(item.text || item.content || '').trim();
+            var text = String(visibleRawText(item, item.text || item.content || '')).trim();
             if (text.length < 2) continue;
             return { time: Number(item.time || item.timestamp) || 0, text: text, role: item.role };
         }
@@ -767,10 +785,11 @@
         var result = [];
         (Array.isArray(history) ? history : []).slice(-14).forEach(function (item) {
             if (!item || item.silent || item.isError || item.role === 'system_error') return;
+            if (item.hidden || item.hiddenInV21 || item.deleted || item.recalled) return;
             if (item.type && item.type !== 'text') return;
             if (item.role !== 'user' && item.role !== 'sent' &&
                 item.role !== 'assistant' && item.role !== 'received') return;
-            var content = String(item.text || item.content || '')
+            var content = String(visibleRawText(item, item.text || item.content || ''))
                 .replace(/<(think|reasoning|analysis)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
                 .replace(/<narratage\b[^>]*>[\s\S]*?(?:<\/narratage\s*>|$)/gi, ' ')
                 .replace(/\[中译[:：][^\]]{0,800}\]/g, ' ')
@@ -957,7 +976,7 @@
         return followUpMessages(history).slice(-8).map(function (item) {
             var role = item.role === 'user' || item.role === 'sent' ? '用户' :
                 (isGroup && item.name ? String(item.name).slice(0, 24) : '角色');
-            var text = String(item.text || item.content || '')
+            var text = String(visibleRawText(item, item.text || item.content || ''))
                 .replace(/<(think|reasoning|analysis)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
                 .replace(/<narratage\b[^>]*>[\s\S]*?(?:<\/narratage\s*>|$)/gi, ' ')
                 .replace(/\[(?:记住|心声|红包|转账|图片|亲属卡|亲密付|发起语音通话|群关系互动|群关系变化|群动作|群投票|群接龙|群私聊)[^\]]*\]/g, ' ')

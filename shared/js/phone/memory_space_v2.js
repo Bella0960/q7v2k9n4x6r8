@@ -32,8 +32,16 @@
       String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   }
   function msgText(m) {
-    if (!m || m.isError || m.role === 'system_error') return '';
-    return clean(m.text || m.content || m.desc || '');
+    if (!m || m.isError || m.role === 'system_error' || m.hidden || m.hiddenInV21 || m.deleted || m.recalled) return '';
+    var raw = m.text || m.content || m.desc || '';
+    var segMark = m.hiddenSegments;
+    if (segMark != null && segMark !== false && segMark !== 0 && segMark !== '' &&
+        !(Array.isArray(segMark) && !segMark.length)) {
+      var policy = window.ChatMessagePolicy;
+      raw = policy && typeof policy.visibleSegmentText === 'function'
+        ? (policy.visibleSegmentText(m) || '') : '';
+    }
+    return clean(raw);
   }
   function msgRole(m) { return ['sent','user'].indexOf(m && m.role) >= 0 ? '你' : '角色'; }
 

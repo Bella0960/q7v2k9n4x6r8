@@ -18,7 +18,12 @@ assert.ok(appendAt>=0&&appendAt<guardAt&&guardAt<scheduleAt&&scheduleAt<groupDir
 assert.match(generation.slice(guardAt+memoryScheduleGuard.length,scheduleAt),/^\s*$/);
 assert.equal((generation.match(/\bscheduleTurnMemory\(/g)||[]).length,1);
 const start=code.indexOf('  function scheduleTurnMemory(');
-const fn=code.slice(start,code.indexOf('  async function runGeneration(',start));
+// scheduleTurnMemory now projects withdrawn segments; include the real
+// hidden-segment helpers from the same source in the slice sandbox.
+const helperStart=code.indexOf('  function hiddenSegmentSet(');
+const helpers=code.slice(helperStart,code.indexOf('  function messagePlainText(',helperStart));
+assert.ok(helperStart>=0&&helpers.includes('visibleSegmentText'));
+const fn=helpers+code.slice(start,code.indexOf('  async function runGeneration(',start));
 const memory={type:'relationship',importance:'normal',content:'用户提议下次一起看电影，角色回应愿意同去。双方还没有选好影片或确定见面时间。'};
 const msg={role:'user',type:'text',mid:'u1',text:'下次一起去看电影吗？'};
 const reply={role:'assistant',mid:'r1',text:'好呀，下次一起看！'};

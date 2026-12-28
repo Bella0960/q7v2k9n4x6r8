@@ -17,6 +17,37 @@
     'use strict';
 
     var Storage = global.PhoneStorage;
+    // Withdrawn segments (hiddenSegments) must never reach cross-app
+    // context raw; project via ChatMessagePolicy, fail closed if absent.
+    function visibleRawText(message, raw) {
+        var segMark = message && message.hiddenSegments;
+        if (segMark == null || segMark === false || segMark === 0 || segMark === '' ||
+            (Array.isArray(segMark) && !segMark.length)) return raw;
+        var policy = global.ChatMessagePolicy;
+        if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+        var visible = policy.visibleSegmentText(message);
+        return visible === null ? '' : visible;
+    }
+    function projectVisible(message) {
+        var policy = global.ChatMessagePolicy;
+        if (policy && typeof policy.projectVisibleMessage === 'function') return policy.projectVisibleMessage(message);
+        var mark = message && message.hiddenSegments;
+        if (mark != null && mark !== false && mark !== 0 && mark !== '' &&
+            !(Array.isArray(mark) && !mark.length)) {
+            var clone = Object.assign({}, message, { text: '', content: '' });
+            delete clone.hiddenSegments;
+            delete clone.quote;
+            delete clone.transcript;
+            delete clone.card;
+            delete clone.desc;
+            delete clone.roleThoughtText;
+            delete clone.innerVoice;
+            delete clone.translation;
+            if (typeof clone.message === 'string') delete clone.message;
+            return clone;
+        }
+        return message;
+    }
     var NS = global.PhoneContext = {};
 
     var PROMPT_LIMIT = 24000;
@@ -645,7 +676,7 @@
             throw new Error('角色聊天记录无法读取');
         }
         var history = (historyRead ? historyRead.value : Storage.getChatHistory(contactId)) || [];
-        history = history.filter(function (message) { return message && !(message.mode === 'date' && message.dateStoryMemoryScope === 'story-only') && !isPrivateGroupRecord(message) && (!liveOnly || (liveRecordVisible(message,account,contactId)&&liveSpeaker(message))); });
+        history = history.filter(function (message) { return message && !message.hidden && !message.hiddenInV21 && !message.deleted && !message.recalled && message.type !== 'recalled' && !(message.mode === 'date' && message.dateStoryMemoryScope === 'story-only') && !isPrivateGroupRecord(message) && (!liveOnly || (liveRecordVisible(message,account,contactId)&&liveSpeaker(message))); }).map(projectVisible);
 
         // 世界书和聊天使用同一份经过隐私过滤的会话快照。
         {

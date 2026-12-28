@@ -13,6 +13,10 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     const d=new Date(value);
     return isNaN(d)?'—':String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0');
   };
+  const visibleText=m=>{const mark=m&&m.hiddenSegments;
+    if(mark==null||mark===false||mark===0||mark===''||(Array.isArray(mark)&&!mark.length))return m&&(m.text||m.content);
+    const p=window.ChatMessagePolicy;if(!p||typeof p.visibleSegmentText!=='function')return '';
+    const v=p.visibleSegmentText(m);return v===null?'':v;};
   const visible=m=>!!m&&!m.hidden&&!m.hiddenInV21&&!m.deleted&&!m.recalled&&!m.privateRoleId&&m.status!=='deleted'&&!['private','role_only','hidden'].includes(m.visibility)&&!['group_private','group_game_private','recalled'].includes(m.type);
   const belongs=(m,id)=>scope.scoped(m,id)&&[m.accountId,m.ownerAccountId].every(a=>a==null||String(a)===String(scope.account||''));
   const canReadMem=(m,id)=>visible(m)&&belongs(m,id)&&recall.dailyScoped(m,id,scope.account)&&typeof (m.content??m.text)==='string';
@@ -36,7 +40,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
       .map(({message:m,index})=>({id:String(m.mid??m.id??index),rawIndex:index,time:date(m.timestamp??m.time??m.createdAt),at:m.timestamp??m.time??m.createdAt??null,
       speaker:speakerIdentity(m)==='用户'?'我':speakerIdentity(m)==='角色'?r.name:'未标明发言者',
       speakerIdentity:speakerIdentity(m),
-      text:m.text||m.content,summaryEligible:(!m.type||m.type==='text')&&
+      text:visibleText(m),summaryEligible:(!m.type||m.type==='text')&&
         speakerIdentity(m)!=='未标明发言者'&&
         !m.error&&!m.isError&&!m.sendFailed&&!m.silent&&!m.synthetic&&!m.roleTypingSlip}));
     const mem=[],legacyGroups=new Map();

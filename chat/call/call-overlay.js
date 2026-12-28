@@ -38,8 +38,15 @@
   }
 
   function messageText(message) {
-    if (!message) return '';
+    if (!message || message.hiddenInV21 || message.deleted || message.recalled) return '';
     var text = typeof message.text === 'string' ? message.text : (typeof message.content === 'string' ? message.content : '');
+    var segMark = message.hiddenSegments;
+    if (segMark != null && segMark !== false && segMark !== 0 && segMark !== '' &&
+        !(Array.isArray(segMark) && !segMark.length)) {
+      var policy = global.ChatMessagePolicy;
+      text = policy && typeof policy.visibleSegmentText === 'function'
+        ? (policy.visibleSegmentText(message) || '') : '';
+    }
     if (text.trim()) return text.trim();
     if (message.type === 'image') return '发送了一张图片';
     if (message.type === 'voice') return '发送了一条语音消息';

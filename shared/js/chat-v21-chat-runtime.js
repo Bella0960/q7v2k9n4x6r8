@@ -1209,11 +1209,24 @@
   // are withdrawn. Indices refer to the policy bubble order and never shift,
   // so clearing the mark restores the segment exactly.
   function hiddenSegmentSet(message) {
-    if (!message || !Array.isArray(message.hiddenSegments) || !message.hiddenSegments.length) return null;
+    if (!message) return null;
+    var raw = message.hiddenSegments;
+    if (raw == null || raw === false || raw === 0 || raw === '') return null;
+    // Mirror ChatMessagePolicy: a non-empty but unparseable mark fails
+    // closed (the set claims every index), never falls back to raw text.
+    var malformed = !Array.isArray(raw) || !raw.length;
     var set = new Set();
-    message.hiddenSegments.forEach(function (index) {
-      if (Number.isInteger(index) && index >= 0) set.add(index);
-    });
+    if (Array.isArray(raw)) {
+      raw.forEach(function (index) {
+        if (Number.isInteger(index) && index >= 0) set.add(index);
+        else malformed = true;
+      });
+      if (!raw.length) return null;
+    }
+    if (malformed) {
+      set.has = function () { return true; };
+      return set;
+    }
     return set.size ? set : null;
   }
   // Plain-text projection (context/search/forward) of a message with hidden
@@ -1230,6 +1243,53 @@
     var bubbles = group && Array.isArray(group.bubbles) ? group.bubbles : [];
     return bubbles.filter(function (bubble) { return !hidden.has(bubble.index); })
       .map(function (bubble) { return bubble.text; }).join('\n\n');
+  }
+
+  // Quote snapshots predate a later segment hide; suppress withdrawn quotes
+  // wherever a history list is available to resolve the source message.
+  function quoteWithdrawn(quote, byMid) {
+    if (!quote || !byMid) return false;
+    var source = byMid.get(String(quote.mid));
+    if (!source) return false;
+    if (source.hiddenInV21 === true || source.type === 'recalled' || source.deleted || source.recalled) return true;
+    var hidden = hiddenSegmentSet(source);
+    if (!hidden) return false;
+    // No explicit #index: the quoted segment cannot be located (legacy
+    // snapshots, bubbleId||mid fallback), so suppress conservatively when
+    // the source has any withdrawn segment instead of assuming segment 0.
+    var rawBubble = quote.bubbleId == null ? '' : String(quote.bubbleId);
+    var hash = rawBubble.lastIndexOf('#');
+    if (!(hash > 0 && /^\d+$/.test(rawBubble.slice(hash + 1)))) return true;
+    if (rawBubble.slice(0, hash) !== String(source.mid == null ? '' : source.mid)) return true;
+    return hidden.has(parseInt(rawBubble.slice(hash + 1), 10));
+  }
+  function byMidOf(list) {
+    var map = new Map();
+    (Array.isArray(list) ? list : []).forEach(function (m) {
+      if (m && m.mid != null) map.set(String(m.mid), m);
+    });
+    return map;
+  }
+  function projectVisibleMessage(message) {
+    var visible = visibleSegmentText(message);
+    if (visible === null) return message;
+    var clone = Object.assign({}, message);
+    clone.text = visible;
+    if ('content' in clone) clone.content = visible;
+    delete clone.hiddenSegments;
+    delete clone.hiddenSegmentsAt;
+    delete clone.translationHiddenSegments;
+    delete clone.translation;
+    delete clone.sampleTranslation;
+    // Nested/parallel text carriers may still hold the withdrawn segment.
+    delete clone.quote;
+    delete clone.transcript;
+    delete clone.card;
+    delete clone.desc;
+    delete clone.roleThoughtText;
+    delete clone.innerVoice;
+    if (typeof clone.message === 'string') delete clone.message;
+    return clone;
   }
 
   function messagePlainText(message) {
@@ -1549,7 +1609,7 @@
       view.senderName = senderLabel;
       view.name = senderLabel;
     }
-    if (message.translation && (mine || (message.translationLanguage && message.translationLanguage !== 'ZH') ||
+    if (!hiddenSegmentSet(message) && message.translation && (mine || (message.translationLanguage && message.translationLanguage !== 'ZH') ||
         (NS.needsChineseTranslation(view.text) && message.translation.trim() !== view.text.trim()))) {
       view.translation = message.translation;
       view.translationLanguage = message.translationLanguage;
@@ -1561,7 +1621,8 @@
     if (!mine && renderIdentity.roleThoughtOn && message.roleThoughtDisplay === true && message.heartCleared !== true && view.turnId && (!message.type || message.type === 'text')) {
       if (typeof message.roleThoughtText === 'string' && message.roleThoughtText.trim()) view.roleThoughtText = message.roleThoughtText.trim().slice(0, 200);
     }
-    if (message.quote && message.quote.text) {
+    if (message.quote && message.quote.text &&
+        !quoteWithdrawn(message.quote, renderIdentity && renderIdentity.byMid)) {
       view.quote = {
         mid: message.quote.mid || null,
         bubbleId: message.quote.bubbleId || message.quote.mid || null,
@@ -1851,7 +1912,8 @@
     var renderIdentity = {
       group: current.type === 'group' ? findGroup(current.id) || current.entity : null,
       selfName: undefined, secretAll: undefined, aliases: new Map(),
-      roleThoughtOn: current.type === 'role' && NS.chatSettings(current.id).roleThoughtDisplay === true
+      roleThoughtOn: current.type === 'role' && NS.chatSettings(current.id).roleThoughtDisplay === true,
+      byMid: byMidOf(rawList)
     };
     var additions = [];
     slice.forEach(function (m) {
@@ -2385,17 +2447,21 @@
     var messages = [];
     directory.roles.concat(directory.groups).forEach(function (conversation) {
       if (messages.length >= limit) return;
-      loadRaw(conversation.id).forEach(function (message) {
+      var conversationHistory = loadRaw(conversation.id);
+      var conversationByMid = byMidOf(conversationHistory);
+      conversationHistory.forEach(function (message) {
         if (messages.length >= limit || !message || message.hiddenInV21 === true || message.type === 'recalled') return;
-        var quoteText = message.quote && (message.quote.text || message.quote.authorName) || '';
+        var quoteText = message.quote && !quoteWithdrawn(message.quote, conversationByMid)
+          ? (message.quote.text || message.quote.authorName) || '' : '';
+        var safeTranslation = hiddenSegmentSet(message) ? '' : message.translation;
         var haystack = [
           conversation.name, message.name, message.authorName,
-          messagePlainText(message), message.transcript, message.translation,
+          messagePlainText(message), message.transcript, safeTranslation,
           message.address, message.title, quoteText,
           message.card && (message.card.name + ' ' + message.card.title + ' ' + message.card.text)
         ].join(' ');
         if (haystack.toLowerCase().indexOf(q) < 0) return;
-        var text = messagePlainText(message) || message.transcript || message.translation || quoteText;
+        var text = messagePlainText(message) || message.transcript || safeTranslation || quoteText;
         messages.push({
           id: conversation.id,
           conversationType: conversation.type,
@@ -2568,7 +2634,10 @@
   };
 
   function rewriteSource(message) {
-    if (!message || message.hiddenInV21 === true || message.actionId || message.paymentId || message.inviteId) return '';
+    // A message with withdrawn segments is not rewriteable as a whole: the
+    // AI would read the hidden segment and applying would overwrite the
+    // stored original that segment-hide deliberately preserves.
+    if (!message || message.hiddenInV21 === true || hiddenSegmentSet(message) || message.actionId || message.paymentId || message.inviteId) return '';
     return String(message.type === 'voice' ? (message.transcript || '') :
       (!message.type || message.type === 'text') ? (message.text || '') : '').trim();
   }
@@ -2915,7 +2984,7 @@
           contactId: target.id,
           contactName: target.name,
           conversationType: target.type,
-          message: message,
+          message: projectVisibleMessage(message),
           favoritedAt: Number(message.favoritedAt || message.time || 0)
         });
       });
@@ -3055,7 +3124,7 @@
         var latestText = history.slice().reverse().find(function (m) {
           return m && !m.recalled && !m.deleted && !m.hiddenInV21 && (!m.type || m.type === 'text') && String(m.text || '').trim();
         });
-        topic = latestText ? latestText.text : '';
+        topic = latestText ? (visibleSegmentText(latestText) ?? latestText.text) : '';
       }
       var selected = policy.selectSpeaker({
         availableMembers: members.map(function (m) { return Object.assign({}, groupMemberProfile(group, m), m); }),
@@ -3360,6 +3429,7 @@
 
   function buildApiMessages(rawHistory, systemPrompt, speaker, batch) {
     var messages = [{ role: 'system', content: systemPrompt }];
+    var historyByMid = byMidOf(rawHistory);
     // Keep the requested bundle as one complete user turn, even above the normal recent-history count.
     // Model budget enforcement can drop older turns but must never silently drop half this bundle.
     if(batch)rawHistory=rawHistory.filter(function(m){return !isBatchRow(m,String(current.id),accountIdNow());});
@@ -3373,7 +3443,7 @@
             [m.privateRoleId,m.ownerRoleId,m.sourceRoleId].some(function (id) { return id != null && String(id) !== String(current.id); }) ||
             [m.accountId,m.ownerAccountId].some(function (id) { return id != null && (!account || String(id) !== account); }) ||
             !['user','sent','assistant','received'].includes(m.role)) return;
-        var past = String(m.text || m.content || '').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/<\/?narratage\b[^>]*>/gi,'').trim();
+        var past = String(visibleSegmentText(m) ?? (m.text || m.content || '')).replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/<\/?narratage\b[^>]*>/gi,'').trim();
         if (past) messages.push({role:m.role==='user'||m.role==='sent'?'user':'assistant',content:'【此前线下相处'+(m.scene?'：'+String(m.scene):'')+'，仅供回忆；当前仍是线上聊天】\n'+past});
         return;
       }
@@ -3391,7 +3461,7 @@
       if (!text) return;
       if (m.type === 'date' || m.type === 'system') return;
       if (m.role === 'user') {
-        var quote = m.quote && m.quote.text ? '（引用：' + m.quote.text + '）\n' : '';
+        var quote = m.quote && m.quote.text && !quoteWithdrawn(m.quote, historyByMid) ? '（引用：' + m.quote.text + '）\n' : '';
         messages.push({ role: 'user', content: quote + text });
       } else {
         var name = m.name || m.authorName || (speaker && speaker.name) || current.name;
@@ -3400,7 +3470,7 @@
       }
     });
     if(batch)messages.push({role:'user',content:batch.map(function(m){
-      var quote=m.quote&&m.quote.text?'（引用：'+m.quote.text+'）\n':'';
+      var quote=m.quote&&m.quote.text&&!quoteWithdrawn(m.quote,historyByMid)?'（引用：'+m.quote.text+'）\n':'';
       return quote+messagePlainText(m);
     }).join('\n\n')});
     var last = messages[messages.length - 1];
@@ -4508,7 +4578,7 @@
   function scheduleTurnMemory(id, account, source, replies) {
     // Self-authored typing slips and withdrawn tombstones are not facts. Preserve
     // the original after-commit scheduling contract and validate the remaining replies.
-    replies = Array.isArray(replies) ? replies.filter(function(reply){return !(reply && reply.role==='assistant' && (reply.type==='recalled'||reply.roleTypingSlip===true));}) : [];
+    replies = Array.isArray(replies) ? replies.filter(function(reply){return !(reply && reply.role==='assistant' && (reply.type==='recalled'||reply.roleTypingSlip===true||hiddenSegmentSet(reply)));}) : [];
     var shownText = function (message, role) {
       return !!message && message.role === role && (message.type === 'text' || (role === 'assistant' && message.type == null)) &&
         typeof message.text === 'string' && !!message.text.trim() && !message.hidden &&
@@ -4603,7 +4673,7 @@
             if(!day||!Number.isFinite(time)||time<windowConsent.startAt||![budgetDay,previousDay].includes(day))continue;
             seen.add(String(m.mid));
             if(!pendingByDay.has(day))pendingByDay.set(day,[]);
-            pendingByDay.get(day).push({id:String(m.mid),message:m,date:at,text:m.text.trim().slice(0,900)});
+            pendingByDay.get(day).push({id:String(m.mid),message:m,date:at,text:String(visibleSegmentText(m) ?? m.text).trim().slice(0,900)});
           }
           var dayList=[...pendingByDay.keys()].sort();
           for(var day of dayList){
@@ -7102,9 +7172,23 @@
       ['hiddenInV21', 'favorite', 'favoritedAt', 'translation', 'translationLanguage', 'translationHidden',
         'translationAt', 'innerVoice', 'roleThoughtText', 'roleThoughtDisplay', 'heartCleared', 'sendFailed', 'sendFailedReason', 'retriedAt', 'editedAt', 'recalledAt',
         'turnId', 'bubbleIndex', 'bubbleCount', 'senderName', 'senderId', 'sendState', 'delivery',
+        'hiddenSegments', 'hiddenSegmentsAt', 'translationHiddenSegments', 'sampleTranslation',
         'packetStatus', 'opening', 'opened', 'memberId', 'meta', 'recipientRoleId', 'recipientDecision', 'expiresAt', 'rolePaymentReceiptFor'].forEach(function (key) { delete copy[key]; });
     }
-    if((!source.type||source.type==='text')&&source.from!=='me'&&(source.from==='them'||['assistant','received','ai'].includes(source.role))){
+    if (hiddenSegmentSet(source)) {
+      var visibleForward = messagePlainText(source);
+      copy.text = visibleForward;
+      if (typeof copy.content === 'string') copy.content = visibleForward;
+      if (typeof copy.message === 'string') copy.message = visibleForward;
+      // Parallel text carriers must not smuggle the withdrawn segment
+      // into the target conversation.
+      delete copy.quote;
+      delete copy.transcript;
+      delete copy.card;
+      delete copy.desc;
+      delete copy.roleThoughtText;
+      delete copy.innerVoice;
+    } else if((!source.type||source.type==='text')&&source.from!=='me'&&(source.from==='them'||['assistant','received','ai'].includes(source.role))){
       var publicForward=messagePlainText(source);copy.text=publicForward;
       if(typeof copy.content==='string')copy.content=publicForward;
       if(typeof copy.message==='string')copy.message=publicForward;

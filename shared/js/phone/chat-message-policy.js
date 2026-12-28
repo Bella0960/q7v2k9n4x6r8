@@ -385,6 +385,94 @@
     };
   }
 
+  // Segment-level hide (legacy multi-bubble delete): the stored text stays
+  // intact and hiddenSegments marks withdrawn projected bubbles. Every
+  // cross-module reader (AI context, memory recall, search, export,
+  // favorites, notifications) must project through here instead of reading
+  // message.text raw, or the withdrawn segment leaks back. Indices refer to
+  // the getMessageBubbles order and never shift.
+  function hiddenSegmentSet(message) {
+    if (!message) return null;
+    var raw = message.hiddenSegments;
+    if (raw == null || raw === false || raw === 0 || raw === '') return null;
+    // A non-empty but unparseable mark (corrupt/migrated data: ["1"], [-1],
+    // [1.5], a bare string...) must fail closed, never fall back to the raw
+    // text: the returned set claims every index, so projections withhold
+    // the whole message and quote checks suppress.
+    var malformed = !Array.isArray(raw) || !raw.length;
+    var set = new Set();
+    if (Array.isArray(raw)) {
+      raw.forEach(function (index) {
+        if (Number.isInteger(index) && index >= 0) set.add(index);
+        else malformed = true;
+      });
+      if (!raw.length) return null;
+    }
+    if (malformed) {
+      set.has = function () { return true; };
+      return set;
+    }
+    return set.size ? set : null;
+  }
+  // Returns null when nothing is hidden (caller keeps its raw text path);
+  // otherwise the visible bubbles joined exactly like the chat runtime.
+  function visibleSegmentText(message) {
+    var hidden = hiddenSegmentSet(message);
+    if (!hidden) return null;
+    var group;
+    try { group = getMessageBubbles(message); } catch (_) { return ''; }
+    var bubbles = group && Array.isArray(group.bubbles) ? group.bubbles : [];
+    return bubbles.filter(function (bubble) { return !hidden.has(bubble.index); })
+      .map(function (bubble) { return bubble.text; }).join('\n\n');
+  }
+  // Shallow clone safe to hand to other modules: visible text only, no
+  // segment marks (indices would no longer match), no whole-message
+  // translation that may still contain the withdrawn segment.
+  function projectVisibleMessage(message) {
+    var visible = visibleSegmentText(message);
+    if (visible === null) return message;
+    var clone = Object.assign({}, message);
+    if (clone.content != null && clone.text == null) clone.content = visible;
+    else clone.text = visible;
+    if ('content' in clone && clone.text != null) clone.content = visible;
+    delete clone.hiddenSegments;
+    delete clone.hiddenSegmentsAt;
+    delete clone.translationHiddenSegments;
+    delete clone.translation;
+    delete clone.sampleTranslation;
+    // Nested/parallel text carriers may still hold the withdrawn segment
+    // (quote snapshot, voice transcript, card body, caption, inner voice);
+    // a projected clone handed to other modules must not carry them.
+    delete clone.quote;
+    delete clone.transcript;
+    delete clone.card;
+    delete clone.desc;
+    delete clone.roleThoughtText;
+    delete clone.innerVoice;
+    if (typeof clone.message === 'string') delete clone.message;
+    return clone;
+  }
+  // A quote snapshot taken before the source bubble was hidden still holds
+  // the withdrawn text; suppress it when the source is known withdrawn.
+  function isQuoteWithdrawn(quote, sourceMessage) {
+    if (!quote || !sourceMessage) return false;
+    if (sourceMessage.hiddenInV21 === true || sourceMessage.type === 'recalled' ||
+        sourceMessage.deleted || sourceMessage.recalled) return true;
+    var hidden = hiddenSegmentSet(sourceMessage);
+    if (!hidden) return false;
+    // Without an explicit #index the quoted segment cannot be located
+    // (legacy snapshots and the runtime's bubbleId||mid fallback); when the
+    // source has any withdrawn segment, suppress conservatively instead of
+    // assuming segment 0. A bubbleId naming another message while quote.mid
+    // resolved here is contradictory data: also suppress.
+    var rawBubble = quote.bubbleId == null ? '' : String(quote.bubbleId);
+    var hash = rawBubble.lastIndexOf('#');
+    if (!(hash > 0 && /^\d+$/.test(rawBubble.slice(hash + 1)))) return true;
+    var info = parseBubbleId(rawBubble);
+    if (String(info.mid) !== String(sourceMessage.mid == null ? '' : sourceMessage.mid)) return true;
+    return hidden.has(info.index);
+  }
+
   function rebuildReplyText(narrations, bubbles, translations) {
     var parts = [];
     if (narrations && narrations.length) {
@@ -591,7 +679,11 @@
   }
 
   function getMessageText(message) {
-    return String((message && (message.text || message.content)) || '');
+    if (!message || message.hiddenInV21 === true || message.type === 'recalled' ||
+        message.deleted || message.recalled) return '';
+    var visible = visibleSegmentText(message);
+    if (visible !== null) return visible;
+    return String((message.text || message.content) || '');
   }
 
   function isSentMessage(message) {
@@ -632,6 +724,10 @@
     isChatHistoryStorageKey: isChatHistoryStorageKey,
     recallMessage: recallMessage,
     recallNotice: recallNotice,
+    hiddenSegmentSet: hiddenSegmentSet,
+    visibleSegmentText: visibleSegmentText,
+    projectVisibleMessage: projectVisibleMessage,
+    isQuoteWithdrawn: isQuoteWithdrawn,
     getMessageText: getMessageText,
     isSentMessage: isSentMessage,
     isSearchableMessage: isSearchableMessage
