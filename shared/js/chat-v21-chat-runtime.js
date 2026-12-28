@@ -1249,7 +1249,15 @@
   // wherever a history list is available to resolve the source message.
   function quoteWithdrawn(quote, byMid) {
     if (!quote || !byMid) return false;
-    var source = byMid.get(String(quote.mid));
+    // A damaged quote may carry only bubbleId (no mid); resolve its source
+    // from the bubbleId prefix instead of treating it as source-less.
+    var sourceMid = quote.mid != null && String(quote.mid) !== '' ? String(quote.mid) : '';
+    if (!sourceMid && quote.bubbleId != null) {
+      var bubbleRaw = String(quote.bubbleId);
+      var bubbleHash = bubbleRaw.lastIndexOf('#');
+      sourceMid = bubbleHash > 0 ? bubbleRaw.slice(0, bubbleHash) : bubbleRaw;
+    }
+    var source = sourceMid ? byMid.get(sourceMid) : null;
     if (!source) return false;
     if (source.hiddenInV21 === true || source.type === 'recalled' || source.deleted || source.recalled) return true;
     var hidden = hiddenSegmentSet(source);
@@ -1261,7 +1269,29 @@
     var hash = rawBubble.lastIndexOf('#');
     if (!(hash > 0 && /^\d+$/.test(rawBubble.slice(hash + 1)))) return true;
     if (rawBubble.slice(0, hash) !== String(source.mid == null ? '' : source.mid)) return true;
-    return hidden.has(parseInt(rawBubble.slice(hash + 1), 10));
+    var index = parseInt(rawBubble.slice(hash + 1), 10);
+    // Non-canonical (#01) or out-of-range (#99) ids cannot be verified
+    // against the visible bubbles: fail closed (policy mirror).
+    if (rawBubble.slice(hash + 1) !== String(index)) return true;
+    var policy = global.ChatMessagePolicy;
+    var count;
+    if (policy && typeof policy.getMessageBubbles === 'function') {
+      try {
+        var group = policy.getMessageBubbles(source);
+        count = group && Array.isArray(group.bubbles) ? group.bubbles.length : 0;
+      } catch (_) { return true; }
+    } else {
+      var rawText = String(source.text || source.content || '')
+        .replace(/<(?:think|reasoning|analysis)\b[^>]*>[\s\S]*?(?:<\/(?:think|reasoning|analysis)\s*>|$)/gi, '')
+        .replace(/<narratage>[\s\S]*?<\/narratage>/gi, '');
+      count = source.naturalBubble === true
+        ? (rawText.trim() ? 1 : 0)
+        : rawText.split(/\n\n+/).filter(function (segment) {
+            return segment.replace(/\[中译[:：][^\]]{1,800}\]/g, '').trim();
+          }).length;
+    }
+    if (index >= count) return true;
+    return hidden.has(index);
   }
   function byMidOf(list) {
     var map = new Map();

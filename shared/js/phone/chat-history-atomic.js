@@ -426,7 +426,13 @@
                 var seen = Object.create(null);
                 for (var i = 0; i < messages.length; i++) {
                     var item = messages[i];
-                    if (item.quote && item.quote.text && recalled.has(String(item.quote.mid))) {
+                    // A damaged quote may carry only bubbleId (no mid);
+                    // resolve the recalled source from its prefix too.
+                    var quoteMid = item.quote && item.quote.mid != null && String(item.quote.mid) !== ''
+                        ? String(item.quote.mid)
+                        : (item.quote && item.quote.bubbleId != null
+                            ? String(item.quote.bubbleId).replace(/#\d+$/, '') : '');
+                    if (item.quote && item.quote.text && recalled.has(quoteMid)) {
                         return fail('STALE_CONTEXT');
                     }
                     if (item.mid == null || String(item.mid) === '') {

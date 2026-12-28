@@ -329,3 +329,213 @@ test('runtime forward + favorites carry only visible segments', async () => {
     assert.equal(key in appended[0], false, key);
   }
 });
+
+test('quote with only bubbleId resolves source; out-of-range segment suppresses', () => {
+  const { ChatMessagePolicy: P, ChatContextPolicy: C } = load();
+  assert.equal(P.isQuoteWithdrawn({ bubbleId: 'm1#99' }, legacy), true, 'out-of-range');
+  assert.equal(P.isQuoteWithdrawn({ bubbleId: 'm1#00' }, legacy), true, 'non-canonical');
+  assert.equal(P.isQuoteWithdrawn({ bubbleId: 'm1#2' }, legacy), false, 'visible segment kept');
+  const quoting = (bubbleId) => ({
+    ...tail, quote: { bubbleId, text: `${SECRET}不要外传。`, authorName: 'TA' }
+  });
+  for (const bubbleId of ['m1#1', 'm1#99', 'm1']) {
+    const out = JSON.stringify(C.mapHistoryToApiMessages([user, legacy, quoting(bubbleId)], null, {}));
+    assert.equal(out.includes(SECRET), false, 'no-mid quote ' + bubbleId);
+  }
+  const kept = JSON.stringify(C.mapHistoryToApiMessages(
+    [user, legacy, { ...tail, quote: { bubbleId: 'm1#2', text: '可见第三段继续旅行。' } }], null, {}));
+  assert.equal(kept.includes('引用回复上下文'), true, 'no-mid visible quote kept');
+  // Same without the policy loaded (local mirror).
+  const sb = load({ policy: false });
+  for (const bubbleId of ['m1#1', 'm1#99', 'm1#00']) {
+    const out = JSON.stringify(sb.ChatContextPolicy.mapHistoryToApiMessages(
+      [user, legacy, quoting(bubbleId)], null, {}));
+    assert.equal(out.includes(SECRET), false, 'no-policy no-mid quote ' + bubbleId);
+  }
+});
+
+function sliceSource(source, from, to) {
+  const a = source.indexOf(from);
+  const b = source.indexOf(to, a);
+  assert.ok(a >= 0 && b > a, from);
+  return source.slice(a, b);
+}
+
+test('settings image-generation context projects hidden segments, fail closed without policy', () => {
+  const { ChatMessagePolicy: P } = load();
+  const wholeHidden = { ...legacy, mid: 'm8', text: '整条隐藏生图秘密', hiddenInV21: true, hiddenSegments: undefined };
+  const history = [user, legacy, wholeHidden];
+  const code = sliceSource(read('settings/js/image-generation.js'),
+    '    function visibleContextText(', '    function clearObjectUrls(');
+  const run = (policy) => {
+    const sandbox = {
+      console,
+      window: policy ? { ChatMessagePolicy: P } : {},
+      storage: { getChatHistory: () => history },
+      currentRole: () => ({ name: '角色' })
+    };
+    sandbox.globalThis = sandbox;
+    runInNewContext(code + '\nglobalThis.__ctx = conversationContext;', sandbox);
+    return sandbox.__ctx('r1');
+  };
+  const withPolicy = run(true);
+  assert.equal(withPolicy.includes(SECRET), false);
+  assert.equal(withPolicy.includes('整条隐藏生图秘密'), false);
+  assert.equal(withPolicy.includes('可见第一段'), true);
+  const noPolicy = run(false);
+  assert.equal(noPolicy.includes(SECRET), false);
+  assert.equal(noPolicy.includes('可见第一段'), false, 'marked message withheld without policy');
+  assert.equal(noPolicy.includes('聊聊旅行计划'), true);
+  // The dedicated page loads the policy so visible segments survive.
+  const page = read('settings/image-generation.html');
+  assert.ok(page.indexOf('chat-message-policy.js') >= 0 &&
+    page.indexOf('chat-message-policy.js') < page.indexOf('js/image-generation.js'));
+});
+
+test('r3 role image context projects hidden segments, fail closed without policy', () => {
+  const { ChatMessagePolicy: P } = load();
+  const wholeHidden = { ...legacy, mid: 'm8', text: '整条隐藏生图秘密', deleted: true, hiddenSegments: undefined };
+  const malformed = { ...legacy, mid: 'm7', hiddenSegments: ['1'] };
+  const history = [user, legacy, malformed, wholeHidden];
+  const source = read('settings/js/r3-subpages.js');
+  const code = sliceSource(source, '  function visibleContextText(', '  function loadRoleCharacters(');
+  const run = (policy) => {
+    const sandbox = {
+      console,
+      window: {
+        ...(policy ? { ChatMessagePolicy: P } : {}),
+        PhoneStorage: { getChatHistory: () => history }
+      }
+    };
+    sandbox.globalThis = sandbox;
+    runInNewContext(code + '\nglobalThis.__ctx = roleConversationContext;', sandbox);
+    return sandbox.__ctx('r1');
+  };
+  const withPolicy = run(true);
+  assert.equal(withPolicy.includes(SECRET), false);
+  assert.equal(withPolicy.includes('整条隐藏生图秘密'), false);
+  assert.equal(withPolicy.includes('可见第一段'), true);
+  const noPolicy = run(false);
+  assert.equal(noPolicy.includes(SECRET), false);
+  assert.equal(noPolicy.includes('可见第一段'), false, 'marked message withheld without policy');
+  // Policy is lazy-loaded with the image modules before generation.
+  assert.match(source, /IMAGE_MODULES = \[[\s\S]*?chat-message-policy\.js[\s\S]*?image-generation\.js/);
+});
+
+test('bridge preview and r21 fallback project hidden segments, fail closed without policy', () => {
+  const { ChatMessagePolicy: P } = load();
+  const wholeHidden = { ...legacy, mid: 'm8', time: Date.now() + 1000, text: '整条隐藏预览秘密', hiddenInV21: true, hiddenSegments: undefined };
+  const newest = { ...legacy, time: Date.now() };
+  const history = [user, newest, wholeHidden];
+  const code = sliceSource(read('shared/js/chat-v21-bridge.js'),
+    '  function text(value) {', '  function hiddenIds(');
+  const run = (policy) => {
+    const sandbox = {
+      console,
+      window: policy ? { ChatMessagePolicy: P } : {},
+      readArrayTail: () => ({ items: history, complete: true }),
+      readJSON: () => history,
+      localStorage: { getItem: () => JSON.stringify(history) }
+    };
+    sandbox.globalThis = sandbox;
+    runInNewContext(code +
+      '\nglobalThis.__scan = scanLastMessage; globalThis.__hist = historyForR21;', sandbox);
+    return sandbox;
+  };
+  const withPolicy = run(true);
+  const preview = withPolicy.__scan(history);
+  assert.equal(preview.text.includes(SECRET), false);
+  assert.equal(preview.text.includes('整条隐藏预览秘密'), false, 'whole-hidden skipped');
+  assert.equal(preview.text.includes('可见第一段'), true);
+  const rows = withPolicy.__hist('r1', '角色', 'role');
+  assert.equal(JSON.stringify(rows).includes(SECRET), false);
+  assert.equal(JSON.stringify(rows).includes('整条隐藏预览秘密'), false);
+  assert.equal(JSON.stringify(rows).includes('可见第一段'), true);
+
+  const noPolicy = run(false);
+  const preview2 = noPolicy.__scan(history);
+  assert.equal(preview2.text, '聊聊旅行计划', 'marked preview withheld, scan continues earlier');
+  const rows2 = noPolicy.__hist('r1', '角色', 'role');
+  assert.equal(JSON.stringify(rows2).includes(SECRET), false);
+  assert.equal(JSON.stringify(rows2).includes('可见第一段'), false);
+  assert.equal(JSON.stringify(rows2).includes('聊聊旅行计划'), true);
+});
+
+test('chat-extras copy/forward last use visible projection', async () => {
+  const { ChatMessagePolicy: P } = load();
+  const code = sliceSource(read('chat/chat/js/chat-extras.js'),
+    '  function coreCopyLast() {', '  // 给现有加号面板补充入口');
+  const run = (history, policy = true) => {
+    const copied = [];
+    const forwarded = [];
+    let buttons = [];
+    const sandbox = {
+      console,
+      loadMessages: () => history,
+      showToast() {},
+      navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
+      window: { ...(policy ? { ChatMessagePolicy: P } : {}), prompt() {} },
+      getForwardTargets: () => [{ id: 'r2', name: '目标' }],
+      forwardMessage: async (resolved, targetId) => { forwarded.push({ resolved, targetId }); },
+      openModal: (title, html) => {
+        buttons = [...html.matchAll(/data-forward="([0-9]+)"/g)]
+          .map(m => ({ dataset: { forward: m[1] }, disabled: false }));
+      },
+      modalBody: { querySelectorAll: () => buttons },
+      closeModal() {},
+      escapeHtml: (t) => String(t),
+      document: { getElementById: () => ({}) }
+    };
+    sandbox.globalThis = sandbox;
+    runInNewContext(code +
+      '\nglobalThis.__copy = coreCopyLast; globalThis.__forward = coreForward;', sandbox);
+    return { sandbox, copied, forwarded, buttons: () => buttons };
+  };
+
+  const rich = { ...legacy, desc: SECRET, quote: { mid: 'm9', text: SECRET } };
+  const a = run([user, rich]);
+  a.sandbox.__copy();
+  await Promise.resolve();
+  assert.equal(a.copied.length, 1);
+  assert.equal(a.copied[0].includes(SECRET), false);
+  assert.equal(a.copied[0].includes('可见第一段'), true);
+  a.sandbox.__forward();
+  await a.buttons()[0].onclick();
+  assert.equal(a.forwarded.length, 1);
+  assert.equal(JSON.stringify(a.forwarded[0].resolved).includes(SECRET), false);
+  assert.equal(a.forwarded[0].resolved.text.includes('可见第一段'), true);
+
+  // Whole-hidden last message: copy falls back to the last visible one.
+  const wholeHidden = { ...legacy, mid: 'm8', hiddenInV21: true, hiddenSegments: undefined };
+  const b = run([user, wholeHidden]);
+  b.sandbox.__copy();
+  await Promise.resolve();
+  assert.deepEqual(b.copied, ['聊聊旅行计划']);
+
+  // Without the policy a marked message is withheld, never copied raw.
+  const c = run([user, rich], false);
+  c.sandbox.__copy();
+  await Promise.resolve();
+  assert.deepEqual(c.copied, ['聊聊旅行计划']);
+});
+
+test('chat-detail /photo context projects hidden segments, fail closed without policy', () => {
+  const { ChatMessagePolicy: P } = load();
+  const wholeHidden = { ...legacy, mid: 'm8', text: '整条隐藏生图秘密', hiddenInV21: true, hiddenSegments: undefined };
+  const history = [user, legacy, wholeHidden];
+  const code = sliceSource(read('chat/chat/chat-detail.html'),
+    '        function photoConversationContext(', '        // /photo 为用户显式触发');
+  const run = (policy) => {
+    const sandbox = { console, window: policy ? { ChatMessagePolicy: P } : {} };
+    sandbox.globalThis = sandbox;
+    runInNewContext(code + '\nglobalThis.__ctx = photoConversationContext;', sandbox);
+    return sandbox.__ctx(history, '角色');
+  };
+  const withPolicy = run(true);
+  assert.equal(withPolicy.includes(SECRET), false);
+  assert.equal(withPolicy.includes('整条隐藏生图秘密'), false);
+  assert.equal(withPolicy.includes('可见第一段'), true);
+  const noPolicy = run(false);
+  assert.equal(noPolicy.includes(SECRET), false);
+  assert.equal(noPolicy.includes('可见第一段'), false, 'marked message withheld without policy');
+});

@@ -1414,13 +1414,14 @@
     };
   }
   function coreCopyLast() {
-    var list=loadMessages()||[], last=list[list.length-1]; if(!last){if(typeof showToast==='function')showToast('没有可复制的消息');return;}
-    var text=String(last.text||last.message||last.content||last.description||'');
+    var list=loadMessages()||[], picked=lastVisibleMessage(list); if(!picked){if(typeof showToast==='function')showToast('没有可复制的消息');return;}
+    var text=picked.text;
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){showToast&&showToast('已复制消息文本');}).catch(function(){window.prompt('复制消息文本',text);});}
     else window.prompt('复制消息文本',text);
   }
   function coreForward() {
-    var list = loadMessages() || [], last = list[list.length - 1];
+    var list = loadMessages() || [], picked = lastVisibleMessage(list);
+    var last = picked && picked.message;
     if (!last) { if (typeof showToast === 'function') showToast('没有可转发的消息'); return; }
     // Keep the same financial-message restriction as the existing long-press forward sheet.
     if (last.type === 'redpacket' || last.type === 'transfer') {
@@ -1433,7 +1434,7 @@
       if (typeof showToast === 'function') showToast('转发功能暂不可用');
       return;
     }
-    var text = String(last.text || last.message || last.content || last.description || '[特殊消息]');
+    var text = picked.text || '[特殊消息]';
     var targets = getForwardTargets();
     if (!Array.isArray(targets)) targets = [];
     var html = '<div class="x-core-list">';
@@ -1465,6 +1466,36 @@
         }).catch(function () { window.prompt('复制消息文本', text); });
       } else window.prompt('复制消息文本', text);
     };
+  }
+  // Copy/forward-last must match the visible projection, not the stored
+  // original: whole-message hides are skipped, hiddenSegments project
+  // through ChatMessagePolicy (the projected clone also strips nested
+  // carriers like desc/card/quote), and a marked message without the
+  // policy is withheld rather than copied raw. Scanning stops at the
+  // first non-withdrawn message even when its text is empty (media).
+  function lastVisibleMessage(list) {
+    for (var i = list.length - 1; i >= 0; i--) {
+      var message = list[i];
+      if (!message || typeof message !== 'object') continue;
+      if (message.hiddenInV21 === true || message.hidden || message.deleted ||
+          message.recalled || message.type === 'recalled') continue;
+      var mark = message.hiddenSegments;
+      if (mark == null || mark === false || mark === 0 || mark === '' ||
+          (Array.isArray(mark) && !mark.length)) {
+        return {
+          message: message,
+          text: String(message.text || message.message || message.content || message.description || '')
+        };
+      }
+      var policy = typeof window !== 'undefined' ? window.ChatMessagePolicy : null;
+      if (!policy || typeof policy.visibleSegmentText !== 'function') continue;
+      var visible = policy.visibleSegmentText(message);
+      if (visible === null || !visible.trim()) continue;
+      var projected = typeof policy.projectVisibleMessage === 'function'
+        ? policy.projectVisibleMessage(message) : Object.assign({}, message, { text: visible });
+      return { message: projected, text: visible };
+    }
+    return null;
   }
   // 给现有加号面板补充入口；不重复创建已有按钮
   function addPlusEntry(feat,label) {

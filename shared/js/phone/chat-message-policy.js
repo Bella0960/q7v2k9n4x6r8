@@ -470,6 +470,15 @@
     if (!(hash > 0 && /^\d+$/.test(rawBubble.slice(hash + 1)))) return true;
     var info = parseBubbleId(rawBubble);
     if (String(info.mid) !== String(sourceMessage.mid == null ? '' : sourceMessage.mid)) return true;
+    // A non-canonical (#01) or out-of-range (#99) segment id cannot be
+    // verified against the visible bubbles; when the source has withdrawn
+    // segments the snapshot may be a relabelled hidden segment, so fail
+    // closed instead of trusting the index.
+    if (rawBubble.slice(hash + 1) !== String(info.index)) return true;
+    var group;
+    try { group = getMessageBubbles(sourceMessage); } catch (_) { return true; }
+    var count = group && Array.isArray(group.bubbles) ? group.bubbles.length : 0;
+    if (info.index >= count) return true;
     return hidden.has(info.index);
   }
 
@@ -670,8 +679,13 @@
       if (i === index) return {
         mid: target.mid, time: target.time, role: 'system', type: 'recalled', recallBy: author
       };
+      // A damaged quote may carry only bubbleId (no mid); match its prefix.
+      var quoteMid = message && message.quote && message.quote.mid != null &&
+          String(message.quote.mid) !== '' ? String(message.quote.mid)
+        : (message && message.quote && message.quote.bubbleId != null
+            ? String(message.quote.bubbleId).replace(/#\d+$/, '') : '');
       if (message && message.quote && target.mid != null &&
-          String(message.quote.mid) === String(target.mid)) {
+          quoteMid === String(target.mid)) {
         return Object.assign({}, message, { quote: { mid: target.mid, recalled: true } });
       }
       return message;

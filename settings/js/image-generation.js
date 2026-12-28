@@ -112,6 +112,23 @@
         }
     }
 
+    // Withdrawn content must not enter the external scene-generation
+    // prompt: whole-message hides are skipped and hiddenSegments are
+    // projected through ChatMessagePolicy. Without the policy a marked
+    // message is withheld (fail closed), never sent raw.
+    function visibleContextText(message) {
+        if (message.hiddenInV21 === true || message.hidden || message.deleted ||
+            message.recalled || message.type === 'recalled') return '';
+        var raw = String(message.text != null ? message.text : (message.content || ''));
+        var mark = message.hiddenSegments;
+        if (mark == null || mark === false || mark === 0 || mark === '' ||
+            (Array.isArray(mark) && !mark.length)) return raw;
+        var policy = window.ChatMessagePolicy;
+        if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+        var visible = policy.visibleSegmentText(message);
+        return visible === null ? '' : visible;
+    }
+
     function conversationContext(characterId) {
         var history = [];
         try {
@@ -119,17 +136,20 @@
                 ? storage.getChatHistory(characterId) : [];
         } catch (error) { history = []; }
         if (!Array.isArray(history)) history = [];
-        return history.slice(-14).map(function (message) {
-            if (!message || typeof message !== 'object') return '';
+        var lines = [];
+        for (var i = history.length - 1; i >= 0 && lines.length < 14; i--) {
+            var message = history[i];
+            if (!message || typeof message !== 'object') continue;
             var type = String(message.type || '');
             if (type === 'image' || type === 'virtual-image' || type === 'sticker' || type === 'voice' ||
-                type === 'call' || type === 'transfer' || type === 'redpacket') return '';
-            var text = String(message.text != null ? message.text : (message.content || '')).trim();
-            if (!text) return '';
+                type === 'call' || type === 'transfer' || type === 'redpacket') continue;
+            var text = visibleContextText(message).trim();
+            if (!text) continue;
             var speaker = message.role === 'sent' || message.role === 'user' ? 'User' :
-                (message.name || currentRole().name || 'Character');
-            return speaker + ': ' + text.slice(0, 900);
-        }).filter(Boolean).join('\n').slice(-6500);
+                (message.name || (currentRole() || {}).name || 'Character');
+            lines.push(speaker + ': ' + text.slice(0, 900));
+        }
+        return lines.reverse().join('\n').slice(-6500);
     }
 
     function clearObjectUrls() {

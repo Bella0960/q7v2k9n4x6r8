@@ -65,7 +65,25 @@
     const hash = bubble.lastIndexOf('#');
     if (!(hash > 0 && /^\d+$/.test(bubble.slice(hash + 1)))) return true;
     if (bubble.slice(0, hash) !== String(source.mid ?? '')) return true;
-    return hidden.has(parseInt(bubble.slice(hash + 1), 10));
+    const index = parseInt(bubble.slice(hash + 1), 10);
+    // Non-canonical (#01) or out-of-range (#99) ids fail closed (policy mirror).
+    if (bubble.slice(hash + 1) !== String(index)) return true;
+    const rawText = String(source.text || source.content || '')
+      .replace(/<(?:think|reasoning|analysis)\b[^>]*>[\s\S]*?(?:<\/(?:think|reasoning|analysis)\s*>|$)/gi, '')
+      .replace(/<narratage>[\s\S]*?<\/narratage>/gi, '');
+    const count = source.naturalBubble === true
+      ? (rawText.trim() ? 1 : 0)
+      : rawText.split(/\n\n+/).filter(s => s.replace(/\[中译[:：][^\]]{1,800}\]/g, '').trim()).length;
+    if (index >= count) return true;
+    return hidden.has(index);
+  };
+  // A damaged quote may carry only bubbleId (no mid); resolve from its prefix.
+  const quoteSourceMid = quote => {
+    if (!quote || typeof quote !== 'object') return '';
+    if (quote.mid != null && String(quote.mid) !== '') return String(quote.mid);
+    const bubble = quote.bubbleId == null ? '' : String(quote.bubbleId);
+    const hash = bubble.lastIndexOf('#');
+    return hash > 0 ? bubble.slice(0, hash) : bubble;
   };
   function history(id) {
     role(id);
@@ -90,7 +108,7 @@
         }
         // A quote snapshot predating a segment hide still holds the
         // withdrawn text; strip it when the source resolves in this list.
-        if (out.quote && quoteWithdrawn(out.quote, byMid.get(String(out.quote.mid)))) {
+        if (out.quote && quoteWithdrawn(out.quote, byMid.get(quoteSourceMid(out.quote)))) {
           out = {...out};
           delete out.quote;
         }

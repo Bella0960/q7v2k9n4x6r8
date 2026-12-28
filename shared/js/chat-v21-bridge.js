@@ -299,6 +299,26 @@
     return (date.getMonth() + 1) + '.' + date.getDate();
   }
 
+  // Withdrawn content must not surface in list previews or the r21
+  // initial window: whole-message hides are skipped and hiddenSegments
+  // are projected through ChatMessagePolicy. Pages without the policy
+  // (home) fail closed: a marked message yields no visible text and the
+  // preview scan continues to earlier messages, never the raw original.
+  function isWholeHidden(message) {
+    return !!(message && (message.hiddenInV21 === true || message.hidden ||
+      message.deleted || message.recalled || message.type === 'recalled'));
+  }
+
+  function visibleBridgeText(message, raw) {
+    var mark = message && message.hiddenSegments;
+    if (mark == null || mark === false || mark === 0 || mark === '' ||
+        (Array.isArray(mark) && !mark.length)) return raw;
+    var policy = window.ChatMessagePolicy;
+    if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+    var visible = policy.visibleSegmentText(message);
+    return visible === null ? '' : visible;
+  }
+
   function lastHistoryMessage(id) {
     if (!id) return null;
     // Preview only needs the newest displayable message; parse the tail and
@@ -320,9 +340,10 @@
     for (var i = list.length - 1; i >= 0; i -= 1) {
       var message = list[i];
       if (!message || message.type === 'date' || message.type === 'system' || message.mode === 'date') continue;
+      if (isWholeHidden(message)) continue;
       var content = message.type === 'call' && message.call
         ? (message.call.type === 'video' ? '[视频通话]' : '[语音通话]')
-        : text(message.content || message.text || message.message);
+        : text(visibleBridgeText(message, message.content || message.text || message.message));
       if (content) {
         return {
           text: content.replace(/\s+/g, ' ').trim(),
@@ -346,19 +367,32 @@
     if (!Array.isArray(list)) return [];
     return list.slice(-28).map(function (message) {
       if (!message || typeof message !== 'object' || message.mode === 'date') return null;
+      if (isWholeHidden(message)) return null;
       if (message.type === 'date') {
-        return { type: 'date', text: text(message.text || message.content) };
+        return { type: 'date', text: text(visibleBridgeText(message, message.text || message.content)) };
       }
       if (message.type === 'system' || message.role === 'system') {
-        return { type: 'sys', text: text(message.text || message.content) };
+        var sysText = text(visibleBridgeText(message, message.text || message.content));
+        var sysMark = message.hiddenSegments;
+        if (!sysText && sysMark != null && sysMark !== false && sysMark !== 0 && sysMark !== '' &&
+            !(Array.isArray(sysMark) && !sysMark.length)) return null;
+        return { type: 'sys', text: sysText };
       }
       var role = String(message.role || message.sender || message.from || '').toLowerCase();
       var fromMe = message.from === 'me' || role === 'user' || role === 'me' || message.isSelf === true;
       var result = {
         from: fromMe ? 'me' : 'them',
-        text: text(message.content || message.text || message.message)
+        text: text(visibleBridgeText(message, message.content || message.text || message.message))
       };
-      if (!result.text) result.text = '[ 非文本消息 ]';
+      if (!result.text) {
+        // A segment-marked message with no visible text (all withdrawn,
+        // malformed mark, or no policy on this page) is withheld, not
+        // rendered as a placeholder carrying the row.
+        var mark = message.hiddenSegments;
+        if (mark != null && mark !== false && mark !== 0 && mark !== '' &&
+            !(Array.isArray(mark) && !mark.length)) return null;
+        result.text = '[ 非文本消息 ]';
+      }
       var time = timeOf(message.timestamp || message.time || message.createdAt || message.date);
       if (time) result.meta = time;
       return result;

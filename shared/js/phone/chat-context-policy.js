@@ -41,7 +41,33 @@
     var hash = rawBubble.lastIndexOf('#');
     if (!(hash > 0 && /^\d+$/.test(rawBubble.slice(hash + 1)))) return true;
     if (rawBubble.slice(0, hash) !== String(source.mid == null ? '' : source.mid)) return true;
-    return hidden.has(parseInt(rawBubble.slice(hash + 1), 10));
+    var index = parseInt(rawBubble.slice(hash + 1), 10);
+    // Non-canonical (#01) or out-of-range (#99) ids cannot be verified
+    // against the visible bubbles: fail closed (policy mirror).
+    if (rawBubble.slice(hash + 1) !== String(index)) return true;
+    if (index >= segmentCount(source)) return true;
+    return hidden.has(index);
+  }
+  // Bubble count without the policy: legacy blank-line segments minus
+  // reasoning/narration/translation-only parts, matching the policy parse
+  // closely enough that an unverifiable index suppresses, never leaks.
+  function segmentCount(source) {
+    var raw = String((source && (source.text || source.content)) || '')
+      .replace(/<(?:think|reasoning|analysis)\b[^>]*>[\s\S]*?(?:<\/(?:think|reasoning|analysis)\s*>|$)/gi, '')
+      .replace(/<narratage>[\s\S]*?<\/narratage>/gi, '');
+    if (source && source.naturalBubble === true) return raw.trim() ? 1 : 0;
+    return raw.split(/\n\n+/).filter(function (segment) {
+      return segment.replace(/\[中译[:：][^\]]{1,800}\]/g, '').trim();
+    }).length;
+  }
+  // A damaged quote may carry only bubbleId (no mid); resolve its source
+  // from the bubbleId prefix instead of treating it as source-less.
+  function quoteSourceMid(quote) {
+    if (!quote || typeof quote !== 'object') return '';
+    if (quote.mid != null && String(quote.mid) !== '') return String(quote.mid);
+    var rawBubble = quote.bubbleId == null ? '' : String(quote.bubbleId);
+    var hash = rawBubble.lastIndexOf('#');
+    return hash > 0 ? rawBubble.slice(0, hash) : rawBubble;
   }
   function quoteWithdrawn(quote, source) {
     var policy = global.ChatMessagePolicy;
@@ -162,9 +188,10 @@
       var content = cleanReasoning(visibleRawText(m, m.text || m.content || '')).trim();
       if (!content) return; // Pure display cards (location/call etc.) do not enter model context.
       // Keep a reply's source message in context so the character knows exactly what is being answered.
-      var quoteSource = m.quote && typeof m.quote === 'object' ? byMid.get(String(m.quote.mid)) : null;
+      var quoteMid = quoteSourceMid(m.quote);
+      var quoteSource = quoteMid ? byMid.get(quoteMid) : null;
       var withdrawn = !!(quoteSource && quoteWithdrawn(m.quote, quoteSource));
-      if (m.quote && typeof m.quote === 'object' && m.quote.text && !recalled.has(String(m.quote.mid)) && !withdrawn) {
+      if (m.quote && typeof m.quote === 'object' && m.quote.text && !recalled.has(quoteMid) && !withdrawn) {
         var quoteText = String(m.quote.text).trim().slice(0, 500);
         var quoteAuthor = String(m.quote.authorName || '').trim();
         if (quoteText) {

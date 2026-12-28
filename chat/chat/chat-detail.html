@@ -3577,6 +3577,40 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             return false;
         }
 
+        // Withdrawn content must not enter the external scene-generation
+        // prompt: whole-message hides are skipped and hiddenSegments are
+        // projected through ChatMessagePolicy; without it a marked message
+        // is withheld (fail closed), never sent raw.
+        function photoConversationContext(prior, characterName) {
+            var lines = [];
+            var list = Array.isArray(prior) ? prior : [];
+            for (var i = list.length - 1; i >= 0 && lines.length < 14; i--) {
+                var message = list[i];
+                if (!message || typeof message !== 'object') continue;
+                var type = String(message.type || '');
+                if (type === 'image' || type === 'virtual-image' || type === 'sticker' || type === 'voice' ||
+                    type === 'call' || type === 'transfer' || type === 'redpacket') continue;
+                if (message.hiddenInV21 === true || message.hidden || message.deleted ||
+                    message.recalled || type === 'recalled') continue;
+                var body = String(message.text != null ? message.text : (message.content || ''));
+                var mark = message.hiddenSegments;
+                if (mark != null && mark !== false && mark !== 0 && mark !== '' &&
+                    !(Array.isArray(mark) && !mark.length)) {
+                    var policy = window.ChatMessagePolicy;
+                    if (!policy || typeof policy.visibleSegmentText !== 'function') continue;
+                    var visible = policy.visibleSegmentText(message);
+                    if (visible === null) continue;
+                    body = visible;
+                }
+                body = body.trim();
+                if (!body) continue;
+                var speaker = message.role === 'sent' || message.role === 'user' ? 'User' :
+                    (message.name || characterName || 'Character');
+                lines.push(speaker + ': ' + body.slice(0, 900));
+            }
+            return lines.reverse().join('\n').slice(-6500);
+        }
+
         // /photo 为用户显式触发，不自动判断意图、不随机生成；仅支持单人角色聊天。
         var _chatImageGenerationRunning = false;
         async function generateRoleImageFromChat(sceneHint) {
@@ -3594,16 +3628,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
             var input = document.getElementById('chat-input');
             var prior = loadMessages();
-            var context = prior.slice(-14).map(function (message) {
-                if (!message || typeof message !== 'object') return '';
-                var type = String(message.type || '');
-                if (type === 'image' || type === 'virtual-image' || type === 'sticker' || type === 'voice') return '';
-                var body = String(message.text != null ? message.text : (message.content || '')).trim();
-                if (!body) return '';
-                var speaker = message.role === 'sent' || message.role === 'user' ? 'User' :
-                    (message.name || currentCharacter.name || 'Character');
-                return speaker + ': ' + body.slice(0, 900);
-            }).filter(Boolean).join('\n').slice(-6500);
+            var context = photoConversationContext(prior, currentCharacter && currentCharacter.name);
             var pending = {
                 role: 'assistant',
                 type: 'image-pending',

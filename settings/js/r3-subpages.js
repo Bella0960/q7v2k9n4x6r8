@@ -13,6 +13,7 @@
     '../shared/js/phone/phone_api.js',
     '../shared/js/phone/storage/repository.js',
     '../shared/js/phone/storage/media-repository.js?v=20261107v2',
+    '../shared/js/phone/chat-message-policy.js',
     '../shared/js/phone/image-generation.js?v=20261106v1'
   ];
   const BEAUTY_MODULES = ['../shared/js/chat-beauty.js', '../shared/js/chat-bubble-optin.js'];
@@ -111,6 +112,23 @@
     return roleState.characters.find(item => String(item.id) === String(roleState.selectedId)) || null;
   }
 
+  // Withdrawn content must not enter the external scene-generation
+  // prompt: whole-message hides are skipped and hiddenSegments are
+  // projected through ChatMessagePolicy (loaded via IMAGE_MODULES).
+  // Without the policy a marked message is withheld, never sent raw.
+  function visibleContextText(message) {
+    if (message.hiddenInV21 === true || message.hidden || message.deleted ||
+        message.recalled || message.type === 'recalled') return '';
+    const raw = String(message.text != null ? message.text : (message.content || ''));
+    const mark = message.hiddenSegments;
+    if (mark == null || mark === false || mark === 0 || mark === '' ||
+        (Array.isArray(mark) && !mark.length)) return raw;
+    const policy = window.ChatMessagePolicy;
+    if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+    const visible = policy.visibleSegmentText(message);
+    return visible === null ? '' : visible;
+  }
+
   function roleConversationContext(characterId) {
     let history = [];
     try {
@@ -121,15 +139,18 @@
       history = [];
     }
     if (!Array.isArray(history)) history = [];
-    return history.slice(-14).map(message => {
-      if (!message || typeof message !== 'object') return '';
+    const lines = [];
+    for (let i = history.length - 1; i >= 0 && lines.length < 14; i--) {
+      const message = history[i];
+      if (!message || typeof message !== 'object') continue;
       const type = String(message.type || '');
-      if (['image', 'virtual-image', 'sticker', 'voice', 'call', 'transfer', 'redpacket'].includes(type)) return '';
-      const text = String(message.text != null ? message.text : (message.content || '')).trim();
-      if (!text) return '';
+      if (['image', 'virtual-image', 'sticker', 'voice', 'call', 'transfer', 'redpacket'].includes(type)) continue;
+      const text = visibleContextText(message).trim();
+      if (!text) continue;
       const speaker = message.role === 'sent' || message.role === 'user' ? 'User' : (message.name || 'Character');
-      return speaker + ': ' + text.slice(0, 900);
-    }).filter(Boolean).join('\n').slice(-6500);
+      lines.push(speaker + ': ' + text.slice(0, 900));
+    }
+    return lines.reverse().join('\n').slice(-6500);
   }
 
   function loadRoleCharacters() {
