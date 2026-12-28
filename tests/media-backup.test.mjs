@@ -304,7 +304,8 @@ function buildCtxFull(opts) {
         extractVar(backupSrc, 'EXCLUDE_KEYS'),
         extractVar(backupSrc, 'SECRET_KEYS'),
         extractVar(backupSrc, 'CORE_HINTS'),
-        extractVar(backupSrc, 'IDB_TARGETS')
+        extractVar(backupSrc, 'IDB_TARGETS'),
+        extractVar(backupSrc, 'NOT_BACKED_UP_DBS')
     ];
     const fnNames = [
         '$', 'toast', 'includeSecretsEnabled', 'snapshot',
@@ -316,6 +317,10 @@ function buildCtxFull(opts) {
         'currentAccountId', 'base64PayloadValid',
         'base64DecodedLength', 'uniqueStrings',
         'analyzeAssetIntegrity', 'analyzeFontIntegrity', 'analyzeBackupMedia',
+        'canonicalJson', 'sha256Hex', 'manifestChecksumCore', 'checksumSections',
+        'buildChecksums', 'checksumsWellFormed', 'verifyBackupChecksums',
+        'coverageFromScan', 'unknownCoverage', 'finalBackupComplete', 'hasExportableContent',
+        'neverBackupKey',
         'doExport'
     ];
     const fnSrcs = fnNames.map(n => extractFunction(backupSrc, n));

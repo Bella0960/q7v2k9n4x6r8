@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>存储命名空间诊断（只读）</title>
+<style>
+  body{margin:0;padding:24px 18px 48px;font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#1c1c1e;background:#f7f7f8}
+  main{max-width:640px;margin:0 auto}
+  h1{font-size:20px;font-weight:600;margin:0 0 6px}
+  .sub{color:#6e6e73;font-size:13px;margin:0 0 20px}
+  .card{background:#fff;border:1px solid #e5e5ea;border-radius:12px;padding:16px;margin-bottom:14px}
+  .verdict{font-size:17px;font-weight:600}
+  .warn{color:#b25000}.bad{color:#c0392b}.ok{color:#1e7d32}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td{padding:5px 0;border-bottom:1px solid #f0f0f2}
+  td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  button{appearance:none;border:1px solid #d1d1d6;background:#fff;border-radius:10px;padding:9px 16px;font-size:14px;margin-right:8px}
+  pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#f2f2f7;border-radius:10px;padding:12px;max-height:50vh;overflow:auto}
+  .note{color:#6e6e73;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>存储命名空间诊断</h1>
+  <p class="sub">只读扫描：不修改、不删除任何数据。报告只含本账号键名、条数与字节数，不含内容；他人账号（含 super_admin 视角下的全部带前缀键）仅计数、不报键名。</p>
+  <div class="card" id="summary">正在扫描…</div>
+  <div class="card">
+    <button id="rescan" type="button">重新扫描</button>
+    <button id="copy" type="button">复制报告 JSON</button>
+    <button id="download" type="button">下载报告</button>
+    <p class="note">判定说明：SINGLE_BLIND = 只有单代旧存量（键或 IndexedDB）且当前全部不可见（最危险）；DUAL_GENERATION = 新旧两代并存，旧代不可见；DOUBLE_ONLY = 只有当前代，自洽；UNSCOPED_ONLY = 本账号无带前缀数据；IDB_UNKNOWN = IndexedDB 枚举失败，无法确认有无单代库；FOREIGN_PRESENT = super_admin 视角下存在他人带前缀数据（仅计数）；ANOMALY = 异常嵌套或两账号前缀叠加，先查隔离事故。他人账号数据在共享设备上正常共存不算 ANOMALY；无前缀键另行计数，备份不收存。</p>
+  </div>
+  <div class="card"><pre id="report">…</pre></div>
+</main>
+<script src="../shared/js/mao-storage-diagnostic.js"></script>
+<script>
+(function () {
+  var last = null;
+  var VERDICT_CLASS = { SINGLE_BLIND: 'bad', ANOMALY: 'bad', DUAL_GENERATION: 'warn', IDB_UNKNOWN: 'warn', FOREIGN_PRESENT: 'warn', DOUBLE_ONLY: 'ok', UNSCOPED_ONLY: 'ok' };
+  // 全部用 textContent 构建：账号 ID、错误信息等外部字符串不进 innerHTML。
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = String(text);
+    return node;
+  }
+  function row(table, label, value) {
+    var tr = el('tr');
+    tr.appendChild(el('td', '', label));
+    tr.appendChild(el('td', '', value));
+    table.appendChild(tr);
+  }
+  function render(report) {
+    last = report;
+    var c = report.counts, d = report.idbCounts;
+    var summary = document.getElementById('summary');
+    summary.textContent = '';
+    summary.appendChild(el('div',
+      'verdict ' + (VERDICT_CLASS[report.verdict] || ''), report.verdict));
+    var table = el('table');
+    row(table, '账号', report.accountId + '（' + report.role + '）');
+    row(table, '物理键总数', report.totalPhysicalKeys);
+    row(table, '当前可见（双代）', c.double);
+    row(table, '不可见旧存量（单代键）', report.blindSingle);
+    row(table, '其中聊天记录', report.blindChatHistories);
+    row(table, '无前缀键（备份不收存）', c.unscoped);
+    row(table, '他人账号前缀键（仅计数）', c['other-account']);
+    row(table, '带前缀键（super_admin 仅计数）', c['foreign-prefixed']);
+    row(table, '异常嵌套键', c['over-nested']);
+    row(table, 'IndexedDB：双代 / 单代 / 无前缀',
+      report.idbEnumeration === 'unknown'
+        ? '枚举失败，未知'
+        : d.double + ' / ' + d.single + ' / ' + d.unscoped);
+    row(table, '两代冲突逻辑键', report.conflicts.length);
+    summary.appendChild(table);
+    document.getElementById('report').textContent = JSON.stringify(report, null, 2);
+  }
+  function scan() {
+    document.getElementById('summary').textContent = '正在扫描…';
+    window.MAOMAOStorageDiagnostic.scanCurrentPage().then(render, function (e) {
+      var summary = document.getElementById('summary');
+      summary.textContent = '';
+      summary.appendChild(el('div', 'verdict bad', '扫描失败'));
+      summary.appendChild(el('p', 'note',
+        '无法读取物理命名空间（' + String(e && e.message || e)
+        + '）。这不代表没有盲区，请换浏览器或用 DevTools 在未注入隔离的同源页面枚举。'));
+    });
+  }
+  document.getElementById('rescan').addEventListener('click', scan);
+  document.getElementById('copy').addEventListener('click', function () {
+    if (!last) return;
+    var text = JSON.stringify(last, null, 2);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text);
+  });
+  document.getElementById('download').addEventListener('click', function () {
+    if (!last) return;
+    var blob = new Blob([JSON.stringify(last, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'mao-storage-diagnostic.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+  });
+  scan();
+})();
+</script>
+</body>
+</html>

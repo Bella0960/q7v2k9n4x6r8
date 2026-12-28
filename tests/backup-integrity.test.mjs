@@ -314,7 +314,7 @@ function createLocalStorage(initial) {
 const EXTRACT_VARS = [
     'BACKUP_APP', 'BACKUP_SCHEMA', 'FONT_BLOB_MAX_BYTES', 'FONT_STORE_MAX_BYTES',
     'EXPORT_WARN_CHARS', 'EXCLUDE_KEYS', 'SECRET_KEYS', 'PRESERVE_ON_MISSING_KEYS',
-    'CORE_HINTS', 'IDB_TARGETS', 'RP_DB_NAME', 'RP_DB_VERSION', 'RP_STORE_NAME', 'RP_ROLE_PRE'
+    'CORE_HINTS', 'IDB_TARGETS', 'NOT_BACKED_UP_DBS', 'RP_DB_NAME', 'RP_DB_VERSION', 'RP_STORE_NAME', 'RP_ROLE_PRE'
 ];
 
 const EXTRACT_FUNCTIONS = [
@@ -327,8 +327,11 @@ const EXTRACT_FUNCTIONS = [
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
     'rpOpen', 'rpWriteSnapshot', 'rpReadSnapshot', 'rpDeleteRole',
     'prepareIndexedDBRestorePoint', 'restoreIndexedDBWithRollback',
-    'validateBackup', 'toast', 'doExport',
+    'validateBackup', 'isRescueOnlyBackup', 'toast', 'doExport',
+    'coverageFromScan', 'unknownCoverage', 'finalBackupComplete', 'hasExportableContent',
     'musicBackupBlobEncoded', 'backupMissingMusicImages', 'backupMissingMusicBytes',
+    'canonicalJson', 'sha256Hex', 'manifestChecksumCore', 'checksumSections',
+    'buildChecksums', 'checksumsWellFormed', 'verifyBackupChecksums',
     'handleImportFile'
 ];
 

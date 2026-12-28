@@ -122,7 +122,21 @@
                 { store: 'refs',   keyPath: 'assetId' },
                 { store: 'image_records', keyPath: 'id' }
             ]
+        },
+        // 番外故事存档与偏好（chat/chat/js/chat-fanwai.js）。此前未登记，
+        // 整机备份静默漏掉番外数据；记录为纯 JSON（keyPath id）。
+        {
+            db: 'maomao-fanwai-v1',
+            version: 1,
+            clearOnRestore: true,
+            stores: [{ store: 'episodes', keyPath: 'id' }]
         }
+    ];
+
+    // 明确不进备份的库：必须在 manifest 里可见，禁止静默遗漏。
+    var NOT_BACKED_UP_DBS = [
+        { db: 'maomao-restore-point', reason: '本机导入恢复点（内部安全网，非用户内容）' },
+        { db: 'maomao-summary-guard-v1', reason: '记忆摘要跨标签互斥守卫（无用户数据）' }
     ];
 
     // 临时缓存排除表：不进备份（导入时它们也会被清掉，由系统自动重建）
@@ -193,7 +207,9 @@
 
     function snapshot(dropCaches, dropSecrets) {
         var includePrivateLocalKeys = arguments[2] === true;
-        var out = {};
+        // Null-prototype so a key literally named "__proto__" is kept as
+        // data instead of being swallowed by the prototype setter.
+        var out = Object.create(null);
         var keys = [];
         try { keys = Object.keys(localStorage); } catch (e) {}
         keys.forEach(function (k) {
@@ -295,6 +311,55 @@
             dbParts.push('"' + dbName + '":{' + storeParts.join(',') + '}');
         });
         return '{' + dbParts.join(',') + '}';
+    }
+
+    /* 覆盖盘点结果 → manifest.coverage。status: scanned（LS+IDB 都枚举到）/
+     * partial（LS 枚举到、IDB 枚举失败或不支持，blindIndexedDB=null）/
+     * unknown（整个扫描不可用）。测不到绝不写成「没有盲区」。 */
+    function coverageFromScan(scan) {
+        var idbUnknown = !scan || scan.idbEnumeration === 'unknown'
+            || scan.blindIndexedDB === null || scan.blindIndexedDB === undefined;
+        var counts = (scan && scan.counts) || {};
+        var idbCounts = (scan && scan.idbCounts) || {};
+        return {
+            status: idbUnknown ? 'partial' : 'scanned',
+            verdict: scan ? scan.verdict : null,
+            role: scan && scan.role ? scan.role : null,
+            blindSingle: scan ? scan.blindSingle : null,
+            blindIndexedDB: idbUnknown ? null : scan.blindIndexedDB,
+            blindChatHistories: scan ? scan.blindChatHistories : null,
+            conflicts: scan && scan.conflicts ? scan.conflicts.length : null,
+            unscoped: (counts.unscoped || 0) + (idbCounts.unscoped || 0),
+            otherAccount: (counts['other-account'] || 0) + (idbCounts['other-account'] || 0),
+            foreignPrefixed: (counts['foreign-prefixed'] || 0)
+                + (idbCounts['foreign-prefixed'] || 0)
+        };
+    }
+    function unknownCoverage() {
+        return { status: 'unknown', verdict: null, role: null, blindSingle: null,
+            blindIndexedDB: null, blindChatHistories: null, conflicts: null,
+            unscoped: null, otherAccount: null, foreignPrefixed: null };
+    }
+    /* complete 的口径：已收载荷完整，且没有「已知未收存」的单代 IndexedDB。
+     * 单代 LS 已收进 blindSpot 不影响 complete（否则含盲区的备份永远无法
+     * 自动恢复可见数据）；覆盖 unknown/partial 时 complete 只代表已收载荷，
+     * 是否存在盲区未确认，靠 coverage + toast 明示，不冒充已确认完整。
+     * 分类备份的 complete 只对该模块口径，盲区不收存靠 toast 明示。 */
+    function finalBackupComplete(payloadComplete, coverage, scope) {
+        if (!payloadComplete) return false;
+        if (!scope && coverage && typeof coverage.blindIndexedDB === 'number'
+                && coverage.blindIndexedDB > 0) return false;
+        return true;
+    }
+    /* 可见数据为空时是否仍有可导出的救援内容：全量导出下 blindSpot 已收存，
+     * 或检测到未收存的单代 IndexedDB（文件至少留存盘点证据）。分类导出不
+     * 收盲区，可见为空即无可导出。 */
+    function hasExportableContent(snapCount, dbTotal, blindSpot, coverage, scope) {
+        if (snapCount > 0 || dbTotal > 0) return true;
+        if (scope) return false;
+        if (blindSpot && Object.keys(blindSpot).length > 0) return true;
+        return !!(coverage && typeof coverage.blindIndexedDB === 'number'
+            && coverage.blindIndexedDB > 0);
     }
 
     async function doExport() {
@@ -446,14 +511,14 @@
             //（音频目录、封面引用、图片 assets/refs/blobs、字体预设）。
             var mediaReport = analyzeBackupMedia(snap, dbData);
             var allMediaErrors = uniqueStrings(mediaDbErrors.concat(mediaReport.errors));
-            var backupComplete = dbWarnings.length === 0 && allSkipped.length === 0
+            // 已收载荷是否完整；最终 complete 还要等覆盖盘点（单代 IndexedDB
+            // 未收存时不得称完整，见 finalBackupComplete）。
+            var payloadComplete = dbWarnings.length === 0 && allSkipped.length === 0
                 && !hasAudioMeta && missingAudioIds.length === 0 && missingMusicMedia.length === 0
                 && allMediaErrors.length === 0;
-            // localStorage 也没有任何数据时（纯 IndexedDB 备份）也允许导出，
-            // 因为 wallpaper / books / photos 都可能只在 IndexedDB 里。
-            if (!Object.keys(snap).length && !dbTotal) {
-                toast('没有可导出的数据'); return;
-            }
+            // 注意：可见数据为空不能在这里中止。纯 SINGLE_BLIND 时账号看起
+            // 来是空的，但单代存量恰恰最需要一份救援备份；空判定必须等覆盖
+            // 扫描之后（hasExportableContent）。
 
             // 估算最终 JSON 总量 → 超过阈值提前告知用户等待
             var estimated = JSON.stringify({
@@ -492,6 +557,55 @@
                 return;
             }
 
+            /* 覆盖盘点：双 account-scope 双重包裹下，单前缀存量对枚举与点读
+             * 双盲，普通导出会静默漏掉。导出前只读扫描物理命名空间；本账号
+             * 单代数据原样收进 blindSpot 段（恢复时不自动应用，见导入提示），
+             * 密钥类键过滤后只计数。扫描不可用时 coverage=unknown 并明示，
+             * 绝不把「测不到」说成「没有盲区」。 */
+            var coverage = unknownCoverage();
+            var blindSpot = null;
+            var blindFilteredSecrets = 0;
+            var diagnostic = (typeof window !== 'undefined' && window.MAOMAOStorageDiagnostic) || null;
+            if (diagnostic && typeof diagnostic.scanCurrentPage === 'function') {
+                try {
+                    var scan = await diagnostic.scanCurrentPage({ includeBlindValues: !scope });
+                    coverage = coverageFromScan(scan);
+                    if (!scope && scan.blindValues && Object.keys(scan.blindValues).length) {
+                        blindSpot = Object.create(null);
+                        Object.keys(scan.blindValues).forEach(function (k) {
+                            if (neverBackupKey(k) || SECRET_KEYS.indexOf(k) >= 0) {
+                                blindFilteredSecrets++;
+                                return;
+                            }
+                            blindSpot[k] = scan.blindValues[k];
+                        });
+                        if (!Object.keys(blindSpot).length) blindSpot = null;
+                    }
+                } catch (e) {
+                    coverage = unknownCoverage();
+                }
+            }
+            var backupComplete = finalBackupComplete(payloadComplete, coverage, scope);
+            // 空判定在扫描之后：纯盲区（可见为空、单代存量已收进 blindSpot
+            // 或检测到单代 IndexedDB）允许导出救援备份；分类导出不收盲区，
+            // 可见为空时明示盲区存在并指引全量导出，而不是假装账号是空的。
+            if (!hasExportableContent(Object.keys(snap).length, dbTotal,
+                    blindSpot, coverage, scope)) {
+                if (scope && ((coverage.blindSingle || 0) > 0
+                        || (coverage.blindIndexedDB || 0) > 0)) {
+                    toast('该分类下没有可见数据，但检测到不可见的旧存量（单代 '
+                        + (coverage.blindSingle || 0) + ' 项、单代 IndexedDB '
+                        + (coverage.blindIndexedDB || 0)
+                        + ' 个），分类备份不收存盲区，请改用全量导出');
+                } else if (coverage.status !== 'scanned') {
+                    toast('没有可导出的可见数据，且未能完整扫描存储命名空间，'
+                        + '无法确认是否存在不可见的旧存量');
+                } else {
+                    toast('没有可导出的数据');
+                }
+                return;
+            }
+
             var exportedAt = new Date().toISOString();
             var manifest = {
                 schema: BACKUP_SCHEMA,
@@ -510,8 +624,50 @@
                     missingImages: mediaReport.missingImages,
                     missingFonts: mediaReport.missingFonts
                 },
-                complete: backupComplete
+                complete: backupComplete,
+                checksums: null, // 下方算完后回填；manifest 关键字段本身入哈希
+                coverage: coverage,
+                excluded: allSkipped.map(function (s) {
+                    return { db: s.db, store: s.store, id: String(s.id), reason: s.reason, bytes: s.bytes || 0 };
+                }),
+                notBackedUp: NOT_BACKED_UP_DBS,
+                blindSpot: blindSpot ? {
+                    count: Object.keys(blindSpot).length,
+                    keys: Object.keys(blindSpot).sort(),
+                    filteredSecretKeys: blindFilteredSecrets,
+                    note: '双重账号隔离下不可见的单代存量原样收存；恢复不会自动应用，需命名空间收敛后处理'
+                } : null
             };
+            // manifest 关键字段（账号/complete/scope/coverage/blindSpot 清单
+            // 及 __backup 顶层副本）作为 manifest 段一并入哈希，改任一处都会
+            // 在导入校验时判 corrupt。密钥类键仍不入哈希（防猜测 oracle）。
+            var backupWarnings = {
+                databasesSkipped: dbWarnings.length,
+                recordsSkipped: allSkipped.length,
+                audioMetadataOnly: hasAudioMeta,
+                missingMusicAudio: missingAudioIds.length,
+                missingMusicMedia: missingMusicMedia.length,
+                mediaPairingErrors: allMediaErrors.length,
+                coverageUnknown: coverage.status !== 'scanned',
+                blindSpotKeys: blindSpot ? Object.keys(blindSpot).length : 0,
+                blindIndexedDB: coverage.blindIndexedDB,
+                unscopedKeys: coverage.unscoped,
+                checksumsUnavailable: false
+            };
+            var checksums = await buildChecksums(snap, dbData, blindSpot,
+                manifestChecksumCore({
+                    app: BACKUP_APP, schema: BACKUP_SCHEMA,
+                    count: Object.keys(snap).length,
+                    indexedDB: dbOverview, complete: backupComplete,
+                    scope: scope || null,
+                    moduleLabel: scope ? registry.get(scope).label : null,
+                    sharedMedia: scope ? exportTargets.some(function(t) {
+                        return t.db === 'maomao-assets' || t.db === 'maomao-media-store';
+                    }) : null,
+                    warnings: backupWarnings, manifest: manifest
+                }));
+            manifest.checksums = checksums;
+            backupWarnings.checksumsUnavailable = !checksums;
             // 流式拼接 JSON —— 不一次性 JSON.stringify 整个大对象，避免峰值内存翻倍
             var headerObj = {
                 __backup: {
@@ -522,14 +678,7 @@
                     indexedDB: dbOverview,
                     complete: backupComplete,
                     manifest: manifest,
-                    warnings: {
-                        databasesSkipped: dbWarnings.length,
-                        recordsSkipped: allSkipped.length,
-                        audioMetadataOnly: hasAudioMeta,
-                        missingMusicAudio: missingAudioIds.length,
-                        missingMusicMedia: missingMusicMedia.length,
-                        mediaPairingErrors: allMediaErrors.length
-                    },
+                    warnings: backupWarnings,
                     ...(scope ? { scope: scope, moduleLabel: registry.get(scope).label,
                         sharedMedia: exportTargets.some(function(t) {
                             return t.db === 'maomao-assets' || t.db === 'maomao-media-store';
@@ -540,7 +689,9 @@
             var headerStr = JSON.stringify(headerObj);   // 小对象，无大 Blob 字段
             // 把 header 结尾的 '}' 换成 ',\n"indexedDB":' ，拼上 indexedDB 段
             var bodyStr = headerStr.slice(0, -1) + ',"indexedDB":'
-                + stringifyIndexedDB(dbData) + '}';
+                + stringifyIndexedDB(dbData)
+                + (blindSpot ? ',"blindSpot":' + JSON.stringify(blindSpot) : '')
+                + '}';
 
             // 下载
             var d = new Date();
@@ -559,8 +710,12 @@
             a.remove();
             setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
 
-            // 组装 toast
-            var parts = [backupComplete ? '已导出完整备份' : '已导出部分备份（不完整）'];
+            // 组装 toast。覆盖未确认时不称「完整」；纯盲区救援导出单独明示。
+            var rescueOnly = !Object.keys(snap).length && !dbTotal;
+            var parts = [rescueOnly ? '已导出救援备份（无可见数据）'
+                : !backupComplete ? '已导出部分备份（不完整）'
+                : coverage.status !== 'scanned' ? '已导出备份（覆盖未确认）'
+                : '已导出完整备份'];
             if (Object.keys(snap).length) parts.push('localStorage ' + Object.keys(snap).length + ' 项');
             if (dbTotal) parts.push('IndexedDB ' + dbTotal + ' 项');
             var msg = parts.join('、');
@@ -579,10 +734,62 @@
                     + '：' + allSkipped.slice(0, 5).map(function (s) { return s.db + '.' + s.store + '::' + s.id; }).join('、')
                     + (allSkipped.length > 5 ? ' 等' : '') + '）';
             }
+            if (blindSpot) {
+                msg += '（检测到 ' + Object.keys(blindSpot).length
+                    + ' 项当前账号下不可见的旧存量，已原样收进备份文件的 blindSpot 段，恢复时不会自动应用）';
+            }
+            if (scope && ((coverage.blindSingle || 0) > 0
+                    || (coverage.blindIndexedDB || 0) > 0)) {
+                msg += '（另检测到不可见旧存量：单代 ' + (coverage.blindSingle || 0)
+                    + ' 项、单代 IndexedDB ' + (coverage.blindIndexedDB || 0)
+                    + ' 个，分类备份不收存盲区，请另做全量备份）';
+            }
+            if (!scope && typeof coverage.blindIndexedDB === 'number'
+                    && coverage.blindIndexedDB > 0) {
+                msg += '（检测到 ' + coverage.blindIndexedDB
+                    + ' 个当前账号下不可见的单代 IndexedDB 库，其内容未收进备份，'
+                    + '此备份不完整，请保留本机数据勿清理）';
+            }
+            if (coverage.status === 'partial') {
+                msg += '（IndexedDB 枚举失败，无法确认是否存在不可见的单代数据库）';
+            } else if (coverage.status !== 'scanned') {
+                msg += '（未能扫描存储命名空间，无法确认是否存在不可见的旧存量）';
+            }
+            // super_admin 的可见域就是无前缀键，已正常收进 snap，不在此提示。
+            if (!scope && coverage.role !== 'super_admin'
+                    && typeof coverage.unscoped === 'number' && coverage.unscoped > 0) {
+                msg += '（另有 ' + coverage.unscoped
+                    + ' 项无账号前缀的键/库未收进备份，可能是旧版遗留或系统键）';
+            }
+            if (!checksums) msg += '（当前环境无法生成校验和，导入时将无法验证文件完整性）';
             toast(msg);
         } catch (e) {
             toast('导出失败：' + ((e && e.message) || '未知错误'));
         }
+    }
+
+    /* 纯盲区救援备份：可见 data/IndexedDB 为空，内容只在 blindSpot 段，
+     * 或仅记录了未收存的单代 IndexedDB 盘点。文件本身合法，但导入绝不能
+     * 按普通恢复执行（空 data 会清空本机）；handleImportFile 识别后只
+     * 明示保留文件，不触碰本机数据。 */
+    function isRescueOnlyBackup(obj) {
+        if (!obj || typeof obj !== 'object') return false;
+        var meta = obj.__backup || {};
+        if (meta.scope) return false;
+        if (!obj.data || typeof obj.data !== 'object' || Object.keys(obj.data).length) return false;
+        var idb = obj.indexedDB && typeof obj.indexedDB === 'object' ? obj.indexedDB : {};
+        var hasRecords = Object.keys(idb).some(function (dbName) {
+            var stores = idb[dbName] || {};
+            return Object.keys(stores).some(function (sn) {
+                return Array.isArray(stores[sn]) && stores[sn].length > 0;
+            });
+        });
+        if (hasRecords) return false;
+        var blindKeys = obj.blindSpot && typeof obj.blindSpot === 'object'
+            ? Object.keys(obj.blindSpot).length : 0;
+        var coverage = meta.manifest && meta.manifest.coverage;
+        return blindKeys > 0 || !!(coverage
+            && ((coverage.blindIndexedDB || 0) > 0 || (coverage.blindSingle || 0) > 0));
     }
 
     // 严格校验：结构 → 应用标识 → schema 版本 → data 段 → 核心键抽样
@@ -605,12 +812,14 @@
         })) return '分类备份含不属于该模块的键或敏感凭据，拒绝导入';
         var hasIdb = obj.indexedDB && typeof obj.indexedDB === 'object' &&
             Object.keys(obj.indexedDB).length > 0;
-        if (!Object.keys(obj.data).length && !(scope && hasIdb))
+        if (!Object.keys(obj.data).length && !(scope && hasIdb)
+                && !isRescueOnlyBackup(obj))
             return '备份内容为空';
         var looksLikeOurs = Object.keys(obj.data).some(function (k) {
             return CORE_HINTS.some(function (h) { return k.indexOf(h) === 0; });
         });
-        if (!scope && !looksLikeOurs) return '文件中找不到任何本应用核心数据，疑似选错了文件';
+        if (!scope && !looksLikeOurs && !isRescueOnlyBackup(obj))
+            return '文件中找不到任何本应用核心数据，疑似选错了文件';
         if (scope && hasIdb) {
             var allowed = backupTargets(scope).map(function(t) { return t.db; });
             if (Object.keys(obj.indexedDB).some(function(name) { return allowed.indexOf(name) < 0; }))
@@ -1329,6 +1538,207 @@
         return out;
     }
 
+    /* ===== 备份校验和（manifest.checksums） =====
+     * 逐节 SHA-256（规范化 JSON：键递归排序）+ 整包哈希。覆盖 data（非密钥
+     * 键）、IndexedDB 各 store、blindSpot（非密钥键）与 manifest 关键字段
+     * （账号/complete/scope/coverage/blindSpot 清单及 __backup 顶层副本，
+     * 见 manifestChecksumCore）。导入时在触碰任何本机数据之前复算：不一致
+     * = 文件损坏/被篡改，拒绝导入；无校验和的旧备份按 legacy 处理（可导入，
+     * 但必须明示无法验证完整性）；checksums 存在但畸形按 corrupt 处理，
+     * 不得降级成 legacy。密钥类键永不参与哈希——哈希会成为离线猜测的校验
+     * oracle——因此密钥段本身不可验，导入文案必须明示。校验和是完整性
+     * 证据而非签名：能重算 SHA-256 的人可以伪造整包，不防恶意重打包。
+     */
+    function canonicalJson(value) {
+        if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+        if (value && typeof value === 'object') {
+            return '{' + Object.keys(value).sort().map(function (k) {
+                return JSON.stringify(k) + ':' + canonicalJson(value[k]);
+            }).join(',') + '}';
+        }
+        var s = JSON.stringify(value);
+        return s === undefined ? 'null' : s;
+    }
+    function sha256Hex(text) {
+        var subtle = (typeof crypto !== 'undefined' && crypto && crypto.subtle) || null;
+        if (!subtle || typeof TextEncoder === 'undefined') return Promise.resolve(null);
+        return subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+            return Array.from(new Uint8Array(buf)).map(function (b) {
+                return b.toString(16).padStart(2, '0');
+            }).join('');
+        }).catch(function () { return null; });
+    }
+    /* manifest 关键字段的规范提取：导出与导入复算共用同一函数，保证两边
+     * 哈希的是同一形状。只取影响导入决策/完整性声明的字段；exportedAt 等
+     * 纯展示字段不入哈希。checksums 本身当然不在内。 */
+    function manifestChecksumCore(meta) {
+        meta = meta && typeof meta === 'object' ? meta : {};
+        var manifest = meta.manifest && typeof meta.manifest === 'object'
+            ? meta.manifest : {};
+        function pick(obj, key) {
+            return obj[key] === undefined ? null : obj[key];
+        }
+        var warnings = null;
+        if (meta.warnings && typeof meta.warnings === 'object') {
+            warnings = Object.assign({}, meta.warnings);
+            // 该字段在校验和算出后才知道真假，无法自引用入哈希；其信息
+            // 已由 manifest.checksums 是否为 null 表达。
+            delete warnings.checksumsUnavailable;
+        }
+        return {
+            app: pick(meta, 'app'),
+            schema: pick(meta, 'schema'),
+            count: pick(meta, 'count'),
+            complete: pick(meta, 'complete'),
+            scope: meta.scope || null,
+            moduleLabel: pick(meta, 'moduleLabel'),
+            sharedMedia: pick(meta, 'sharedMedia'),
+            indexedDB: pick(meta, 'indexedDB'),
+            warnings: warnings,
+            manifest: {
+                schema: pick(manifest, 'schema'),
+                scope: manifest.scope || null,
+                account: pick(manifest, 'account'),
+                localStorage: pick(manifest, 'localStorage'),
+                databases: pick(manifest, 'databases'),
+                media: pick(manifest, 'media'),
+                complete: pick(manifest, 'complete'),
+                coverage: pick(manifest, 'coverage'),
+                excluded: pick(manifest, 'excluded'),
+                notBackedUp: pick(manifest, 'notBackedUp'),
+                blindSpot: pick(manifest, 'blindSpot')
+            }
+        };
+    }
+    function checksumSections(data, indexedDBData, blindSpot, manifestCore) {
+        var sections = {};
+        var ls = Object.create(null);
+        var secretExcluded = 0;
+        Object.keys(data || {}).forEach(function (k) {
+            if (neverBackupKey(k) || SECRET_KEYS.indexOf(k) >= 0) { secretExcluded++; return; }
+            ls[k] = data[k];
+        });
+        sections.localStorage = { count: Object.keys(ls).length, payload: ls };
+        Object.keys(indexedDBData || {}).forEach(function (dbName) {
+            var stores = indexedDBData[dbName] || {};
+            Object.keys(stores).forEach(function (sn) {
+                var records = Array.isArray(stores[sn]) ? stores[sn] : [];
+                sections['idb:' + dbName + '.' + sn] = { count: records.length, payload: records };
+            });
+        });
+        if (blindSpot && Object.keys(blindSpot).length) {
+            // blindSpot 段同样过滤密钥类键：导出路径已先过滤，但函数级口径
+            // 必须一致——密钥类键永不参与哈希，无例外。
+            var blind = Object.create(null);
+            Object.keys(blindSpot).forEach(function (k) {
+                if (neverBackupKey(k) || SECRET_KEYS.indexOf(k) >= 0) {
+                    secretExcluded++;
+                    return;
+                }
+                blind[k] = blindSpot[k];
+            });
+            if (Object.keys(blind).length) {
+                sections.blindSpot = { count: Object.keys(blind).length, payload: blind };
+            }
+        }
+        if (manifestCore) {
+            sections.manifest = { count: 1, payload: manifestCore };
+        }
+        return { sections: sections, secretKeysExcluded: secretExcluded };
+    }
+    async function buildChecksums(data, indexedDBData, blindSpot, manifestCore) {
+        var built = checksumSections(data, indexedDBData, blindSpot, manifestCore);
+        var entries = {};
+        var names = Object.keys(built.sections).sort();
+        for (var i = 0; i < names.length; i++) {
+            var name = names[i];
+            var hash = await sha256Hex(canonicalJson(built.sections[name].payload));
+            if (!hash) return null; // SubtleCrypto 不可用：不伪造校验和
+            entries[name] = { count: built.sections[name].count, sha256: hash };
+        }
+        var whole = await sha256Hex(names.map(function (n) {
+            return n + ':' + entries[n].count + ':' + entries[n].sha256;
+        }).join('\n'));
+        if (!whole) return null;
+        return {
+            algorithm: 'sha256',
+            sections: entries,
+            wholeSha256: whole,
+            secretKeysExcluded: built.secretKeysExcluded
+        };
+    }
+    // checksums 存在时必须结构完整；畸形与缺失严格区分（畸形 = corrupt，
+    // 不许降级成 legacy 绕过校验）。null/缺失是旧备份或导出环境无
+    // SubtleCrypto 时的合法值，按 legacy 处理并明示无法验证。
+    function checksumsWellFormed(recorded) {
+        if (!recorded || typeof recorded !== 'object' || Array.isArray(recorded)) return false;
+        if (recorded.algorithm !== 'sha256') return false;
+        var sections = recorded.sections;
+        if (!sections || typeof sections !== 'object' || Array.isArray(sections)) return false;
+        if (!sections.localStorage) return false;
+        var hex = /^[0-9a-f]{64}$/;
+        if (typeof recorded.wholeSha256 !== 'string' || !hex.test(recorded.wholeSha256)) return false;
+        if (recorded.secretKeysExcluded !== undefined
+                && (!Number.isInteger(recorded.secretKeysExcluded)
+                    || recorded.secretKeysExcluded < 0)) return false;
+        return Object.keys(sections).every(function (name) {
+            var entry = sections[name];
+            return entry && typeof entry === 'object'
+                && Number.isInteger(entry.count) && entry.count >= 0
+                && typeof entry.sha256 === 'string' && hex.test(entry.sha256);
+        });
+    }
+    // 三态：ok / legacy-no-checksums / corrupt（+unverifiable）。只读，
+    // 不触碰本机数据。报告另含 manifestCovered（manifest 关键字段是否在
+    // 哈希内；旧格式文件为 false）与 secretKeysPresent（文件含密钥类键、
+    // 其值不在校验覆盖内），供导入文案明示。
+    async function verifyBackupChecksums(obj) {
+        var meta = obj && obj.__backup;
+        var manifest = meta && meta.manifest;
+        var recorded = manifest && manifest.checksums;
+        var secretKeysPresent = 0;
+        [obj && obj.data, obj && obj.blindSpot].forEach(function (section) {
+            if (!section || typeof section !== 'object') return;
+            Object.keys(section).forEach(function (k) {
+                if (neverBackupKey(k) || SECRET_KEYS.indexOf(k) >= 0) secretKeysPresent++;
+            });
+        });
+        if (recorded === undefined || recorded === null) {
+            return { verdict: 'legacy-no-checksums', problems: [],
+                manifestCovered: false, secretKeysPresent: secretKeysPresent };
+        }
+        if (!checksumsWellFormed(recorded)) {
+            return { verdict: 'corrupt', problems: ['manifest.checksums 结构畸形'],
+                manifestCovered: false, secretKeysPresent: secretKeysPresent };
+        }
+        var manifestCovered = !!recorded.sections.manifest;
+        var rebuilt = await buildChecksums(obj.data || {}, obj.indexedDB || {},
+            obj.blindSpot || null,
+            manifestCovered ? manifestChecksumCore(meta) : null);
+        if (!rebuilt) {
+            return { verdict: 'unverifiable', problems: ['当前环境无法计算 SHA-256'],
+                manifestCovered: manifestCovered, secretKeysPresent: secretKeysPresent };
+        }
+        var problems = [];
+        Object.keys(obj).forEach(function (key) {
+            if (['__backup', 'data', 'indexedDB', 'blindSpot'].indexOf(key) < 0) {
+                problems.push('多出未登记顶层段：' + key);
+            }
+        });
+        var names = uniqueStrings(Object.keys(recorded.sections).concat(Object.keys(rebuilt.sections)));
+        names.forEach(function (name) {
+            var m = recorded.sections[name];
+            var r = rebuilt.sections[name];
+            if (!m) { problems.push('多出未登记段：' + name); return; }
+            if (!r) { problems.push('缺失段：' + name); return; }
+            if (m.count !== r.count) problems.push(name + ' 条数不一致（清单 ' + m.count + '，实际 ' + r.count + '）');
+            if (m.sha256 !== r.sha256) problems.push(name + ' 校验和不一致');
+        });
+        if (recorded.wholeSha256 !== rebuilt.wholeSha256) problems.push('整包校验和不一致');
+        return { verdict: problems.length ? 'corrupt' : 'ok', problems: problems,
+            manifestCovered: manifestCovered, secretKeysPresent: secretKeysPresent };
+    }
+
     // maomao-assets 内部一致性：
     //   assets ↔ blobs 必须一一对应；refs / image_records 指向的 assetId
     //   必须同时有元数据和二进制；assets.size 与解码后的字节数必须一致。
@@ -1837,6 +2247,30 @@
             catch (e) { toast('导入失败：文件不是合法 JSON'); return; }
             var err = validateBackup(obj);
             if (err) { toast('导入失败：' + err); return; }
+            if (isRescueOnlyBackup(obj)) {
+                // 纯盲区救援备份：先验完整性，再明示保留文件；绝不按普通
+                // 恢复执行（空 data 会清空本机），本机数据不触碰。
+                var rescueReport = await verifyBackupChecksums(obj);
+                if (rescueReport.verdict === 'corrupt'
+                        || rescueReport.verdict === 'unverifiable') {
+                    toast('导入失败：救援备份完整性校验未通过（'
+                        + rescueReport.problems.slice(0, 3).join('；')
+                        + '），本机数据未改动');
+                    return;
+                }
+                var rescueBlind = obj.blindSpot && typeof obj.blindSpot === 'object'
+                    ? Object.keys(obj.blindSpot).length : 0;
+                var rescueCoverage = obj.__backup.manifest
+                    && obj.__backup.manifest.coverage;
+                toast('这是仅含不可见旧存量的救援备份（blindSpot ' + rescueBlind
+                    + ' 项'
+                    + (rescueCoverage && rescueCoverage.blindIndexedDB > 0
+                        ? '，另有 ' + rescueCoverage.blindIndexedDB
+                            + ' 个单代 IndexedDB 库未收存内容' : '')
+                    + '），不会自动恢复，也未改动本机数据。请保留此文件，'
+                    + '待命名空间收敛后处理');
+                return;
+            }
             var scope = obj.__backup.scope || '';
             if (requestedScope && scope !== requestedScope) {
                 toast('导入失败：文件分类与当前选择不一致'); return;
@@ -1861,6 +2295,15 @@
             if (!payloadReport.ok) {
                 toast(backupValidationMessage(payloadReport)); return;
             }
+            // 校验和复算同样在触碰任何本机数据之前：不一致直接拒绝；
+            // 旧备份无校验和则在确认文案里明示无法验证完整性。
+            var checksumReport = await verifyBackupChecksums(obj);
+            if (checksumReport.verdict === 'corrupt' || checksumReport.verdict === 'unverifiable') {
+                toast('导入失败：备份完整性校验未通过（'
+                    + checksumReport.problems.slice(0, 3).join('；')
+                    + '），本机数据未改动');
+                return;
+            }
             if (payloadReport.account.mismatch) {
                 var crossAccountOk = confirm('这份备份属于账号 ' + payloadReport.account.backupId
                     + '，本机当前账号是 ' + payloadReport.account.currentId
@@ -1869,7 +2312,7 @@
             }
 
             // Never import auth/session secrets from an old or externally supplied archive.
-            var incoming = {};
+            var incoming = Object.create(null);
             Object.keys(obj.data).forEach(function(k) {
                 if (!neverBackupKey(k)) incoming[k] = obj.data[k];
             });
@@ -1890,6 +2333,24 @@
                   + (idbTotal ? '，IndexedDB ' + idbTotal + ' 项' : '') + '）' + label
                   + '。\\n\\n导入前会校验全部数据，并为 localStorage 与将覆盖的 IndexedDB 建立本机恢复点；'
                   + '任一步失败会自动回滚。确定继续？';
+            if (checksumReport.verdict === 'legacy-no-checksums')
+                promptText += '\\n\\n注意：这份备份没有校验和，无法验证文件是否损坏或被改动。';
+            else if (!checksumReport.manifestCovered)
+                promptText += '\\n\\n注意：这份备份的校验和不覆盖 manifest 清单字段，'
+                    + '账号归属与完整性标记无法验证。';
+            if (checksumReport.secretKeysPresent > 0)
+                promptText += '\\n\\n注意：文件含 ' + checksumReport.secretKeysPresent
+                    + ' 项密钥类键，其值不在校验和覆盖内（防离线猜测），无法验证是否被改动。';
+            var blindCount = obj.blindSpot && typeof obj.blindSpot === 'object'
+                ? Object.keys(obj.blindSpot).length : 0;
+            if (blindCount)
+                promptText += '\\n\\n文件另含 ' + blindCount
+                    + ' 项不可见旧存量（blindSpot 段），本次恢复不会自动应用它们，请保留此文件。';
+            var importCoverage = obj.__backup.manifest
+                && obj.__backup.manifest.coverage;
+            if (importCoverage && importCoverage.blindIndexedDB > 0)
+                promptText += '\\n\\n注意：导出时检测到 ' + importCoverage.blindIndexedDB
+                    + ' 个不可见的单代 IndexedDB 库，其内容未收进此文件。';
             if (!confirm(promptText)) return;
 
             // 1. 建立本机恢复点：把当前 localStorage 快照写入独立 IndexedDB，
@@ -2124,6 +2585,7 @@
         exportScope: function (scope) { return doExport(scope); },
         importFile: function (file, scope) { return handleImportFile(file, scope); },
         validate: function (obj) { return validateBackup(obj); },
+        verifyChecksums: function (obj) { return verifyBackupChecksums(obj); },
         snapshot: snapshot,
         restore: restore
     };
