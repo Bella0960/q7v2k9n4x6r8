@@ -20,6 +20,12 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-29', pr: 673, taskId: 'MAO-QA-MUSE-BUGS-1229-DATE-SYNC',
+      guideIds: ['chat-history-recovery', 'desktop', 'chat-settings'],
+      title: '聊天与桌面体验', status: 'qa-pending',
+      highlights: ['回复失败时可以重试，停止生成后不再冒出迟到的回复。', '手动翻译与自动翻译分开，中文不会自动翻译。', '聊天页面减少不必要的加载，返回桌面更顺畅。']
+    },
+    {
       date: '2026-12-28', pr: 663, taskId: 'MAO-WEBKIT-NAV-PERF',
       guideIds: ['desktop'],
       title: '桌面 · 返回速度优化', status: 'qa-pending',
