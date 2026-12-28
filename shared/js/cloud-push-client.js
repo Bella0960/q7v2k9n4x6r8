@@ -100,6 +100,25 @@
       return {enabled:!!enabled};
     });
   }
+  // Decode a physical storage-event key to its logical key, mirroring
+  // ChatMessagePolicy.decodeScopedStorageKey: ordinary accounts currently
+  // carry the account-scope prefix twice (worker double injection, rescue
+  // migration pending), so accept one or more layers of this account's own
+  // prefix; other accounts' namespaces and raw keys for scoped users decode
+  // to ''. super_admin / no-scope keep raw-key behaviour. Fail closed while
+  // the scope is not ready.
+  function decodeOwnStorageKey(key) {
+    if (typeof key !== 'string') return '';
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    if (scope && !scope.ready) return '';
+    var namespace = '__mao_account_v1__';
+    if (scope && scope.role !== 'super_admin') {
+      var prefix = namespace + encodeURIComponent(scope.accountId) + '__';
+      if (!key.startsWith(prefix)) return '';
+      while (key.startsWith(prefix)) key = key.slice(prefix.length);
+    }
+    return key.startsWith(namespace) ? '' : key;
+  }
   function refreshRolePreviewNames(){
     var id=rolePreviewOwner();
     // Only visible, scoped foreground events may update a saved opted-in map.
@@ -116,7 +135,7 @@
   }
   global.addEventListener?.('pageshow',refreshRolePreviewNames);
   global.document?.addEventListener?.('visibilitychange',function(){if(!global.document.hidden)refreshRolePreviewNames();});
-  global.addEventListener?.('storage',function(e){var id=rolePreviewOwner();if(!id)return;var scoped='__mao_account_v1__'+encodeURIComponent(id)+'__ai_custom_characters';if(e.key===scoped||(global.__MAO_ACCOUNT_SCOPE__?.role==='super_admin'&&e.key==='ai_custom_characters'))refreshRolePreviewNames();});
+  global.addEventListener?.('storage',function(e){if(!rolePreviewOwner())return;if(decodeOwnStorageKey(e&&e.key)==='ai_custom_characters')refreshRolePreviewNames();});
   global.addEventListener?.('mao:local-notifier-dirty',function(e){if(e.detail?.accountId===rolePreviewOwner()&&e.detail.keys?.includes('ai_custom_characters'))refreshRolePreviewNames();});
 
   function readDevice() {
@@ -1450,11 +1469,11 @@
       // The browser dispatches storage events to other tabs, not the tab that
       // performed setItem. A visible sibling chat tab can therefore help flush
       // a pending event immediately instead of waiting for its next heartbeat.
-      var scope=global.__MAO_ACCOUNT_SCOPE__,prefix=scope?.role==='user'?'__mao_account_v1__'+encodeURIComponent(scope.accountId)+'__':'';
-      // Ordinary accounts currently get the scope prefix twice (worker
-      // double injection, rescue pending); accept single and double
-      // physical keys for this account only, plus the legacy raw key.
-      if (stopped || !routeActive() || document.visibilityState==='hidden' || !event || (event.key!==prefix+contextPendingKey&&event.key!==prefix+prefix+contextPendingKey&&event.key!==contextPendingKey) || !event.newValue) return;
+      // Decode through the shared own-prefix口径 (see decodeOwnStorageKey):
+      // single/double physical keys for this account flush immediately;
+      // foreign namespaces, scoped raw keys and unready scope do not. The
+      // heartbeat flush remains the durable fallback either way.
+      if (stopped || !routeActive() || document.visibilityState==='hidden' || !event || decodeOwnStorageKey(event.key)!==contextPendingKey || !event.newValue) return;
       flushCharacterContextVersion(characterId).catch(function (error) {
         if (!stopped) {
           console.warn('[cloud] 跨标签页上下文版本同步失败，将保留待同步事件', error);

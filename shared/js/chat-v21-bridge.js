@@ -1176,7 +1176,27 @@
     }
     renderMomentCard();
     window.addEventListener('storage', function (event) {
-      if (event.key === MOMENTS_KEY) renderMomentCard();
+      // Physical keys carry the account-scope prefix (twice for ordinary
+      // accounts until the rescue migration lands); decode through the
+      // shared policy helper when loaded, else the same own-prefix口径
+      // inline, so cross-tab moments refresh now and other accounts'
+      // writes never do.
+      var policy = window.ChatMessagePolicy;
+      var key = policy && policy.decodeScopedStorageKey
+        ? policy.decodeScopedStorageKey(event && event.key)
+        : (function (raw) {
+            if (typeof raw !== 'string') return '';
+            var scope = window.__MAO_ACCOUNT_SCOPE__;
+            if (scope && !scope.ready) return '';
+            var namespace = '__mao_account_v1__';
+            if (scope && scope.role !== 'super_admin') {
+              var prefix = namespace + encodeURIComponent(scope.accountId) + '__';
+              if (!raw.startsWith(prefix)) return '';
+              while (raw.startsWith(prefix)) raw = raw.slice(prefix.length);
+            }
+            return raw.startsWith(namespace) ? '' : raw;
+          })(event && event.key);
+      if (key === MOMENTS_KEY) renderMomentCard();
     });
   }
 

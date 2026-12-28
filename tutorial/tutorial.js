@@ -32,6 +32,12 @@
       highlights: ['进入聊天更快可读；发送所需的组件会在空闲或首次发送时自动加载，加载失败会明确提示并可重试，番外生成与角色记忆同样等待加载完成，不会误报不可用或悄悄省略记忆。']
     },
     {
+      date: '2026-12-28', pr: 670, taskId: 'MAO-CORE-R11',
+      guideIds: ['chat-list-actions'],
+      title: '聊天 · 跨标签同步与直达更快', status: 'qa-pending',
+      highlights: ['在另一个标签页改了角色名或发了朋友圈，这个标签页会及时刷新，不用重新打开。', '直达单聊打开更快，预览和积雪出现时机与原来一致。']
+    },
+    {
       date: '2026-12-28', pr: 660, taskId: 'MAO-HANDOFF-C1-1228',
       guideIds: ['chat-history-recovery', 'backup-integrity'],
       title: '停止回复和备份检查', status: 'qa-pending',
