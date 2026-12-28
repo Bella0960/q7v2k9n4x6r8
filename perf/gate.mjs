@@ -29,7 +29,13 @@ const MIME = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
 };
 const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]);
+  let p;
+  try { p = decodeURIComponent(req.url.split('?')[0]); }
+  catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    res.writeHead(400).end('Invalid URL encoding');
+    return;
+  }
   if (p === '/') p = '/index.html';
   // Test-only fixture for the retired renderer. Production and the real
   // alias below still navigate to R21. Keep all historical A/B/C checks.

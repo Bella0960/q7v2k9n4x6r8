@@ -99,6 +99,99 @@
     return false;
   }
 
+  function parseArrayTail(raw, maxItems) {
+    if (typeof raw !== 'string' || maxItems <= 0) return null;
+    var i = raw.length - 1;
+    while (i >= 0 && (raw[i] === ' ' || raw[i] === '\n' || raw[i] === '\r' || raw[i] === '\t')) i -= 1;
+    if (i < 1 || raw[i] !== ']') return null;
+    var end = i;
+    i -= 1;
+    var depth = 0;
+    var inString = false;
+    var elements = 0;
+    var start = -1;
+    var complete = false;
+    function isEscaped(pos) {
+      var bs = 0;
+      for (var j = pos - 1; j >= 0 && raw[j] === '\\'; j -= 1) bs += 1;
+      return bs % 2 === 1;
+    }
+    for (; i >= 0; i -= 1) {
+      var c = raw[i];
+      if (inString) {
+        if (c === '"' && !isEscaped(i)) {
+          inString = false;
+          if (depth === 0) {
+            elements += 1;
+            if (elements >= maxItems) { start = i; break; }
+          }
+        }
+        continue;
+      }
+      if (c === '"') { inString = true; continue; }
+      if (c === '}' || c === ']') { depth += 1; continue; }
+      if (c === '{' || c === '[') {
+        if (depth === 0) {
+          if (c === '[') { start = i + 1; complete = true; break; }
+          return null;
+        }
+        depth -= 1;
+        if (depth === 0) {
+          elements += 1;
+          if (elements >= maxItems) { start = i; break; }
+        }
+        continue;
+      }
+      if (depth === 0 && c !== ',' && c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t') {
+        var k = i;
+        while (k >= 0 && ',[]{} \n\r\t'.indexOf(raw[k]) < 0) k -= 1;
+        elements += 1;
+        if (elements >= maxItems) { start = k + 1; break; }
+        i = k + 1;
+      }
+    }
+    if (start < 0) return null;
+    // Reject truncated/corrupt storage that merely ends at a nested close:
+    // the value must start with '[', and an incomplete tail must begin right
+    // after a top-level comma (or be the first element, i.e. actually
+    // complete). E.g. '[[1,2]' (missing outer ']') must fall back, not
+    // return the pseudo-tail [1,2].
+    var first = 0;
+    while (first < raw.length && (raw[first] === ' ' || raw[first] === '\n' || raw[first] === '\r' || raw[first] === '\t')) first += 1;
+    if (raw[first] !== '[') return null;
+    if (!complete) {
+      var prev = start - 1;
+      while (prev >= 0 && (raw[prev] === ' ' || raw[prev] === '\n' || raw[prev] === '\r' || raw[prev] === '\t')) prev -= 1;
+      if (prev === first) complete = true;
+      else if (raw[prev] !== ',') return null;
+    } else if (start - 1 !== first) {
+      // Scan stopped at a '[' that is not the array opener (corrupt prefix).
+      return null;
+    }
+    var slice = raw.slice(start, end).trim();
+    if (!slice) return { items: [], complete: true };
+    try {
+      var items = JSON.parse('[' + slice + ']');
+      if (!Array.isArray(items) || items.length > maxItems) return null;
+      if (!complete && items.length < maxItems) return null;
+      return { items: items, complete: complete };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Last maxItems entries of a stored JSON array, or null when the stored
+  // value is not a parseable array tail (caller decides the fallback).
+  function readArrayTail(key, maxItems) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (raw == null || raw === '') return { items: [], complete: true };
+      return parseArrayTail(raw, maxItems);
+    } catch (error) {
+      return null;
+    }
+  }
+
   function text(value) {
     if (value == null) return '';
     if (typeof value === 'string') return value;
@@ -149,8 +242,22 @@
 
   function lastHistoryMessage(id) {
     if (!id) return null;
-    var list = readJSON('chat_history_' + id, []);
+    // Preview only needs the newest displayable message; parse the tail and
+    // fall back to the full history only when the tail has none.
+    var tail = readArrayTail('chat_history_' + id, 20);
+    var list = tail ? tail.items : readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return null;
+    var found = scanLastMessage(list);
+    if (found) return found;
+    if (tail && !tail.complete) {
+      // Tail held only system/date/empty rows; the preview may be older.
+      var full = readJSON('chat_history_' + id, []);
+      if (Array.isArray(full)) return scanLastMessage(full);
+    }
+    return null;
+  }
+
+  function scanLastMessage(list) {
     for (var i = list.length - 1; i >= 0; i -= 1) {
       var message = list[i];
       if (!message || message.type === 'date' || message.type === 'system' || message.mode === 'date') continue;
@@ -171,7 +278,10 @@
     var runtime = window.MaoV21Chat;
     var preview = runtime && typeof runtime.prepareR21HistoryBootstrap === 'function' ?
       runtime.prepareR21HistoryBootstrap(id, name, type) : null;
-    var list = Array.isArray(preview) ? preview : readJSON('chat_history_' + id, []);
+    // The runtime already owns a validated snapshot. Only the fallback
+    // path needs to parse storage, and only for the current 28-row window.
+    var tail = Array.isArray(preview) ? null : readArrayTail('chat_history_' + id, 28);
+    var list = Array.isArray(preview) ? preview : tail ? tail.items : readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return [];
     return list.slice(-28).map(function (message) {
       if (!message || typeof message !== 'object' || message.mode === 'date') return null;
@@ -435,13 +545,124 @@
     var chatPage = document.getElementById('p-chat');
     if (chatPage && window.MutationObserver) new MutationObserver(scheduleKeyboardSync).observe(chatPage,{attributes:true,attributeFilter:['class']});
     document.addEventListener('focusin', function () { window.setTimeout(scheduleKeyboardSync, 60); });
-    document.addEventListener('focusout', function () { window.setTimeout(scheduleKeyboardSync, 160); });
+    document.addEventListener('focusout', function (event) { if(event.target.id==='messageInput' && imeGuard)imeGuard.blur(); window.setTimeout(scheduleKeyboardSync, 160); });
+
+    if (!isR21) {
+      document.addEventListener('keydown',function(event){
+        if(event.isComposing || event.keyCode === 229) event.stopPropagation();
+      },true);
+      return;
+    }
+    var imeGuard = createImeGuard();
+    window.__MAO_V21_IME_GUARD__ = imeGuard;
+    document.addEventListener('compositionstart', function (event) {
+      if (event.target.id !== 'messageInput') return;
+      imeGuard.compositionStart();
+    }, true);
+    document.addEventListener('compositionend', function (event) {
+      if (event.target.id !== 'messageInput') return;
+      imeGuard.compositionEnd();
+    }, true);
 
     document.addEventListener('keydown', function (event) {
-      if (event.isComposing || event.keyCode === 229) {
+      if (event.target.closest?.('#p-chat .send-pair .send') && (event.key === 'Enter' || event.key === ' ')) explicitSubmitAt = Date.now();
+      if (event.target.id !== 'messageInput') return;
+      explicitSubmitAt = -Infinity;
+      if (event.key === 'Enter' && !event.shiftKey && imeGuard.justEnded()) {
+        // compositionend already fired; swallow this Enter so it cannot
+        // implicitly submit the composer form.
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (imeGuard.suppressEnter(event)) {
+        // While composition is active the Enter belongs to candidate
+        // confirmation: never preventDefault here.
         event.stopPropagation();
       }
     }, true);
+    // Explicit-activation tracking: Chrome sets SubmitEvent.submitter to
+    // the default button even for implicit (Enter) submission, so the
+    // legacy `!event.submitter` test cannot tell a composing Enter from
+    // a tap on SEND here. A real tap/keyboard activation of the button
+    // is preceded by pointerdown (or Enter/Space keydown on the button
+    // itself); implicit submission is not.
+    var explicitSubmitAt = -Infinity;
+    document.addEventListener('pointerdown', function (event) {
+      if (event.target && event.target.closest &&
+          event.target.closest('#p-chat .send-pair .send')) {
+        explicitSubmitAt = Date.now();
+      }
+    }, true);
+    document.addEventListener('submit', function (event) {
+      // Implicit submit (soft-keyboard / composing Enter) confirms a
+      // candidate; an explicit tap on the send button still sends.
+      if (!event.target.matches('#p-chat .composer-row')) return;
+      var explicit = Date.now() - explicitSubmitAt < 1000;
+      explicitSubmitAt = -Infinity;
+      if (imeGuard.suppressSubmit(event, explicit)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
+
+    // Stop control: while generating, the existing SEND button becomes
+    // STOP (same shape/styles, legacy send-pair parity). Driven by the
+    // runtime's generation events so GEN-triggered replies count too.
+    window.addEventListener('mao:v21-generation', function () {
+      syncStopControl();
+    });
+    window.addEventListener('mao:conversation-open', syncStopControl);
+    document.getElementById('messageInput')?.addEventListener('input',function(){
+      if(window.MaoV21Chat?.isGenerating?.())syncStopControl();
+    });
+    syncStopControl();
+  }
+
+  function createImeGuard(now) {
+    var composing = false;
+    var endedAt = -Infinity;
+    var clock = typeof now === 'function' ? now : function () { return Date.now(); };
+    function justEnded() { return !composing && clock() - endedAt < 50; }
+    return {
+      compositionStart: function () { composing = true; },
+      compositionEnd: function () { composing = false; endedAt = clock(); },
+      // A compositionstart without compositionend (programmatic blur)
+      // must not wedge Enter/implicit submit forever.
+      blur: function () { composing = false; endedAt = -Infinity; },
+      justEnded: justEnded,
+      confirming: function () { return composing || justEnded(); },
+      suppressEnter: function (e) {
+        return !!(e && (e.isComposing || e.keyCode === 229)) || composing || justEnded();
+      },
+      // `explicit` = the submit came from a real tap/activation of the
+      // submit button (tracked by the caller; see above). Without it,
+      // fall back to the legacy submitter test.
+      suppressSubmit: function (e, explicit) {
+        var implicit = explicit != null ? !explicit : !(e && e.submitter);
+        return implicit && (composing || justEnded());
+      }
+    };
+  }
+
+  function syncStopControl() {
+    var runtime = window.MaoV21Chat;
+    var generating = !!(runtime && typeof runtime.isGenerating === 'function' &&
+      runtime.isGenerating());
+    var btn = document.querySelector('#p-chat .send-pair .send');
+    if (!btn) return generating;
+    var draft=document.getElementById('messageInput')?.value.trim();
+    if(generating && draft && runtime.canQueueRoleText?.(runtime.current?.()?.id,draft))generating=false;
+    if (generating) {
+      btn.textContent = 'STOP';
+      btn.setAttribute('aria-label', '停止生成');
+      btn.title = '停止生成';
+    } else {
+      btn.textContent = 'SEND';
+      btn.setAttribute('aria-label', '发送文字');
+      btn.title = '';
+    }
+    return generating;
   }
 
   function installDesktopReturn() {
@@ -1429,6 +1650,8 @@
       }
       var input = document.getElementById('messageInput');
       var text = input ? input.value.trim() : '';
+      if (runtime && runtime.isBusy?.() && runtime.stopGeneration &&
+          !runtime.canQueueRoleText?.(activeConversationId(),text) && runtime.stopGeneration()) return;
       if (!text) return;
       if (!runtime || typeof runtime.sendText !== 'function') {
         reportChatError('RUNTIME_UNAVAILABLE');
