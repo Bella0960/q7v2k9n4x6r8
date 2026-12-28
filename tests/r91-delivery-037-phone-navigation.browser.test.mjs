@@ -149,7 +149,9 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
     inert: el.inert, buttons: [...el.querySelectorAll('button')].map(b => b.textContent.trim())
   }));
   assert.equal(actionsState.inert, false);
-  assert.deepEqual(actionsState.buttons.map(label => label.replace(/^\[ | \]$/g, '')), ['PIN', 'UNREAD', 'DELETE']);
+  // r1 has an unread assistant message and no read pointer, so the swipe
+  // action offers READ (mark read), not UNREAD.
+  assert.deepEqual(actionsState.buttons.map(label => label.replace(/^\[ | \]$/g, '')), ['PIN', 'READ', 'DELETE']);
   await swipe('r2', -150);
   assert.deepEqual(await opened(), ['r2'], 'swiping another row must close the previous row');
   await page.evaluate(() => window.renderHome());

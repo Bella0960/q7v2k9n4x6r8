@@ -30,7 +30,7 @@ async function waitForServer() {
 
 const pages = [
   ['chat home', '/chat/chat/chat.html'],
-  ['chat detail', '/chat/chat/chat-detail.html?id=wechat-theme-smoke'],
+  ['chat detail', '/chat/chat/chat-detail.html?id=wechat-theme-smoke&type=role'],
   ['contacts', '/chat/contacts/contacts.html'],
   ['Moments', '/chat/moments/moments.html'],
   ['Me profile', '/profile/profile.html']
@@ -50,6 +50,9 @@ try {
       await context.addInitScript(() => {
         localStorage.setItem('maomao_chat_theme_preset', 'wechat');
         localStorage.setItem('maomao_chat_list_theme_preset_v1', 'editorial');
+        localStorage.setItem('ai_custom_characters', JSON.stringify([
+          { id: 'wechat-theme-smoke', name: '主题冒烟角色', persona: '测试', createdAt: 1 }
+        ]));
       });
       const page = await context.newPage();
       const pageErrors = [];
@@ -57,7 +60,11 @@ try {
 
       for (const [label, path] of pages) {
         await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
-        await page.waitForSelector('.phone-mockup[data-chat-theme-preset="default"]', { timeout: 15000 });
+        // V21 home/detail/contacts/moments use main#phone.phone with no
+        // theme-preset attribute; the profile page still uses
+        // .phone-mockup[data-chat-theme-preset="default"].
+        await page.waitForSelector('.phone-mockup, main#phone.phone', { timeout: 15000 });
+        await page.waitForTimeout(600);
         // native-feel animates the document root for 120ms on page entry.
         // Measure the stable phone layout, not the temporary translated frame.
         await page.waitForFunction(() => {
@@ -66,7 +73,7 @@ try {
             && !root.classList.contains('nf-hide');
         }, null, { timeout: 2000 });
         const metrics = await page.evaluate(() => {
-          const shell = document.querySelector('.phone-mockup');
+          const shell = document.querySelector('.phone-mockup, main#phone.phone');
           const viewportWidth = document.documentElement.clientWidth;
           const overflowElements = Array.from(document.querySelectorAll('body *'))
             .map((element) => {
@@ -155,7 +162,8 @@ try {
           };
         });
         assert.equal(metrics.stylesheetCount, 0, label + ' does not load the retired WeChat layer');
-        assert.equal(metrics.preset, 'default', label + ' keeps the V19 runtime preset');
+        assert.ok(metrics.preset === null || metrics.preset === 'default',
+          label + ' does not activate a legacy preset (got ' + metrics.preset + ')');
         assert.equal(metrics.listPreset, null, label + ' does not restore the old editorial list');
         assert.equal(metrics.oldPreset, 'wechat', label + ' preserves historical preference data');
         assert.equal(metrics.oldListPreset, 'editorial', label + ' preserves historical list preference data');
@@ -163,19 +171,19 @@ try {
         assert.ok(metrics.bodyWidth <= width + 1, label + ' body overflow: ' + JSON.stringify(metrics));
 
         if (label === 'chat detail') {
-          const native = page.locator('#chat-form .send-pair-send[type="submit"]');
+          const native = page.locator('#p-chat .send-pair .send[type="submit"]');
           await native.waitFor({ state: 'visible', timeout: 10000 });
           assert.equal(await page.locator('#myFloatSend').count(), 0, 'retired floating send button must not return');
           const send = await native.evaluate(el => ({
             background: getComputedStyle(el).backgroundColor,
             label: el.textContent.trim()
           }));
-          assert.equal(send.background, 'rgba(0, 0, 0, 0)', 'V19 send control stays transparent');
+          assert.equal(send.background, 'rgba(0, 0, 0, 0)', 'send control stays transparent');
           assert.equal(send.label, 'SEND');
-          const pair = page.locator('#chat-form .send-pair');
+          const pair = page.locator('#p-chat .send-pair');
           assert.equal((await pair.innerText()).replace(/\s/g, ''), '[GEN|SEND]');
-          assert.ok(await pair.locator('#chat-gen-btn[type="button"]').isVisible());
-          assert.equal(await page.locator('#chat-form .send-icon-btn:visible').count(), 0);
+          assert.ok(await pair.locator('.gen[type="button"]').isVisible());
+          assert.equal(await page.locator('#p-chat .send-icon-btn:visible').count(), 0);
         }
 
         for (const oldTheme of ['imessage', 'silver-butterfly', 'atmosphere', 'wechat']) {
@@ -188,13 +196,20 @@ try {
           }, oldTheme);
           assert.notEqual(state.accepted, true, label + ' refuses legacy theme activation: ' + oldTheme);
           assert.equal(state.stored, oldTheme, label + ' does not delete legacy preference data');
-          await page.waitForFunction(() => document.querySelector('.phone-mockup')?.getAttribute('data-chat-theme-preset') === 'default');
-          assert.equal(await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset'), 'default');
+          await page.waitForFunction(() => {
+            const shell = document.querySelector('.phone-mockup, main#phone.phone');
+            const preset = shell?.getAttribute('data-chat-theme-preset');
+            return preset === null || preset === 'default';
+          });
+          const presetAfter = await page.locator('.phone-mockup, main#phone.phone').first()
+            .getAttribute('data-chat-theme-preset');
+          assert.ok(presetAfter === null || presetAfter === 'default',
+            label + ' shell preset stays retired after ' + oldTheme);
         }
-        process.stdout.write('PASS Archive V19 legacy theme retirement ' + label + ' @ ' + width + 'px\n');
+        process.stdout.write('PASS legacy theme retirement ' + label + ' @ ' + width + 'px\n');
       }
 
-      assert.deepEqual(pageErrors, [], width + 'px V19 pages should not throw runtime errors');
+      assert.deepEqual(pageErrors, [], width + 'px pages should not throw runtime errors');
       await context.close();
     }
   } finally {

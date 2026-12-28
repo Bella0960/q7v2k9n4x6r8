@@ -3777,12 +3777,22 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     refreshFollowUpUI(readFollowUpEnabled());
     actionFollowUp.addEventListener('click', function () {
       var next = !followUpToggle.checked;
+      var previousSettingsRaw = null;
       try {
-        var saved=JSON.parse(localStorage.getItem(FOLLOW_UP_SETTINGS_KEY)||'{}');
+        previousSettingsRaw = localStorage.getItem(FOLLOW_UP_SETTINGS_KEY);
+        var saved=JSON.parse(previousSettingsRaw||'{}');
         if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
         localStorage.setItem(FOLLOW_UP_SETTINGS_KEY,JSON.stringify(Object.assign({},saved,{followUp:next})));
-        try{localStorage.setItem(FOLLOW_UP_KEY,next?'true':'false');}catch(_){}
-      } catch (e) { showToast('保存失败，请重试'); return; }
+        // legacy 镜像键仍被通知链读取：写失败必须整体回滚，不能翻转 UI
+        // 后留下一份新旧不一致的设置。
+        localStorage.setItem(FOLLOW_UP_KEY,next?'true':'false');
+      } catch (e) {
+        try {
+          if (previousSettingsRaw == null) localStorage.removeItem(FOLLOW_UP_SETTINGS_KEY);
+          else localStorage.setItem(FOLLOW_UP_SETTINGS_KEY,previousSettingsRaw);
+        } catch (_) {}
+        showToast('保存失败，请重试'); return;
+      }
       refreshFollowUpUI(next);
       if (!next) { try { localStorage.removeItem('chat_followup_state_private_' + roleId); } catch (e) {} }
       showToast(next ? '已开启自然追问' : '已关闭自然追问');
