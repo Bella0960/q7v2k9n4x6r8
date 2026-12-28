@@ -21,7 +21,7 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-28', pr: 666, taskId: 'MAO-CORE-TRIO-PERF',
-      guideIds: ['app-chat'],
+      guideIds: ['chat-list-actions'],
       title: '聊天 · 打开更快', status: 'qa-pending',
       highlights: ['进入聊天更快可读；发送所需的组件会在空闲或首次发送时自动加载，加载失败会明确提示并可重试，番外生成与角色记忆同样等待加载完成，不会误报不可用或悄悄省略记忆。']
     },
