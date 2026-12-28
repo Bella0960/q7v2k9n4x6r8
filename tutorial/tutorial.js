@@ -20,6 +20,12 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-28', pr: 663, taskId: 'MAO-WEBKIT-NAV-PERF',
+      guideIds: ['desktop'],
+      title: '桌面 · 返回速度优化', status: 'qa-pending',
+      highlights: ['从应用返回桌面更快可点；图标外观与毛玻璃效果不变，半透明图标的玻璃模糊在桌面可交互后随即落定。']
+    },
+    {
       date: '2026-12-28', pr: 661, taskId: 'MAO-MUSE-CORE-1228',
       guideIds: ['chat-history-recovery'],
       title: '聊天失败可重试', status: 'qa-pending',

@@ -88,3 +88,38 @@ test('charset stays within first 1024 bytes and sound-system never defers',()=>{
     'moments-chat-action.js','phone_api_monitor.js','role-life-sync.js',
     'theme-studio-live.js','theme-studio-runtime.js','wallet-ledger.js'].sort());
 });
+
+// WebKit navigation budget: desktop return re-executes every synchronous
+// script before first frame. role-life-sync (background sync),
+// chat-notifier (unread badges) and call-mini-bar (only with a live call
+// session) must stay off that path: inert tags in dist, still release-
+// stamped and SW-precached, loaded in order from idle by the loader.
+test('desktop non-first-frame scripts idle-load, stamped and precached',()=>{
+  const release=JSON.parse(read('pwa-release.json')).release;
+  const html=read('index.html');
+  const sw=read('sw.js');
+  for(const [file,mode] of [['role-life-sync.js','life'],['chat-notifier.js','notifier'],['call-mini-bar.js','call']]){
+    const tag=html.match(new RegExp('<script[^>]*'+file.replace('.','\\.')+'[^>]*>'))?.[0]||'';
+    assert.ok(tag.includes('type="text/plain"'),file+' inert: '+tag);
+    assert.ok(tag.includes('data-mao-idle="'+mode+'"'),file+' mode: '+tag);
+    assert.ok(!/\basync\b/.test(tag),file+' no async: '+tag);
+    assert.ok(tag.includes('mao_rev='+release),file+' stamped: '+tag);
+    assert.ok(sw.includes(file),file+' precached');
+  }
+  assert.ok(html.includes('requestIdleCallback'),'idle loader present');
+  assert.ok(html.includes('mao_call_session'),'live call loads immediately');
+  assert.ok(html.includes('MaoRoleLife.resume'),'life resume after idle load');
+  // Review remediation: parallel initiation (no onload chain), urgent call
+  // first, per-load timeout + failure registry, bounded idle start.
+  assert.ok(!html.includes('chain=chain.then'),'no serial onload chain');
+  assert.ok(html.includes('s.async=true'),'parallel async initiation');
+  assert.ok(html.includes('mode(t)==="call"'),'urgent call initiated first');
+  assert.ok(html.includes('__maoIdleLoadFailed'),'load failures registered, not silent');
+  assert.ok(html.includes('load(tag,attempt+1)'),'onerror retries once');
+  assert.ok(html.includes('setTimeout(start,4000)'),'idle start capped if load is slow');
+  // First-frame scripts must not be idle-loaded (visual/account semantics).
+  for(const file of ['font-loader','appearance-runtime.js','wallpaper-store.js','native-feel.js','custom-desktop-widgets.js','liquid-glass-controls.js']){
+    const tag=html.match(new RegExp('<script[^>]*'+file.replace('.','\\.')+'[^>]*>'))?.[0]||'';
+    assert.ok(tag&&!tag.includes('data-mao-idle'),file+' stays on critical path: '+tag);
+  }
+});
