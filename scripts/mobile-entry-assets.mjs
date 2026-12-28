@@ -63,6 +63,64 @@ function injectR21LeafDefer(html) {
   return output;
 }
 
+// WebKit navigation budget: returning to the desktop re-executes every
+// synchronous script before the first frame, and the site-navigation gate
+// (coldBack/warmBack <= 500ms) fails on that common path for most apps.
+// These three desktop scripts are not needed for the first frame or for
+// tile interaction: role-life-sync is background account sync, chat-notifier
+// paints unread badges/popups, call-mini-bar only mounts when a minimized
+// call session exists. They are converted at build time to inert
+// type="text/plain" tags (src kept, so the release stamper still stamps
+// mao_rev and the SW core precache still includes them) and loaded in
+// original order from an idle callback after parse. Semantics preserved:
+// a live call session loads immediately instead of at idle, and
+// role-life-sync gets an explicit resume() because its pageshow listener
+// would otherwise miss the already-fired event. Locked list: the build
+// fails if any entry is missing/duplicated or gains unexpected attributes.
+const DESKTOP_IDLE_SCRIPTS = [
+  ['shared/js/role-life-sync.js', 'life'],
+  ['shared/js/chat-notifier.js', 'notifier'],
+  ['shared/js/call-mini-bar.js', 'call'],
+];
+const DESKTOP_IDLE_LOADER = '<script>(function(){' +
+  'var tags=Array.prototype.slice.call(document.querySelectorAll("script[data-mao-idle]"));' +
+  'if(!tags.length)return;var done=false;' +
+  'function load(tag){return new Promise(function(resolve){var s=document.createElement("script");' +
+  's.src=tag.getAttribute("src");s.async=false;s.onload=s.onerror=function(){resolve()};' +
+  'document.head.appendChild(s);});}' +
+  'function run(){if(done)return;done=true;var chain=Promise.resolve();' +
+  'tags.forEach(function(tag){chain=chain.then(function(){return load(tag);}).then(function(){' +
+  'if(tag.getAttribute("data-mao-idle")==="life"&&window.MaoRoleLife&&window.MaoRoleLife.resume){' +
+  'try{window.MaoRoleLife.resume();}catch(e){}}});});}' +
+  'var urgent=tags.some(function(tag){if(tag.getAttribute("data-mao-idle")!=="call")return false;' +
+  'try{return !!localStorage.getItem("mao_call_session");}catch(e){return false;}});' +
+  'if(urgent){run();return;}' +
+  'function idle(){if(window.requestIdleCallback)requestIdleCallback(run,{timeout:2500});else setTimeout(run,1500);}' +
+  'if(document.readyState==="complete")idle();else window.addEventListener("load",idle);' +
+  '})();</script>';
+
+function injectDesktopIdleScripts(html) {
+  let output = html;
+  let lastEnd = -1;
+  for (const [src, mode] of DESKTOP_IDLE_SCRIPTS) {
+    const tags = [...output.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0])
+      .filter((tag) => tag.match(/\bsrc\s*=\s*(["'])([^"']*)\1/i)?.[2].split(/[?#]/)[0] === src);
+    if (tags.length !== 1 || /\btype\s*=/i.test(tags[0])) {
+      throw Error('Review desktop idle script: ' + src);
+    }
+    const inert = tags[0]
+      .replace(/\s+async(?=[\s>])/i, '')
+      .replace(/^<script\b/i, '<script type="text/plain" data-mao-idle="' + mode + '"');
+    const at = output.indexOf(tags[0]);
+    output = output.slice(0, at) + inert + output.slice(at + tags[0].length);
+    lastEnd = Math.max(lastEnd, at + inert.length);
+  }
+  const close = output.indexOf('</script>', lastEnd);
+  if (close < 0) throw Error('Review desktop idle loader position');
+  return output.slice(0, close + '</script>'.length) + DESKTOP_IDLE_LOADER +
+    output.slice(close + '</script>'.length);
+}
+
 const MIN_EXTRACT_BYTES = 2048;
 const LOCATION_DEPENDENT = /\bcurrentScript\b|\bdocument\.write\s*\(|\bimport\s*\(/;
 
@@ -169,6 +227,7 @@ export function emitMobileEntries(root) {
     }
     output += html.slice(cursor);
     if (page === 'chat/v21/r21.html') output = injectR21LeafDefer(output);
+    if (page === 'index.html') output = injectDesktopIdleScripts(output);
     // Preloads go after the charset declaration, never before it: the HTML
     // spec only honours a charset declared within the first 1024 bytes, and
     // a page full of preload links would push it past that window (mojibake
