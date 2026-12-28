@@ -76,10 +76,15 @@ test('charset stays within first 1024 bytes and sound-system never defers',()=>{
   const deferred=tags.filter(a=>/\bdefer\b/.test(a)).map(base);
   assert.ok(!deferred.includes('sound-system.js'),'sound-system must not defer');
   assert.ok(tags.some(a=>base(a)==='sound-system.js'),'sound-system static tag present');
-  // The reviewed leaf-script defer set stays deferred (no silent rollback).
-  for(const name of ['wallet-ledger.js','image-generation.js','moments-chat-action.js',
-    'chat-tts.js','builtin-role-speech.js','local-role-speech.js','role-life-sync.js',
-    'chat-fanwai.js','chat-fanwai-r21.js','chat-poke-r21.js']){
-    assert.ok(deferred.includes(name),name+' stays deferred');
-  }
+  // The reviewed leaf-script defer set is exact (no silent rollback, no
+  // unreviewed additions). defer is injected at build time by
+  // scripts/mobile-entry-assets.mjs; source r21.html carries none.
+  // 10 build-injected above + 5 already deferred in source r21.html
+  // (chat-ui-grayscale, chat-interface-skin, theme-studio-runtime,
+  // theme-studio-live, phone_api_monitor).
+  assert.deepEqual([...deferred].sort(),['builtin-role-speech.js','chat-fanwai-r21.js',
+    'chat-fanwai.js','chat-interface-skin.js','chat-poke-r21.js','chat-tts.js',
+    'chat-ui-grayscale.js','image-generation.js','local-role-speech.js',
+    'moments-chat-action.js','phone_api_monitor.js','role-life-sync.js',
+    'theme-studio-live.js','theme-studio-runtime.js','wallet-ledger.js'].sort());
 });
