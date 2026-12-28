@@ -28,6 +28,9 @@
         ':root.dark[data-mao-color-mode] {--paper:#181818;--ink:#eceeef;--body:#d3d9da;--muted:#a0a6a8;--line:#383838;--rule:#555}',
         ':root.dark[data-mao-color-mode] .phone {color:var(--ink)}',
         ':root.dark[data-mao-color-mode] .conversation .preview {color:var(--muted)}',
+        ':root.dark[data-mao-color-mode] .tabs button.active {color:var(--ink)}',
+        ':root.dark[data-mao-color-mode] .tabs button.active:after {background:var(--ink)}',
+        ':root.dark[data-mao-color-mode] .tabs button, :root.dark[data-mao-color-mode] .rootactions button {color:var(--muted)}',
         ':root #p-home .conversation .name {font-size:calc(15px * var(--global-font-scale,1))}',
         ':root #p-home .conversation .preview {font-size:calc(12px * var(--global-font-scale,1))}'
       ].join('\n');
@@ -267,7 +270,9 @@
       if (content) {
         return {
           text: content.replace(/\s+/g, ' ').trim(),
-          time: timeOf(message.timestamp || message.time || message.createdAt || message.date)
+          time: timeOf(message.timestamp || message.time || message.createdAt || message.date),
+          role: message.role || '',
+          rawTime: Number(message.timestamp || message.time || message.createdAt || message.date) || 0
         };
       }
     }
@@ -345,7 +350,19 @@
         pinned = !!(legacyGroupPin && legacyGroupPin.pinned === true);
       }
       var explicitUnread = localStorage.getItem('r91_unread_' + id);
-      var unread = explicitUnread == null ? false : explicitUnread === '1';
+      // 未读语义：手动标记，或最后一条对方消息晚于已读指针（canonical
+      // chat_lastread_，群聊兼容旧 chat_group_read_；无指针=从未读过）。
+      // 免打扰（chat_mute_ / 群 preferences.muted）抑制未读指示。
+      var muted = localStorage.getItem('chat_mute_' + id) === 'true' ||
+        (type === 'group' && item.preferences && item.preferences.muted === true);
+      var readPointerRaw = localStorage.getItem('chat_lastread_' + id);
+      if (readPointerRaw == null && type === 'group') {
+        readPointerRaw = localStorage.getItem('chat_group_read_' + id);
+      }
+      var readPointer = Number(readPointerRaw) || 0;
+      var incomingUnread = !!(history && history.rawTime > readPointer &&
+        history.role !== 'user' && history.role !== 'sent');
+      var unread = !muted && (explicitUnread === '1' || incomingUnread);
       var avatar = avatarOf(item);
       var avatarKey = avatar ? 'v21-avatar:' + id : '';
       if (avatar) avatars.set(avatarKey, avatar);
@@ -1474,6 +1491,7 @@
         if (!text) return null;
         return {
           mid: textNode ? textNode.getAttribute('data-quote-mid') || null : null,
+          bubbleId: textNode ? textNode.getAttribute('data-quote-bubble-id') || null : null,
           authorName: textNode ? textNode.getAttribute('data-quote-author') || '' : '',
           fromRole: textNode ? textNode.getAttribute('data-quote-role') || '' : '',
           text: text
@@ -1527,6 +1545,7 @@
         WORLD_BOOK_POLICY: '世界书读取策略未就绪，已停止本轮请求。',
         CONTEXT_BUDGET: '上下文超过当前模型预算，请减少挂载内容或历史条数后重试。',
         EMPTY_REPLY: '模型没有返回有效文本，本轮回复未写入。',
+        IDENTITY_DRIFT: '角色回复偏离人设，已拦截且未保存。可以重试这条。',
         TRANSLATION_SAVE_FAILED: '译文未能保存，请重试。',
         HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。'
       };
@@ -1809,10 +1828,21 @@
       if (Number(action) === 6 && message && message.mid && runtime) {
         return recallFormalViewMessage(message);
       }
+      if (action === 11 && message && message.mid && runtime) {
+        if (typeof window.confirmAction !== 'function') return;
+        window.confirmAction('重玩这条回复？', '将基于当前上下文重新生成，新回复成功后才替换旧回复。', function () {
+          if (window.__maoReplayLast) window.__maoReplayLast(message.mid);
+        });
+        return;
+      }
       if (action === 3 && message && message.mid && runtime) {
         if (typeof window.confirmAction !== 'function') return;
-        window.confirmAction('从当前列表隐藏这条消息？', '原始聊天记录仍会保留，不会物理删除。', async function () {
-          var result = await runtime.hideMessage(message.mid);
+        var legacySegment = Number(message.legacyBubbleCount) > 1;
+        window.confirmAction(legacySegment ? '从当前列表隐藏这个气泡？' : '从当前列表隐藏这条消息？',
+          legacySegment ? '只隐藏所选气泡，原始聊天记录仍会保留，不会物理删除。' : '原始聊天记录仍会保留，不会物理删除。', async function () {
+          var result = legacySegment && typeof runtime.hideBubble === 'function'
+            ? await runtime.hideBubble(message.mid, message.bubbleIndex, message.legacyBubbleCount, message.text)
+            : await runtime.hideMessage(message.mid);
           if (!result || result.ok === false) {
             reportChatError(result && result.code || 'MESSAGE_HIDE_FAILED');
             return;
@@ -1872,12 +1902,33 @@
       var indices = Array.prototype.slice.call(
         document.querySelectorAll('#chatStream [data-archive-message][data-selected="true"]')
       ).map(function (node) { return Number(node.dataset.archiveMessage); });
-      var mids = indices.map(activeViewMessage).filter(Boolean).map(function (m) { return m.mid; });
-      if (!mids.length) return;
+      var selected = indices.map(activeViewMessage).filter(function (m) { return m && m.mid; })
+        .map(function (m) { return { mid: m.mid, bubbleIndex: m.bubbleIndex,
+          legacyBubbleCount: m.legacyBubbleCount || 1, text: m.text }; });
+      if (!selected.length) return;
       if (typeof window.confirmAction !== 'function') return;
       window.confirmAction('隐藏所选消息？', '原始聊天记录仍会保留，不会批量物理删除。', async function () {
-        for (var i = 0; i < mids.length; i += 1) {
-          var result = await runtime.hideMessage(mids[i]);
+        var groups = Object.create(null);
+        selected.forEach(function (item) {
+          var key = String(item.mid);
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(item);
+        });
+        var operations = [];
+        Object.keys(groups).forEach(function (key) {
+          var items = groups[key];
+          var count = Number(items[0].legacyBubbleCount) || 1;
+          if (count > 1 && items.length < count && typeof runtime.hideBubble === 'function') {
+            items.sort(function (a, b) { return b.bubbleIndex - a.bubbleIndex; })
+              .forEach(function (item) { operations.push(item); });
+          } else operations.push({ mid: items[0].mid, whole: true });
+        });
+        for (var i = 0; i < operations.length; i += 1) {
+          var operation = operations[i];
+          var result = operation.whole
+            ? await runtime.hideMessage(operation.mid)
+            : await runtime.hideBubble(operation.mid, operation.bubbleIndex,
+                operation.legacyBubbleCount, operation.text);
           if (!result || result.ok === false) {
             reportChatError(result && result.code || 'MESSAGE_HIDE_FAILED');
             break;
@@ -1984,7 +2035,10 @@
             (message.translation !== previous || message.translationLanguage !== language || (hidden && !message.translationHidden)) &&
             runtime && runtime.saveTranslation) {
           try {
-            var saved = await runtime.saveTranslation(message.mid, message.translation, message.translationLanguage);
+            var saved = Number(message.legacyBubbleCount) > 1 && typeof runtime.saveBubbleTranslation === 'function'
+              ? await runtime.saveBubbleTranslation(message.mid, message.bubbleIndex,
+                  message.legacyBubbleCount, message.translation, message.translationLanguage, message.text)
+              : await runtime.saveTranslation(message.mid, message.translation, message.translationLanguage);
             if (!saved || !saved.ok) throw new Error('TRANSLATION_SAVE_FAILED');
           } catch (_) {
             runtime.refresh();

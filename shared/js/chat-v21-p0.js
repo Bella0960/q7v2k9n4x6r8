@@ -3239,7 +3239,7 @@
       var message = currentViewMessage(index);
       if (!message || !message.translation) return;
       if (runtime && message.mid && typeof runtime.setTranslationHidden === 'function') {
-        runtime.setTranslationHidden(message.mid, hidden).then(function (res) {
+        runtime.setTranslationHidden(message.mid, hidden, message.bubbleIndex, message.legacyBubbleCount).then(function (res) {
           if (!res || res.ok === false) { copiedToast('译文状态未保存，请重试'); return; }
           // The formal mutation has already refreshed the committed view.
         }).catch(function () { copiedToast('译文状态未保存，请重试'); });
@@ -3262,16 +3262,24 @@
         return;
       }
       if (!runtime || typeof runtime.translateText !== 'function') { auditUnavailable('翻译', '翻译服务尚未接入当前项目。'); return; }
+      // Manual translation keeps the old two-way behaviour: foreign text is
+      // translated to Chinese, Chinese text to English. Automatic translation
+      // (below) stays foreign -> Chinese only.
+      var translateTarget = 'ZH';
       if (typeof runtime.needsChineseTranslation === 'function' && !runtime.needsChineseTranslation(message.text, 'ZH')) {
-        if (typeof runtime.noteTranslationSkipped === 'function') runtime.noteTranslationSkipped(message.text, 'ZH');
-        copiedToast('原文已是中文，无需翻译');
-        return;
+        if (typeof runtime.isChineseText === 'function' && runtime.isChineseText(message.text)) {
+          translateTarget = 'EN';
+        } else {
+          if (typeof runtime.noteTranslationSkipped === 'function') runtime.noteTranslationSkipped(message.text, 'ZH');
+          copiedToast('原文已是中文，无需翻译');
+          return;
+        }
       }
       copiedToast('正在翻译…');
       var activeAtStart = activeConversation();
       var cidAtStart = activeAtStart ? String(activeAtStart.id) : '';
       var accountAtStart = r5AccountScope();
-      runtime.translateText(message.text, 'ZH').then(function (result) {
+      runtime.translateText(message.text, translateTarget).then(function (result) {
         if (result && result.skipped && result.code === 'SAME_LANGUAGE') {
           copiedToast('原文已是中文，无需翻译');
           return;
@@ -3286,7 +3294,11 @@
           return;
         }
         if (message.mid && typeof runtime.saveTranslation === 'function') {
-          return runtime.saveTranslation(message.mid, result.text, 'ZH').then(function (saved) {
+          var save = Number(message.legacyBubbleCount) > 1 && typeof runtime.saveBubbleTranslation === 'function'
+            ? runtime.saveBubbleTranslation(message.mid, message.bubbleIndex,
+                message.legacyBubbleCount, result.text, translateTarget, message.text)
+            : runtime.saveTranslation(message.mid, result.text, translateTarget);
+          return save.then(function (saved) {
             if (!saved || saved.ok === false) { auditUnavailable('翻译服务', '译文未能保存，原文未修改。'); return; }
             // saveTranslation already refreshed the committed message.
             copiedToast('已翻译');

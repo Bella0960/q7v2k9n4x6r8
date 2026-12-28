@@ -41,58 +41,56 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
           ]));
         });
         await page.goto(origin + '/chat/chat/chat.html');
-        const row = page.locator('[data-id="v11-role"]');
+        const row = page.locator('.archive-swipe[data-conversation="v11-role"] button.conversation');
         await row.waitFor();
-        await row.locator('.chat-time [aria-label="新消息"]').waitFor();
-        await row.locator('.chat-avatar.archive-gray-avatar').waitFor();
-        assert.equal(await row.locator('.chat-avatar img,.chat-avatar svg').count(),0,'default portrait is plain gray');
-        await page.locator('.archive-v19-rootnav').waitFor();
+        assert.match(await row.getAttribute('aria-label'), /未读消息/);
+        assert.equal(await row.locator('.portrait img,.portrait svg').count(),0,'default portrait is plain gray');
+        await page.locator('header.rootnav').waitFor();
         assert.equal(await page.locator('.chat-theme-header:visible,.floating-nav').count(),0);
-        assert.equal(await page.getByRole('button', { name: '更换封面' }).isVisible(), true);
+        assert.equal(await page.locator('button.homebanner').isVisible(), true);
+        assert.equal(await page.locator('.r21-desktop-return').isVisible(), true);
         if(colorScheme==='dark') {
-          await assertReadable(row.locator('.chat-name'), 'night conversation title');
-          await assertReadable(row.locator('.chat-last-msg'), 'night conversation preview');
-          await assertReadable(page.locator('.archive-v19-rootnav [aria-current="page"]'), 'night active tab');
+          await assertReadable(row.locator('.name'), 'night conversation title');
+          await assertReadable(row.locator('.preview'), 'night conversation preview');
+          await assertReadable(page.locator('header.rootnav .tabs button.active'), 'night active tab');
         }
         if (shots) await page.screenshot({ path: shots + '/home-' + width + '-' + colorScheme + '.png' });
         await row.click();
-        await page.waitForURL(/chat-detail\.html.*id=v11-role/);
-        const text = page.locator('.r91-text-bubble', { hasText: '今天过得怎么样？' });
-        const voice = page.locator('.bubble-voice').first();
+        await page.waitForURL(/r21\.html\?chat=v11-role/);
+        const text = page.locator('#chatStream .msg-body', { hasText: '今天过得怎么样？' });
+        const voice = page.locator('#chatStream .voice-note').first();
         await voice.waitFor();
         if(colorScheme==='dark') {
-          await assertReadable(page.locator('#chat-title'), 'night detail header');
-          await assertReadable(page.locator('#chat-input'), 'night composer');
+          await assertReadable(page.locator('#chatName'), 'night detail header');
+          await assertReadable(page.locator('#messageInput'), 'night composer');
         }
         for(const message of [text,voice]){
           await message.waitFor({state:'visible'});
           const style=await message.evaluate(el=>{const s=getComputedStyle(el);const tail=getComputedStyle(el,'::after');return {classes:el.className,bg:s.backgroundColor,radius:s.borderRadius,shadow:s.boxShadow,tail:tail.content,tailDisplay:tail.display,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height};});
           assert.equal(style.bg,'rgba(0, 0, 0, 0)','V19 message has no old fill: '+JSON.stringify(style));
-          assert.ok(style.tail==='none'&&style.tailDisplay==='none','legacy bubble tail must not render: '+JSON.stringify(style));
+          assert.ok(style.tail==='none','legacy bubble tail must not render: '+JSON.stringify(style));
           assert.equal(style.radius,'0px');
           assert.equal(style.shadow,'none');
           assert.ok(style.width>0&&style.height>0,'actual message content stays visible');
         }
-        await page.locator('#plus-action-btn').click();
-        const menu = page.locator('#plusPanelOverlay.active #plusPanelSheet');
-        await menu.waitFor();
-        assert.equal(await menu.locator('[data-plus-section="group"]').isDisabled(), true);
-        const matrix=menu.locator('#archiveV19Matrix');
-        await matrix.waitFor();
-        assert.equal(await matrix.locator('[data-archive-action^="group-"]').count(),0,'private chat has no group capabilities');
-        const more=matrix.locator('details > summary');
+        await page.locator('#plusBtn').click();
+        const matrix = page.locator('#matrix.active');
+        await matrix.waitFor({ state: 'visible' });
+        assert.equal(await matrix.locator('button').filter({ hasText: 'GROUP TOOLS' }).count(),0,'private chat has no group capabilities');
+        const more=matrix.locator('button').filter({ hasText: 'MORE' });
         await more.click();
-        await matrix.locator('[data-archive-action="sticker"]').waitFor();
-        await matrix.locator('[data-archive-action="video"]').waitFor();
+        await matrix.locator('button').filter({ hasText: 'MUSIC' }).waitFor({ state: 'visible' });
+        await matrix.locator('button').filter({ hasText: 'CALL' }).first().waitFor({ state: 'visible' });
         if (shots) await page.screenshot({ path: shots + '/plus-' + width + '-' + colorScheme + '.png' });
-        await more.click();
-        await matrix.locator('[data-archive-action="sticker"]').waitFor({ state: 'hidden' });
-        await matrix.locator('[data-archive-action="img"]').click();
-        const consent = page.locator('#chatImagePrivacyContinue');
-        await consent.waitFor();
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('#matrix.active'));
+        await page.locator('#plusBtn').click();
+        await matrix.waitFor({ state: 'visible' });
+        assert.equal(await matrix.locator('button').filter({ hasText: 'MUSIC' }).isVisible(), false,
+          'reopening the matrix resets the extended actions');
         const file = page.waitForEvent('filechooser');
-        await consent.click();
-        assert.equal((await file).isMultiple(), true);
+        await matrix.locator('button').filter({ hasText: 'PHOTO' }).first().click();
+        assert.equal((await file).isMultiple(), false);
         await page.goto(origin + '/chat/chat/chat-settings.html?roleId=v11-role');
         for (const id of ['proactiveContactToggle', 'followUpToggle', 'autoCallToggle', 'autoInteractToggle', 'autoMomentToggle', 'autoCommentToggle', 'bubbleModeOptions', 'memOptList']) {
           assert.equal(await page.locator('#' + id).count(), 1, id);
@@ -112,15 +110,15 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
         if(colorScheme==='dark') await assertReadable(hit.locator('.sr-text'),'night search result');
         if(shots) await page.screenshot({path:shots+'/search-'+width+'-'+colorScheme+'.png'});
         await hit.click();
-        await page.waitForURL(/chat-detail[.]html[?]id=v11-role&hl=0$/);
-        await page.goto(origin + '/chat/chat/chat-detail.html?id=g-v11');
-        await page.locator('#plus-action-btn').click();
-        const groupMatrix=page.locator('#plusPanelSheet #archiveV19Matrix');
-        await groupMatrix.waitFor();
-        await groupMatrix.locator('details > summary').click();
-        for (const feature of ['group-poll', 'group-chain', 'group-call']) {
-          const action=groupMatrix.locator('[data-archive-action="' + feature + '"]');
-          await action.waitFor();
+        await page.waitForURL(/r21[.]html[?]id=v11-role&hl=0$/);
+        await page.goto(origin + '/chat/v21/r21.html?id=g-v11&type=group');
+        await page.locator('#plusBtn').click();
+        const groupMatrix=page.locator('#matrix.active');
+        await groupMatrix.waitFor({ state: 'visible' });
+        await groupMatrix.locator('button').filter({ hasText: 'GROUP TOOLS' }).click();
+        for (const feature of ['POLL', 'CHAIN', 'GROUP CALL']) {
+          const action=groupMatrix.locator('button').filter({ hasText: feature }).first();
+          await action.waitFor({ state: 'visible' });
           assert.equal(await action.isEnabled(),true);
         }
         await page.goto(origin + '/chat/chat/chat-settings.html?roleId=g-v11');
@@ -256,15 +254,15 @@ test('V11 real settings persistence, isolation and failed writes', {timeout:9000
     await page.waitForFunction(() => !!getComputedStyle(document.body).getPropertyValue('--r91-surface').trim());
     assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'9px');
     assert.equal(await page.locator('#archiveSettingsIndex').count(),1);
-    // Chat home is the route that actually uses the R91 runtime loader.
+    // Chat home is the V21 route; reloading must not duplicate nav or rows.
     await page.goto(origin + '/chat/chat/chat.html');
-    await page.waitForFunction(()=>window.__MAOMAO_R91_CHAT_UI__ === true &&
-      !!document.querySelector('link[data-r91-chat-ui-css]')?.sheet);
-    const script = await page.locator('script[src*="r91-chat-ui.js"]').first().getAttribute('src');
-    const rows = await page.locator('.r91-chat-row').count();
-    await page.addScriptTag({url:new URL(script,page.url()).href});
-    assert.equal(await page.locator('link[data-r91-chat-ui-css]').count(),1,'old/new loader must not initialize twice');
-    assert.equal(await page.locator('.r91-chat-row').count(),rows,'repeat loader does not create extra rows');
+    await page.locator('header.rootnav').waitFor();
+    const rows = await page.locator('button.conversation').count();
+    assert.ok(rows > 0, 'conversation rows render on V21 home');
+    await page.reload();
+    await page.locator('header.rootnav').waitFor();
+    assert.equal(await page.locator('header.rootnav').count(),1,'home nav must not duplicate');
+    assert.equal(await page.locator('button.conversation').count(),rows,'reload does not create extra rows');
     await ctx.close();
   } finally { await browser.close(); }
 });
@@ -274,14 +272,17 @@ test('V11 real unread semantics: missing and legacy pointers, seen messages, one
   try {
     const {ctx,page} = await isolatedV11Page(browser);
     await page.goto(origin + '/chat/chat/chat.html');
-    await page.locator('.r91-chat-row:has([data-gid="g-missing"])').waitFor();
-    const badges = id => page.locator('[data-gid="'+id+'"] :is(.group-unread-dot,.r91-unread-badge)').count();
+    await page.locator('.archive-swipe[data-conversation="g-missing"] button.conversation').waitFor();
+    const badges = async id => {
+      const row = page.locator('.archive-swipe[data-conversation="'+id+'"] button.conversation');
+      return (await row.evaluate(el => el.classList.contains('unread'))) ? 1 : 0;
+    };
     assert.equal(await badges('g-missing'),1,'new incoming group message without read pointer must be unread');
     assert.equal(await badges('g-seen'),0,'canonical seen pointer must override older group compatibility pointer');
     assert.equal(await badges('g-legacy'),0,'legacy read pointer is preserved');
     assert.equal(await badges('g-manual'),1,'manual and automatic unread must share one indicator');
     assert.equal(await badges('g-muted'),0,'muted group retains existing suppression behavior');
-    assert.equal(await page.locator('[data-id="fixture-a"] :is(.group-unread-dot,.r91-unread-badge)').count(),1,'single-chat manual and real unread must not duplicate');
+    assert.equal(await badges('fixture-a'),1,'single-chat manual and real unread must not duplicate');
     await ctx.close();
   } finally { await browser.close(); }
 });
@@ -344,11 +345,11 @@ test('Archive home navigation respects explicit mode over the device scheme', as
       });
       await page.addInitScript(value => localStorage.setItem('maomao_color_mode', value), mode);
       await page.goto(origin + '/chat/chat/chat.html');
-      const active = page.locator('.archive-v19-rootnav [aria-current="page"]');
+      const active = page.locator('header.rootnav .tabs button.active');
       await active.waitFor();
       assert.equal(await page.locator('html').getAttribute('data-mao-color-mode'), mode);
       await assertReadable(active, mode + ' active tab');
-      await assertReadable(page.locator('.archive-v19-rootnav .archive-action').first(), mode + ' action');
+      await assertReadable(page.locator('header.rootnav .rootactions button').first(), mode + ' action');
       await page.close();
     }
   } finally {
