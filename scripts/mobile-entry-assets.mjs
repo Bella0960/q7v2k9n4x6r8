@@ -20,6 +20,49 @@ const entries = new Map([
   ['chat/v21/r21.html', ['conversation', 'function chatRowHTML(']],
 ]);
 
+// Reviewed leaf scripts of the r21 chat entry that may defer: nothing on
+// the parse-time path reads their globals, so they stop blocking the
+// parser while keeping document order among themselves. Injected at build
+// time (not in source r21.html) so the 428KB source document never needs
+// a whole-file edit for a loading attribute. This list is locked: the
+// build fails if any entry is missing/duplicated or already carries
+// defer/async, and the contract test asserts the exact deferred set in
+// dist. sound-system is deliberately absent and guarded below: it stays
+// synchronous because chat-v21-bridge checks window.SoundSystem at parse
+// time and would inject a mao_retry duplicate, replacing the live
+// AudioContext, if the static tag had not executed yet.
+const R21_DEFER_LEAF_SCRIPTS = [
+  '../../wallet/js/wallet-ledger.js',
+  '../../shared/js/phone/image-generation.js',
+  '../../shared/js/phone/moments-chat-action.js',
+  '../../shared/js/chat-tts.js',
+  '../../shared/js/builtin-role-speech.js',
+  '../../shared/js/local-role-speech.js',
+  '../../shared/js/role-life-sync.js',
+  '../../chat/chat/js/chat-fanwai.js',
+  '../../shared/js/chat-fanwai-r21.js',
+  '../../shared/js/chat-poke-r21.js',
+];
+const R21_SYNC_GUARD_SCRIPT = '../../shared/js/sound-system.js';
+
+function injectR21LeafDefer(html) {
+  const scriptTags = [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
+  const srcOf = (tag) => tag.match(/\bsrc\s*=\s*(["'])([^"']*)\1/i)?.[2].split(/[?#]/)[0];
+  const guard = scriptTags.filter((tag) => srcOf(tag) === R21_SYNC_GUARD_SCRIPT);
+  if (guard.length !== 1 || /\b(?:defer|async)\b/i.test(guard[0])) {
+    throw Error('Review r21 sync guard script: ' + R21_SYNC_GUARD_SCRIPT);
+  }
+  let output = html;
+  for (const src of R21_DEFER_LEAF_SCRIPTS) {
+    const tags = scriptTags.filter((tag) => srcOf(tag) === src);
+    if (tags.length !== 1 || /\b(?:defer|async)\b/i.test(tags[0]) || /\btype\s*=/i.test(tags[0])) {
+      throw Error('Review r21 defer leaf script: ' + src);
+    }
+    output = output.replace(tags[0], tags[0].replace(/^<script\b/i, '<script defer'));
+  }
+  return output;
+}
+
 const MIN_EXTRACT_BYTES = 2048;
 const LOCATION_DEPENDENT = /\bcurrentScript\b|\bdocument\.write\s*\(|\bimport\s*\(/;
 
@@ -125,6 +168,7 @@ export function emitMobileEntries(root) {
       cursor = last.index + last.whole.length;
     }
     output += html.slice(cursor);
+    if (page === 'chat/v21/r21.html') output = injectR21LeafDefer(output);
     // Preloads go after the charset declaration, never before it: the HTML
     // spec only honours a charset declared within the first 1024 bytes, and
     // a page full of preload links would push it past that window (mojibake
