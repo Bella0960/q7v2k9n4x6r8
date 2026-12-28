@@ -11,7 +11,7 @@ const code='这是示例：\n```js\nlet a=1;\n\nlet b=2;\n```';
 const pokeWire=JSON.stringify({type:'poke',targetId:'user',verb:'pat'});
 const pokeExample='示例代码：\n```json\n'+pokeWire+'\n```';
 const shots=[
- {text:long,expected:[long]},
+ {text:long+'\n【角色心声：藏起那张蓝色车票】',expected:[long]},
  {text:segments.join('\n\n'),expected:segments},
  {text:segments.join('\n'),expected:segments},
  {text:segments.join('\n\n'),expected:[segments.join('\n')]},
@@ -21,7 +21,7 @@ const shots=[
  {text:segments.join('\n\n')+'\n'+pokeWire+'\n[心声:想逗你开心]',expected:segments},
  {text:pokeExample,expected:[pokeExample]},
  {text:segments.join('\n\n')+'\n'+JSON.stringify({type:'poke',targetId:'B',verb:'poke'}),expected:segments},
- {text:long,expected:[long]}
+ {text:long+'\n[角色心聲:收好紫色书签]',expected:[long]}
 ];
 try{
  const ctx=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],viewport:apple?{width:390,height:844}:{width:411,height:818},serviceWorkers:'block',reducedMotion:'reduce'});
@@ -63,6 +63,7 @@ try{
   const fresh=(await rows(id)).filter(m=>m.role==='assistant'&&!seen.has(m.mid));
   const text=fresh.filter(m=>!m.type||m.type==='text');
   assert.deepEqual(text.map(m=>m.text),shots[idx].expected);
+  assert.doesNotMatch(await page.locator("#p-chat").innerText(),/藏起那张蓝色车票|收好紫色书签/);
   assert.equal(new Set(fresh.map(m=>m.mid)).size,fresh.length);
   assert.equal(new Set(text.map(m=>m.turnId)).size,1);
   assert.equal(posts.length,idx+1,'one provider request per explicit message, no extra split request');
