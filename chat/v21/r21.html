@@ -13,6 +13,9 @@
 /* Hidden sections stay measurable and keep their own layout. Only the three
    built-in fallback photographs wait for first use. Custom images and pages
    entering/exiting a transition keep their real background declarations. */
+/* Preserve the chat stream, page boxes and both transition layers. Restore
+   descendant layout when the existing PWA stock-photo task needs it. */
+html:not([data-mao-stock-ready]) #pages > .page[inert][aria-hidden="true"]:not(#p-chat):not(.active):not(.route-enter):not(.route-exit){content-visibility:hidden}
 html:not([data-mao-stock-ready]) #pages > .page[aria-hidden="true"]:not(.active):not(.route-enter):not(.route-exit){--snow:none;--forest:none;--ridge:none}
 html:not([data-mao-stock-ready]) #pages > #p-offline[aria-hidden="true"]:not(.active):not(.route-enter):not(.route-exit) .scene-bg{background-image:none}
 </style>
