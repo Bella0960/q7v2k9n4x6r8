@@ -108,7 +108,8 @@ test('primary chat runtime binds the chosen card after a later message, hides th
     prompt=opts.apiMessages[0].content;
     return {ok:true,streamResult:{ok:true,fullText:JSON.stringify({type:'takeout_payment',targetMid:card.mid,decision:'accept'})}};
   };
-  w.MAOMAOChatRoleContext={buildSavedSourceEnvelope:()=>({ok:true,expandedProtocol:'测试角色',persona:'测试角色'})};
+  vm.runInNewContext(read('shared/js/phone/chat-role-context.js'),{window:w});
+  w.MAOMAOChatRoleContext={...w.MAOMAOChatRoleContext,buildSavedSourceEnvelope:()=>({ok:true,expandedProtocol:'测试角色',persona:'测试角色'})};
   w.MAOMAOChatService={sendTurn,sendTurnStream:sendTurn};
   w.document.getElementById=()=>null;
   w.document.addEventListener=()=>{};
@@ -116,6 +117,14 @@ test('primary chat runtime binds the chosen card after a later message, hides th
   const api=w.MaoV21Chat;
   api.open({id,name:id});api.refresh();
   assert.equal(state.messages[id][0].takeout.label,'待代付');
+  // The source module is required; removal must fail closed without a provider call or charge.
+  const context=w.MAOMAOChatRoleContext;
+  w.MAOMAOChatRoleContext={...context,buildCharacterSocialPrompt:undefined};
+  await api.requestTakeout(card.mid);
+  assert.equal(prompt,'');
+  assert.equal(w.MaoTakeoutRequest.view(readRows()[0]).label,'待代付');
+  assert.equal(data.has(roleWallet),false);
+  w.MAOMAOChatRoleContext=context;
   await api.requestTakeout(card.mid);
   assert.ok(prompt.includes(card.mid),notice);
   assert.ok(prompt.includes('鸡胸肉沙拉'));
