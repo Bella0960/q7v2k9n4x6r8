@@ -1,4 +1,4 @@
-// Historical test titles are stable for differential TAP; old presets are now recovery-only metadata, not live appearance.
+// Owner decision 2026-12-28: Archive V19 stays default; explicitly applied presets are live again.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -26,8 +26,8 @@ test('saved global and role beauty values retain precedence and isolation',()=>{
 });
 for(const preset of ['wechat','imessage','silver-butterfly','qq']) test(preset+' does not receive default-only light values',()=>{
  const api=beauty({maomao_chat_theme_preset:preset});
- const resolved=api.resolve('one');assert.equal(resolved.themePreset,'default');assert.equal(api.isArchiveV19(),true);assert.equal(api.setThemePreset(preset),false);assert.equal(api.testStoredValue('maomao_chat_theme_preset'),preset);
- assert.equal(resolved.avatarSize,36);
+ const resolved=api.resolve('one');assert.equal(resolved.themePreset,preset);assert.equal(api.isArchiveV19(),false);assert.equal(api.setThemePreset(preset),true);assert.equal(api.testStoredValue('maomao_chat_theme_preset'),preset);
+ assert.equal(api.setThemePreset('default'),true);assert.equal(api.isArchiveV19(),true);
 });
 test('default composer removes the legacy duplicate and leaves native submit enabled by existing input handler',()=>{
  const html=read('chat/chat/chat-detail.html');
@@ -38,7 +38,11 @@ test('default composer removes the legacy duplicate and leaves native submit ena
  const document={querySelector:()=>({getAttribute:()=> 'default'}),getElementById:id=>id==='myFloatSend'?{remove:()=>removed++}:form};
  vm.runInNewContext(source+';sync();',{document,force:()=>forced++,fixAll:()=>forced++});
  assert.equal(removed,1);assert.equal(forced,0);assert.ok(properties.includes('display'));
- assert.equal((html.match(/<form class="input-dock"[\s\S]*?<\/form>/)[0].match(/type="submit"/g)||[]).length,1);
+ const formHtml=html.match(/<form class="input-dock"[\s\S]*?<\/form>/)[0];
+ assert.equal((formHtml.match(/type="submit"/g)||[]).length,2,'legacy send + V19 send-pair, one visible per theme');
+ assert.match(formHtml,/class="send-icon-btn[^"]*" type="submit"/);
+ assert.match(formHtml,/class="send-pair-send" type="submit"/);
+ assert.ok(html.includes('[data-chat-theme-preset="default"]')&&html.includes('form#chat-form'),'V19 scoping decides which submit is visible');
 });
 test('both HTML pages retain parseable inline scripts',()=>{
  for(const path of ['chat/chat/chat.html','chat/chat/chat-detail.html']){
@@ -113,8 +117,8 @@ test('beauty editor defaults respect the current page preset',()=>{
  assert.equal(light.getDefaults().myBubbleFontSize,14.5);
  for(const preset of ['imessage','wechat','silver-butterfly','qq']){
   const classic=beauty({maomao_chat_theme_preset:preset});
-  assert.equal(classic.getDefaults().avatarSize,36,preset+' cannot reactivate old layout defaults');
-  assert.equal(classic.getDefaults().myBubbleFontSize,14.5,preset+' uses active defaults');assert.equal(classic.testStoredValue('maomao_chat_theme_preset'),preset);
+  assert.equal(classic.getDefaults().avatarSize,30,preset+' uses its own layout defaults');
+  assert.equal(classic.getDefaults().myBubbleFontSize,12,preset+' uses its own defaults');assert.equal(classic.testStoredValue('maomao_chat_theme_preset'),preset);
  }
 });
 
@@ -127,15 +131,15 @@ test('composer buttons meet the mobile touch target and iMessage feature sheet i
 test('WeChat defaults are green and white without replacing saved bubble choices',()=>{
  const api=beauty({maomao_chat_theme_preset:'wechat'});
  const base=api.resolve('one');
- assert.equal(base.themePreset,'default');assert.equal(base.myBubbleBg,'#18181A');assert.equal(api.testStoredValue('maomao_chat_theme_preset'),'wechat');
- assert.equal(base.partnerBubbleBg,'#E5E5EA');
- assert.equal(base.myBubbleColor,'#FFFFFF');
+ assert.equal(base.themePreset,'wechat');assert.equal(base.myBubbleBg,'#95EC69','wechat green bubble default');assert.equal(api.testStoredValue('maomao_chat_theme_preset'),'wechat');
+ assert.equal(base.partnerBubbleBg,'#FFFFFF');
+ assert.equal(base.myBubbleColor,'#111111');
  const custom=beauty({maomao_chat_theme_preset:'wechat',beauty_chat_global_v1:JSON.stringify({vars:{myBubbleBg:'#555555',myBubbleColor:'#FFFFFF'}}),beauty_chat_one:JSON.stringify({vars:{myBubbleBg:'#FF2D55',partnerBubbleBg:'#CCCCCC'}})});
  assert.equal(custom.resolve('one').myBubbleBg,'#FF2D55');
  assert.equal(custom.resolve('one').partnerBubbleBg,'#CCCCCC');
  assert.equal(custom.resolve('two').myBubbleBg,'#555555');
  assert.equal(custom.resolve('two').myBubbleColor,'#FFFFFF');
- assert.equal(custom.resolve('two').partnerBubbleBg,'#E5E5EA');assert.equal(custom.resolve('one').themePreset,'default');assert.equal(custom.testStoredValue('maomao_chat_theme_preset'),'wechat');assert.equal(JSON.parse(custom.testStoredValue('beauty_chat_one')).vars.myBubbleBg,'#FF2D55');
+ assert.equal(custom.resolve('two').partnerBubbleBg,'#FFFFFF');assert.equal(custom.resolve('one').themePreset,'wechat');assert.equal(custom.testStoredValue('maomao_chat_theme_preset'),'wechat');assert.equal(JSON.parse(custom.testStoredValue('beauty_chat_one')).vars.myBubbleBg,'#FF2D55');
 });
 test('WeChat contact stage keeps padding and background inside its guarded rule',()=>{
  const css=read('shared/css/wechat-theme-refinements.css');

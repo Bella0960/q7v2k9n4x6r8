@@ -33,7 +33,7 @@ try{
   assert.match(await page.locator('.sf-dialog').innerText(),/气泡来自：角色甲/,'preview labels the source role');
   // Re-apply with bubbles checked: must open the target-scope confirmation before any write.
   await page.locator('[data-sf="record-apply"]').click();
-  assert.equal(await page.locator('.sf-dialog h2').innerText(),'确认气泡应用位置','confirmation dialog before writing');
+  assert.equal(await page.locator('.sf-dialog h2').innerText(),'确认气泡保存位置','confirmation dialog before writing');
   const radios=await page.locator('[name="bubble-target"]').all();
   assert.ok(radios.length>=2,'source and current target offered');
   assert.equal(await val('role_b'),'#777777','B unchanged before confirmation');

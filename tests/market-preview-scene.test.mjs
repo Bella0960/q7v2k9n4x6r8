@@ -107,7 +107,7 @@ test('only left-facing back arrow remains; no forward or up arrows in storefront
 test('opening preview does not apply a theme; applying requires a second explicit confirmation',()=>{
  assert.match(storefrontSource,/action==='apply-theme'/);
  assert.match(storefrontSource,/action==='confirm-apply-theme'/);
- assert.match(storefrontSource,/确认应用主题/);
+ assert.match(storefrontSource,/确认保存主题选择/);
  const start=storefrontSource.indexOf("if(action==='apply-theme')");
  const end=storefrontSource.indexOf("if(action==='confirm-apply-theme')",start);
  assert.ok(start!==-1&&end>start);
@@ -115,7 +115,7 @@ test('opening preview does not apply a theme; applying requires a second explici
 });
 
 
-test('V19 theme tab publishes only Archive V19 while retaining archived artwork helpers',()=>{
+test('theme tab publishes the full catalogue while retaining artwork helpers',()=>{
  assert.match(storefrontSource,/gallery\(api\.themes\)/,'active theme gallery is still rendered');
  assert.match(storefrontSource,/nativeArt\(t\)/);
  assert.match(storefrontSource,/function themes\(\)/);
@@ -124,8 +124,9 @@ test('V19 theme tab publishes only Archive V19 while retaining archived artwork 
  assert.match(html,/function themeArt\(theme\)/);
  const active=html.match(/var defaultThemes=\[([\s\S]*?)\];/)?.[1]||'';
  assert.ok(active.includes("id:'default'"),'Archive V19 remains active');
- assert.equal((active.match(/\{id:/g)||[]).length,1,'only V19 is offered as an active page theme');
- assert.doesNotMatch(active,/id:'(?:wechat|qq|silver-butterfly|atmosphere)'/,'retired page themes are not selectable');
+ assert.equal((active.match(/\{id:/g)||[]).length,6,'full catalogue is offered, V19 default first');
+ for(const id of ['wechat','qq','silver-butterfly','atmosphere','imessage'])
+  assert.ok(active.includes("id:'"+id+"'"),id+' selectable opt-in');
  for(const id of ['wechat','silver-butterfly','atmosphere']){
   assert.ok(html.includes("theme.id==='"+id+"'"),'archived artwork branch remains available for recovery: '+id);
  }
@@ -164,21 +165,21 @@ test('completed theme cards render on the new vertical shelf, not the old swipe 
 });
 
 
-test('themes section renders the Archive V19 card without exposing the retired list-theme card',()=>{
+test('themes section renders the catalogue plus the independent list-theme card',()=>{
  const start=storefrontSource.indexOf('function themes()');
  const end=storefrontSource.indexOf('function discover()',start);
  assert.ok(start>0&&end>start);
  const render=storefrontSource.slice(start,end);
  const galleryPos=render.indexOf('gallery(api.themes)');
  const listPos=render.indexOf('api.listCard()');
- assert.ok(galleryPos>0,'V19 gallery remains the theme section');
- assert.equal(listPos,-1,'retired independent list-theme card is not rendered');
+ assert.ok(galleryPos>0,'theme gallery remains the theme section');
+ assert.ok(listPos>galleryPos,'independent list-theme card renders after the catalogue');
  assert.doesNotMatch(render,/sf-theme-list-only/);
  assert.match(storefrontSource,/'apply-theme'/);
  assert.match(storefrontSource,/data-sf="detail"/);
  const active=html.match(/var defaultThemes=\[([\s\S]*?)\];/)?.[1]||'';
  assert.ok(active.includes("id:'default'"));
- assert.equal((active.match(/\{id:/g)||[]).length,1);
+ assert.equal((active.match(/\{id:/g)||[]).length,6);
 });
 test('save current outfit defaults to theme only, never silently capturing icons or wallpaper',()=>{
  assert.match(storefrontSource,/checkboxes\(Object\.keys\(model\.scopes\),\['theme'\]\)/);
@@ -214,6 +215,6 @@ test('native theme artwork avoids the gray-orb thumbnail and every narrow CTA st
  assert.ok(art.includes('class="at-mini-symbol"'));
  assert.ok(!art.includes('class="at-mini-avatar"'));
  assert.match(art,/stroke-width="1\.15"/);
- assert.match(storefrontSource,/应用这套主题/);
+ assert.match(storefrontSource,/保存这套主题选择/);
  assert.doesNotMatch(html,/免费应用'/);
 });

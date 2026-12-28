@@ -420,24 +420,21 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  shift 3',
     '  exec "$MAOMAO_TEST_REAL_GIT" ls-remote --heads "$MAOMAO_TEST_REMOTE_PATH" "$@"',
     'fi',
+    'if [ "$1" = "push" ] && [ -f "' + join(stubDir, 'push-fail-always') + '" ]; then',
+    '  echo "simulated push failure" >&2; exit 1',
+    'fi',
+    'if [ "$1" = "push" ] && [ -f "' + join(stubDir, 'push-fail-once') + '" ]; then',
+    '  rm -f "' + join(stubDir, 'push-fail-once') + '"',
+    '  echo "simulated first push failure" >&2; exit 1',
+    'fi',
     'exec "$MAOMAO_TEST_REAL_GIT" "$@"'
   ].join('\n');
   writeFileSync(gitWrapper, wrapperScript);
   if (process.platform !== 'win32') chmodSync(gitWrapper, 0o755);
   if (options.failFirstPush) {
-    const marker = join(stubDir, 'first-push-rejected');
-    const hook = join(remotePath, 'hooks', 'pre-receive');
-    writeFileSync(hook, [
-      '#!/bin/sh',
-      'if [ ! -f "' + marker + '" ]; then',
-      '  touch "' + marker + '"',
-      '  echo "simulated first push failure" >&2',
-      '  exit 1',
-      'fi',
-      'exit 0',
-      ''
-    ].join('\n'));
-    chmodSync(hook, 0o755);
+    // Wrapper-level fault injection: pre-receive hooks are stripped by some
+    // sandboxed git builds, which silently turned this into a success path.
+    writeFileSync(join(stubDir, 'push-fail-once'), '1');
   }
 
   let latestQaSha = originalBaseline;
@@ -741,7 +738,8 @@ function runQueueAssembleCli(t, specs, options = {}) {
   };
   return {
     result, receipt, baseline, originalBaseline, latestQaSha, candidateExists,
-    candidateDeployedFile, candidateMainOnlyFile, cwd, candidateRef, receiptPath, remotePath, remoteSha, runQueue, git: gitCommand
+    candidateDeployedFile, candidateMainOnlyFile, cwd, candidateRef, receiptPath, remotePath, remoteSha, runQueue, git: gitCommand,
+    failAllPushes: () => writeFileSync(join(stubDir, 'push-fail-always'), '1')
   };
 }
 
@@ -1349,8 +1347,7 @@ test('CLI remote invalidation leaves the candidate intact when the marker transa
   const fixture = runQueueAssembleCli(t, [{ id: 'TASK-10' }], { push: true });
   assert.equal(fixture.result.status, 0, fixture.result.stderr);
   const saved = JSON.parse(readFileSync(fixture.receiptPath, 'utf8'));
-  const hook = join(fixture.remotePath, 'hooks', 'pre-receive');
-  writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  fixture.failAllPushes();
 
   const invalidated = fixture.runQueue([
     'invalidate', fixture.baseline, '--confirm-candidate=' + saved.candidate, '--delete-remote'

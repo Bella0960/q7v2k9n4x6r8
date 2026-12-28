@@ -214,7 +214,7 @@
     <section class="intro">
       <div class="intro-kicker">A LITTLE CHANGE, A NEW FEELING</div>
       <h2>每一个页面，<br>都值得认真打磨。</h2>
-      <p>整套聊天主题、独立气泡、桌面小组件、原创壁纸与字体方案，都可以在这里找到。保留你已经拥有的所有主题。</p>
+      <p>整套聊天主题、独立气泡、桌面小组件、原创壁纸与字体方案，都可以在这里找到。非默认整套主题与列表主题目前只保存选择，活面适配待完成，聊天页仍为 Archive V19。</p>
     </section>
 
     <nav class="category-nav" id="categoryNav" aria-label="商城主栏目">
@@ -247,7 +247,12 @@
     var bubbleScopeValue='global';
     var toastTimer=null;
     var defaultThemes=[
-      {id:'default',name:'Archive V19',eyebrow:'01 / ARCHIVE',desc:'唯一正式聊天视觉。历史主题和素材保留归档，不再覆盖聊天界面。'}
+      {id:'default',name:'Archive V19',eyebrow:'01 / ARCHIVE',desc:'当前定稿聊天视觉，也是默认主题。'},
+      {id:'atmosphere',name:'薄影',eyebrow:'02 / ATMOSPHERE',desc:'留白与细线的氛围主题设计。活面适配待完成，保存选择后当前仍为 Archive V19。'},
+      {id:'wechat',name:'微信',eyebrow:'03 / WECHAT',desc:'微信式聊天设计。活面适配待完成，保存选择后当前仍为 Archive V19。'},
+      {id:'silver-butterfly',name:'银蝶',eyebrow:'04 / SILVER',desc:'银灰光影层次的聊天主题设计。活面适配待完成，保存选择后当前仍为 Archive V19。'},
+      {id:'imessage',name:'iMessage',eyebrow:'05 / IMESSAGE',desc:'短信式对话设计。活面适配待完成，保存选择后当前仍为 Archive V19。'},
+      {id:'qq',name:'QQ',eyebrow:'06 / QQ',desc:'QQ 聊天外观设计。活面适配待完成，保存选择后当前仍为 Archive V19。'}
     ];
     var defaultOwned=['default'];
     // Bubble-only preset: it is stored with ChatBeauty.save(), never as a page theme.
@@ -386,11 +391,11 @@
     function renderChatListCard(){
       var owned=getOwned(),listActive=getChatListTheme()==='editorial';
       var listOwned=owned.indexOf('messages-editorial')>=0;
-      var label=listActive?'恢复默认':(listOwned?'应用设计':'免费获取并应用');
+      var label=listActive?'取消已保存选择':(listOwned?'保存选择':'免费获取并保存选择');
       return '<div class="chat-list-theme-grid">'+
         '<article class="product-card chat-list-theme-card">'+editorialListArt()+
-          '<div class="product-meta"><span class="product-eyebrow">01 / MESSAGES EDITION</span><strong class="product-title">留白 Messages</strong><span class="product-desc">中性灰白底色、克制字重与轻分隔。聊天列表独立换肤，不影响其他页面。</span></div>'+
-          '<div class="product-foot"><span class="product-price">'+(listOwned?'已收录':'FREE')+'</span><button type="button" class="action-btn '+(listActive?'light':'')+'" data-action="chat-list-theme-toggle">'+label+'</button></div>'+
+          '<div class="product-meta"><span class="product-eyebrow">01 / MESSAGES EDITION</span><strong class="product-title">留白 Messages</strong><span class="product-desc">中性灰白底色、克制字重与轻分隔的列表设计。活面适配待完成，保存选择后聊天列表仍为默认外观。</span></div>'+
+          '<div class="product-foot"><span class="product-price">'+(listActive?'已保存选择':(listOwned?'已收录':'FREE'))+'</span><button type="button" class="action-btn '+(listActive?'light':'')+'" data-action="chat-list-theme-toggle">'+label+'</button></div>'+
         '</article></div>';
     }
     function renderBubbles(){
@@ -402,11 +407,11 @@
         html+='<div class="bubble-list">';
         presets.forEach(function(p){
           var active=isBubblePresetActive(p,bubbleScopeValue);
-          html+='<article class="bubble-card"><div class="bubble-preview"><span class="bubble-preview-label">'+(p.builtin?'BUILT-IN':'BUBBLE PRESET')+'</span>'+bubbleSampleMarkup(p.data)+'</div><div class="bubble-details"><strong>'+esc(p.name||'未命名预设')+'</strong><small>'+(active?'正在使用':(p.builtin?'内置预设':'已保存'))+'</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="bubble-apply" data-id="'+esc(p.id)+'" '+(active?'disabled':'')+'>'+(active?'正在使用':'应用')+'</button></div></article>';
+          html+='<article class="bubble-card"><div class="bubble-preview"><span class="bubble-preview-label">'+(p.builtin?'BUILT-IN':'BUBBLE PRESET')+'</span>'+bubbleSampleMarkup(p.data)+'</div><div class="bubble-details"><strong>'+esc(p.name||'未命名预设')+'</strong><small>'+(active?'已保存选择 · 活面适配待完成':(p.builtin?'内置预设':'已保存'))+'</small><button class="action-btn '+(active?'light':'')+'" type="button" data-action="bubble-apply" data-id="'+esc(p.id)+'" '+(active?'disabled':'')+'>'+(active?'已保存选择':'保存选择')+'</button></div></article>';
         });
         html+='</div>';
       }
-      html+='<div class="helper-row"><p>页面外观与消息气泡独立保存。微信气泡也能搭配银蝶、QQ 等其他页面主题。</p><button class="text-link" data-action="open-beauty" type="button">调整更多细节</button></div>';
+      html+='<div class="helper-row"><p>页面主题与消息气泡独立保存选择；两者活面适配均待完成，当前聊天页仍为 Archive V19。</p><button class="text-link" data-action="open-beauty" type="button">调整更多细节</button></div>';
       return html;
     }
     function openFontDB(){
@@ -450,19 +455,19 @@
     function renderMine(){
       var owned=getOwned(),activeTheme=window.ChatBeauty&&ChatBeauty.getThemePreset?ChatBeauty.getThemePreset():'default';
       var presets=readVisualPresets(),scope=bubbleScopeValue;
-      var html='<div class="section-head"><div><h3>我的主题</h3></div><p>已收录、已保存与正在使用的样式</p></div><div class="mine-filter">';
+      var html='<div class="section-head"><div><h3>我的主题</h3></div><p>已收录、已保存选择与正在使用的样式</p></div><div class="mine-filter">';
       [['all','全部'],['themes','主题'],['bubbles','气泡'],['fonts','字体']].forEach(function(pair){html+='<button class="filter-chip '+(mineFilter===pair[0]?'active':'')+'" type="button" data-filter="'+pair[0]+'">'+pair[1]+'</button>';});
       html+='</div><div class="mine-list">';
       var count=0;
-      function addMine(type,name,detail,active,mark,id){
+      function addMine(type,name,detail,active,mark,id,statusLabel){
         if(mineFilter!=='all'&&mineFilter!==type)return;
         count++;
-        html+='<article class="mine-item"><div class="mine-mark">'+mark+'</div><div class="mine-info"><strong>'+esc(name)+'</strong><small>'+esc(detail)+'</small></div><span class="mine-status">'+(active?'正在使用':'已收录')+'</span></article>';
+        html+='<article class="mine-item"><div class="mine-mark">'+mark+'</div><div class="mine-info"><strong>'+esc(name)+'</strong><small>'+esc(detail)+'</small></div><span class="mine-status">'+(statusLabel||(active?'正在使用':'已收录'))+'</span></article>';
       }
-      defaultThemes.forEach(function(t){if(owned.indexOf(t.id)>=0||activeTheme===t.id)addMine('themes',t.name,'聊天主题',activeTheme===t.id,'T',t.id);});
-      if(owned.indexOf('messages-editorial')>=0||getChatListTheme()==='editorial')addMine('themes','留白 Messages','仅聊天列表首页',getChatListTheme()==='editorial','M','messages-editorial');
-      presets.forEach(function(p){addMine('bubbles',p.name||'未命名气泡预设', '来自聊天美化 · 气泡',isBubblePresetActive(p,scope),'B',p.id);});
-      builtinBubblePresets.forEach(function(p){if(isBubblePresetActive(p,scope))addMine('bubbles',p.name,'商城内置 · 独立气泡预设',true,'W',p.id);});
+      defaultThemes.forEach(function(t){if(owned.indexOf(t.id)>=0||activeTheme===t.id)addMine('themes',t.name,t.id==='default'?'聊天主题 · 默认':'聊天主题 · 活面适配待完成',activeTheme===t.id,'T',t.id,activeTheme===t.id&&t.id!=='default'?'已保存选择':undefined);});
+      if(owned.indexOf('messages-editorial')>=0||getChatListTheme()==='editorial')addMine('themes','留白 Messages','聊天列表设计 · 活面适配待完成',getChatListTheme()==='editorial','M','messages-editorial',getChatListTheme()==='editorial'?'已保存选择':undefined);
+      presets.forEach(function(p){addMine('bubbles',p.name||'未命名气泡预设', '来自聊天美化 · 气泡 · 活面适配待完成',isBubblePresetActive(p,scope),'B',p.id,isBubblePresetActive(p,scope)?'已保存选择':undefined);});
+      builtinBubblePresets.forEach(function(p){if(isBubblePresetActive(p,scope))addMine('bubbles',p.name,'商城内置 · 独立气泡预设 · 活面适配待完成',true,'W',p.id,'已保存选择');});
       addMine('fonts','系统默认','设备原生字体',!activeFontId()&&!activeFontUrl(),'Aa','system');
       if(activeFontUrl())addMine('fonts','自定义链接字体','当前应用的字体链接',true,'URL','custom-url');
       fontRecords.forEach(function(record){addMine('fonts',record.name||'未命名字体',record.type==='file'?'本地字体文件':'字体链接',activeFontId()===record.id,'Aa',record.id);});
@@ -512,15 +517,33 @@
       if(!Object.keys(payload).length){toast('这条预设没有可应用的气泡参数');return;}
       if(!ChatBeauty.save(scope,payload)){toast('应用失败，请检查本机存储空间');return;}
       try{window.dispatchEvent(new CustomEvent('maomao:chat-theme-change',{detail:{scope:scope,presetId:preset.id}}));}catch(e){}
-      toast(scope==='global'?'已应用到全部聊天':'已应用到所选角色');
+      toast(scope==='global'?'已保存气泡选择（全部聊天），活面适配待完成，当前气泡仍为默认外观':'已保存气泡选择（所选角色），活面适配待完成，当前气泡仍为默认外观');
       render();
     }
     function applyChatListTheme(){
-      toast('历史聊天列表主题已退役，当前仅使用 Archive V19');
-      return false;
+      var next=getChatListTheme()==='editorial'?'':'editorial';
+      try{
+        if(next)localStorage.setItem(CHAT_LIST_THEME_KEY,next);
+        else localStorage.removeItem(CHAT_LIST_THEME_KEY);
+        if(getChatListTheme()!==next)throw Error('verify');
+      }catch(e){toast('列表主题保存失败，请检查本机存储空间');return false;}
+      if(next){
+        var owned=getOwned();
+        if(owned.indexOf('messages-editorial')<0){
+          owned.push('messages-editorial');
+          if(!setOwned(owned)){
+            try{localStorage.removeItem(CHAT_LIST_THEME_KEY);}catch(e){}
+            toast('列表主题未能收录，已恢复之前的选择');
+            return false;
+          }
+        }
+      }
+      try{window.dispatchEvent(new CustomEvent('maomao:chat-list-theme-change',{detail:{theme:next}}));}catch(e){}
+      toast(next?'已保存「留白 Messages」选择，活面适配待完成，聊天列表仍为默认外观':'已取消「留白 Messages」选择，恢复默认聊天列表');
+      render();
+      return true;
     }
     function applyTheme(id){
-      if(id!=='default'){toast('历史聊天主题已退役，当前仅使用 Archive V19');return false;}
       if(!window.ChatBeauty||!ChatBeauty.setThemePreset){toast('聊天主题模块暂不可用');return false;}
       var chosen=defaultThemes.filter(function(t){return t.id===id;})[0];
       if(!chosen){toast('主题不存在，请刷新商城后重试');return false;}
@@ -532,12 +555,12 @@
         owned.push(id);
         if(!setOwned(owned)){
           var restored=ChatBeauty.setThemePreset(previous);
-          toast(restored?'主题未能收录，已恢复之前的外观':'主题收录失败且恢复未成功，请立即检查当前主题及存储空间');
+          toast(restored?'主题未能收录，已恢复之前的选择':'主题收录失败且恢复未成功，请立即检查当前主题选择及存储空间');
           return false;
         }
       }
       try{window.dispatchEvent(new CustomEvent('maomao:chat-theme-change',{detail:{theme:id}}));}catch(e){}
-      toast('已应用「'+chosen.name+'」');
+      toast(id==='default'?'已恢复 Archive V19 默认主题':'已保存「'+chosen.name+'」选择，活面适配待完成，当前仍为 Archive V19');
       render();
       return true;
     }
@@ -603,7 +626,7 @@
       else if(action.dataset.action==='bubble-apply')applyBubblePreset(id);
       else if(action.dataset.action==='font-apply')applyFont(id);
       else if(action.dataset.action==='font-default')useSystemFont();
-      else if(action.dataset.action==='market-preview'&&market)toast('历史主题预览已退役');
+      else if(action.dataset.action==='market-preview'&&market)market.preview('atmosphere');
       else if(action.dataset.action==='market-apply-theme'&&market)applyTheme('atmosphere');
       else if(action.dataset.action==='market-category')setCategory(id);
       else if(action.dataset.action==='market-widget-open'&&market)market.widgetRoute(id);

@@ -115,39 +115,46 @@
   function apply() {
     if (!global.document || !global.location) return;
     var pathname = (global.location.pathname || '').toLowerCase();
-    var group = /\/chat-detail\.html$/.test(pathname) ? 'detail' :
-      /\/chat\.html$/.test(pathname) ? 'list' : null;
-    if (!group) return;
-    var shell = global.document.querySelector('.phone-mockup');
+    // Live V19 is one SPA shell (home.html, r21.html redirects into it) that
+    // hosts both the list and the detail surface, so both groups apply there.
+    var groups = /\/(home|r21)\.html$/.test(pathname) ? ['list', 'detail'] :
+      /\/chat-detail\.html$/.test(pathname) ? ['detail'] :
+      /\/chat\.html$/.test(pathname) ? ['list'] : null;
+    if (!groups) return;
+    var shell = global.document.querySelector('.phone-mockup, #phone, main.phone');
     if (!shell) return;
-    var state = read(), flag = 'data-ts-' + group;
-    function clearGroupVars() {
-      // Only this group's own scalar --ts-* variables are removed. The other
-      // group's variables, per-role beauty variables and any plugin-owned
-      // custom properties are outside this adapter's ownership and stay intact.
+    var state = read();
+    groups.forEach(function (group) {
+      var flag = 'data-ts-' + group;
+      function clearGroupVars() {
+        // Only this group's own scalar --ts-* variables are removed. The other
+        // group's variables, per-role beauty variables and any plugin-owned
+        // custom properties are outside this adapter's ownership and stay intact.
+        Object.keys(SPECS[group]).forEach(function (key) {
+          if (SPECS[group][key][0] === 'asset') return;
+          shell.style.removeProperty('--ts-' + group + '-' + cssKey(key));
+        });
+      }
+      // Opt-in only: defaults stay Archive V19 until the user enables a group
+      // in the theme workbench (enabled flags default to false).
+      if (!state.enabled[group]) {
+        shell.removeAttribute(flag);
+        clearGroupVars();
+        if (global.MAOMAOThemeStudioAssets) global.MAOMAOThemeStudioAssets.apply(shell, group, {});
+        return;
+      }
       Object.keys(SPECS[group]).forEach(function (key) {
-        if (SPECS[group][key][0] === 'asset') return;
-        shell.style.removeProperty('--ts-' + group + '-' + cssKey(key));
+        var type = SPECS[group][key][0];
+        if (type === 'asset') return;
+        var unit = type === 'number' ? 'px' : '';
+        if (key === 'avatarRadius' || key === 'coverPosition' ||
+            key === 'chatImagePosition') unit = '%';
+        if (key === 'coverOpacity') unit = '%';
+        shell.style.setProperty('--ts-' + group + '-' + cssKey(key), state[group][key] + unit);
       });
-    }
-    // V19 live chat does not apply archived workbench overrides.
-    if (group === 'list' || group === 'detail') {
-      shell.removeAttribute(flag);
-      clearGroupVars();
-      if (global.MAOMAOThemeStudioAssets) global.MAOMAOThemeStudioAssets.apply(shell,group,{});
-      return;
-    }
-    Object.keys(SPECS[group]).forEach(function (key) {
-      var type=SPECS[group][key][0];
-      if (type === 'asset') return;
-      var unit=type === 'number' ? 'px' : '';
-      if (key === 'avatarRadius' || key === 'coverPosition' ||
-          key === 'chatImagePosition') unit='%';
-      if (key === 'coverOpacity') unit='%';
-      shell.style.setProperty('--ts-' + group + '-' + cssKey(key), state[group][key] + unit);
+      shell.setAttribute(flag, '1');
+      if (global.MAOMAOThemeStudioAssets) global.MAOMAOThemeStudioAssets.apply(shell, group, state[group]);
     });
-    shell.setAttribute(flag, '1');
-    if (global.MAOMAOThemeStudioAssets) global.MAOMAOThemeStudioAssets.apply(shell,group,state[group]);
   }
   global.MAOMAOThemeStudio = {
     KEY: KEY, SPECS: SPECS, defaults: defaults, clean: clean, normalize: normalize,

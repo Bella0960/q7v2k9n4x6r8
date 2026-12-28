@@ -126,3 +126,69 @@
 .phone-mockup[data-ts-detail="1"] .chat-stage .time-divider {
   color: var(--ts-detail-date-color) !important;
 }
+
+/* Live V19 surfaces (chat/v21/home.html list, chat/v21/r21.html detail).
+   Same opt-in contract: rules only match after the user enables the group
+   in the theme workbench, so the confirmed default visual is untouched. */
+#phone[data-ts-list="1"] .conversation-list {
+  background: var(--ts-list-list-bg) !important;
+  gap: var(--ts-list-item-gap) !important;
+}
+#phone[data-ts-list="1"] .conversation {
+  background: var(--ts-list-item-bg) !important;
+  border-radius: var(--ts-list-item-radius) !important;
+  padding: var(--ts-list-item-padding) !important;
+  border-width: var(--ts-list-item-border-width) !important;
+  border-style: solid !important;
+  border-color: var(--ts-list-item-border-color) !important;
+}
+#phone[data-ts-list="1"] .conversation .name {
+  color: var(--ts-list-text-color) !important;
+  font-size: var(--ts-list-title-size) !important;
+}
+#phone[data-ts-list="1"] .conversation .preview {
+  color: var(--ts-list-preview-color) !important;
+  font-size: var(--ts-list-preview-size) !important;
+}
+#phone[data-ts-list="1"] .conversation .time {
+  color: var(--ts-list-time-color) !important;
+}
+#phone[data-ts-list="1"] .conversation .portrait {
+  border-radius: var(--ts-list-avatar-radius) !important;
+  width: var(--ts-list-avatar-size) !important;
+  height: var(--ts-list-avatar-size) !important;
+}
+#phone[data-ts-list="1"] .dm-head {
+  background: var(--ts-list-header-bg) !important;
+  color: var(--ts-list-header-text) !important;
+}
+#phone[data-ts-detail="1"] .composer {
+  background: var(--ts-detail-composer-bg) !important;
+  padding-left: var(--ts-detail-composer-padding) !important;
+  padding-right: var(--ts-detail-composer-padding) !important;
+}
+#phone[data-ts-detail="1"] .composer textarea,
+#phone[data-ts-detail="1"] .composer input {
+  background: var(--ts-detail-input-bg) !important;
+  border-radius: var(--ts-detail-input-radius) !important;
+  color: var(--ts-detail-input-text) !important;
+}
+#phone[data-ts-detail="1"] .chat-head {
+  background: var(--ts-detail-header-bg) !important;
+  min-height: var(--ts-detail-header-height) !important;
+}
+#phone[data-ts-detail="1"] .chat-head .name {
+  color: var(--ts-detail-header-text) !important;
+  font-size: var(--ts-detail-header-size) !important;
+}
+#phone[data-ts-detail="1"] .stream {
+  background: var(--ts-detail-chat-bg) !important;
+  padding-left: var(--ts-detail-chat-padding) !important;
+  padding-right: var(--ts-detail-chat-padding) !important;
+}
+#phone[data-ts-detail="1"] .composer .send {
+  background: var(--ts-detail-send-bg) !important;
+}
+#phone[data-ts-detail="1"] .date-divider {
+  color: var(--ts-detail-date-color) !important;
+}

@@ -970,33 +970,33 @@
         </button>
         <button class="theme-choice" type="button" id="chatThemeIMessageOption" hidden disabled style="display:none!important" data-theme-value="imessage" aria-pressed="false">
           <span class="theme-choice-art theme-art-imessage" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
-          <span class="theme-choice-copy"><span class="theme-choice-index">02 / MESSAGE</span><strong>iMessage 短信</strong><span class="theme-choice-desc">全局切换顶部、消息区与输入栏的短信风格。</span></span>
+          <span class="theme-choice-copy"><span class="theme-choice-index">02 / MESSAGE</span><strong>iMessage 短信</strong><span class="theme-choice-desc">短信风格设计预览 · 活面适配待完成。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
 
         <button class="theme-choice" type="button" id="chatThemeQQOption" hidden disabled style="display:none!important" data-theme-value="qq" aria-pressed="false">
           <span class="theme-choice-art theme-art-qq" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
-          <span class="theme-choice-copy"><span class="theme-choice-index">03 / QQ</span><strong>QQ 风格</strong><span class="theme-choice-desc">浅灰暖调背景、白色对方气泡、绿色自己气泡、蓝色发送按钮。</span></span>
+          <span class="theme-choice-copy"><span class="theme-choice-index">03 / QQ</span><strong>QQ 风格</strong><span class="theme-choice-desc">QQ 风格设计预览 · 活面适配待完成。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
         <button class="theme-choice" type="button" id="chatThemeSilverButterflyOption" hidden disabled style="display:none!important" data-theme-value="silver-butterfly" aria-pressed="false">
           <span class="theme-choice-art theme-art-silver-butterfly" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
-          <span class="theme-choice-copy"><span class="theme-choice-index">04 / SILVER BUTTERFLY</span><strong>银蝶之境</strong><span class="theme-choice-desc">珍珠雾白、半透明玻璃与银色晶蝶，覆盖聊天、联系人和动态页面。</span></span>
+          <span class="theme-choice-copy"><span class="theme-choice-index">04 / SILVER BUTTERFLY</span><strong>银蝶之境</strong><span class="theme-choice-desc">银蝶之境设计预览 · 活面适配待完成。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
         <button class="theme-choice" type="button" id="chatThemeWechatOption" hidden disabled style="display:none!important" data-theme-value="wechat" aria-pressed="false">
           <span class="theme-choice-art theme-art-wechat" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
-          <span class="theme-choice-copy"><span class="theme-choice-index">05 / WECHAT</span><strong>微信</strong><span class="theme-choice-desc">整套微信风格页面；消息气泡独立选择，不会随页面主题强制改变。</span></span>
+          <span class="theme-choice-copy"><span class="theme-choice-index">05 / WECHAT</span><strong>微信</strong><span class="theme-choice-desc">微信风格设计预览 · 活面适配待完成；气泡独立保存选择。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
         <button class="theme-choice" type="button" id="chatThemeAtmosphereOption" hidden disabled style="display:none!important" data-theme-value="atmosphere" aria-pressed="false">
           <span class="theme-choice-art theme-art-atmosphere" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
-          <span class="theme-choice-copy"><span class="theme-choice-index">06 / MONOCHROME</span><strong>薄影</strong><span class="theme-choice-desc">轻薄文字、无底色消息与侧滑会话面板；支持深浅切换，保留独立气泡设置。</span></span>
+          <span class="theme-choice-copy"><span class="theme-choice-index">06 / MONOCHROME</span><strong>薄影</strong><span class="theme-choice-desc">薄影设计预览 · 活面适配待完成；独立气泡设置保留。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
       </div>
       <p class="theme-page-status" id="chatThemeStatus" aria-live="polite">正在读取当前聊天主题…</p>
-      <p class="theme-page-footnote">ARCHIVE V19 · 历史主题与气泡配置已冻结，原始数据保留。</p>
+      <p class="theme-page-footnote">ARCHIVE V19 · 非默认主题只保存选择，活面适配待完成，原始数据保留。</p>
     </div>
 
     <!-- ============ Tab 2：深度自定义（原有 CSS 预设管理，原样保留） ============ -->
@@ -1025,7 +1025,7 @@
       <div class="field">
         <label>CSS</label>
         <textarea id="presetCss" placeholder=".chat-slim-card { border-radius: 10px; }"></textarea>
-        <div class="field-hint">聊天全局会同时作用于聊天列表和聊天详情；角色专属只作用于该角色的聊天详情。点击正在使用的预设可停用。保存前会检查括号、引号和空内容。</div>
+        <div class="field-hint">作用范围只决定保存到哪一类预设；CSS 预设当前只保存选择，活面适配待完成，聊天列表与聊天详情仍为 Archive V19。点击已标记的预设可取消标记。保存前会检查括号、引号和空内容。</div>
       </div>
     </div>
     </div>
@@ -1100,7 +1100,7 @@ function renderList(){
       '<div class="preset-dot"></div>'+
       '<div class="preset-info">'+
         '<div class="preset-name">'+esc(p.name)+'</div>'+
-        '<div class="preset-meta">'+targetLabel(p.target)+(isActive?' · 使用中':'')+'</div>'+
+        '<div class="preset-meta">'+targetLabel(p.target)+(isActive?' · 已标记 · 活面适配待完成':'')+'</div>'+
       '</div>'+
       '<button class="preset-del" onclick="delPreset(event,'+i+')">×</button>'+
     '</div>';
@@ -1118,11 +1118,11 @@ function usePreset(i){
   if (active[p.target] === p.name) {
     delete active[p.target];
     setActive(active);
-    showToast('已停用这个美化预设');
+    showToast('已取消这个美化预设的启用标记');
   } else {
     active[p.target] = p.name;
     setActive(active);
-    showToast('已启用 · 聊天列表与聊天页面下次打开时生效');
+    showToast('已保存启用选择 · 活面适配待完成，聊天页仍为 Archive V19');
   }
   renderList();
 }
@@ -2484,11 +2484,11 @@ document.getElementById('importFile').addEventListener('change', function(e){
     });
     var status = document.getElementById('chatThemeStatus');
     if (status) {
-      if (current === 'imessage') status.textContent = '当前全局主题：iMessage 短信。所有角色的聊天详情页都将使用这套整页布局。';
-      else if (current === 'qq') status.textContent = '当前全局主题：QQ 风格。浅灰暖调背景、白色对方气泡、绿色自己气泡、蓝色发送按钮。';
-      else if (current === 'silver-butterfly') status.textContent = '当前全局主题：银蝶之境。聊天首页、聊天详情、联系人和动态将统一使用珍珠白玻璃主题。';
-      else if (current === 'wechat') status.textContent = '当前全局主题：微信。聊天首页、单聊、通讯录和朋友圈统一切换；气泡在商城单独选择。';
-      else if (current === 'atmosphere') status.textContent = '当前全局主题：薄影。轻薄文字、无底色消息与侧滑会话面板，支持深浅切换；独立气泡设置仍然保留。';
+      if (current === 'imessage') status.textContent = '已保存主题选择：iMessage 短信。活面适配待完成，当前聊天页仍为 Archive V19；可在主题商城切回默认。';
+      else if (current === 'qq') status.textContent = '已保存主题选择：QQ 风格。活面适配待完成，当前聊天页仍为 Archive V19；可在主题商城切回默认。';
+      else if (current === 'silver-butterfly') status.textContent = '已保存主题选择：银蝶之境。活面适配待完成，当前聊天页仍为 Archive V19；可在主题商城切回默认。';
+      else if (current === 'wechat') status.textContent = '已保存主题选择：微信。活面适配待完成，当前聊天页仍为 Archive V19；气泡在商城单独保存选择。';
+      else if (current === 'atmosphere') status.textContent = '已保存主题选择：薄影。活面适配待完成，当前聊天页仍为 Archive V19；独立气泡设置仍然保留。';
       else status.textContent = '当前全局主题：Archive V19。历史外观已停止生效，聊天记录保留。';
     }
   }
@@ -2505,8 +2505,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
     }
     refreshChatThemeSelection();
     try { window.dispatchEvent(new CustomEvent('maomao:chat-theme-change', { detail: { theme: theme } })); } catch (e) {}
-    var msg = theme === 'wechat' ? '已应用微信页面主题' : (theme === 'silver-butterfly' ? '已应用银蝶之境主题' : (theme === 'imessage' ? '已应用 iMessage 短信主题' : (theme === 'qq' ? '已应用 QQ 风格主题' : (theme === 'atmosphere' ? '已应用薄影主题' : '当前使用 Archive V19'))));
-    if (typeof showToast === 'function') showToast(msg);
+    if (typeof showToast === 'function') showToast('当前使用 Archive V19');
   }
   document.getElementById('chatThemeDefaultOption').addEventListener('click', function () { chooseChatTheme('default'); });
   document.getElementById('chatThemeIMessageOption').addEventListener('click', function () { chooseChatTheme('imessage'); });

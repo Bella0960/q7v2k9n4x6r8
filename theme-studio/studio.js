@@ -236,7 +236,7 @@
       var use=document.createElement('button');use.type='button';use.textContent=p.name;
       use.addEventListener('click',function(){
         drafts[tab]=tab==='bubble'?cleanBubble(p.values):api.clean(tab,p.values);
-        drawFields();drawPreview();renderImageSlots();toast('已载入草稿，点应用后生效');
+        drawFields();drawPreview();renderImageSlots();toast(tab==='bubble'?'已载入草稿，点保存只保存气泡选择，活面适配待完成':'已载入草稿，点应用后生效');
       });
       var remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.className='remove';remove.setAttribute('aria-label','删除 '+p.name);
       remove.addEventListener('click',function(){
@@ -256,9 +256,10 @@
       btn.classList.toggle('selected',selected);btn.setAttribute('aria-pressed',String(selected));
     });
     $('panelTitle').textContent=next==='list'?'聊天主页':next==='detail'?'聊天详情':'聊天气泡';
-    $('panelSubtitle').textContent=next==='bubble'?'全局或角色独立':next==='list'?'封面 · 音乐舱 · 卡片 · 图片':'顶部 · 对话 · 背景 · 输入栏';
+    $('panelSubtitle').textContent=next==='bubble'?'全局或角色独立 · 活面适配待完成':next==='list'?'封面 · 音乐舱 · 卡片 · 图片':'顶部 · 对话 · 背景 · 输入栏';
     $('bubbleScopeRow').hidden=next!=='bubble';
     $('disableButton').textContent=next==='bubble'?'清除气泡覆盖':'停用当前定制';
+    $('applyButton').textContent=next==='bubble'?'保存气泡选择':'应用到聊天';
     $('editor').scrollTop=0;drawFields();drawPreview();renderImageSlots();renderPresets();
   }
   function saveCurrent() {
@@ -271,7 +272,7 @@
       if(!api.save(next)){toast('保存失败，请检查存储空间');return;}
       state=api.read();
     }
-    toast('已应用，重新打开聊天即可查看');
+    toast(tab==='bubble'?'已保存气泡选择，活面适配待完成，当前聊天页仍为 Archive V19':'已应用，重新打开聊天即可查看');
     try{window.dispatchEvent(new CustomEvent('maomao:chat-theme-change',{detail:{source:'theme-studio',tab:tab,scope:scope}}));}catch(e){}
   }
   function disableCurrent() {
@@ -279,7 +280,7 @@
       if(!window.ChatBeauty||!window.ChatBeauty.save){toast('聊天美化模块未加载');return;}
       var cleared={};BUBBLE.forEach(function(field){cleared[field[0]]=null;});
       if(!window.ChatBeauty.save(scope,cleared)){toast('恢复失败，请检查存储空间');return;}
-      loadBubble();drawFields();drawPreview();toast(scope==='global'?'已恢复原有气泡默认值':'已恢复跟随全局气泡');
+      loadBubble();drawFields();drawPreview();toast(scope==='global'?'已清除保存的气泡覆盖，活面适配待完成':'已清除该角色保存的气泡覆盖，活面适配待完成');
     }else{
       var next=api.read();next.enabled[tab]=false;next.updatedAt=Date.now();
       if(!api.save(next)){toast('停用失败，请检查存储空间');return;}

@@ -2003,7 +2003,7 @@ test('Cloudflare Worker preserves explicit HTML routes and maps only the root to
 });
 
 
-// Stable historical TAP identity for exact-base differential; current contract: Archive V19 retires the Messages list theme while preserving the archived neutral assets and settings.
+// Owner decision 2026-12-28: Messages list theme is opt-in again; V19 remains default.
 test('Messages chat-list theme is isolated, cache-busted, grayscale and hides inherited music UI', () => {
   const chatHome = read('chat/chat/chat.html');
   const storePage = read('theme-store/theme-store.html');
@@ -2028,7 +2028,8 @@ test('Messages chat-list theme is isolated, cache-busted, grayscale and hides in
 
   assert.ok(storePage.includes("CHAT_LIST_THEME_KEY='maomao_chat_list_theme_preset_v1'"));
   assert.ok(storePage.includes("chat-list-theme-toggle')applyChatListTheme()"));
-  assert.match(storePage,/function applyChatListTheme\(\)\{\s*toast\([^)]*已退役[^)]*\);\s*return false;/);
+  assert.match(storePage,/function applyChatListTheme\(\)\{/);
+  assert.doesNotMatch(storePage,/已退役/);
 
   const state = new Map([['maomao_chat_list_theme_preset_v1', 'editorial']]);
   const listeners = Object.create(null);
@@ -2054,16 +2055,15 @@ test('Messages chat-list theme is isolated, cache-busted, grayscale and hides in
   };
 
   runInNewContext(listThemeScript, { window: windowLike, document: documentLike });
-  assert.equal(attributes.has('data-chat-list-theme'), false, 'archived choice must not activate on page load');
-  attributes.set('data-chat-list-theme', 'editorial');
+  assert.equal(attributes.get('data-chat-list-theme'), 'editorial', 'saved opt-in choice activates on page load');
   listeners['maomao:chat-list-theme-change']();
-  assert.equal(attributes.has('data-chat-list-theme'), false, 'old theme-change event cannot reactivate it');
-  assert.equal(windowLike.MAOMAOChatListTheme.set('editorial'), false);
+  assert.equal(attributes.get('data-chat-list-theme'), 'editorial');
+  assert.equal(windowLike.MAOMAOChatListTheme.set('editorial'), true);
   assert.equal(state.get('maomao_chat_list_theme_preset_v1'), 'editorial');
-  assert.equal(attributes.has('data-chat-list-theme'), false);
   assert.equal(windowLike.MAOMAOChatListTheme.set('default'), true);
-  assert.equal(state.get('maomao_chat_list_theme_preset_v1'), 'editorial', 'resetting live appearance preserves archived settings');
+  assert.equal(state.has('maomao_chat_list_theme_preset_v1'), false, 'reset clears the opt-in');
   assert.equal(attributes.has('data-chat-list-theme'), false);
+  assert.equal(windowLike.MAOMAOChatListTheme.set('bogus'), false, 'unknown list theme rejected');
 });
 
 
@@ -2108,7 +2108,7 @@ test('chat contacts page uses the shared full-screen mobile layout', () => {
 });
 
 
-// Stable historical TAP identity for exact-base differential; current contract: Archive V19 remains the sole live theme after history restoration and old theme events.
+// Owner decision 2026-12-28: applied theme survives history restoration; V19 is the default.
 test('whole-chat theme is refreshed when a chat page is restored from browser history', () => {
   const themeScript = read('shared/js/chat-page-theme.js');
   const state = new Map([['maomao_chat_theme_preset', 'default']]);
@@ -2127,7 +2127,7 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
   const documentLike = {
     readyState: 'complete',
     querySelectorAll: (selector) => {
-      assert.equal(selector, '.phone-mockup');
+      assert.ok(selector.includes('.phone-mockup') && selector.includes('#phone'));
       return [shell];
     }
   };
@@ -2138,12 +2138,12 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
   state.set('maomao_chat_theme_preset', 'wechat');
   assert.equal(typeof listeners.pageshow, 'function', 'theme bridge should listen for bfcache/page restoration');
   listeners.pageshow({ persisted: true });
-  assert.equal(attributes.get('data-chat-theme-preset'), 'default', 'restoration must not revive old WeChat theme');
-  assert.equal(state.get('maomao_chat_theme_preset'), 'wechat', 'archived choice is preserved');
+  assert.equal(attributes.get('data-chat-theme-preset'), 'wechat', 'restoration reflects the applied theme');
+  assert.equal(state.get('maomao_chat_theme_preset'), 'wechat', 'choice is preserved');
 
   state.set('maomao_chat_theme_preset', 'imessage');
   listeners['maomao:chat-theme-change']();
-  assert.equal(attributes.get('data-chat-theme-preset'), 'default', 'old same-page theme events must not override V19');
+  assert.equal(attributes.get('data-chat-theme-preset'), 'imessage', 'same-page theme change is reflected');
   assert.equal(state.get('maomao_chat_theme_preset'), 'imessage');
 
   for (const path of [

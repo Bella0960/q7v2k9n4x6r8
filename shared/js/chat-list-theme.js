@@ -16,16 +16,24 @@
     var shell = document.querySelector('.phone-mockup');
     if (!shell) return;
 
-    shell.removeAttribute('data-chat-list-theme');
+    if (readTheme() === THEME_ID) shell.setAttribute('data-chat-list-theme', THEME_ID);
+    else shell.removeAttribute('data-chat-list-theme');
   }
 
   function setTheme(theme) {
+    var next = theme === THEME_ID ? THEME_ID : '';
+    if (theme !== THEME_ID && theme !== '' && theme !== 'default' && theme != null) return false;
+    try {
+      if (next) global.localStorage.setItem(STORAGE_KEY, next);
+      else global.localStorage.removeItem(STORAGE_KEY);
+      if (readTheme() !== next) return false;
+    } catch (error) { return false; }
     applyTheme();
-    return theme === '' || theme === 'default' || theme == null;
+    return true;
   }
 
   global.MAOMAOChatListTheme = {
-    get: function () { return ''; },
+    get: readTheme,
     set: setTheme,
     refresh: applyTheme
   };

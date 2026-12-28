@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
   const KEY = 'maomao_market_collection_v1';
-  const scopes = Object.freeze({theme:'整套聊天主题',bubbles:'聊天气泡',list:'聊天首页',wallpaper:'桌面壁纸',layout:'桌面布局与组件',icons:'桌面图标套装',font:'字体'});
+  const scopes = Object.freeze({theme:'整套聊天主题（活面适配待完成）',bubbles:'聊天气泡（活面适配待完成）',list:'聊天列表主题（活面适配待完成）',wallpaper:'桌面壁纸',layout:'桌面布局与组件',icons:'桌面图标套装',font:'字体'});
   const keys = {list:'maomao_chat_list_theme_preset_v1',layout:'ds_layout_v14'};
   const copy = value => JSON.parse(JSON.stringify(value));
   // Share the desktop icon manager's saved preset format; never put image data in localStorage.

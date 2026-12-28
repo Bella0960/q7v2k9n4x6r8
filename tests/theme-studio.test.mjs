@@ -15,7 +15,7 @@ function boot(path='/chat/chat/chat.html',storage=new Map()){
     localStorage:{getItem(k){return storage.has(k)?storage.get(k):null;},
       setItem(k,v){storage.set(k,v);}},
     location:{pathname:path},
-    document:{readyState:'complete',querySelector(s){return s==='.phone-mockup'?shell:null;}},
+    document:{readyState:'complete',querySelector(s){return s.includes('.phone-mockup')||s.includes('#phone')?shell:null;}},
     addEventListener(k,cb){callbacks[k]=cb;}
   };
   context.window=context;vm.runInNewContext(source,context);
@@ -27,15 +27,18 @@ test('empty config preserves existing chat and list style',()=>{
   assert.equal(detail.attrs['data-ts-detail'],undefined);
   assert.equal(list.styles.size,0);
 });
-test('list and detail keep legacy studio data stored but never apply it over Archive V19',()=>{
+test('enabled studio groups apply opt-in; disabled groups stay Archive V19',()=>{
   const storage=new Map(),app=boot('/theme-studio/theme-studio.html',storage);
   const next=app.api.read();next.enabled.list=true;next.list.itemRadius=6;next.detail.chatBg='#000000';
   assert.equal(app.api.save(next),true);
   const list=boot('/chat/chat/chat.html',storage),detail=boot('/chat/chat/chat-detail.html',storage);
-  assert.equal(list.attrs['data-ts-list'],undefined);
-  assert.equal(detail.attrs['data-ts-detail'],undefined);
-  assert.equal(list.styles.size,0);
+  assert.equal(list.attrs['data-ts-list'],'1','enabled list group applies');
+  assert.equal(list.styles.get('--ts-list-item-radius'),'6px');
+  assert.equal(detail.attrs['data-ts-detail'],undefined,'detail not enabled stays default');
   assert.equal(detail.styles.size,0);
+  const liveList=boot('/chat/v21/home.html',storage),liveDetail=boot('/chat/v21/r21.html',storage);
+  assert.equal(liveList.attrs['data-ts-list'],'1','live home surface receives list group');
+  assert.equal(liveDetail.attrs['data-ts-detail'],undefined);
   assert.equal(list.api.read().list.itemRadius,6,'saved legacy value remains recoverable');
   assert.equal(list.api.read().detail.chatBg,'#000000','saved detail value remains recoverable');
   assert.equal(boot('/forum/forum.html',storage).styles.size,0);
@@ -49,7 +52,7 @@ test('saved values are allowlisted and clamped; imported script-like strings nev
   const detail=boot('/chat/chat/chat-detail.html',s.storage);
   assert.equal(detail.api.read().detail.headerBg,'#FFFFFF');
   assert.equal(detail.api.read().detail.inputRadius,32);
-  assert.equal(detail.styles.size,0,'sanitized legacy values stay archived, not applied');
+  assert.equal(detail.styles.get('--ts-detail-input-radius'),'32px','clamped value applies when enabled');assert.equal(detail.styles.get('--ts-detail-header-bg'),'#FFFFFF','script-like color sanitized');
 });
 test('storage failures are visible to callers',()=>{
   const s=boot();s.api.save=s.api.save;

@@ -1,12 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // V19-R21 群聊设置对齐回归：四分组结构、fallback 禁用、免打扰持久化、单聊隔离。
 // 视觉标准为签收原件 offline-cinematic…无关，此处标准是 V19-R21 groupSettings 屏
 // （存档 D:\MAOMAO\handoff\r21-groupsettings-extract.txt）。
 
-const B = process.env.MAOMAO_TEST_ORIGIN || 'http://127.0.0.1:5173/';
+// Self-serve the repo when no external origin is provided; hard-coding a
+// dev-server port made this fail with ERR_CONNECTION_REFUSED in clean runs.
+let B = process.env.MAOMAO_TEST_ORIGIN || '';
+let localServer = null;
+if (!B) {
+    const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+    localServer = createServer(async (req, res) => {
+        try {
+            const path = normalize(join(repoRoot, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+            if (!path.startsWith(repoRoot)) { res.writeHead(403); res.end(); return; }
+            const body = await readFile(path);
+            res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' });
+            res.end(body);
+        } catch { res.writeHead(404); res.end(); }
+    });
+    await new Promise(resolve => localServer.listen(0, '127.0.0.1', resolve));
+    B = 'http://127.0.0.1:' + localServer.address().port + '/';
+    localServer.unref(); // do not keep the test process alive after tests finish
+}
 
 const SEED = () => {
     localStorage.setItem('ai_custom_characters', JSON.stringify([

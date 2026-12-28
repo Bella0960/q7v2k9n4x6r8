@@ -29,35 +29,36 @@ function nativeArt(t){return typeof api.nativeArt==='function'?api.nativeArt(t):
 // Individual theme gallery metadata: display only, not a second theme engine.
 const themeProfiles=Object.freeze({
  default:{type:'基础主题',scope:'默认聊天样式',note:'恢复原生视觉。已保存的背景、气泡和角色资料不会被覆盖。'},
- wechat:{type:'完整聊天主题',scope:'聊天 · 联系人 · 动态',note:'微信式列表和会话布局；微信气泡仍可以单独选择。'},
- imessage:{type:'局部聊天主题',scope:'仅聊天详情',note:'短信对话布局；其他页面继续保留自己的样式。'},
- qq:{type:'聊天主题',scope:'QQ 聊天外观',note:'沿用已有 QQ 样式，不替换消息或角色设定。'},
- 'silver-butterfly':{type:'完整聊天主题',scope:'聊天 · 联系人 · 动态',note:'银灰光影层次；独立保留封面与头像。'},
- atmosphere:{type:'氛围主题',scope:'聊天 · 动态 · 个人页',note:'薄影留白与深浅模式；不会重置单独选择的气泡。'}
+ wechat:{type:'聊天主题设计',scope:'活面适配待完成',note:'微信式列表与会话的设计预览；保存选择后当前聊天页仍为 Archive V19。'},
+ imessage:{type:'聊天主题设计',scope:'活面适配待完成',note:'短信对话的设计预览；保存选择后当前聊天页仍为 Archive V19。'},
+ qq:{type:'聊天主题设计',scope:'活面适配待完成',note:'QQ 聊天外观的设计预览；保存选择后当前聊天页仍为 Archive V19。'},
+ 'silver-butterfly':{type:'聊天主题设计',scope:'活面适配待完成',note:'银灰光影层次的设计预览；保存选择后当前聊天页仍为 Archive V19。'},
+ atmosphere:{type:'氛围主题设计',scope:'活面适配待完成',note:'薄影留白与深浅层次的设计预览；保存选择后当前聊天页仍为 Archive V19，不会重置单独选择的气泡。'}
 });
 function card(t,index=0){
  const fav=readCache().favorites.includes(t.id),active=global.ChatBeauty?.getThemePreset?.()===t.id;
  const info=themeProfiles[t.id]||{type:'聊天主题',scope:'以实际页面适配为准',note:'只改变原主题设置，不改变个人内容。'};
  return '<article class="sf-theme-item sf-product" data-theme-id="'+e(t.id)+'" aria-label="主题：'+e(t.name)+'">'+
  '<header class="sf-theme-item-header"><span class="sf-theme-index">'+String(index+1).padStart(2,'0')+'</span><div class="sf-theme-titles"><small>'+e(info.type)+'</small><h3>'+e(t.name)+'</h3></div>'+
- (active?'<span class="sf-theme-current">正在使用</span>':'')+'</header>'+
+ (active?'<span class="sf-theme-current">'+(t.id==='default'?'正在使用':'已保存选择')+'</span>':'')+'</header>'+
  '<div class="sf-theme-layout"><button type="button" class="sf-cover sf-theme-cover sf-native-cover" data-sf="detail" data-id="'+e(t.id)+'" aria-label="预览「'+e(t.name)+'」">'+nativeArt(t)+'</button>'+
- '<div class="sf-theme-info"><p>'+e(t.desc)+'</p><div class="sf-theme-scope"><span>作用范围</span><strong>'+e(info.scope)+'</strong></div><p class="sf-theme-note">'+e(info.note)+'</p></div></div>'+
+ '<div class="sf-theme-info"><p>'+e(t.desc)+'</p><div class="sf-theme-scope"><span>'+(t.id==='default'?'作用范围':'活面状态')+'</span><strong>'+e(info.scope)+'</strong></div><p class="sf-theme-note">'+e(info.note)+'</p></div></div>'+
  '<div class="sf-theme-actions">'+button('查看细节','detail',t.id,'sf-button sf-theme-view')+
- (active?'<span class="sf-theme-active-label">已应用</span>':button('应用这套主题','apply-theme',t.id,'sf-button primary sf-theme-apply'))+
+ (active?'<span class="sf-theme-active-label">'+(t.id==='default'?'正在使用':'已保存选择 · 活面适配待完成')+'</span>':button(t.id==='default'?'恢复默认主题':'保存这套主题选择','apply-theme',t.id,'sf-button primary sf-theme-apply'))+
  button(svg('star'),'favorite',t.id,'sf-favorite'+(fav?' selected':''))+'</div></article>';
 }
 function gallery(items){return '<div class="sf-theme-collection">'+items.map(card).join('')+'</div>';}
 function themes(){
- return heading('ARCHIVE V19','唯一正式聊天视觉')+gallery(api.themes)+
- '<p class="sf-theme-help">历史主题与原有个人素材保留归档，不再覆盖聊天页面。</p>';
+ return heading('整套主题','THEME COLLECTION')+gallery(api.themes)+
+ (typeof api.listCard==='function'?api.listCard():'')+
+ '<p class="sf-theme-help">默认是 Archive V19。非默认整套主题与列表主题目前只保存选择，活面适配待完成，聊天页仍为 V19；随时可切回默认。</p>';
 }
 function discover(){
- return heading('当前聊天主题','ARCHIVE / V19')+gallery(api.themes)+api.market.renderWallpapers();
+ return heading('当前聊天主题','THEME STORE')+gallery(api.themes)+api.market.renderWallpapers();
 }
 const categories=[
- ['整套主题',[['themes','完整主题','聊天外观与适配范围']]],
- ['聊天档案',[['beauty','历史美化档案','原有外观参数与素材保留，不覆盖 V19']]],
+ ['整套主题',[['themes','整套主题','设计预览 · 活面适配待完成']]],
+ ['聊天档案',[['beauty','聊天美化','气泡与页面外观参数']]],
  ['桌面美化',[['appearance','桌面美化','桌面外观与照片上传'],['wallpapers','壁纸','原创壁纸与自己的图片'],['widgets','小组件','时钟、照片墙、待办等 12 项'],['icons','图标','单个图标与整套图标预设']]],
  ['文字与字体',[['fonts','字体','系统、文件及链接字体']]]
 ];
@@ -98,8 +99,8 @@ function detail(id){
    modal(t.name,'<div class="sf-theme-detail-meta" data-theme-id="'+e(id)+'"><small>'+e(info.type)+'</small><strong>'+e(info.scope)+'</strong></div>'+
     '<div class="sf-native-detail-art sf-theme-detail-cover" data-theme-id="'+e(id)+'">'+nativeArt(t)+'</div>'+
     '<div class="sf-theme-detail-copy"><strong>主题说明</strong><p>'+e(t.desc)+'</p><strong>独立设置</strong><p>'+e(info.note)+'</p></div>'+
-    '<p class="sf-caption">此处是原主题封面示意，不读取真实聊天；确认后才切换。独立气泡、壁纸和留白 Messages 不会重置。</p>'+
-    '<footer>'+button(readCache().favorites.includes(id)?'已收藏 · 点击取消':'收藏主题','favorite',id)+button('应用这套主题','apply-theme',id,'sf-button primary')+'</footer>');
+    '<p class="sf-caption">此处是原主题封面示意，不读取真实聊天；'+(id==='default'?'确认后恢复 Archive V19 默认主题。':'确认后只保存选择，活面适配待完成，当前聊天页仍为 Archive V19。')+'独立气泡、壁纸和留白 Messages 不会重置。</p>'+
+    '<footer>'+button(readCache().favorites.includes(id)?'已收藏 · 点击取消':'收藏主题','favorite',id)+button(id==='default'?'恢复默认主题':'保存这套主题选择','apply-theme',id,'sf-button primary')+'</footer>');
    return;
  }
  previewTone='light';previewPage='detail';
@@ -108,7 +109,7 @@ function detail(id){
  pages.map(([p,label])=>button(label,'page',p,'sf-chip')).join('')+
  '</div>'+toneControls+'<div id="sfPreview" tabindex="0" aria-label="手机预览，左右滑动切换页面" data-theme="'+e(id)+'"></div>'+
  '<p class="sf-preview-help">左右滑动预览，或点击上方页面名称</p><p id="sfScope" class="sf-caption" aria-live="polite"></p>'+
- '<footer>'+button(readCache().favorites.includes(id)?'已收藏 · 点击取消':'收藏主题','favorite',id)+button('应用主题','apply-theme',id,'sf-button primary')+'</footer>');
+ '<footer>'+button(readCache().favorites.includes(id)?'已收藏 · 点击取消':'收藏主题','favorite',id)+button('保存主题选择','apply-theme',id,'sf-button primary')+'</footer>');
  showPage('detail');
  const pane=overlay?.querySelector('#sfPreview');
  if(!pane)return;
@@ -129,7 +130,7 @@ function showPage(page){
  host.innerHTML=scene(host.dataset.theme,page);
  const inScope=global.MAOMAOStorefrontPreview?.covered(host.dataset.theme,page)??covered(host.dataset.theme,page);
  const label=pages.find(p=>p[0]===page)[1];
- document.getElementById('sfScope').textContent=inScope?'此主题支持「'+label+'」的外观范围；页面采用虚构示例。':'「'+label+'」不受此主题修改，保留现有设置。';
+ document.getElementById('sfScope').textContent=inScope?'「'+label+'」是此主题的设计预览范围（虚构示例）；活面适配待完成，保存选择后当前仍为 Archive V19。':'「'+label+'」不在此主题的设计预览范围内，保留现有设置。';
  overlay.querySelectorAll('[data-sf="page"]').forEach(b=>{const active=b.dataset.id===page;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));if(active)b.scrollIntoView({inline:'nearest',block:'nearest'});});
  overlay.querySelectorAll('[data-sf="tone"]').forEach(b=>{const active=b.dataset.id===previewTone;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
 }
@@ -169,8 +170,14 @@ async function recordPreview(encoded){const {type,item}=getRecord(encoded);modal
  const chosen=item.scopes.includes('theme')&&api.themes.find(t=>t.id===item.data.theme);
  host.innerHTML=chosen?'<div class="sf-native-detail-art">'+nativeArt(chosen)+'</div>':'<p class="sf-caption">此搭配没有保存整套聊天主题，只有勾选的独立美化项目。</p>';
  if(item.data.icons)await renderSavedIconPreview(host,item.data.icons);
- if(item.data.bubbles){const cap=document.createElement('p');cap.className='sf-caption';cap.textContent='气泡来自：'+roleName(item.data.bubbles.scope||'global');host.append(cap);}
+ if(item.data.bubbles){const cap=document.createElement('p');cap.className='sf-caption';cap.textContent='气泡来自：'+roleName(item.data.bubbles.scope||'global')+'（活面适配待完成）';host.append(cap);}
 }const key=type==='creations'?item.key:item.data.wallpaper?.key;if(key){const url=await global.MAOMAOWallpaperStore.getByKey(key);if(host.isConnected&&url){const img=document.createElement('img');img.src=url;img.className='sf-image';img.alt=item.name;host.prepend(img);}}}
+function outfitAppliedToast(scopes){
+  const pending=[['theme','整套主题'],['list','列表主题'],['bubbles','气泡']].filter(([k])=>scopes.includes(k)).map(([,label])=>label);
+  if(!pending.length)return '已应用，返回对应页面查看';
+  const pendingText=pending.join('、')+'活面适配待完成，聊天页仍为 Archive V19';
+  return scopes.some(s=>!['theme','list','bubbles'].includes(s))?'其余所选项目已应用；'+pendingText:'已保存所选搭配；'+pendingText;
+}
 function askBubbleTarget(encoded,item){
   const source=String(item.data.bubbles.scope||'global');
   const current=String(api.scope()||'global');
@@ -180,7 +187,7 @@ function askBubbleTarget(encoded,item){
   if(current!==source&&currentValid&&!opts.has(current))opts.set(current,{scope:current,label:current==='global'?'全部聊天 · 全局':'当前角色 · '+roleName(current),checked:false});
   if(source!=='global'&&!opts.has('global'))opts.set('global',{scope:'global',label:'全部聊天 · 全局',checked:false});
   const radios='<div class="sf-scopes">'+[...opts.values()].map(o=>'<label><input type="radio" name="bubble-target" value="'+e(o.scope)+'"'+(o.checked?' checked':'')+'> '+e(o.label)+'</label>').join('')+'</div>';
-  modal('确认气泡应用位置','<p class="sf-caption">这套气泡来自「'+e(roleName(source))+'」。请选择写入位置；未勾选的其他范围保持不变。</p>'+radios+'<footer>'+button('取消','close')+button('确认应用','confirm-outfit-apply',encoded,'sf-button primary')+'</footer>');
+  modal('确认气泡保存位置','<p class="sf-caption">这套气泡来自「'+e(roleName(source))+'」。请选择保存位置；未勾选的其他范围保持不变。确认后只保存气泡选择，活面适配待完成，当前聊天页气泡仍为 Archive V19 默认外观。</p>'+radios+'<footer>'+button('取消','close')+button('确认保存选择','confirm-outfit-apply',encoded,'sf-button primary')+'</footer>');
 }
 async function imageData(file){if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('请选择 PNG、JPEG 或 WebP 图片');if(file.size>20*1024*1024)throw Error('请选择小于 20MB 的图片');const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,1600/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.9);}finally{URL.revokeObjectURL(url);}}
 async function handle(action,id){
@@ -203,7 +210,7 @@ async function handle(action,id){
  if(action==='apply-theme'){
    const theme=api.themes.find(item=>item.id===id);
    if(!theme)throw Error('主题不存在');
-   modal('确认应用主题？','<p class="sf-caption">当前只是独立预览。确认后才会把「'+e(theme.name)+'」设为当前主题；聊天记录和头像保持不变。</p><footer>'+button('继续查看','detail',id)+button('确认应用','confirm-apply-theme',id,'sf-button primary')+'</footer>');
+   modal(id==='default'?'确认恢复默认主题？':'确认保存主题选择？','<p class="sf-caption">'+(id==='default'?'确认后恢复 Archive V19 默认主题；聊天记录和头像保持不变。':'当前只是独立预览。确认后只保存「'+e(theme.name)+'」的选择，活面适配待完成，聊天页仍为 Archive V19；聊天记录和头像保持不变。')+'</p><footer>'+button('继续查看','detail',id)+button(id==='default'?'确认恢复默认':'确认保存选择','confirm-apply-theme',id,'sf-button primary')+'</footer>');
    return;
  }
  if(action==='confirm-apply-theme'){if(!api.applyTheme(id))throw Error('主题未能保存，请检查存储空间');close();return;}
@@ -216,12 +223,14 @@ async function handle(action,id){
    const chosen=selected();
    if(chosen.includes('bubbles')&&item.data.bubbles){pendingOutfit={item,selected:chosen};return askBubbleTarget(id,item);}
    await model.applyOutfit(item,chosen);
+   close();api.render();api.toast(outfitAppliedToast(chosen));return;
  }else {const image=await global.MAOMAOWallpaperStore.getByKey(item.key);if(!image)throw Error('素材已缺失');await global.MAOMAOWallpaperStore.saveByKey(global.MAOMAOWallpaperStore.key,image,{requireIDB:true});}close();api.render();api.toast('已应用，返回对应页面查看');return;}
  if(action==='confirm-outfit-apply'){
    if(!pendingOutfit)throw Error('请重新选择搭配');
    const target=overlay.querySelector('[name=bubble-target]:checked')?.value||pendingOutfit.item.data.bubbles.scope||'global';
+   const outfitScopes=pendingOutfit.selected;
    await model.applyOutfit(pendingOutfit.item,pendingOutfit.selected,{bubbleTarget:target});
-   pendingOutfit=null;close();api.render();api.toast('已应用，返回对应页面查看');return;}
+   pendingOutfit=null;close();api.render();api.toast(outfitAppliedToast(outfitScopes));return;}
  if(action==='rename'){const {type,item}=getRecord(id);modal('编辑方案','<label class="sf-field">名称<input id="sfName" maxlength="40" value="'+e(item.name)+'"></label>'+(type==='outfits'?checkboxes(Object.keys(model.scopes))+'<p class="sf-caption">保存修改保留原外观；新增范围或替换内容，请选择用当前外观更新。</p>':'')+button('保存修改','confirm-rename',id,'sf-button primary')+(type==='outfits'?button('用当前外观更新','recapture',id):''));if(type==='outfits')overlay.querySelectorAll('[name=scope]').forEach(box=>box.checked=item.scopes.includes(box.value));return;}
  if(action==='confirm-rename'){const {type,item}=getRecord(id);if(type==='outfits')await model.editOutfit(item.id,overlay.querySelector('#sfName').value,selected(),api.scope(),false);else model.rename(type,item.id,overlay.querySelector('#sfName').value);close();api.render();return;}
  if(action==='recapture'){const {item}=getRecord(id);await model.editOutfit(item.id,overlay.querySelector('#sfName').value,selected(),api.scope(),true);close();api.render();api.toast('已更新搭配内容');return;}

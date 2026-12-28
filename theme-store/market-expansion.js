@@ -52,7 +52,7 @@
   if(kit&&kit.paths&&kit.paths[name])return kit.markup(name);
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>';
  }
- function themeMiniScenes(){return '<div class="market-scenes" aria-label="薄影五个实际适配页面的示意布局">'+screens.map(function(s,i){return '<div class="market-scene"><span>'+String(i+1).padStart(2,'0')+'</span><b>'+esc(s.name)+'</b><i></i></div>';}).join('')+'</div>';}
+ function themeMiniScenes(){return '<div class="market-scenes" aria-label="薄影五个页面的设计示意布局">'+screens.map(function(s,i){return '<div class="market-scene"><span>'+String(i+1).padStart(2,'0')+'</span><b>'+esc(s.name)+'</b><i></i></div>';}).join('')+'</div>';}
  function wallpaperSVG(id){
   var item=originals[id];if(!item)return '';
   return '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" role="img" aria-label="'+esc(item.name)+'"><rect width="390" height="844" fill="'+item.base+'"/>'+item.art+'</svg>';
@@ -87,7 +87,7 @@
   }).join('')+'</div>';
  }
  function featured(){
-  return '<section class="market-feature"><div class="market-feature-label"><span>FEATURED / NEW ARRIVAL</span><span>01 — 05</span></div><h2>把日常，<br>编排得更轻一点。</h2><p>薄影 · 五个已经接入真实工程的页面，统一细线图标、轻量交互与深浅层次。</p>'+themeMiniScenes()+'<div class="market-feature-foot"><button type="button" data-action="market-preview" class="market-primary">'+ico('search')+'预览五个页面</button><button type="button" data-action="market-apply-theme" class="market-subtle">应用「薄影」</button></div></section>';
+  return '<section class="market-feature"><div class="market-feature-label"><span>FEATURED / NEW ARRIVAL</span><span>01 — 05</span></div><h2>把日常，<br>编排得更轻一点。</h2><p>薄影 · 五个页面的设计示意，统一细线图标、轻量交互与深浅层次。活面适配待完成，保存选择后当前仍为 Archive V19。</p>'+themeMiniScenes()+'<div class="market-feature-foot"><button type="button" data-action="market-preview" class="market-primary">'+ico('search')+'预览五个页面</button><button type="button" data-action="market-apply-theme" class="market-subtle">保存「薄影」选择</button></div></section>';
  }
  function sectionHeading(title,sub,index,cat){
   return '<div class="market-section-title"><div><small>'+esc(index)+'</small><h3>'+esc(title)+'</h3><p>'+esc(sub)+'</p></div>'+(cat?'<button type="button" data-action="market-category" data-id="'+cat+'">查看全部 '+ico('back')+'</button>':'')+'</div>';
@@ -95,7 +95,7 @@
  function renderDiscover(){
   return '<div class="market-discover">'+featured()+
   '<div class="market-collections">'+
-   '<button type="button" data-action="market-category" data-id="themes">'+ico('tone')+'<strong>主题</strong><small>整套聊天外观</small></button>'+
+   '<button type="button" data-action="market-category" data-id="themes">'+ico('tone')+'<strong>主题</strong><small>整套主题设计</small></button>'+
    '<button type="button" data-action="market-category" data-id="widgets">'+ico('clock')+'<strong>小组件</strong><small>真实桌面挂件</small></button>'+
    '<button type="button" data-action="market-category" data-id="wallpapers">'+ico('photo')+'<strong>壁纸</strong><small>原创灰阶作品</small></button>'+
    '<button type="button" data-action="market-category" data-id="bubbles">'+ico('comment')+'<strong>气泡</strong><small>独立切换</small></button>'+
@@ -104,7 +104,7 @@
   wallpapersSection(4)+sectionHeading('整套美化入口','每一个入口都连接已有真实功能','04','')+
   renderHub(true)+'</div>';
  }
- function renderThemeFeature(){return '<div class="market-theme-feature">'+sectionHeading('特别推荐：薄影','已适配聊天首页、聊天详情、动态、我的、我的主页','FEATURED','')+themeMiniScenes()+'<div class="market-theme-actions"><button type="button" data-sf="detail" data-id="atmosphere" class="market-primary">逐页预览</button><button type="button" data-sf="apply-theme" data-id="atmosphere" class="market-subtle">应用薄影主题</button></div></div>';}
+ function renderThemeFeature(){return '<div class="market-theme-feature">'+sectionHeading('特别推荐：薄影','五页设计示意 · 活面适配待完成，保存选择后仍为 Archive V19','FEATURED','')+themeMiniScenes()+'<div class="market-theme-actions"><button type="button" data-sf="detail" data-id="atmosphere" class="market-primary">逐页预览</button><button type="button" data-sf="apply-theme" data-id="atmosphere" class="market-subtle">保存薄影选择</button></div></div>';}
  function renderWidgets(){return '<div class="market-catalog">'+sectionHeading('桌面小组件','12 款精选入口 · 连接现有桌面挂件管理','01','')+widgetsSection()+'<p class="market-footnote">点击“添加到桌面”会打开现有挂件管理器对应条目，再选择添加。不会绕开桌面布局系统。</p><button type="button" data-action="market-route" data-id="widget-manager" class="market-secondary">打开完整挂件管理</button></div>';}
  function renderWallpapers(){return '<div class="market-catalog">'+sectionHeading('壁纸收藏','原创矢量设计 · 仅更换桌面壁纸，不动聊天、封面、角色','01','')+wallpapersSection()+'<p class="market-footnote">应用后写入项目现有的桌面壁纸存储。上传自己的照片、恢复默认或进一步调整请进入壁纸设置。</p><button type="button" data-action="market-route" data-id="appearance" class="market-secondary">上传照片 / 壁纸设置</button></div>';}
  var routes={
@@ -231,10 +231,10 @@
   overlay.innerHTML='<button class="market-preview-backdrop" type="button" aria-label="关闭预览"></button>'+
    '<section role="dialog" aria-modal="true" aria-label="薄影多页面预览" class="market-preview-dialog">'+
    '<header><div><small>THEME PREVIEW · SAMPLE</small><strong>薄影 · 逐页体验</strong></div><button type="button" class="market-preview-close" aria-label="关闭">×</button></header>'+
-   '<p class="market-preview-caption">这是五页布局示意，实际使用时显示你的真实聊天、照片和资料。</p>'+
+   '<p class="market-preview-caption">这是五页布局示意，不代表活面已换肤；活面适配待完成，保存选择后当前仍为 Archive V19。</p>'+
    '<div class="market-preview-tabs" role="tablist" aria-label="预览页面">'+screens.map(function(s,i){return '<button type="button" role="tab" data-screen-index="'+i+'">'+esc(s.name)+'</button>';}).join('')+'</div>'+
    '<div class="market-preview-current"></div><div class="market-preview-visual"></div>'+
-   '<footer><button type="button" data-market-prev>上一页</button><button type="button" data-market-next>下一页</button><button type="button" data-market-apply>应用这个主题</button></footer></section>';
+   '<footer><button type="button" data-market-prev>上一页</button><button type="button" data-market-next>下一页</button><button type="button" data-market-apply>保存这个主题选择</button></footer></section>';
   overlay.querySelector('.market-preview-backdrop').addEventListener('click',closePreview);
   overlay.querySelector('.market-preview-close').addEventListener('click',closePreview);
   overlay.querySelector('[data-market-prev]').addEventListener('click',function(){previewScreen(lastScreen-1);});

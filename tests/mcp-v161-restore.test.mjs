@@ -5,7 +5,8 @@ const page=readFileSync(new URL('../settings/mcp-connections.html',import.meta.u
 const settings=readFileSync(new URL('../settings/settings.html',import.meta.url),'utf8');
 const chat=readFileSync(new URL('../chat/chat/chat-detail.html',import.meta.url),'utf8');
 test('v161 preserves the settings route and loads the adapter in dependency order without automatic tool dispatch',()=>{
- assert.ok(settings.includes("window.location.href='mcp-connections.html'"));
+ assert.ok(settings.includes("href='mcp-connections.html'"),'settings links to the MCP manager with a relative route');
+ assert.ok(!settings.includes("href='/settings/mcp-connections.html'"),'absolute route breaks subpath deployment');
  const files=['mcp-client.js','mcp-role-permissions.js','mcp-ai-tools.js'];
  const indexes=files.map(f=>chat.indexOf(f));
  assert.ok(indexes[0]>=0&&indexes[0]<indexes[1]&&indexes[1]<indexes[2]);

@@ -232,11 +232,25 @@
             localStorage.setItem(CHAT_THEME_MIGRATED_FLAG, '1');
         } catch (e) {}
     })();
-    // Archive V19 is the sole active chat appearance. Historical selections remain
-    // in storage for recovery/export, but must never select another live layout.
-    NS.getThemePreset = function () { return 'default'; };
-    NS.setThemePreset = function (theme) { return theme === 'default'; };
-    NS.isArchiveV19 = function () { return true; };
+    // Archive V19 ('default') is the confirmed default appearance. Owner decision
+    // 2026-12-28: theme store / beauty workbench stay and their opt-in selections
+    // must actually apply; nothing changes until the user picks another theme.
+    var THEME_PRESETS = ['default', 'wechat', 'imessage', 'qq', 'silver-butterfly', 'atmosphere'];
+    NS.THEME_PRESETS = THEME_PRESETS.slice();
+    NS.getThemePreset = function () {
+        try {
+            var saved = localStorage.getItem(CHAT_THEME_KEY);
+            return THEME_PRESETS.indexOf(saved) >= 0 ? saved : 'default';
+        } catch (e) { return 'default'; }
+    };
+    NS.setThemePreset = function (theme) {
+        if (THEME_PRESETS.indexOf(theme) < 0) return false;
+        try {
+            localStorage.setItem(CHAT_THEME_KEY, theme);
+            return localStorage.getItem(CHAT_THEME_KEY) === theme;
+        } catch (e) { return false; }
+    };
+    NS.isArchiveV19 = function () { return NS.getThemePreset() === 'default'; };
 
     function paddingCss(sideValue, fallback) {
         var pad = Math.max(2, Math.min(28, num(sideValue, num(fallback, 10))));
