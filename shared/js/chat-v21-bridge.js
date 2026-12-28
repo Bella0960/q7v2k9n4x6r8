@@ -271,11 +271,119 @@
     document.addEventListener('focusin', function () { window.setTimeout(sync, 60); });
     document.addEventListener('focusout', function () { window.setTimeout(sync, 160); });
 
+    // IME composition guard (batch-4 parity for the r21 live surface;
+    // keep the state machine in sync with chat/chat/chat-detail.html and
+    // chat/date/date.html). Some browsers (Safari/WebViews) fire
+    // compositionend BEFORE the confirming Enter keydown, so isComposing
+    // alone is false by then: track composition explicitly and suppress
+    // an Enter/implicit submit arriving within 50ms after compositionend.
+    // The composer is a <form onsubmit>: keydown stopPropagation alone
+    // never stopped the native implicit submission, which is how a
+    // composing Enter used to send the half-typed pinyin.
+    var imeGuard = createImeGuard();
+    window.__MAO_V21_IME_GUARD__ = imeGuard;
+    document.addEventListener('compositionstart', function () {
+      imeGuard.compositionStart();
+    }, true);
+    document.addEventListener('compositionend', function () {
+      imeGuard.compositionEnd();
+    }, true);
+    document.addEventListener('focusout', function () { imeGuard.blur(); }, true);
     document.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && !event.shiftKey && imeGuard.justEnded()) {
+        // compositionend already fired; swallow this Enter so it cannot
+        // implicitly submit the composer form.
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (event.isComposing || event.keyCode === 229) {
+        // While composition is active the Enter belongs to candidate
+        // confirmation: never preventDefault here.
         event.stopPropagation();
       }
     }, true);
+    // Explicit-activation tracking: Chrome sets SubmitEvent.submitter to
+    // the default button even for implicit (Enter) submission, so the
+    // legacy `!event.submitter` test cannot tell a composing Enter from
+    // a tap on SEND here. A real tap/keyboard activation of the button
+    // is preceded by pointerdown (or Enter/Space keydown on the button
+    // itself); implicit submission is not.
+    var explicitSubmitAt = -Infinity;
+    document.addEventListener('pointerdown', function (event) {
+      if (event.target && event.target.closest &&
+          event.target.closest('button[type="submit"], input[type="submit"]')) {
+        explicitSubmitAt = Date.now();
+      }
+    }, true);
+    document.addEventListener('keydown', function (event) {
+      if ((event.key === 'Enter' || event.key === ' ') && event.target &&
+          event.target.closest &&
+          event.target.closest('button[type="submit"], input[type="submit"]')) {
+        explicitSubmitAt = Date.now();
+      }
+    }, true);
+    document.addEventListener('submit', function (event) {
+      // Implicit submit (soft-keyboard / composing Enter) confirms a
+      // candidate; an explicit tap on the send button still sends.
+      var explicit = Date.now() - explicitSubmitAt < 1000;
+      if (imeGuard.suppressSubmit(event, explicit)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
+
+    // Stop control: while generating, the existing SEND button becomes
+    // STOP (same shape/styles, legacy send-pair parity). Driven by the
+    // runtime's generation events so GEN-triggered replies count too.
+    window.addEventListener('mao:v21-generation', function () {
+      syncStopControl();
+    });
+    syncStopControl();
+  }
+
+  function createImeGuard(now) {
+    var composing = false;
+    var endedAt = -Infinity;
+    var clock = typeof now === 'function' ? now : function () { return Date.now(); };
+    function justEnded() { return !composing && clock() - endedAt < 50; }
+    return {
+      compositionStart: function () { composing = true; },
+      compositionEnd: function () { composing = false; endedAt = clock(); },
+      // A compositionstart without compositionend (programmatic blur)
+      // must not wedge Enter/implicit submit forever.
+      blur: function () { composing = false; endedAt = -Infinity; },
+      justEnded: justEnded,
+      confirming: function () { return composing || justEnded(); },
+      suppressEnter: function (e) {
+        return !!(e && (e.isComposing || e.keyCode === 229)) || composing || justEnded();
+      },
+      // `explicit` = the submit came from a real tap/activation of the
+      // submit button (tracked by the caller; see above). Without it,
+      // fall back to the legacy submitter test.
+      suppressSubmit: function (e, explicit) {
+        var implicit = explicit != null ? !explicit : !(e && e.submitter);
+        return implicit && (composing || justEnded());
+      }
+    };
+  }
+
+  function syncStopControl() {
+    var runtime = window.MaoV21Chat;
+    var generating = !!(runtime && typeof runtime.isGenerating === 'function' &&
+      runtime.isGenerating());
+    var btn = document.querySelector('#p-chat .send-pair .send');
+    if (!btn) return generating;
+    if (generating) {
+      btn.textContent = 'STOP';
+      btn.setAttribute('aria-label', '停止生成');
+      btn.title = '停止生成';
+    } else {
+      btn.textContent = 'SEND';
+      btn.setAttribute('aria-label', '发送文字');
+      btn.title = '';
+    }
+    return generating;
   }
 
   function installDesktopReturn() {
@@ -868,17 +976,33 @@
         return;
       }
       if (runtime.isBusy()) {
-        if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
+        // While generating the send control is the stop control.
+        if (typeof runtime.stopGeneration === 'function' &&
+            runtime.stopGeneration()) {
+          if (typeof window.toast === 'function') window.toast('已停止生成');
+        } else if (typeof window.toast === 'function') {
+          window.toast('TA 正在回复中，稍等一下');
+        }
         return;
       }
 
       var quote = quoteSnapshot();
       var result = await runtime.sendText(text, { quote: quote });
+      syncStopControl();
+      if (result && result.code === 'GENERATION_STOPPED') {
+        // Message persisted, generation stopped by the user: not an error.
+        if (input && input.value.trim() === text) {
+          input.value = '';
+          input.style.height = 'auto';
+        }
+        if (quote && typeof window.clearChatQuote === 'function') window.clearChatQuote();
+        return;
+      }
       if (!result || result.ok === false) {
         reportChatError(result && result.code || 'SEND_FAILED');
         return;
       }
-      if (input) {
+      if (input && input.value.trim() === text) {
         input.value = '';
         input.style.height = 'auto';
       }
@@ -891,8 +1015,16 @@
         reportChatError('RUNTIME_UNAVAILABLE');
         return;
       }
-      if (runtime.isBusy()) return;
+      if (runtime.isBusy()) {
+        syncStopControl();
+        if (typeof window.toast === 'function') {
+          window.toast('正在生成，点 STOP 可停止生成');
+        }
+        return;
+      }
       var result = await runtime.generate();
+      syncStopControl();
+      if (result && result.code === 'GENERATION_STOPPED') return;
       if (!result || result.ok === false) reportChatError(result && result.code || 'GENERATION_FAILED');
     };
 

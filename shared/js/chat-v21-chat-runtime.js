@@ -9,6 +9,30 @@
   var NS = global.MaoV21Chat = { version: 1 };
   var current = null;
   var busy = false;
+  // Generation ownership (batch-4 parity for the r21 live surface):
+  // exactly one in-flight request owns the stop control. The token also
+  // snapshots the origin conversation so a late response can never land
+  // in whichever conversation the user opened while it was streaming.
+  var activeGeneration = null;
+  function emitGenerationState() {
+    try {
+      if (typeof global.dispatchEvent === 'function' &&
+          typeof global.CustomEvent === 'function') {
+        global.dispatchEvent(new global.CustomEvent('mao:v21-generation', {
+          detail: {
+            generating: !!activeGeneration,
+            conversationId: activeGeneration ? activeGeneration.conversationId : null
+          }
+        }));
+      }
+    } catch (_) {}
+  }
+  function stopGeneration() {
+    if (!activeGeneration) return false;
+    activeGeneration.stopped = true;
+    try { activeGeneration.controller.abort(); } catch (_) {}
+    return true;
+  }
   var streamTimer = 0;
   var streamText = '';
   // History windowing (batch-3 perf): render only the latest page of a long
@@ -937,12 +961,15 @@
       .replace(/\n/g, '<br>');
   }
 
-  function paint(text, speakerName) {
+  function paint(text, speakerName, conversationId) {
     streamText = String(text || '');
     if (streamTimer) return;
     streamTimer = global.setTimeout(function () {
       streamTimer = 0;
       if (!current) return;
+      // Late stream frames for a conversation the user already left must
+      // not paint into the newly opened one.
+      if (conversationId != null && String(current.id) !== String(conversationId)) return;
       // Display copy strips complete [记住:] markers; streamText stays
       // raw because it is the fullText fallback at commit time. Computed
       // here, not in paint(), so coalesced chunks show the latest text.
@@ -973,13 +1000,18 @@
     }, 60);
   }
 
-  function clearPaint() {
+  function clearPaint(conversationId) {
     if (streamTimer) {
       global.clearTimeout(streamTimer);
       streamTimer = 0;
     }
     streamText = '';
-    NS.refresh();
+    // Only repaint when the origin conversation is still on screen; the
+    // reply itself is already persisted under its own history key.
+    if (conversationId == null ||
+        (current && String(current.id) === String(conversationId))) {
+      NS.refresh();
+    }
   }
 
   // [记住:内容] is a machine directive from the RP protocol, never
@@ -1080,23 +1112,38 @@
   async function runGeneration(options) {
     if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
     if (busy) throw new Error('CHAT_BUSY');
+    // Snapshot the origin conversation: every read/write below uses the
+    // snapshot, never the live `current`, so switching conversations
+    // mid-stream cannot redirect the reply (late-response isolation).
+    var origin = {
+      id: current.id, type: current.type, name: current.name,
+      entity: current.entity
+    };
+    var generation = {
+      controller: typeof global.AbortController === 'function'
+        ? new global.AbortController() : { signal: undefined, abort: function () {} },
+      conversationId: origin.id,
+      stopped: false
+    };
     busy = true;
+    activeGeneration = generation;
+    emitGenerationState();
     try {
-      var history = loadRaw(current.id);
+      var history = loadRaw(origin.id);
       var group = null;
       var speaker = null;
-      var speakerName = current.name;
+      var speakerName = origin.name;
 
-      if (current.type === 'group') {
-        group = current.entity || findGroup(current.id);
+      if (origin.type === 'group') {
+        group = origin.entity || findGroup(origin.id);
         var member = selectGroupSpeaker(group, options.text || '', history);
         if (!member) throw new Error('NO_AVAILABLE_GROUP_SPEAKER');
         speaker = findCharacter(member.id) || member;
         speakerName = speaker.name || speaker.nickname || member.name || '群成员';
       } else {
-        speaker = current.entity || findCharacter(current.id);
+        speaker = origin.entity || findCharacter(origin.id);
         if (!speaker) throw new Error('CHARACTER_NOT_FOUND');
-        speakerName = speaker.name || current.name;
+        speakerName = speaker.name || origin.name;
       }
 
       var context = buildSystemPrompt(speaker, {
@@ -1119,7 +1166,8 @@
         requestFields: fields,
         apiConfig: config,
         connectMs: 60000,
-        onPaint: function (text) { paint(text, speakerName); }
+        signal: generation.controller.signal,
+        onPaint: function (text) { paint(text, speakerName, origin.id); }
       });
       if (!result || result.ok === false) {
         throw new Error(result && result.code || 'CHAT_SERVICE_DENIED');
@@ -1132,15 +1180,27 @@
       // Strip [记住:] before anything visible is built or persisted.
       var parsedMem = extractMemoryMarkers(fullText);
       fullText = parsedMem.text.trim();
+      var stoppedByUser = generation.stopped ||
+        (streamResult.error && streamResult.error.kind === 'abort' &&
+         streamResult.error.reason === 'caller');
       if (!streamResult.ok || !fullText) {
         // Marker-only reply: the memory is the payload. Persist it
         // (role chats only) instead of erroring or showing the marker.
-        if (streamResult.ok && parsedMem.memories.length && current.type !== 'group') {
+        if (streamResult.ok && parsedMem.memories.length && origin.type !== 'group') {
           saveExtractedMemories(parsedMem.memories, speaker.id);
-          clearPaint();
+          clearPaint(origin.id);
           return null;
         }
-        throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
+        // User stop with partial text falls through and commits what was
+        // received (legacy 保命语义); with nothing received it is a clean
+        // stop, not a network error.
+        if (!(stoppedByUser && fullText)) {
+          if (stoppedByUser) {
+            clearPaint(origin.id);
+            throw new Error('GENERATION_STOPPED');
+          }
+          throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
+        }
       }
 
       var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
@@ -1150,7 +1210,7 @@
         time: Date.now(),
         turnId: turnId
       };
-      if (current.type === 'group') {
+      if (origin.type === 'group') {
         replyMeta.name = speakerName;
         replyMeta.memberId = String(speaker.id);
       }
@@ -1168,22 +1228,25 @@
           text: fullText,
           time: replyMeta.time
         }];
-        if (current.type === 'group') {
+        if (origin.type === 'group') {
           replies[0].name = speakerName;
           replies[0].memberId = String(speaker.id);
         }
       }
-      await appendMessages(current.id, replies);
+      await appendMessages(origin.id, replies);
       // Memories commit only after the visible reply is durable, and
       // never from group chat: group secrets/per-role facts must not be
       // promoted into personal memory (chat-detail parity).
-      if (parsedMem.memories.length && current.type !== 'group') {
+      if (parsedMem.memories.length && origin.type !== 'group') {
         saveExtractedMemories(parsedMem.memories, speaker.id);
       }
-      clearPaint();
+      clearPaint(origin.id);
+      if (stoppedByUser) toast('已停止生成，以上为已收到的回复');
       return replies[replies.length - 1];
     } finally {
+      if (activeGeneration === generation) activeGeneration = null;
       busy = false;
+      emitGenerationState();
       if (streamTimer) {
         global.clearTimeout(streamTimer);
         streamTimer = 0;
@@ -1298,4 +1361,8 @@
   };
 
   NS.isBusy = function () { return busy; };
+  NS.isGenerating = function () { return !!activeGeneration; };
+  NS.stopGeneration = stopGeneration;
+  // Legacy page parity: the discoverable stop entry point name.
+  global.stopChatGeneration = stopGeneration;
 })(window);
