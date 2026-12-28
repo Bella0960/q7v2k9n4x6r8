@@ -23,6 +23,12 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-29', pr: 675, taskId: 'MAO-CHAT-SETTINGS-1229',
+      guideIds: ['forum-moments', 'app-chat', 'app-settings'],
+      title: '聊天与设置', status: 'qa-pending',
+      highlights: ['同一账号在另一个页面更新朋友圈、群资料或置顶状态，聊天侧栏或群资料页会跟着刷新。', '其他页面已改字号时，旧页面会提示重新打开字体管理，避免覆盖新字号。', '收藏和黑名单更换封面时，图片处理结果为空会保留原图。', '标为「角色心声」或「角色心聲」的独白不会多发成一条聊天消息。']
+    },
+    {
       date: '2026-12-29', pr: 674, taskId: 'MAO-INDEX-CONTACT-1229',
       guideIds: ['memory', 'chat-settings'],
       title: '记忆空间与角色消息', status: 'qa-pending',
