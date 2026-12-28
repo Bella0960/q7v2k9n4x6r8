@@ -16,7 +16,7 @@ function section(start, end) {
 const helper = section('async function replaceChatSafely(expected, next) {', '\n        function saveMessages(list) {');
 const deleteHandler = section(
   "document.getElementById('selectDeleteBtn').addEventListener('click'",
-  '\n\n        \n        if (chatForm)'
+  '\n\n        \n        // IME composition guard'
 );
 
 test('multi-select delete uses the lock and re-renders committed history, not stale input', () => {
