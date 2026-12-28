@@ -1835,3 +1835,7 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 唯一总控 [#10](https://github.com/Bella0960/web-runtime-lab/issues/10)，独立分支 integration/mobile-perf-round3-1228，原候选 4c7ab80762f0b14b89cd161f181d54f04bd3380b，接管前 de2948ba3585f75d475653b1031794909729c05f。已节点化列表缓存、草稿、媒体、性能门禁及反退回滚。接续翻译测试 878e3fc8b，当前运行时 70bdf0fe920ef5d7a8fd480aa32048b86dfbd403。完整构建和两个引擎的本地 v339 → v340 跨版本验证通过。未发布。详见 [对账与失败记录](MUSE-HANDOFF-1228.md) 和 [逐应用性能证据](PERF-R3-1228.md)。
 
 待接收 Muse 前两轮 Git 树、P0～P3 补丁及 8 项失败明细。按对账表逐项复核后再做真实集成、分支冲突裁定、全套测试、设备与原稿验收和 #10 QA 审批。不要把 C0 当作双方已合并版本，不得据此覆盖 QA。
+
+## 2026-12-28 · MAO-HANDOFF-C1-1228
+
+#660 代码节点 936484058，未发布。见 [接管记录](handoff-c1-1228/README.md) 和检查摘要。
