@@ -738,6 +738,11 @@ try {
     await a.locator('[data-action="accept"]').click();
     await a.waitForFunction(() => !!localStorage.getItem('chat_history_npc-fixture'));
     assert.equal((await history('npc-fixture'))[0].text, 'fixture welcome');
+    // npc-friends navigates to the accepted chat 500ms after accept
+    // (chat-detail.html, which redirects to r21.html). Wait for that product
+    // navigation to consume the timer before navigating elsewhere; otherwise
+    // on a slow runner the timer fires mid-goto and aborts it (ERR_ABORTED).
+    await a.waitForURL(/chat-detail\.html\?id=npc-fixture|r21\.html\?id=npc-fixture/);
 
     await a.goto(root + '/chat/shake/shake.html');
     await a.locator('#shakeStage').click();
