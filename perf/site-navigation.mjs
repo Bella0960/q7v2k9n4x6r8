@@ -28,12 +28,43 @@ assert.equal(new Set(apps).size,apps.length);
 const browser = await (apple ? webkit : chromium).launch();
 const roots = [process.env.BASE,root].filter(Boolean);
 let failed = false;
+// Per-entry results are also published as workflow annotations and a step
+// summary: the ndjson artifact has no read channel for the reviewing agents,
+// while annotations are visible on the run page. Budgets and the exit code
+// are unchanged; this only reports what was already measured.
+const summaryRows = [];
 function report(samples, key, budget) {
   const values = samples.map(s=>s[key]).sort((a,b)=>a-b);
   const p95 = values[Math.ceil(.95*values.length)-1];
+  summaryRows.push({id:samples[0]?.id,key,budget,p95,
+    median:values[Math.floor(values.length/2)],n:values.length});
   if (values.length !== rounds || !values.every(Number.isFinite) || p95 > budget) {
     failed = true;
     console.error(samples[0]?.id, key, {p95,budget,n:values.length});
+  }
+}
+function publishSummary() {
+  const engine = apple ? 'webkit' : 'chromium';
+  const esc = s => String(s).replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A');
+  for (const key of ['cold','warm','coldBack','warmBack']) {
+    const rows = summaryRows.filter(r=>r.key===key);
+    if (!rows.length) continue;
+    const over = rows.filter(r=>!(r.p95<=r.budget)).sort((a,b)=>b.p95-a.p95);
+    const medians = rows.map(r=>r.median).filter(Number.isFinite).sort((a,b)=>a-b);
+    const median = medians[Math.floor(medians.length/2)];
+    console.log('::notice title=site-nav '+engine+' '+key+'::over='+over.length+'/'+rows.length+
+      ' budget='+rows[0].budget+' medianOfMedians='+median+' '+
+      esc(over.map(r=>r.id+':'+r.p95).join(',')));
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const lines = ['## site-navigation '+engine+' (p95 of '+rounds+', ms)','',
+      '| entry | cold≤1500 | warm≤1000 | coldBack≤500 | warmBack≤500 |','|---|---|---|---|---|'];
+    for (const id of [...new Set(summaryRows.map(r=>r.id))]) {
+      const cell = key => { const r = summaryRows.find(r=>r.id===id&&r.key===key);
+        return r ? String(r.p95) : 'n/a'; };
+      lines.push('| '+id+' | '+cell('cold')+' | '+cell('warm')+' | '+cell('coldBack')+' | '+cell('warmBack')+' |');
+    }
+    try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n'); } catch {}
   }
 }
 async function run(id,width,i,root) {
@@ -141,4 +172,5 @@ try{
       report(samples,key,limit);
   }
 }finally{await browser.close();}
+publishSummary();
 if(failed)process.exitCode=1;
