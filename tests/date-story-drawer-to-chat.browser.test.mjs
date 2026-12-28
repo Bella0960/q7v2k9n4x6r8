@@ -63,14 +63,35 @@ for(const [name,engine] of Object.entries({chromium,webkit}))test('end-to-end dr
   assert.match(wire,/银色风筝/);assert.doesNotMatch(wire,/紫铜钥匙|绯色信封|门口的红灯笼/);
   await goto('role_a','&story='+a);await route();r=await review();await r.locator('#dateStoryResume').waitFor();
   const f=await factForm(r),n=calls.length;
+  // The two corrupt fixtures return identical text. Waiting on that text alone
+  // can observe the previous attempt, restore the legacy data BEFORE the new
+  // Web Lock callback runs, and accidentally save the corrupt-fixture text.
+  // Observe a new status mutation from this specific real click and wait for
+  // the actual action to unlock the button, without adding arbitrary sleeps.
+  async function rememberAndWait(expected){
+   const button=f.getByRole('button',{name:'确认记住'});
+   await button.evaluate(b=>{
+    window.__testDateFactStatusChanged=false;
+    b.addEventListener('click',()=>{
+     const status=document.getElementById('dateStoryLifeStatus');
+     const obs=new MutationObserver(()=>{window.__testDateFactStatusChanged=true;obs.disconnect();});
+     obs.observe(status,{childList:true,subtree:true,characterData:true});
+    },{capture:true,once:true});
+   });
+   await button.tap();
+   await page.waitForFunction(expected=>window.__testDateFactStatusChanged===true&&
+    document.getElementById('dateStoryLifeStatus').textContent===expected&&
+    !document.getElementById('dateStoryRemember').disabled,expected);
+  }
   const priorLegacy=await page.evaluate(()=>localStorage.getItem('phone_data_v2'));
   for(const broken of ['not-json',JSON.stringify({role_a:{memories:{items:'corrupt'}}})]){
    await page.evaluate(v=>localStorage.setItem('phone_data_v2',v),broken);
-   await f.locator('textarea').fill('绝不能以新事实覆盖坏的兼容库');await f.getByRole('button',{name:'确认记住'}).tap();await r.getByText('角色记忆暂不可读，未更改。').waitFor();
+   await f.locator('textarea').fill('绝不能以新事实覆盖坏的兼容库');await rememberAndWait('角色记忆暂不可读，未更改。');
    assert.equal(await page.evaluate(()=>localStorage.getItem('chat_memories_role_a')),null);assert.equal(await page.evaluate(()=>localStorage.getItem('phone_data_v2')),broken);
   }
   await page.evaluate(v=>v===null?localStorage.removeItem('phone_data_v2'):localStorage.setItem('phone_data_v2',v),priorLegacy);
-  await f.locator('textarea').fill('我确认我们看见了门口的红灯笼。');await f.getByRole('button',{name:'确认记住'}).tap();await r.getByText('已确认：只有这条事实写入了角色记忆。').waitFor();
+  await f.locator('textarea').fill('我确认我们看见了门口的红灯笼。');await rememberAndWait('已确认：只有这条事实写入了角色记忆。');
+  const approved=await mem();assert.equal(approved.length,1);assert.equal(approved[0].content,'我确认我们看见了门口的红灯笼。');assert.equal(approved[0].status,'confirmed');
   assert.equal(calls.length,n);wire=await ask('这次请告诉我发生过的事。','我记得那一条。');
   assert.match(wire,/门口的红灯笼/);assert.match(wire,/银色风筝/);assert.doesNotMatch(wire,/紫铜钥匙|绯色信封/);
   const ledger=await raw();assert.deepEqual(ledger.slice(0,old.length),old);assert.ok(ledger.some(m=>m.dateSceneSessionId===a&&m.dateStoryMemoryScope==='story-only'&&m.text.includes('紫铜钥匙')));
