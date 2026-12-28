@@ -26,7 +26,7 @@ const apps = tiles.filter(id => id !== 'beauty').concat('contacts','moments');
 assert.ok(tiles.includes('chat') && tiles.includes('settings') && tiles.length >= 33);
 assert.equal(new Set(apps).size,apps.length);
 const browser = await (apple ? webkit : chromium).launch();
-const server = await startPwaBuiltServer({root});
+const roots = [process.env.BASE,root].filter(Boolean);
 let failed = false;
 function report(samples, key, budget) {
   const values = samples.map(s=>s[key]).sort((a,b)=>a-b);
@@ -36,7 +36,8 @@ function report(samples, key, budget) {
     console.error(samples[0]?.id, key, {p95,budget,n:values.length});
   }
 }
-async function run(id,width,i) {
+async function run(id,width,i,root) {
+  const server = await startPwaBuiltServer({root});
   const nested = ['contacts','moments'].includes(id);
   const tile = '[data-drag="app_'+(nested?'chat':id)+'"]';
   const p = await browser.newPage({...devices[apple?'iPhone 13':'Pixel 7'],
@@ -44,7 +45,7 @@ async function run(id,width,i) {
   p.setDefaultTimeout(8000);
   const errors = [];
   p.on('pageerror', e=>errors.push(e.message));
-  const sample = {id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release};
+  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release};
   try {
     await p.addInitScript(admin=>{
       if(admin && location.pathname==='/index.html'){
@@ -125,16 +126,19 @@ async function run(id,width,i) {
     failed=true;
     sample.error={path:new URL(p.url()).pathname,reason:e.message.slice(0,240),errors};
     console.error(id,sample.error);
-  }finally{await p.close();}
+  }finally{await p.close();await server.close();}
   console.log(JSON.stringify(sample));
   return sample;
 }
 try{
   for(const width of widths)for(const id of apps){
     const samples=[];
-    for(let i=0;i<rounds;i++)samples.push(await run(id,width,i));
+    for(let i=0;i<rounds;i++)for(const dir of i%2?[...roots].reverse():roots){
+      const row=await run(id,width,i,dir);
+      if(dir===root)samples.push(row);
+    }
     for(const [key,limit] of Object.entries({cold:1500,warm:1000,coldBack:500,warmBack:500}))
       report(samples,key,limit);
   }
-}finally{await browser.close();await server.close();}
+}finally{await browser.close();}
 if(failed)process.exitCode=1;
