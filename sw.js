@@ -71,6 +71,7 @@ const APP_SHELL = [
   './chat/v21/r21.html',
   './shared/js/chat-v21-chat-runtime.js',
   './shared/js/chat-v21-bridge.js',
+  './shared/js/chat-v21-p0.js',
   './chat/contacts/npc-friends.html',
   './shared/js/phone/npc-social.js?v=20261108i',
   './chat/footprint/footprint.html',
@@ -288,11 +289,16 @@ self.addEventListener('install', event => {
             const pathname = entry.split('?')[0];
             return /\.(?:js|mjs|css)(?:$|#|\?)/i.test(pathname);
           });
+          // Priority order inside the bounded budget: release core assets
+          // (account/desktop/chat entry code) first, then the wider shell.
+          // Whatever the budget cannot reach stays on-demand cacheable via
+          // the fetch handler instead of stealing critical bandwidth from
+          // the navigation that triggered this install.
           const core = [...new Set([
-            ...shellAssets,
             ...BUILD_CORE_ASSETS,
             './account/index.html',
-            './account/bootstrap.html'
+            './account/bootstrap.html',
+            ...shellAssets
           ])];
           for (let i=0; i<core.length && !(signal && signal.aborted); i+=4) {
             await Promise.all(core.slice(i,i+4).map(async url => {
