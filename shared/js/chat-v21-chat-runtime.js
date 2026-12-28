@@ -4247,6 +4247,30 @@
     },0);
   }
 
+  // Muse generation ownership, scoped to the live conversation. Other
+  // characters' background requests must survive a foreground STOP.
+  var generationJobs = new Map();
+  function activeGeneration() {
+    var job = current && generationJobs.get(String(current.id));
+    return job && job.account === accountIdNow() && job.scope === global.__MAO_ACCOUNT_SCOPE__ ? job : null;
+  }
+  function emitGenerationState() {
+    if (global.dispatchEvent && global.CustomEvent)
+      global.dispatchEvent(new global.CustomEvent('mao:v21-generation'));
+  }
+  NS.isGenerating = function () { return !!activeGeneration(); };
+  NS.stopGeneration = function () {
+    var job = activeGeneration();
+    if (!job) return false;
+    if (!job.stopped) {
+      job.stopped = true;
+      job.controller.abort();
+      if (typeof global.toast === 'function') global.toast('已停止生成');
+    }
+    return true;
+  };
+  global.stopChatGeneration = NS.stopGeneration;
+
   async function runGeneration(options) {
     if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
     if (!options.autoChat) cancelPendingRoleAutoChat();
@@ -4574,7 +4598,13 @@
           throw stale;
         }
       }
+      var job = {account:generationAccountId,scope:global.__MAO_ACCOUNT_SCOPE__,
+        controller:typeof global.AbortController === 'function' ? new global.AbortController() : null,
+        stopped:false,partial:''};
+      if (job.controller) { generationJobs.set(generationCid,job); emitGenerationState(); }
+      try {
       var result = await send({
+        signal: job.controller?.signal,
         apiMessages: apiMessages,
         requestFields: fields,
         apiConfig: config,
@@ -4584,6 +4614,7 @@
         beforeSend: beforeSend,
         privacyVerify: privacyVerify,
         onPaint: function (text) {
+          if(job.stopped)return;
           if(meal||options.pokeMid)return; // Don't flash the private no-response marker.
           var shown = avatarPolicy ? avatarPolicy.strip(text) : text;
           if(couplePolicy) shown=couplePolicy.strip(shown);
@@ -4597,9 +4628,39 @@
             shown = global.ChatHeartPolicy.stripMarkers(shown);
           }
           shown = shown.replace(/(?:\[|【|［|\(|（)\s*(?:心声|心聲)\s*[:：][^\]】］\)）]*[\]】］\)）]?/g, '');
+          job.partial = shown;
           paint(conversation, generationAccountId, shown, speakerName);
         }
       });
+      } catch (error) {
+        if (!job.stopped) throw error;
+      } finally {
+        if (generationJobs.get(generationCid) === job) {
+          generationJobs.delete(generationCid);
+          emitGenerationState();
+        }
+      }
+      if (job.stopped) {
+        clearPaint(conversation, false);
+        // Never execute a partial action or append a late provider result.
+        // Commit only plain preview text if the original history is unchanged.
+        var partial = streamingPreviewText(job.partial);
+        if (!partial || batch || meal || options.pokeMid || regenTarget || options.retryMid ||
+            /[[【{<]/.test(partial)) throw Error('GENERATION_STOPPED');
+        var acceptsPartial = function (rows) {
+          return job.account === accountIdNow() && job.scope === global.__MAO_ACCOUNT_SCOPE__ &&
+            job.scope?.ready !== false && JSON.stringify(rows) === JSON.stringify(history);
+        };
+        var fragment = {mid:uid('mid_'),role:'assistant',type:'text',text:partial,time:Date.now(),
+          name:speakerName,senderId:speaker.id};
+        if (global.ChatHistoryAtomic?.appendManyIf) {
+          var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[]);
+          if (!saved?.ok) throw Error('HISTORY_WRITE_FAILED');
+        } else if (acceptsPartial(loadRaw(generationCid))) {
+          await appendMessages(generationCid,[fragment]);
+        } else throw Error('GENERATION_STOPPED');
+        return null;
+      }
       if(batch && !batchLive()){clearPaint(conversation,false);throw Error('BATCH_CHANGED');}
       // 账号已切换：旧账号响应不得写入当前（可能已隔离的）存储，也不按生成失败标记。
       if (!generationOwnerActive(conversation, generationAccountId) &&
@@ -5686,6 +5747,7 @@
       return { ok: true, persisted: true, reply: reply, groupFollowups: groupFollowups };
     } catch (error) {
       var reason = error && error.message || 'GENERATION_FAILED';
+      if (reason === 'GENERATION_STOPPED') return {ok:false,persisted:true,code:reason,silent:true};
       // 账号切换等归属失效不是服务商失败：不写失败标记、不弹重试，避免污染新账号/新会话。
       if (error && error.ownershipStale) {
         return { ok: true, persisted: true, backgrounded: true, code: reason };
@@ -6532,6 +6594,7 @@
       var reply = await runGeneration({ text: '' });
       return { ok: true, reply: reply };
     } catch (error) {
+      if(error.message==='GENERATION_STOPPED')return {ok:false,code:error.message,silent:true};
       NS.refresh();
       return { ok: false, code: error.message || 'GENERATION_FAILED' };
     }

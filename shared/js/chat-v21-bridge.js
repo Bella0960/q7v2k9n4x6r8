@@ -545,13 +545,124 @@
     var chatPage = document.getElementById('p-chat');
     if (chatPage && window.MutationObserver) new MutationObserver(scheduleKeyboardSync).observe(chatPage,{attributes:true,attributeFilter:['class']});
     document.addEventListener('focusin', function () { window.setTimeout(scheduleKeyboardSync, 60); });
-    document.addEventListener('focusout', function () { window.setTimeout(scheduleKeyboardSync, 160); });
+    document.addEventListener('focusout', function (event) { if(event.target.id==='messageInput' && imeGuard)imeGuard.blur(); window.setTimeout(scheduleKeyboardSync, 160); });
+
+    if (!isR21) {
+      document.addEventListener('keydown',function(event){
+        if(event.isComposing || event.keyCode === 229) event.stopPropagation();
+      },true);
+      return;
+    }
+    var imeGuard = createImeGuard();
+    window.__MAO_V21_IME_GUARD__ = imeGuard;
+    document.addEventListener('compositionstart', function (event) {
+      if (event.target.id !== 'messageInput') return;
+      imeGuard.compositionStart();
+    }, true);
+    document.addEventListener('compositionend', function (event) {
+      if (event.target.id !== 'messageInput') return;
+      imeGuard.compositionEnd();
+    }, true);
 
     document.addEventListener('keydown', function (event) {
-      if (event.isComposing || event.keyCode === 229) {
+      if (event.target.closest?.('#p-chat .send-pair .send') && (event.key === 'Enter' || event.key === ' ')) explicitSubmitAt = Date.now();
+      if (event.target.id !== 'messageInput') return;
+      explicitSubmitAt = -Infinity;
+      if (event.key === 'Enter' && !event.shiftKey && imeGuard.justEnded()) {
+        // compositionend already fired; swallow this Enter so it cannot
+        // implicitly submit the composer form.
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (imeGuard.suppressEnter(event)) {
+        // While composition is active the Enter belongs to candidate
+        // confirmation: never preventDefault here.
         event.stopPropagation();
       }
     }, true);
+    // Explicit-activation tracking: Chrome sets SubmitEvent.submitter to
+    // the default button even for implicit (Enter) submission, so the
+    // legacy `!event.submitter` test cannot tell a composing Enter from
+    // a tap on SEND here. A real tap/keyboard activation of the button
+    // is preceded by pointerdown (or Enter/Space keydown on the button
+    // itself); implicit submission is not.
+    var explicitSubmitAt = -Infinity;
+    document.addEventListener('pointerdown', function (event) {
+      if (event.target && event.target.closest &&
+          event.target.closest('#p-chat .send-pair .send')) {
+        explicitSubmitAt = Date.now();
+      }
+    }, true);
+    document.addEventListener('submit', function (event) {
+      // Implicit submit (soft-keyboard / composing Enter) confirms a
+      // candidate; an explicit tap on the send button still sends.
+      if (!event.target.matches('#p-chat .composer-row')) return;
+      var explicit = Date.now() - explicitSubmitAt < 1000;
+      explicitSubmitAt = -Infinity;
+      if (imeGuard.suppressSubmit(event, explicit)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
+
+    // Stop control: while generating, the existing SEND button becomes
+    // STOP (same shape/styles, legacy send-pair parity). Driven by the
+    // runtime's generation events so GEN-triggered replies count too.
+    window.addEventListener('mao:v21-generation', function () {
+      syncStopControl();
+    });
+    window.addEventListener('mao:conversation-open', syncStopControl);
+    document.getElementById('messageInput')?.addEventListener('input',function(){
+      if(window.MaoV21Chat?.isGenerating?.())syncStopControl();
+    });
+    syncStopControl();
+  }
+
+  function createImeGuard(now) {
+    var composing = false;
+    var endedAt = -Infinity;
+    var clock = typeof now === 'function' ? now : function () { return Date.now(); };
+    function justEnded() { return !composing && clock() - endedAt < 50; }
+    return {
+      compositionStart: function () { composing = true; },
+      compositionEnd: function () { composing = false; endedAt = clock(); },
+      // A compositionstart without compositionend (programmatic blur)
+      // must not wedge Enter/implicit submit forever.
+      blur: function () { composing = false; endedAt = -Infinity; },
+      justEnded: justEnded,
+      confirming: function () { return composing || justEnded(); },
+      suppressEnter: function (e) {
+        return !!(e && (e.isComposing || e.keyCode === 229)) || composing || justEnded();
+      },
+      // `explicit` = the submit came from a real tap/activation of the
+      // submit button (tracked by the caller; see above). Without it,
+      // fall back to the legacy submitter test.
+      suppressSubmit: function (e, explicit) {
+        var implicit = explicit != null ? !explicit : !(e && e.submitter);
+        return implicit && (composing || justEnded());
+      }
+    };
+  }
+
+  function syncStopControl() {
+    var runtime = window.MaoV21Chat;
+    var generating = !!(runtime && typeof runtime.isGenerating === 'function' &&
+      runtime.isGenerating());
+    var btn = document.querySelector('#p-chat .send-pair .send');
+    if (!btn) return generating;
+    var draft=document.getElementById('messageInput')?.value.trim();
+    if(generating && draft && runtime.canQueueRoleText?.(runtime.current?.()?.id,draft))generating=false;
+    if (generating) {
+      btn.textContent = 'STOP';
+      btn.setAttribute('aria-label', '停止生成');
+      btn.title = '停止生成';
+    } else {
+      btn.textContent = 'SEND';
+      btn.setAttribute('aria-label', '发送文字');
+      btn.title = '';
+    }
+    return generating;
   }
 
   function installDesktopReturn() {
@@ -1539,6 +1650,8 @@
       }
       var input = document.getElementById('messageInput');
       var text = input ? input.value.trim() : '';
+      if (runtime && runtime.isBusy?.() && runtime.stopGeneration &&
+          !runtime.canQueueRoleText?.(activeConversationId(),text) && runtime.stopGeneration()) return;
       if (!text) return;
       if (!runtime || typeof runtime.sendText !== 'function') {
         reportChatError('RUNTIME_UNAVAILABLE');
