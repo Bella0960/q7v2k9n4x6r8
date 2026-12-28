@@ -451,6 +451,10 @@
     });
   }
 
+  // The list's return button can already be painted while deferred modules
+  // still hold DOMContentLoaded. This navigation needs no mounted controls.
+  if(isR34)installDesktopReturn();
+
   function gapOverlay(title, message, actionsHTML) {
     if (typeof window.showOverlay !== 'function') {
       window.alert(title + '\n' + message);
@@ -2981,7 +2985,7 @@
 
   function install() {
     installKeyboardAdapter();
-    installDesktopReturn();
+    if(!isR34)installDesktopReturn();
     if (isR34) installR34();
     if (isR21) installR21();
   }
