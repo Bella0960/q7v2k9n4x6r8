@@ -62,6 +62,127 @@
       document.head.appendChild(script);
     });
   }
+
+  // Core-trio split: the send/generation pipeline namespaces (~408KB)
+  // are not in the built r21 document (scripts/mobile-entry-assets.mjs
+  // removes their tags; source documents keep them synchronous, in
+  // which case every entry below is already present and this is a
+  // no-op). Load them in original document order (async=false) at
+  // idle after first paint, on first interaction, or when the chat
+  // runtime's send gate calls __maoEnsureSendPath, whichever is first.
+  // A failed load rejects so generation surfaces its existing explicit
+  // failure/retry instead of running with missing namespaces; the next
+  // ensure call retries from the first missing script. Each script has
+  // the same 10s load timeout as the desktop idle loader (#663): a hung
+  // request rejects the gate with SEND_PATH_UNAVAILABLE instead of
+  // leaving generation busy forever. Timeout does not retry or insert a
+  // duplicate element — the original may still arrive; a late onload
+  // marks the script loaded, clears its failure registration, and the
+  // next ensure call then succeeds without double execution.
+  var SEND_PATH_SCRIPTS = [
+    'phone/storage/media-repository.js', 'phone/chat-role-avatar-request.js',
+    'phone/r21-photo-turn.js', 'phone/couple-ai-invitation.js',
+    'phone/role-sticker-library.js', 'phone/ai-response-parser.js',
+    'phone/phone_api.js', 'phone/worldbook-trigger-policy.js',
+    'phone/phone_context.js', 'phone/chat-context-policy.js',
+    'phone/rp-default-protocol.js', 'phone/role-worldbook-bindings.js',
+    'phone/role-public-timeline.js', 'phone/chat-role-context.js',
+    'phone/memory_recall.js', 'phone/group-chat-policy.js',
+    'group-governance.js', 'phone/phone_stream.js', 'phone/chat-service.js'
+  ];
+  var SEND_PATH_LOAD_TIMEOUT_MS = 10000;
+  // Per-script state so a timed-out (still in-flight) script is reused by
+  // later ensure calls instead of being inserted twice, and so an
+  // in-flight element is never mistaken for a loaded namespace.
+  var sendPathState = {};
+  function sendPathPresent(name) {
+    var file = name.split('/').pop();
+    return Array.prototype.some.call(document.scripts, function (el) {
+      return el.src && el.src.split('?')[0].endsWith('/' + file) &&
+        !el.hasAttribute('data-mao-send-path-pending');
+    });
+  }
+  function sendPathFail(name, why) {
+    var failed = window.__maoSendPathFailed = window.__maoSendPathFailed || [];
+    if (failed.indexOf(name) < 0) failed.push(name);
+    if (window.console && console.warn) console.warn('[mao-send-path] ' + name + ' ' + why);
+  }
+  function loadSendPathScript(name) {
+    var state = sendPathState[name];
+    if (state && state.status === 'loaded') return Promise.resolve();
+    if (!state && sendPathPresent(name)) {
+      sendPathState[name] = { status: 'loaded' };
+      return Promise.resolve();
+    }
+    if (!state) {
+      state = sendPathState[name] = {
+        status: 'loading',
+        startedAt: Date.now(),
+        promise: null
+      };
+      state.promise = new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        script.src = new URL(name + new URL(base).search, base).href;
+        script.async = false;
+        script.setAttribute('data-mao-send-path-pending', '');
+        script.onload = function () {
+          script.removeAttribute('data-mao-send-path-pending');
+          state.status = 'loaded';
+          if (window.__maoSendPathFailed) {
+            window.__maoSendPathFailed = window.__maoSendPathFailed.filter(function (n) {
+              return n !== name;
+            });
+          }
+          resolve();
+        };
+        script.onerror = function () {
+          // Definitively not executed: drop state so the next ensure
+          // call retries this script (and only the missing ones).
+          script.remove();
+          if (sendPathState[name] === state) delete sendPathState[name];
+          sendPathFail(name, 'load error');
+          reject(new Error('SEND_PATH_UNAVAILABLE'));
+        };
+        document.head.appendChild(script);
+      });
+      // The gate races this promise against the timeout below; keep a
+      // handler attached so a late error never surfaces as unhandled.
+      state.promise.catch(function () {});
+    }
+    // Deadline is per script from insertion (mirrors the #663 loader):
+    // a hung request rejects the awaiting gate explicitly, while the
+    // element stays in flight for a possible late arrival.
+    var remaining = state.startedAt + SEND_PATH_LOAD_TIMEOUT_MS - Date.now();
+    if (remaining <= 0) {
+      sendPathFail(name, 'load timeout');
+      return Promise.reject(new Error('SEND_PATH_UNAVAILABLE'));
+    }
+    return Promise.race([
+      state.promise,
+      new Promise(function (resolve, reject) {
+        window.setTimeout(function () {
+          if (state.status !== 'loaded') {
+            sendPathFail(name, 'load timeout');
+            reject(new Error('SEND_PATH_UNAVAILABLE'));
+          }
+        }, remaining);
+      })
+    ]);
+  }
+  function loadSendPath() {
+    if (!base) return Promise.resolve();
+    return Promise.all(SEND_PATH_SCRIPTS.map(loadSendPathScript));
+  }
+  if (isR21) {
+    window.__maoEnsureSendPath = loadSendPath;
+    var kickSendPath = function () { loadSendPath().catch(function () {}); };
+    if (window.requestIdleCallback) window.requestIdleCallback(kickSendPath, { timeout: 2000 });
+    else window.setTimeout(kickSendPath, 1200);
+    ['pointerdown', 'keydown', 'focusin'].forEach(function (type) {
+      document.addEventListener(type, kickSendPath, { once: true, capture: true, passive: true });
+    });
+  }
+
   function readJSON(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -2317,7 +2438,7 @@
     }
 
     function installDirectoryBridges() {
-      if (!runtime || typeof runtime.listContacts !== 'function') return;
+      if (!runtime || typeof runtime.listContacts !== 'function') return false;
 
       function escapeHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
@@ -3173,14 +3294,24 @@
       });
 
       var originalRouteForDirectory = window.renderRoute;
-      if (typeof originalRouteForDirectory === 'function') {
-        window.renderRoute = function (page) {
+      if (typeof originalRouteForDirectory === 'function' && !directoryRouteWrapper) {
+        // The optional second argument is internal: when the first
+        // directory navigation arrives through the stub, the outer
+        // wrappers (p0/R4) are already executing, so the stub passes
+        // routeBeforeDirectory as the inner route. Re-dispatching via
+        // window.renderRoute would run that outer chain a second time
+        // for the same navigation.
+        directoryRouteWrapper = function (page, innerOverride) {
           if (page === 'moments') syncMoments();
           if (page === 'search') {
             var searchInput = document.getElementById('searchInput');
             if (searchInput && searchInput.value === '静寂') searchInput.value = '';
           }
-          var result = originalRouteForDirectory.apply(this, arguments);
+          var inner = typeof innerOverride === 'function'
+            ? innerOverride : originalRouteForDirectory;
+          var args = Array.prototype.slice.call(arguments);
+          if (typeof innerOverride === 'function') args.length = 1;
+          var result = inner.apply(this, args);
           if (page === 'contacts') window.setTimeout(renderContacts, 0);
           if (page === 'contactGroups') window.setTimeout(renderContactGroups, 0);
           if (page === 'me') window.setTimeout(syncMe, 0);
@@ -3190,13 +3321,92 @@
           }, 0);
           return result;
         };
+        window.renderRoute = directoryRouteWrapper;
       }
       window.__MAO_V21_SYNC_DIRECTORY__ = renderContacts;
       window.__MAO_V21_SYNC_ME__ = syncMe;
       try { syncArchiveGroups(runtime.listContactGroups(), null, null, null); } catch (_) {}
+      return true;
     }
 
-    installDirectoryBridges();
+    // Core-trio split: directory bridges (contacts/moments/me/search
+    // data assembly) are not needed for the single-chat first frame.
+    // Install at idle, or synchronously on the first directory
+    // navigation / sync call, whichever comes first; the stubs below
+    // preserve every entry point other modules already call.
+    var directoryInstalled = false;
+    var directoryInstalling = false;
+    var directoryRouteWrapper = null;
+    function ensureDirectoryBridges() {
+      if (directoryInstalled || directoryInstalling) return;
+      directoryInstalling = true;
+      try {
+        // Only latch on success: a failed install (or runtime not
+        // ready yet) is registered and retried at the next entry
+        // point instead of silently disabling the directory forever.
+        directoryInstalled = installDirectoryBridges() === true;
+        if (directoryInstalled) delete window.__maoDirectoryInstallFailed;
+        else window.__maoDirectoryInstallFailed = 'runtime-not-ready';
+      } catch (error) {
+        directoryInstalled = false;
+        window.__maoDirectoryInstallFailed =
+          String(error && error.message || error);
+        if (window.console && console.warn) {
+          console.warn('[mao-directory] install failed, will retry:',
+            window.__maoDirectoryInstallFailed);
+        }
+      } finally {
+        directoryInstalling = false;
+      }
+    }
+    var directoryPage = params.get('page');
+    if (directoryPage && directoryPage !== 'chat' && directoryPage !== 'chatSettings') {
+      ensureDirectoryBridges();
+    } else {
+      var routeBeforeDirectory = window.renderRoute;
+      if (typeof routeBeforeDirectory === 'function') {
+        var directoryRouteStub = function (page) {
+          if (!directoryInstalled &&
+              ['contacts', 'moments', 'me', 'search', 'contactGroups'].includes(page)) {
+            ensureDirectoryBridges();
+            if (directoryRouteWrapper) {
+              // Outer wrappers already ran for this navigation; run
+              // only the directory sync effects plus the pre-stub
+              // route, exactly once each.
+              return directoryRouteWrapper.call(this, page, routeBeforeDirectory);
+            }
+          }
+          return routeBeforeDirectory.apply(this, arguments);
+        };
+        window.renderRoute = directoryRouteStub;
+      }
+      var v21OpenConversationStub = function () {
+        ensureDirectoryBridges();
+        if (window.v21OpenConversation !== v21OpenConversationStub) return window.v21OpenConversation.apply(this, arguments);
+        return undefined;
+      };
+      window.v21OpenConversation = v21OpenConversationStub;
+      var __MAO_V21_SYNC_DIRECTORY__Stub = function () {
+        ensureDirectoryBridges();
+        if (window.__MAO_V21_SYNC_DIRECTORY__ !== __MAO_V21_SYNC_DIRECTORY__Stub) return window.__MAO_V21_SYNC_DIRECTORY__.apply(this, arguments);
+        return undefined;
+      };
+      window.__MAO_V21_SYNC_DIRECTORY__ = __MAO_V21_SYNC_DIRECTORY__Stub;
+      var __MAO_V21_SYNC_ME__Stub = function () {
+        ensureDirectoryBridges();
+        if (window.__MAO_V21_SYNC_ME__ !== __MAO_V21_SYNC_ME__Stub) return window.__MAO_V21_SYNC_ME__.apply(this, arguments);
+        return undefined;
+      };
+      window.__MAO_V21_SYNC_ME__ = __MAO_V21_SYNC_ME__Stub;
+      var __MAO_V21_SYNC_MOMENTS__Stub = function () {
+        ensureDirectoryBridges();
+        if (window.__MAO_V21_SYNC_MOMENTS__ !== __MAO_V21_SYNC_MOMENTS__Stub) return window.__MAO_V21_SYNC_MOMENTS__.apply(this, arguments);
+        return undefined;
+      };
+      window.__MAO_V21_SYNC_MOMENTS__ = __MAO_V21_SYNC_MOMENTS__Stub;
+      if (window.requestIdleCallback) window.requestIdleCallback(ensureDirectoryBridges, { timeout: 2500 });
+      else window.setTimeout(ensureDirectoryBridges, 1500);
+    }
 
     function decorateGroupSenders(from) {
       if (!runtime || !runtime.current || runtime.current()?.type !== 'group') return;

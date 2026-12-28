@@ -984,9 +984,65 @@
           localStorage.setItem('chat_call_mode_' + rid, String(value));
         } else if (key === 'soundMode') {
           localStorage.setItem('chat_sound_mode_' + rid, String(value));
-        } else if (key === 'walletRead' && window.PhoneContext &&
-                   typeof window.PhoneContext.setWalletContextPermission === 'function') {
-          window.PhoneContext.setWalletContextPermission(rid, !!value);
+        } else if (key === 'walletRead') {
+          // PhoneContext is on the lazy send path; never silently drop
+          // a permission write because it has not loaded yet. Writes
+          // that cannot land yet stay in a pending queue (latest value
+          // per role) and flush when the send path loads, on the next
+          // walletRead change, or on the next user interaction.
+          var pendingWallet = window.__maoPendingWalletRead =
+            window.__maoPendingWalletRead || {};
+          pendingWallet[rid] = !!value;
+          var flushWalletRead = function () {
+            if (!window.PhoneContext ||
+                typeof window.PhoneContext.setWalletContextPermission !== 'function') {
+              return false;
+            }
+            Object.keys(pendingWallet).forEach(function (roleId) {
+              if (window.PhoneContext.setWalletContextPermission(
+                    roleId, pendingWallet[roleId]) === true) {
+                delete pendingWallet[roleId];
+              }
+            });
+            return Object.keys(pendingWallet).length === 0;
+          };
+          var queueWalletRetry = function () {
+            if (window.__maoWalletRetryArmed) return;
+            window.__maoWalletRetryArmed = true;
+            var retry = function () {
+              window.__maoWalletRetryArmed = false;
+              if (flushWalletRead()) return;
+              if (typeof window.__maoEnsureSendPath === 'function') {
+                window.__maoEnsureSendPath().then(function () {
+                  if (!flushWalletRead()) queueWalletRetry();
+                }).catch(function () { queueWalletRetry(); });
+              } else {
+                queueWalletRetry();
+              }
+            };
+            ['pointerdown', 'keydown'].forEach(function (type) {
+              document.addEventListener(type, retry, { once: true, capture: true });
+            });
+          };
+          if (!flushWalletRead()) {
+            if (typeof window.__maoEnsureSendPath === 'function') {
+              window.__maoEnsureSendPath().then(function () {
+                if (!flushWalletRead()) queueWalletRetry();
+              }).catch(function () {
+                if (window.console && console.warn) {
+                  console.warn('[mao-wallet] permission write pending until send path loads');
+                }
+                toast('钱包读取权限待同步，加载完成后自动补写');
+                queueWalletRetry();
+              });
+            } else {
+              if (window.console && console.warn) {
+                console.warn('[mao-wallet] PhoneContext unavailable; permission write pending');
+              }
+              toast('钱包读取权限待同步');
+              queueWalletRetry();
+            }
+          }
         }
       } catch (_) {}
     }

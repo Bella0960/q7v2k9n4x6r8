@@ -7,6 +7,15 @@
   'use strict';
 
   var NS = global.MaoV21Chat = { version: 1 };
+  // Core-trio split: on the built r21 entry the send/generation
+  // pipeline namespaces load lazily (bridge-owned loader). Generation
+  // entries await readiness; a load failure throws so the existing
+  // explicit-failure/retry surface handles it. Pages that ship the
+  // namespaces statically (call/forum/source) have no loader: no-op.
+  function ensureSendPath() {
+    return typeof global.__maoEnsureSendPath === 'function'
+      ? global.__maoEnsureSendPath() : Promise.resolve();
+  }
   var current = null;
   var initialRenderSnapshot = null;
   var initialRenderExpiry = 0;
@@ -240,6 +249,7 @@
     return Object.freeze({owner:owner,account:account,mid:mid,sameAccount:sameAccount,active:active});
   };
   NS.sendLivePhoto=async function(ctx,photo,clip,editorGuard,motionFile){
+    try{await ensureSendPath();}catch(_){return {ok:false,code:'SEND_PATH_UNAVAILABLE'};}
     var repo=mediaRepository(),core=global.MaoLivePhoto,ids=[],ownerId=ctx&&chatMediaOwnerId(ctx.owner,ctx.mid,ctx.account);
     function owns(){return !!ctx&&ctx.active()&&(!editorGuard||editorGuard());}
     if(!repo||!core||!owns()||!global.navigator?.locks||!global.ChatHistoryAtomic?.appendManyIf)return {ok:false,code:'LIVE_UNAVAILABLE'};
@@ -2491,6 +2501,7 @@
   }
 
   async function completeShortText(system, user, maxTokens, usageContext) {
+    await ensureSendPath();
     var config = aiConfig();
     if (!config.apiKey) throw Error('MISSING_API_KEY');
     var controller = new global.AbortController();
@@ -2647,6 +2658,7 @@
   // Call pages share chat configuration, persona, mask, world book and transport.
   // Keep the transcript local to the call. Only the final receipt belongs in chat history.
   NS.callReply = async function (id, kind, transcript, signal, phase) {
+    await ensureSendPath();
     var character = findCharacter(id), account = accountIdNow(), config = aiConfig();
     if (phase && (!callAccountId() || signal.aborted)) throw Error('OWNER_CHANGED');
     if (!character || NS.chatSettings(id).blocked) throw Error('ROLE_UNAVAILABLE');
@@ -2777,6 +2789,7 @@
     if (!roleId || roleId === 'me') return { ok: false, code: 'ROLE_REQUIRED' };
     var role = findCharacter(roleId);
     if (!role) return { ok: false, code: 'ROLE_NOT_FOUND' };
+    try { await ensureSendPath(); } catch (_) { return { ok: false, code: 'SEND_PATH_UNAVAILABLE' }; }
     var config = aiConfig();
     if (!config.apiKey) return { ok: false, code: 'MISSING_API_KEY' };
     var topic = String(input.topic || '').trim().slice(0, 200);
@@ -2932,6 +2945,7 @@
   };
 
   NS.translateText = async function (text, targetLanguage) {
+    try { await ensureSendPath(); } catch (_) { return { ok: false, code: 'SEND_PATH_UNAVAILABLE' }; }
     text = String(text || '').trim();
     if (!text) return { ok: false, code: 'EMPTY_TEXT' };
     var target = String(targetLanguage || 'ZH').toUpperCase();
@@ -3396,6 +3410,9 @@
 
   function aiConfig() {
     // 与赴约等入口共用 PhoneAPI 的激活方案解析；共享模块缺失时保留同口径兜底。
+    if (!global.PhoneAPI && typeof global.__maoEnsureSendPath === 'function') {
+      global.__maoEnsureSendPath().catch(function () {});
+    }
     if (global.PhoneAPI && typeof global.PhoneAPI.resolveChatConfig === 'function') {
       return global.PhoneAPI.resolveChatConfig(global.localStorage);
     }
@@ -4751,6 +4768,7 @@
     var streamCheckpoint = null;
     var generationError = null;
     try {
+      await ensureSendPath();
       var history = loadRaw(conversation.id);
       var batch=options.roleReplyBatch;
       function batchLive() {

@@ -33,12 +33,10 @@ const entries = new Map([
 // AudioContext, if the static tag had not executed yet.
 //
 // Core-split audit (2026-12-28) extended the list from leaf features to
-// the send-path policy/context namespaces (~489KB): each is a namespace
-// IIFE whose only top-level capture is PhoneStorage (stays synchronous,
-// earlier in the document) and whose globals are read only inside
-// functions of the core trio / p0 install, which run at or after
-// DOMContentLoaded — deferred scripts execute before that event, in
-// document order, so every consumer still sees them. Deliberately NOT
+// the send-path policy/context namespaces (~489KB); the core-trio round
+// then split that set: first-frame/install namespaces stay deferred
+// below, the pure send/generation pipeline (~408KB) moved to
+// R21_LAZY_SEND_PATH_SCRIPTS. Deliberately NOT
 // deferred: phone_storage (captured at top level by the files above),
 // role-avatar-library / role_family_cards / live-photo / takeout-request
 // (first-frame message rendering), mask + archive-v19-text-snow +
@@ -57,7 +55,30 @@ const R21_DEFER_LEAF_SCRIPTS = [
   '../../chat/chat/js/chat-fanwai.js',
   '../../shared/js/chat-fanwai-r21.js',
   '../../shared/js/chat-poke-r21.js',
-  // Send-path policy/context namespaces (core-split audit above).
+  // First-frame/install namespaces stay deferred (execute before
+  // DOMContentLoaded): chat-message-policy + chat-heart-policy project
+  // message text in toViewMessage/messagePlainText, chat-history-atomic
+  // recovers stream checkpoints on open, chat-time-settings +
+  // chat-group-notification-prefs are read by p0 settings install.
+  '../../shared/js/phone/chat-message-policy.js',
+  '../../shared/js/phone/chat-heart-policy.js',
+  '../../shared/js/phone/chat-history-atomic.js',
+  '../../shared/js/chat-time-settings.js',
+  '../../shared/js/chat-group-notification-prefs.js',
+];
+// Core-trio split (2026-12-28): the send/generation pipeline namespaces
+// (~408KB source) leave the document entirely. Nothing on the
+// parse/install/first-frame path reads their globals (audited: every
+// trio/p0/bridge reference sits inside a send, generation, settings or
+// panel function); chat-v21-bridge loads them in this exact order
+// (async=false) at idle after first paint, on first interaction, or
+// when the runtime's send gate awaits them, whichever comes first.
+// Load failure rejects the gate so generation fails explicitly with
+// the existing retry surface instead of silently degrading. The list
+// is locked like the defer list: build fails on drift, and the
+// contract test asserts these tags are absent from dist r21 while the
+// bridge loader and SW core precache carry every entry.
+const R21_LAZY_SEND_PATH_SCRIPTS = [
   '../../shared/js/phone/storage/media-repository.js',
   '../../shared/js/phone/chat-role-avatar-request.js',
   '../../shared/js/phone/r21-photo-turn.js',
@@ -73,15 +94,10 @@ const R21_DEFER_LEAF_SCRIPTS = [
   '../../shared/js/phone/role-public-timeline.js',
   '../../shared/js/phone/chat-role-context.js',
   '../../shared/js/phone/memory_recall.js',
-  '../../shared/js/phone/chat-message-policy.js',
-  '../../shared/js/phone/chat-heart-policy.js',
   '../../shared/js/phone/group-chat-policy.js',
   '../../shared/js/group-governance.js',
-  '../../shared/js/phone/chat-history-atomic.js',
   '../../shared/js/phone/phone_stream.js',
   '../../shared/js/phone/chat-service.js',
-  '../../shared/js/chat-time-settings.js',
-  '../../shared/js/chat-group-notification-prefs.js',
 ];
 const R21_SYNC_GUARD_SCRIPT = '../../shared/js/sound-system.js';
 
@@ -99,6 +115,16 @@ function injectR21LeafDefer(html) {
       throw Error('Review r21 defer leaf script: ' + src);
     }
     output = output.replace(tags[0], tags[0].replace(/^<script\b/i, '<script defer'));
+  }
+  for (const src of R21_LAZY_SEND_PATH_SCRIPTS) {
+    const tags = scriptTags.filter((tag) => srcOf(tag) === src);
+    if (tags.length !== 1 || /\b(?:defer|async)\b/i.test(tags[0]) || /\btype\s*=/i.test(tags[0])) {
+      throw Error('Review r21 lazy send-path script: ' + src);
+    }
+    const whole = output.match(new RegExp('<script\\b[^>]*src=(["\'])' +
+      src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\?[^"\']*)?\\1[^>]*></script>'));
+    if (!whole) throw Error('Review r21 lazy send-path tag: ' + src);
+    output = output.replace(whole[0], '');
   }
   return output;
 }

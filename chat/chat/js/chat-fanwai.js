@@ -158,6 +158,16 @@
       return Object.freeze({ id: p.id, label: p.label });
     });
   }
+  // PhoneAPI / MemoryRecall live on the lazy send path in the built
+  // r21 document (bridge loads them at idle / first interaction / send
+  // gate). Await that loader before reading either global so a slow
+  // first load is not misreported as "API unavailable" and requested
+  // memory is never silently omitted. No loader (source document or
+  // pages without the lazy split) means the globals are synchronous.
+  function ensureSendPath() {
+    return typeof global.__maoEnsureSendPath === 'function'
+      ? global.__maoEnsureSendPath() : Promise.resolve();
+  }
   async function resolveContexts(episode, character, user) {
     var requested = Array.isArray(episode.contextIds) ? episode.contextIds : [];
     if (!requested.length) return '';
@@ -176,6 +186,10 @@
         var excerpt = typeof text === 'string' ? text.trim().slice(0, 1600) : '';
         if (excerpt) sections.push('[' + provider.label + '（背景参考，只读）]\n' + excerpt);
       } catch (error) {
+        // Character memory was explicitly requested by the user: fail
+        // closed with an explicit error instead of silently generating
+        // without it. Other optional providers keep the skip behavior.
+        if (provider.id === 'character-memory') throw error;
         console.warn('[Fanwai] optional context skipped:', provider.id);
       }
     }
@@ -185,11 +199,20 @@
   registerContextProvider({
     id: 'character-memory',
     label: '角色原有记忆',
-    read: function (context) {
+    read: async function (context) {
       var sections = [];
       if (context.character.memory) sections.push(context.character.memory);
+      // MemoryRecall is on the lazy send path; ensure it has loaded
+      // before reading. A load failure rejects (resolveContexts fails
+      // closed) rather than silently omitting confirmed memories.
+      await ensureSendPath();
       // 复用聊天已加载的只读记忆检索入口，不使用记忆的新增、强化或保存方法。
       var recall = global.MemoryRecall;
+      if (!recall || typeof recall.getMemories !== 'function') {
+        // No loader on this page and no recall namespace: registered
+        // degradation, generation continues with character.memory only.
+        console.warn('[Fanwai] MemoryRecall unavailable; using character memory only');
+      }
       if (recall && typeof recall.getMemories === 'function') {
         var saved = recall.getMemories(context.character.id);
         if (Array.isArray(saved)) {
@@ -1167,16 +1190,35 @@
     }
     var role = roleInfo();
     if (!role) { showNotice('找不到当前角色的人设，请先在角色库中确认'); return; }
+    // Claim busy before awaiting the lazy send path so a second tap
+    // cannot start a duplicate generation while PhoneAPI loads.
+    state.busy = true;
+    var gateSerial = state.serial;
+    var gateEpisode = state.active;
+    try {
+      await ensureSendPath();
+    } catch (error) {
+      if (state.serial === gateSerial) {
+        state.busy = false;
+        showNotice('聊天功能加载失败，请检查网络后重试');
+      }
+      return;
+    }
+    // Paused/closed while loading: pause() already released busy and
+    // bumped the serial; do not resurrect this generation.
+    if (state.serial !== gateSerial || state.active !== gateEpisode) return;
     if (!global.PhoneAPI || typeof global.PhoneAPI.completeJSON !== 'function') {
+      state.busy = false;
       showNotice('聊天 API 暂时不可用'); return;
     }
     var config = global.PhoneStorage && global.PhoneStorage.getApiConfig
       ? global.PhoneStorage.getApiConfig() : {};
     if (!config || !String(config.apiKey || '').trim()) {
+      state.busy = false;
       showNotice('请先到设置中配置聊天 API'); return;
     }
     var episode = state.active;
-    state.busy = true; state.stopped = false;
+    state.stopped = false;
     var currentSerial = ++state.serial;
     var generationView = state.viewSerial;
     episode.error = '';
