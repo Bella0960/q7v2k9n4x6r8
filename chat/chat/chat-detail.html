@@ -10293,10 +10293,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 btn.disabled = !generating && !hasText;
                 if (generating) {
                     btn.setAttribute('aria-label', '停止生成');
+                    btn.title = '停止生成';
                     if (btn.classList.contains('send-pair-send')) btn.textContent = 'STOP';
                 } else {
                     btn.setAttribute('aria-label',
                         btn.classList.contains('send-pair-send') ? '发送文字' : '发送');
+                    btn.title = btn.classList.contains('send-pair-send') ? '发送文字' : '发送';
                     if (btn.classList.contains('send-pair-send')) btn.textContent = 'SEND';
                 }
             });
