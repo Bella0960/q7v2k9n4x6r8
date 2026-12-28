@@ -54,7 +54,7 @@ function publishSummary() {
     const median = medians[Math.floor(medians.length/2)];
     console.log('::notice title=site-nav '+engine+' '+key+'::over='+over.length+'/'+rows.length+
       ' budget='+rows[0].budget+' medianOfMedians='+median+' '+
-      esc(over.map(r=>r.id+':'+r.p95).join(',')));
+      esc(over.map(r=>r.id+':'+r.p95+'/'+r.median).join(',')));
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = ['## site-navigation '+engine+' (p95 of '+rounds+', ms)','',
