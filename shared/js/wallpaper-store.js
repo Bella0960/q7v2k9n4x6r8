@@ -378,7 +378,7 @@
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
   }
 
-  function detectTone(source) {
+  function detectTone(source, onEdge) {
     if (typeof source !== 'string' || !source) return Promise.resolve('light');
     return new Promise(function (resolve) {
       var img = new Image();
@@ -392,6 +392,17 @@
           if (!ctx) throw new Error('Canvas is unavailable');
           ctx.drawImage(img, 0, 0, size, size);
           var pixels = ctx.getImageData(0, 0, size, size).data;
+          if (typeof onEdge === 'function') {
+            var rgb = [0,0,0], samples = 0;
+            for (var x = 0; x < size * 4; x += 4) {
+              if (pixels[x+3] < 128) continue;
+              for (var c = 0; c < 3; c++) rgb[c] += pixels[x+c];
+              samples++;
+            }
+            if (samples) onEdge('#' + rgb.map(function (n) {
+              return ('0' + Math.round(n / samples).toString(16)).slice(-2);
+            }).join(''));
+          }
           var total = 0;
           var count = 0;
           for (var i = 0; i < pixels.length; i += 4) {
@@ -416,11 +427,16 @@
   function applyTone(source) {
     var root = document.documentElement;
     var revision = ++toneRevision;
+    var meta = root.hasAttribute && root.hasAttribute('data-mao-apple-home') &&
+      document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = '#F7F7F9';
     if (!source) {
       root.removeAttribute('data-wallpaper-tone');
       return Promise.resolve('light');
     }
-    return detectTone(source).then(function (tone) {
+    return detectTone(source, meta ? function (color) {
+      if (revision === toneRevision) meta.content = color;
+    } : null).then(function (tone) {
       if (revision === toneRevision) root.setAttribute('data-wallpaper-tone', tone);
       return tone;
     });

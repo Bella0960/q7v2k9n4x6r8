@@ -56,7 +56,7 @@
     area.dataset.archiveSnowMounted='true';doc.body.appendChild(canvas);
     const motion=root.matchMedia('(prefers-reduced-motion: reduce)');
     let w=0,h=0,frame=0,last=0,time=0,rectTime=0,rects=[],flakes=[],piles=[],mouse={x:null,y:null,px:null,py:null,radius:50};
-    let dpr=0,hostRect=null,rectMap=new Map();
+    let dpr=0,hostRect=null,rectMap=new Map(),firstTop=Infinity,lastTop=-Infinity;
     // Chat opts in; other scenes retain their original settled snow.
     const meltPiles=opts.meltSettled===true, settleMs=2000, meltMs=5000;
     let suspended=false,lastPreferenceCheck=-Infinity,preferenceKey='',preferenceOn=true;
@@ -109,6 +109,7 @@
       if(nw!==w||nh!==h||ratio!==dpr){w=nw;h=nh;dpr=ratio;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
     }
     function collect(){
+      firstTop=Infinity;lastTop=-Infinity;
       resize();if(!hostRect||!w||!h){rects=[];rectMap.clear();return;}
       if(intersection)refreshTargets();
       const visibleTargets=intersection ? [...nearby].sort((a,b)=>
@@ -118,7 +119,12 @@
         const r=el.getBoundingClientRect();
         return {el,top:r.top-hostRect.top,left:Math.max(0,r.left-hostRect.left),right:Math.min(w,r.right-hostRect.left),visible:r.width>0&&r.height>0&&r.top>=hostRect.top&&r.top<=hostRect.bottom&&r.right>hostRect.left&&r.left<hostRect.right};
       }).filter(r=>r.visible&&r.right>r.left);
-      rectMap.clear();for(const rect of rects)rectMap.set(rect.el,rect);
+      rectMap.clear();
+      for(const rect of rects){
+        rectMap.set(rect.el,rect);
+        firstTop=Math.min(firstTop,rect.top);
+        lastTop=Math.max(lastTop,rect.top);
+      }
     }
     function near(x,y){
       if(mouse.x===null||mouse.y===null)return false;
@@ -131,7 +137,7 @@
       return {x:Math.random()*w,y:-10,z,size:(Math.random()*1.5+.8)*z,speed:(Math.random()+.5)*z,opacity:(Math.random()*.6+.4)*z,swaySpeed:Math.random()*.02+.01,swayOffset:Math.random()*Math.PI*2};
     }
     function dot(x,y,r,opacity,pile){
-      ctx.fillStyle='rgba(255,255,255,'+opacity+')';
+      ctx.globalAlpha=opacity;
       ctx.beginPath();ctx.arc(x,y,r,pile?Math.PI:0,2*Math.PI);ctx.fill();
     }
     function animate(t){
@@ -139,6 +145,9 @@
       if(!rectTime||t-rectTime>=100){collect();rectTime=t;}
       if(!w||!h){frame=root.requestAnimationFrame(animate);return;}
       const dt=last?Math.min((t-last)/16.67,2):1;last=t;time+=dt;
+      // Keep every original alpha and collision. Avoid parsing a CSS color
+      // for each flake and pile, and skip rows outside the swept interval.
+      ctx.fillStyle='#fff';
       ctx.clearRect(0,0,w,h);
       if(flakes.length<120)flakes.push(spawn());
       for(let i=piles.length-1;i>=0;i--){
@@ -154,7 +163,7 @@
         const f=flakes[i],prev=f.y;
         f.y+=f.speed*dt;f.x+=Math.sin(time*f.swaySpeed+f.swayOffset)*f.z*dt;
         let done=near(f.x,f.y)||f.y>h;
-        if(!done&&!f.overflow){
+        if(!done&&!f.overflow&&f.y>=firstTop&&prev<lastTop){
           for(const r of rects){
             if(f.y>=r.top&&prev<r.top&&f.x>r.left&&f.x<r.right){
               const dx=f.x-r.left;let layer=0;

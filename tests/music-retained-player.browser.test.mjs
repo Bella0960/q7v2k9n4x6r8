@@ -44,8 +44,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test('retai
  // receives a receipt for the native pause call; do not depend on a doomed JS handle or pending navigation.
  await p.evaluate(()=>{window.labSignals=[];window.labObserver=new BroadcastChannel('lab-music-native-stop');labObserver.onmessage=e=>labSignals.push(e.data);});
  await next.evaluate(()=>{const tx=new BroadcastChannel('lab-music-native-stop'),realPause=audio.pause;audio.pause=function(){const result=realPause.apply(this,arguments);tx.postMessage(this.paused);return result;};});
+ // The signed-out landing page restores its session asynchronously. Keep the fixture
+ // denied until that probe actually returns 401; otherwise it can redirect mid-goto.
+ const signedOutRestore=next.waitForResponse(r=>r.url()===server.origin+'/api/accounts/me'&&r.status()===401&&r.request().frame().url().includes('/account/index.html'));
  await logoutTab.goto(server.origin+'/account/manage.html');await logoutTab.locator('#logoutButton').tap();await logoutTab.waitForURL('**/account/index.html');
  await next.waitForURL('**/account/index.html',{timeout:5000});await p.waitForFunction(()=>window.labSignals?.includes(true),null,{timeout:4000});
+ await (await signedOutRestore).finished();
  assert.equal(denied,true);denied=false;
  // Closing the original host with another MAO page open releases the browser lease.
  await next.goto(server.origin+'/music/music.html');await next.waitForFunction(()=>window.MaoRetainedMusic&&!localStorage.getItem('music_retained_owner_v1'));await next.locator('#miniPlayIcon').tap();await next.waitForFunction(()=>!audio.paused&&audio.currentTime>0.2);await next.waitForTimeout(130);

@@ -502,16 +502,36 @@
     var restoredStateId = '';
     function chatReturnAccount() { return String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || ''); }
     function chatReturnOwner(active) { return JSON.stringify([chatReturnAccount(),active.type,String(active.id)]); }
-    function saveChatReturnState() {
+    // Persist every draft synchronously. A keystroke does not move chat history;
+    // reuse the screen geometry until a scroll, render or viewport change.
+    // Explicit saves still take a fresh anchor for navigation.
+    var draftGeometry=null, draftStreamChanges=null;
+    function invalidateDraftGeometry(){draftGeometry=null;}
+    function saveChatReturnState(draftOnly) {
       var active = activeConversation(); if (!active) return;
       var input = document.getElementById('messageInput');
       var stream = document.getElementById('chatStream');
       try {
+        var owner=chatReturnOwner(active), scroll=stream?stream.scrollTop:0;
+        // A programmatic scroll or DOM change can precede its observer event.
+        // Never reuse the previous anchor at a different position.
+        if(draftStreamChanges&&draftStreamChanges.takeRecords().length)invalidateDraftGeometry();
+        // A split view or IME resize can rewrap every row before ResizeObserver
+        // fires. Validate the live viewport, including fractional CSS pixels.
+        var bounds=stream && stream.getBoundingClientRect();
+        var geo=draftOnly===true && bounds && draftGeometry &&
+          draftGeometry.owner===owner && draftGeometry.stream===stream &&
+          draftGeometry.scroll===scroll && draftGeometry.width===bounds.width &&
+          draftGeometry.height===bounds.height ? draftGeometry : null;
+        if(!geo) {
+          geo={owner:owner,stream:stream,scroll:scroll,width:bounds?.width,height:bounds?.height,
+            anchor:window.currentChatHistoryAnchor?.()||null};
+          draftGeometry=geo;
+        }
         sessionStorage.setItem(RETURN_KEY, JSON.stringify({
           id:String(active.id), name:active.name, type:active.type, account:chatReturnAccount(),
           draft:input ? input.value : '',
-          scroll:stream ? stream.scrollTop : 0,
-          anchor:window.currentChatHistoryAnchor?.() || null
+          scroll:geo.scroll, anchor:geo.anchor
         }));
       } catch (_) {}
     }
@@ -2769,10 +2789,20 @@
     };
     // 离开聊天页前保存当前草稿，返回桌面或进入其它页面后再次打开仍可恢复。
     var msgInput = document.getElementById('messageInput');
-    if (msgInput) msgInput.addEventListener('input', function () {
-      var active = activeConversation(); if (!active) return;
-      saveChatReturnState();
-    });
+    var watchedStream=document.getElementById('chatStream');
+    if(watchedStream) {
+      watchedStream.addEventListener('scroll',invalidateDraftGeometry,{passive:true});
+      watchedStream.addEventListener('load',invalidateDraftGeometry,true);
+      if(window.MutationObserver){
+        draftStreamChanges=new MutationObserver(invalidateDraftGeometry);
+        draftStreamChanges.observe(watchedStream,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','open','src']});
+      }
+      if(window.ResizeObserver)new ResizeObserver(invalidateDraftGeometry).observe(watchedStream);
+      window.addEventListener('resize',invalidateDraftGeometry,{passive:true});
+      if(window.visualViewport)window.visualViewport.addEventListener('resize',invalidateDraftGeometry,{passive:true});
+      if(document.fonts?.addEventListener)document.fonts.addEventListener('loadingdone',invalidateDraftGeometry);
+    }
+    if(msgInput)msgInput.addEventListener('input',function(){saveChatReturnState(true);});
 
     // 从赴约/刷新直接落在对话设置时，退回应回到原角色聊天，不误回首页。
     var prevBackPage = window.backPage;
@@ -3209,7 +3239,7 @@
       var message = currentViewMessage(index);
       if (!message || !message.translation) return;
       if (runtime && message.mid && typeof runtime.setTranslationHidden === 'function') {
-        runtime.setTranslationHidden(message.mid, hidden).then(function (res) {
+        runtime.setTranslationHidden(message.mid, hidden, message.bubbleIndex, message.legacyBubbleCount).then(function (res) {
           if (!res || res.ok === false) { copiedToast('译文状态未保存，请重试'); return; }
           // The formal mutation has already refreshed the committed view.
         }).catch(function () { copiedToast('译文状态未保存，请重试'); });
@@ -3232,16 +3262,24 @@
         return;
       }
       if (!runtime || typeof runtime.translateText !== 'function') { auditUnavailable('翻译', '翻译服务尚未接入当前项目。'); return; }
+      // Manual translation keeps the old two-way behaviour: foreign text is
+      // translated to Chinese, Chinese text to English. Automatic translation
+      // (below) stays foreign -> Chinese only.
+      var translateTarget = 'ZH';
       if (typeof runtime.needsChineseTranslation === 'function' && !runtime.needsChineseTranslation(message.text, 'ZH')) {
-        if (typeof runtime.noteTranslationSkipped === 'function') runtime.noteTranslationSkipped(message.text, 'ZH');
-        copiedToast('原文已是中文，无需翻译');
-        return;
+        if (typeof runtime.isChineseText === 'function' && runtime.isChineseText(message.text)) {
+          translateTarget = 'EN';
+        } else {
+          if (typeof runtime.noteTranslationSkipped === 'function') runtime.noteTranslationSkipped(message.text, 'ZH');
+          copiedToast('原文已是中文，无需翻译');
+          return;
+        }
       }
       copiedToast('正在翻译…');
       var activeAtStart = activeConversation();
       var cidAtStart = activeAtStart ? String(activeAtStart.id) : '';
       var accountAtStart = r5AccountScope();
-      runtime.translateText(message.text, 'ZH').then(function (result) {
+      runtime.translateText(message.text, translateTarget).then(function (result) {
         if (result && result.skipped && result.code === 'SAME_LANGUAGE') {
           copiedToast('原文已是中文，无需翻译');
           return;
@@ -3256,7 +3294,11 @@
           return;
         }
         if (message.mid && typeof runtime.saveTranslation === 'function') {
-          return runtime.saveTranslation(message.mid, result.text, 'ZH').then(function (saved) {
+          var save = Number(message.legacyBubbleCount) > 1 && typeof runtime.saveBubbleTranslation === 'function'
+            ? runtime.saveBubbleTranslation(message.mid, message.bubbleIndex,
+                message.legacyBubbleCount, result.text, translateTarget, message.text)
+            : runtime.saveTranslation(message.mid, result.text, translateTarget);
+          return save.then(function (saved) {
             if (!saved || saved.ok === false) { auditUnavailable('翻译服务', '译文未能保存，原文未修改。'); return; }
             // saveTranslation already refreshed the committed message.
             copiedToast('已翻译');
@@ -4137,12 +4179,24 @@
 
 
   /* ===== 第四轮补充专项：背景图片点击更换与持久化（复用 MAOMAOWallpaperStore，r21 与 home 共用） ===== */
+  // Start one scoped IDB read as soon as the store loads. Consume it only
+  // on the first matching route, after runtime identity has been resolved.
+  var entryWallpaper;
+  if (isR21 && window.__maoWallpaperReady && window.__MAO_V21_CHAT_ID__ &&
+      window.__MAO_V21_CHAT_NAME__ && !new URLSearchParams(location.search).get('page')) {
+    var entryKey = 'chat_bg_' + window.__MAO_V21_CHAT_ID__;
+    var entryAccount = (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId;
+    entryWallpaper = window.__maoWallpaperReady.then(function () {
+      if (entryAccount !== (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId) return '';
+      return window.MAOMAOWallpaperStore.getByKey(entryKey);
+    }).catch(function () { return ''; });
+  }
   function installR4BackgroundPicker() {
       if (window.__r4BgPickerInstalled) return;
       window.__r4BgPickerInstalled = true;
       var CACHE = {};
       var backgroundRevisions = Object.create(null);
-      function nextBackgroundRevision(key) { return backgroundRevisions[key] = (backgroundRevisions[key] || 0) + 1; }
+      function nextBackgroundRevision(key) { if (key === entryKey) entryWallpaper = null; return backgroundRevisions[key] = (backgroundRevisions[key] || 0) + 1; }
       var state4 = { key: '', label: '', draft: '' };
 
       function store() { return window.MAOMAOWallpaperStore || null; }
@@ -4206,11 +4260,38 @@
         if (!el) return;
         if (!el.__r4Orig) el.__r4Orig = { bg: el.style.backgroundImage || '', cls: el.className || '' };
       }
+      // R21 has already selected the requested conversation by the end of
+      // DOMContentLoaded. Paint its cached image before the timer queue drains.
+      var earlyImage = '';
+      if (entryWallpaper) {
+        document.addEventListener('DOMContentLoaded', function () {
+          var pending = entryWallpaper;
+          if (!pending) return;
+          pending.then(function (value) {
+            var state = window.__MAO_V21_R21_STATE__;
+            if (!value || entryWallpaper !== pending || document.hidden ||
+                entryAccount !== (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId ||
+                !state || state.page !== 'chat' || !state.bootstrappedConversation ||
+                entryKey !== 'chat_bg_' + state.bootstrappedConversation.id ||
+                entryKey !== 'chat_bg_' + state.contactId ||
+                (activeConversation() && entryKey !== 'chat_bg_' + cid())) return;
+            if (typeof window.r3ApplyWallpaperFallback === 'function') {
+              window.r3ApplyWallpaperFallback(value);
+              earlyImage = value;
+            }
+          });
+        }, {once:true});
+      }
       function applyKey(key, data) {
         if (key.indexOf('chat_bg_') === 0) {
           if (key !== 'chat_bg_' + cid()) return;
           var page = document.getElementById('p-chat');
           if (!page) return;
+          if (earlyImage) {
+            var same = data === earlyImage && key === entryKey && page.dataset.r4ChatBgApplied === '1';
+            earlyImage = '';
+            if (same) return;
+          }
           if (data) {
             page.dataset.r4ChatBgApplied = '1';
             page.classList.add('r3-wallpaper-active');
@@ -4240,10 +4321,17 @@
       }
       function loadInto(key) {
         if (!key) return Promise.resolve('');
+        var first = key === entryKey && entryAccount === (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId && entryWallpaper;
+        if (key.indexOf('chat_bg_') === 0) entryWallpaper = null;
         var revision = nextBackgroundRevision(key);
         var account = String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '');
         var owner = cid();
-        return readKey(key).then(function (data) {
+        var read = first ? first.then(function (value) { return value || lsGet(key); }) :
+          Promise.resolve(window.__maoWallpaperReady).then(function () {
+            if (account !== String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') || revision !== backgroundRevisions[key]) return '';
+            return readKey(key);
+          });
+        return read.then(function (data) {
           if (data) return data;
           var legacy = legacyOf(key);
           if (!legacy) return '';
@@ -4501,6 +4589,7 @@
 
       if (typeof window.renderRoute === 'function') {
         var prevRoute4 = window.renderRoute;
+        window.__maoR4OwnsChatWallpaper = true;
         window.renderRoute = function (id) {
           var r = prevRoute4.apply(this, arguments);
           try {

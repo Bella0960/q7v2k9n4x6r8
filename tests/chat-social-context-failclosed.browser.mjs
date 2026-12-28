@@ -7,13 +7,14 @@
  *     （「角色生活资料读取失败，本轮已停止」），禁止页面内回退自建算法。
  *   C 模块异常：buildCharacterSocialPrompt 运行时抛错 → 0 次请求 + 同样失败闭口。
  *
- * 失败闭口由 chat-detail 调用处 try/catch 实现（委托函数抛 CHAT_ROLE_CONTEXT_
- * SOCIAL_UNAVAILABLE 或模块函数抛错 → toast + 本轮 return）。委托点位于
- * prepareChatPrivacy 之前，因此 B/C 不依赖账号作用域；A 需要完整发送链路，
- * 由服务端注入 mao-account-id meta + __MAO_ACCOUNT_SCOPE__ 打通。
+ * 现行入口为 R21（chat/v21/r21.html）：runtime buildSystemPrompt 委托
+ * buildCharacterSocialPrompt 构建社会上下文，模块缺失/抛错失败闭口
+ * （ROLE_CONTEXT_UNAVAILABLE → 可见错误浮层 + 本轮停止）；B2 中止
+ * phone_context.js（现行上下文/请求校验模块）同样失败闭口。A 需要完整
+ * 发送链路，由服务端注入 mao-account-id meta + __MAO_ACCOUNT_SCOPE__ 打通。
  *
  * 服务：node http 静态服务 repo 根目录（与 chat-atomic-multipage.browser.mjs
- * 同一模式，CI 在 build 前即可运行），服务 chat-detail.html 时注入账号 meta。
+ * 同一模式，CI 在 build 前即可运行），服务 r21.html 时注入账号 meta。
  */
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -39,7 +40,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, BASE);
   let filePath = path.join(repo, decodeURIComponent(url.pathname));
   if (!filePath.startsWith(repo)) { res.writeHead(403); res.end(); return; }
-  if (filePath.endsWith('chat-detail.html')) {
+  if (filePath.endsWith('chat-detail.html') || filePath.endsWith('/chat/v21/r21.html')) {
     const html = fs.readFileSync(filePath, 'utf8')
       .replace('<head>', '<head><meta name="mao-account-id" content="MAO-PROBEACCOUNT01">');
     res.writeHead(200, { 'Content-Type': MIME['.html'] });
@@ -102,13 +103,13 @@ async function runScenario(browser, name, { abortModule, abortAssembler, corrupt
       });
     }
     if (abortModule && /chat-role-context\.js/.test(url)) return route.abort();
-    if (abortAssembler && /context-assembler\.js/.test(url)) return route.abort();
+    if (abortAssembler && /phone_context\.js/.test(url)) return route.abort();
     return route.continue();
   });
 
   await page.addInitScript(INIT_SCOPE);
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=role_x`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#chat-input', { timeout: 20000 });
+  await page.goto(`${BASE}/chat/v21/r21.html?id=role_x&type=role`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#messageInput', { timeout: 20000 });
   await page.waitForTimeout(800);
 
   if (corruptModule) {
@@ -117,6 +118,7 @@ async function runScenario(browser, name, { abortModule, abortAssembler, corrupt
     const applied = await page.evaluate(() => {
       if (!window.MAOMAOChatRoleContext) return false;
       window.MAOMAOChatRoleContext = {
+        ...window.MAOMAOChatRoleContext,
         buildCharacterSocialPrompt: () => { throw new Error('probe-injected-module-throw'); }
       };
       try {
@@ -129,14 +131,14 @@ async function runScenario(browser, name, { abortModule, abortAssembler, corrupt
     if (!applied) throw new Error('module corrupt injection did not take effect');
   }
 
-  await page.fill('#chat-input', '今天画了什么呀？');
-  await page.press('#chat-input', 'Enter');
+  await page.fill('#messageInput', '今天画了什么呀？');
+  await page.press('#messageInput', 'Enter');
 
   // 等待发送链路到达委托点并稳定（成功出请求或失败闭口出 toast）。
   await page.waitForTimeout(6000);
 
   const toastText = await page.evaluate(() => {
-    const els = Array.from(document.querySelectorAll('.toast, [class*="toast"]'));
+    const els = Array.from(document.querySelectorAll('.toast, [class*="toast"], #overlay'));
     return els.map(e => e.textContent.trim()).filter(Boolean);
   });
 
@@ -144,8 +146,8 @@ async function runScenario(browser, name, { abortModule, abortAssembler, corrupt
     hasModule: !!window.MAOMAOChatRoleContext,
     hasSocialFn: !!(window.MAOMAOChatRoleContext &&
       typeof window.MAOMAOChatRoleContext.buildCharacterSocialPrompt === 'function'),
-    hasAssembler: !!(window.MAOMAOContextAssembler &&
-      typeof window.MAOMAOContextAssembler.build === 'function')
+    hasAssembler: !!(window.PhoneContext &&
+      typeof window.PhoneContext.buildPhoneRoleContext === 'function')
   }));
 
   await ctx.close();
@@ -198,7 +200,8 @@ async function main() {
 
   check('B2: 协调模块确实未加载', !b2.moduleState.hasAssembler, JSON.stringify(b2.moduleState));
   check('B2: 0 次模型请求（协调缺失即停）', b2.completions.length === 0, 'count=' + b2.completions.length);
-  check('B2: 用户可见失败闭口 toast', b2.toastText.some(t => t.includes('上下文协调模块不可用')),
+  check('B2: 用户可见失败闭口 toast', b2.toastText.some(t =>
+    t.includes('上下文协调模块不可用') || t.includes('聊天请求校验模块未加载')),
     JSON.stringify(b2.toastText));
   check('B2: 页面无未捕获异常', b2.errors.length === 0, JSON.stringify(b2.errors));
 

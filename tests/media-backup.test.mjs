@@ -305,7 +305,8 @@ function buildCtxFull(opts) {
         extractVar(backupSrc, 'EXCLUDE_KEYS'),
         extractVar(backupSrc, 'SECRET_KEYS'),
         extractVar(backupSrc, 'CORE_HINTS'),
-        extractVar(backupSrc, 'IDB_TARGETS')
+        extractVar(backupSrc, 'IDB_TARGETS'),
+        extractVar(backupSrc, 'NOT_BACKED_UP_DBS')
     ];
     const fnNames = [
         '$', 'toast', 'includeSecretsEnabled', 'snapshot',
@@ -315,6 +316,7 @@ function buildCtxFull(opts) {
         'restoreStore', 'restoreDatabase',
         // B04-05/B04-06 完整性清单与媒体配对校验
         'currentAccountId', 'base64PayloadValid',
+    'canonicalJson', 'sha256Hex', 'manifestChecksumCore', 'checksumSections', 'buildChecksums', 'checksumsWellFormed', 'verifyBackupChecksums', 'coverageFromScan', 'unknownCoverage', 'finalBackupComplete', 'hasExportableContent', 'neverBackupKey',
         'base64DecodedLength', 'uniqueStrings', 'compatibleDecorGifBytes', 'compatibleDecorGifEncoded',
         'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',

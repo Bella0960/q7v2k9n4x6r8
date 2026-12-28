@@ -29,6 +29,7 @@
       appearance: appearance,
       blur: Math.round(clamp(raw.blur == null ? DEFAULTS.blur : raw.blur, 0, 40)),
       iconSize: ['small', 'medium', 'large'].indexOf(raw.iconSize) >= 0 ? raw.iconSize : DEFAULTS.iconSize,
+      glyphCustom: raw.glyphCustom === true,
       iconSizeCustom: raw.iconSizeCustom === true
     };
   }
@@ -80,7 +81,7 @@
       node.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     document.querySelectorAll('[data-lg-hue]').forEach(function (node) { node.value = String(state.hue); });
-    document.querySelectorAll('[data-lg-tone]').forEach(function (node) { node.value = String(state.tone); });
+    document.querySelectorAll('input[data-lg-tone]').forEach(function (node) { node.value = String(state.tone); });
     document.querySelectorAll('[data-lg-size]').forEach(function (node) {
       var active = node.getAttribute('data-lg-size') === state.iconSize;
       node.classList.toggle('selected', active);
@@ -102,19 +103,24 @@
     });
   }
 
-  function syncLiquidGlassIcons() {
+  var releasedIcons = new WeakSet();
+  function syncLiquidGlassIcons(changedIcon) {
     var root = document.documentElement;
     var liquidTheme = root.getAttribute('data-theme') === 'liquid-glass';
     var shouldUseGlass = liquidTheme && state.style !== 'default';
-    var icons = document.querySelectorAll('body.maomao-home .desktop-grid .app-icon, body.maomao-home .dock-bar .app-icon');
+    var icons = changedIcon ? [changedIcon] : document.querySelectorAll('body.maomao-home .desktop-grid .app-icon, body.maomao-home .dock-bar .app-icon');
     var addedGlass = false;
     var rgb = getTintRgb();
-    var glyphColor = 'rgb(' + rgb + ')';
     var toneAmount = state.tone / 100;
 
     icons.forEach(function (icon) {
-      if (!shouldUseGlass || icon.hasAttribute('data-mao-icon-shape')) {
+      if (!shouldUseGlass || icon.hasAttribute('data-mao-custom-icon') || icon.hasAttribute('data-mao-icon-shape')) {
         if (icon.classList.contains('maomao-liquid-glass-icon')) {
+          if (window.LiquidGlass && typeof window.LiquidGlass.destroy === 'function' &&
+              typeof window.LiquidGlass.register === 'function') {
+            window.LiquidGlass.destroy(icon);
+            releasedIcons.add(icon);
+          }
           icon.classList.remove('glass', 'maomao-liquid-glass-icon');
           icon.removeAttribute('data-glass');
           icon.removeAttribute('data-glass-dim');
@@ -133,8 +139,18 @@
         return;
       }
 
+      // Built-in glyphs are external white SVG images. Changing the parent
+      // stroke alone cannot tint those pixels. Reuse their exact alpha mask.
+      if (state.glyphCustom) {
+        var glyph = icon.querySelector('svg > image[href]');
+        var source = glyph && glyph.getAttribute('href');
+        if (source && /^(?:data:image\/svg\+xml[,;]|\.\/assets\/mao-soft\/)/i.test(source)) {
+          glyph.parentNode.style.setProperty('--mao-glyph-mask', 'url("' + source.replace(/"/g, '%22') + '")');
+        }
+      }
       if (!icon.classList.contains('maomao-liquid-glass-icon')) addedGlass = true;
       icon.classList.add('glass', 'maomao-liquid-glass-icon');
+      if (releasedIcons.delete(icon)) window.LiquidGlass.register(icon);
       // Desktop touch/long-press is handled by the home drag engine. A second
       // glass press/stretch spring makes icons look flattened and competes
       // with native paging. Keep optical glass, not duplicate interaction.
@@ -142,7 +158,7 @@
       icon.style.setProperty('--glass-highlight', '0.22');
       icon.style.setProperty('--glass-edge-dark', '0.10');
       icon.style.setProperty('--glass-bezel', '2px');
-      icon.style.setProperty('--lg-icon-glyph-color', glyphColor);
+      icon.style.removeProperty('--lg-icon-glyph-color');
 
       /* Clear is the intended desktop look: near-zero fill, live iPhone backdrop blur and lens rim. */
       icon.removeAttribute('data-glass');
@@ -196,6 +212,8 @@
     var toneAmount = state.tone / 100;
 
     root.setAttribute('data-icon-style', state.style);
+    if (state.glyphCustom) root.setAttribute('data-mao-glyph-custom', '');
+    else root.removeAttribute('data-mao-glyph-custom');
     root.setAttribute('data-icon-appearance', state.appearance);
     root.setAttribute('data-icon-size', state.iconSize);
     if (state.iconSizeCustom) root.setAttribute('data-mao-icon-size-custom', '');
@@ -220,7 +238,7 @@
     syncLiquidGlassIcons();
 
     var hue = document.querySelector('[data-lg-hue]');
-    var tone = document.querySelector('[data-lg-tone]');
+    var tone = document.querySelector('input[data-lg-tone]');
     if (hue) hue.style.setProperty('--lg-hue', String(state.hue));
     if (tone) tone.style.setProperty('--lg-current-tint-rgb', rgb);
 
@@ -324,14 +342,41 @@
       }
     });
 
-    panel.querySelector('[data-lg-hue]').addEventListener('input', function (event) {
-      state.hue = clamp(event.target.value, 0, 360);
+    var frame = 0, dirty = false;
+    function commitTint() {
+      if (!dirty) return;
+      dirty = false;
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
       applySettings(true);
+    }
+    function previewTint() {
+      frame = 0;
+      var root = document.documentElement;
+      var rgb = getTintRgb();
+      root.style.setProperty('--lg-glass-tint-rgb', rgb);
+      root.style.setProperty('--lg-icon-tint-alpha', (.10 + state.tone * .0032).toFixed(3));
+      root.style.setProperty('--lg-icon-glyph-color', 'rgb(' + rgb + ')');
+      panel.querySelector('[data-lg-hue]').style.setProperty('--lg-hue', String(state.hue));
+      panel.querySelector('input[data-lg-tone]').style.setProperty('--lg-current-tint-rgb', rgb);
+    }
+    ['hue', 'tone'].forEach(function (key) {
+      var slider = panel.querySelector('input[data-lg-' + key + ']');
+      slider.addEventListener('input', function () {
+        state[key] = clamp(slider.value, 0, key === 'hue' ? 360 : 100);
+        dirty = true;
+        var firstTint = !state.glyphCustom;
+        state.glyphCustom = true;
+        if (document.documentElement.getAttribute('data-theme') !== 'liquid-glass' || state.style === 'default') {
+          state.style = 'tinted';
+          activateGlassTheme();
+        } else if (firstTint) applySettings(false);
+        if (!frame) frame = requestAnimationFrame(previewTint);
+      });
+      slider.addEventListener('change', commitTint);
+      slider.addEventListener('blur', commitTint);
     });
-    panel.querySelector('[data-lg-tone]').addEventListener('input', function (event) {
-      state.tone = clamp(event.target.value, 0, 100);
-      applySettings(true);
-    });
+    window.addEventListener('pagehide', commitTint);
   }
 
   var panelRequest = 0;
@@ -365,7 +410,9 @@
 
   /* Expose one explicit entry point for the long-press menu and edit toolbar. */
   window.MAOMAOOpenIconCustomize = openPanel;
-  window.addEventListener('mao:desktop-icon-shape',syncLiquidGlassIcons);
+  window.addEventListener('mao:desktop-icon-shape', function (event) {
+    syncLiquidGlassIcons(event.detail && event.detail.icon);
+  });
 
   document.addEventListener('click', function (event) {
     var target = event.target && event.target.closest ? event.target : null;
