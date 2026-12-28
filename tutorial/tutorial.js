@@ -20,10 +20,10 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
-      date: '2026-12-28', pr: 661, taskId: 'MAO-MUSE-CORE-1228',
-      guideIds: ['chat-history-recovery'],
-      title: '聊天失败可重试', status: 'qa-pending',
-      highlights: ['回复失败时可以重新发送，不再无声消失。', '停止生成后，迟到的回复不会再冒出来。', '聊天设置保存失败时会明确提示。']
+      date: '2026-12-28', pr: 668, taskId: 'MAO-LAYOUT-OPT',
+      guideIds: ['chat-list-actions'],
+      title: '聊天 · 子页面打开更快', status: 'qa-pending',
+      highlights: ['聊天里的设置、朋友圈等子页面打开更快，隐藏页面不再占用布局时间；外观与操作不变。']
     },
     {
       date: '2026-12-28', pr: 660, taskId: 'MAO-HANDOFF-C1-1228',
