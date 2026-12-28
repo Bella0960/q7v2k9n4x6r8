@@ -109,6 +109,14 @@ test('desktop non-first-frame scripts idle-load, stamped and precached',()=>{
   assert.ok(html.includes('requestIdleCallback'),'idle loader present');
   assert.ok(html.includes('mao_call_session'),'live call loads immediately');
   assert.ok(html.includes('MaoRoleLife.resume'),'life resume after idle load');
+  // Review remediation: parallel initiation (no onload chain), urgent call
+  // first, per-load timeout + failure registry, bounded idle start.
+  assert.ok(!html.includes('chain=chain.then'),'no serial onload chain');
+  assert.ok(html.includes('s.async=true'),'parallel async initiation');
+  assert.ok(html.includes('mode(t)==="call"'),'urgent call initiated first');
+  assert.ok(html.includes('__maoIdleLoadFailed'),'load failures registered, not silent');
+  assert.ok(html.includes('load(tag,attempt+1)'),'onerror retries once');
+  assert.ok(html.includes('setTimeout(start,4000)'),'idle start capped if load is slow');
   // First-frame scripts must not be idle-loaded (visual/account semantics).
   for(const file of ['font-loader','appearance-runtime.js','wallpaper-store.js','native-feel.js','custom-desktop-widgets.js','liquid-glass-controls.js']){
     const tag=html.match(new RegExp('<script[^>]*'+file.replace('.','\\.')+'[^>]*>'))?.[0]||'';

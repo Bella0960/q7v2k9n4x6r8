@@ -76,7 +76,22 @@ function injectR21LeafDefer(html) {
 // a live call session loads immediately instead of at idle, and
 // role-life-sync gets an explicit resume() because its pageshow listener
 // would otherwise miss the already-fired event. Locked list: the build
-// fails if any entry is missing/duplicated or gains unexpected attributes.
+// fails if any entry is missing/duplicated/out of document order or gains
+// unexpected attributes.
+//
+// Review remediation (PR #663): the three scripts have no interdependency
+// (no cross-global reads; chat-notifier was async originally), so they are
+// initiated in parallel in the same tick instead of chained on onload —
+// a hung request must not block the call bar. async=false was rejected:
+// its execution queue stays blocked behind a hung script even if the
+// element is removed (verified in Chromium). With a live call session the
+// call bar is initiated first. Each load has a 10s timeout that registers
+// the failure (window.__maoIdleLoadFailed + console.warn) instead of
+// failing silently; onerror (script definitively not executed) retries
+// once, timeout does not retry because the original may still arrive.
+// Idle start is bounded: whichever comes first, window load or a 4s cap
+// from parse, then requestIdleCallback (timeout 2500ms) — a slow load
+// event can no longer delay badges/proactive contact without bound.
 const DESKTOP_IDLE_SCRIPTS = [
   ['shared/js/role-life-sync.js', 'life'],
   ['shared/js/chat-notifier.js', 'notifier'],
@@ -85,29 +100,48 @@ const DESKTOP_IDLE_SCRIPTS = [
 const DESKTOP_IDLE_LOADER = '<script>(function(){' +
   'var tags=Array.prototype.slice.call(document.querySelectorAll("script[data-mao-idle]"));' +
   'if(!tags.length)return;var done=false;' +
-  'function load(tag){return new Promise(function(resolve){var s=document.createElement("script");' +
-  's.src=tag.getAttribute("src");s.async=false;s.onload=s.onerror=function(){resolve()};' +
-  'document.head.appendChild(s);});}' +
-  'function run(){if(done)return;done=true;var chain=Promise.resolve();' +
-  'tags.forEach(function(tag){chain=chain.then(function(){return load(tag);}).then(function(){' +
-  'if(tag.getAttribute("data-mao-idle")==="life"&&window.MaoRoleLife&&window.MaoRoleLife.resume){' +
-  'try{window.MaoRoleLife.resume();}catch(e){}}});});}' +
-  'var urgent=tags.some(function(tag){if(tag.getAttribute("data-mao-idle")!=="call")return false;' +
+  'function mode(tag){return tag.getAttribute("data-mao-idle");}' +
+  'function fail(tag,why){(window.__maoIdleLoadFailed=window.__maoIdleLoadFailed||[]).push(mode(tag));' +
+  'if(window.console&&console.warn)console.warn("[mao-idle] "+mode(tag)+" "+why);}' +
+  'function load(tag,attempt){var s=document.createElement("script");' +
+  's.src=tag.getAttribute("src");s.async=true;var settled=false;' +
+  'var timer=setTimeout(function(){if(settled)return;settled=true;fail(tag,"load timeout");},10000);' +
+  's.onload=function(){clearTimeout(timer);' +
+  'if(window.__maoIdleLoadFailed)window.__maoIdleLoadFailed=' +
+  'window.__maoIdleLoadFailed.filter(function(m){return m!==mode(tag);});' +
+  'if(mode(tag)==="life"&&window.MaoRoleLife&&window.MaoRoleLife.resume){' +
+  'try{window.MaoRoleLife.resume();}catch(e){}}};' +
+  's.onerror=function(){clearTimeout(timer);if(settled)return;settled=true;' +
+  'if(attempt<1){load(tag,attempt+1);return;}fail(tag,"load error");};' +
+  'document.head.appendChild(s);}' +
+  'var urgent=tags.some(function(tag){if(mode(tag)!=="call")return false;' +
   'try{return !!localStorage.getItem("mao_call_session");}catch(e){return false;}});' +
+  'function run(){if(done)return;done=true;' +
+  'var ordered=urgent?tags.filter(function(t){return mode(t)==="call";})' +
+  '.concat(tags.filter(function(t){return mode(t)!=="call";})):tags;' +
+  'ordered.forEach(function(tag){load(tag,0);});}' +
   'if(urgent){run();return;}' +
   'function idle(){if(window.requestIdleCallback)requestIdleCallback(run,{timeout:2500});else setTimeout(run,1500);}' +
-  'if(document.readyState==="complete")idle();else window.addEventListener("load",idle);' +
+  'var started=false;function start(){if(started)return;started=true;idle();}' +
+  'if(document.readyState==="complete")start();' +
+  'else{window.addEventListener("load",start);setTimeout(start,4000);}' +
   '})();</script>';
 
 function injectDesktopIdleScripts(html) {
   let output = html;
   let lastEnd = -1;
+  let prevAt = -1;
   for (const [src, mode] of DESKTOP_IDLE_SCRIPTS) {
     const tags = [...output.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0])
       .filter((tag) => tag.match(/\bsrc\s*=\s*(["'])([^"']*)\1/i)?.[2].split(/[?#]/)[0] === src);
-    if (tags.length !== 1 || /\btype\s*=/i.test(tags[0])) {
+    if (tags.length !== 1 || /\btype\s*=/i.test(tags[0]) || /\bdefer\b/i.test(tags[0])) {
       throw Error('Review desktop idle script: ' + src);
     }
+    // Document order must match the locked list order; otherwise the
+    // loader insertion point (after the last tag) would be wrong.
+    const docAt = html.indexOf(tags[0]);
+    if (docAt <= prevAt) throw Error('Review desktop idle script order: ' + src);
+    prevAt = docAt;
     const inert = tags[0]
       .replace(/\s+async(?=[\s>])/i, '')
       .replace(/^<script\b/i, '<script type="text/plain" data-mao-idle="' + mode + '"');
