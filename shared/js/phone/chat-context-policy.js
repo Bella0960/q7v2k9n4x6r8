@@ -4,6 +4,52 @@
  */
 (function (global) {
   'use strict';
+  // Withdrawn segments (hiddenSegments) must never reach this reader raw;
+  // project via ChatMessagePolicy, fail closed when it is not loaded.
+  function hasHiddenSegments(message) {
+    var raw = message && message.hiddenSegments;
+    return raw != null && raw !== false && raw !== 0 && raw !== '' &&
+      !(Array.isArray(raw) && !raw.length);
+  }
+  function visibleRawText(message, raw) {
+    if (!hasHiddenSegments(message)) return raw;
+    var policy = global.ChatMessagePolicy;
+    if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+    var visible = policy.visibleSegmentText(message);
+    // A mark is present but the policy projected nothing (malformed mark):
+    // fail closed instead of falling back to the raw text.
+    return visible === null ? '' : visible;
+  }
+  // Quote suppression must not depend on ChatMessagePolicy being loaded:
+  // several pages load this file without it. Local mirror of
+  // ChatMessagePolicy.isQuoteWithdrawn (keep semantics in sync): whole-
+  // message withdrawal, malformed marks, and quotes whose segment cannot
+  // be located (no #index) all suppress when the source has hidden marks.
+  function quoteWithdrawnLocal(quote, source) {
+    if (!quote || !source) return false;
+    if (source.hiddenInV21 === true || source.type === 'recalled' ||
+        source.deleted || source.recalled) return true;
+    if (!hasHiddenSegments(source)) return false;
+    var raw = source.hiddenSegments;
+    if (!Array.isArray(raw)) return true;
+    var hidden = new Set();
+    for (var i = 0; i < raw.length; i++) {
+      if (Number.isInteger(raw[i]) && raw[i] >= 0) hidden.add(raw[i]);
+      else return true;
+    }
+    var rawBubble = quote.bubbleId == null ? '' : String(quote.bubbleId);
+    var hash = rawBubble.lastIndexOf('#');
+    if (!(hash > 0 && /^\d+$/.test(rawBubble.slice(hash + 1)))) return true;
+    if (rawBubble.slice(0, hash) !== String(source.mid == null ? '' : source.mid)) return true;
+    return hidden.has(parseInt(rawBubble.slice(hash + 1), 10));
+  }
+  function quoteWithdrawn(quote, source) {
+    var policy = global.ChatMessagePolicy;
+    if (policy && typeof policy.isQuoteWithdrawn === 'function') {
+      return !!policy.isQuoteWithdrawn(quote, source);
+    }
+    return quoteWithdrawnLocal(quote, source);
+  }
 
   function mapHistoryToApiMessages(history, stripInternalReasoning, options) {
     var apiMessages = [];
@@ -11,6 +57,9 @@
     var recalled = new Set(list.filter(function (message) {
       return message && message.type === 'recalled' && message.mid != null;
     }).map(function (message) { return String(message.mid); }));
+    var byMid = new Map(list.filter(function (message) {
+      return message && message.mid != null;
+    }).map(function (message) { return [String(message.mid), message]; }));
     options = options && typeof options === 'object' ? options : {};
     var isGroupChat = options.isGroupChat === true;
     var groupMode = options.groupMode === 'offline' ? 'offline' : 'online';
@@ -76,7 +125,8 @@
       var previousAssistantTurnId = lastAssistantTurnId;
       lastAssistantTurnId = null;
       if (!m || m.type === 'recalled' || m.isError || m.role === 'system_error' || m.sendFailed) return;
-      if (!isGroupChat && (m.hiddenInV21 === true || m.deleted || m.recalled || m.type === 'group_private' || m.type === 'group_game_private')) return;
+      if (m.hiddenInV21 === true || m.deleted || m.recalled) return;
+      if (!isGroupChat && (m.type === 'group_private' || m.type === 'group_game_private')) return;
       // The original group welcome is UI chrome, not a real member's message.
       // Do not prime later AI turns with this artificial line. Keep all stored
       // historical messages untouched; older groups may lack the type flag.
@@ -109,10 +159,12 @@
         return;
       }
 
-      var content = cleanReasoning(m.text || m.content || '').trim();
+      var content = cleanReasoning(visibleRawText(m, m.text || m.content || '')).trim();
       if (!content) return; // Pure display cards (location/call etc.) do not enter model context.
       // Keep a reply's source message in context so the character knows exactly what is being answered.
-      if (m.quote && typeof m.quote === 'object' && m.quote.text && !recalled.has(String(m.quote.mid))) {
+      var quoteSource = m.quote && typeof m.quote === 'object' ? byMid.get(String(m.quote.mid)) : null;
+      var withdrawn = !!(quoteSource && quoteWithdrawn(m.quote, quoteSource));
+      if (m.quote && typeof m.quote === 'object' && m.quote.text && !recalled.has(String(m.quote.mid)) && !withdrawn) {
         var quoteText = String(m.quote.text).trim().slice(0, 500);
         var quoteAuthor = String(m.quote.authorName || '').trim();
         if (quoteText) {
@@ -258,7 +310,7 @@
       for (var i = history.length - 1; i >= 0; i--) {
         var entry = history[i];
         if (entry && (entry.role === 'user' || entry.role === 'sent') && (entry.text || entry.content)) {
-          query = String(entry.text || entry.content);
+          query = String(visibleRawText(entry, entry.text || entry.content));
           break;
         }
       }
@@ -337,7 +389,8 @@
     var contextParts = [String(options.currentText || '')];
     recent.slice(-8).forEach(function (message) {
       if (!message || typeof message !== 'object') return;
-      var value = message.text != null ? message.text : message.content;
+      if (message.hiddenInV21 === true || message.deleted || message.recalled) return;
+      var value = visibleRawText(message, message.text != null ? message.text : message.content);
       if (value != null) contextParts.push(String(value));
     });
     var searchable = contextParts.join('\n').toLocaleLowerCase();

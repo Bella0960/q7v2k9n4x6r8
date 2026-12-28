@@ -1285,11 +1285,23 @@
         var who = (m.role === 'user' || m.from === 'me') ? (profileName() || '我') : (m.name || m.authorName || active.name || '对方');
         var when = m.time ? new Date(m.time).toLocaleString('zh-CN') : '';
         var body = m.text != null ? String(m.text) : (m.content != null ? String(m.content) : '[' + (m.type || '消息') + ']');
-        if (m.type === 'voice') body = '[语音 ' + (m.duration || m.voiceDuration || 0) + '秒] ' + (m.transcript || '');
+        var segMark = m.hiddenSegments;
+        var hasSegMark = segMark != null && segMark !== false && segMark !== 0 && segMark !== '' &&
+          !(Array.isArray(segMark) && !segMark.length);
+        if (hasSegMark) {
+          var segPolicy = window.ChatMessagePolicy;
+          body = segPolicy && typeof segPolicy.visibleSegmentText === 'function'
+            ? (segPolicy.visibleSegmentText(m) || '') : '';
+          if (!body.trim() && (!m.type || m.type === 'text')) return;
+        }
+        // Type-specific bodies below read parallel raw fields (transcript,
+        // location text); under a segment mark they must not overwrite the
+        // projection, since their segment mapping is unknown.
+        if (m.type === 'voice') body = '[语音 ' + (m.duration || m.voiceDuration || 0) + '秒] ' + (hasSegMark ? body : (m.transcript || ''));
         if (m.type === 'packet') body = '[红包] ¥' + (m.amount != null ? Number(m.amount).toFixed(2) : '');
         if (m.type === 'transfer') body = '[转账] ¥' + (m.amount != null ? Number(m.amount).toFixed(2) : '');
-        if (m.type === 'card' && m.card) body = '[名片] ' + (m.card.name || '');
-        if (m.type === 'location') body = '[位置] ' + (m.text || m.address || '');
+        if (m.type === 'card' && m.card && !hasSegMark) body = '[名片] ' + (m.card.name || '');
+        if (m.type === 'location' && !hasSegMark) body = '[位置] ' + (m.text || m.address || '');
         if (m.type === 'file' && m.file) body = '[文件] ' + (m.file.name || '');
         lines.push('[' + when + '] ' + who + '：' + body);
       });

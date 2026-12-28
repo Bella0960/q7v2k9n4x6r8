@@ -72,10 +72,19 @@ function scopeVisible(item, roleId, accountId) {
     [item.accountId,item.ownerAccountId].every(v=>v==null||String(v)===String(accountId)) &&
     [item.roleId,item.characterId,item.sourceRoleId].every(v=>v==null||String(v)===String(roleId));
 }
+function visibleRawText(message, raw) {
+  const segMark = message && message.hiddenSegments;
+  if (segMark == null || segMark === false || segMark === 0 || segMark === '' ||
+      (Array.isArray(segMark) && !segMark.length)) return raw;
+  const policy = globalThis.ChatMessagePolicy;
+  if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+  const visible = policy.visibleSegmentText(message);
+  return visible === null ? '' : visible;
+}
 function messageText(message) {
   if (!message || typeof message !== 'object') return '';
   if (['recalled','group_private','group_game_private','system','sys','date'].includes(message.type) || message.mode === 'date' || message.isError || message.sendFailed || message.error || message.synthetic || message.status==='failed') return '';
-  return clip(message.text || message.content || message.message || message.desc || '', 500);
+  return clip(visibleRawText(message, message.text || message.content || message.message || message.desc || ''), 500);
 }
 
 function roleLabel(message) {

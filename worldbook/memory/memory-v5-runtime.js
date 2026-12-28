@@ -535,9 +535,18 @@
   var pageSize = 40;
   var matched = [];
 
+  function visibleRawText(message, raw) {
+    var segMark = message && message.hiddenSegments;
+    if (segMark == null || segMark === false || segMark === 0 || segMark === '' ||
+        (Array.isArray(segMark) && !segMark.length)) return raw;
+    var policy = window.ChatMessagePolicy;
+    if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+    var visible = policy.visibleSegmentText(message);
+    return visible === null ? '' : visible;
+  }
   function cleanMessage(message) {
-    return R.cleanText ? R.cleanText(message && (message.text || message.content || message.desc) || '') :
-      String((message && (message.text || message.content || message.desc)) || '').trim();
+    var raw = visibleRawText(message, message && (message.text || message.content || message.desc) || '');
+    return R.cleanText ? R.cleanText(raw) : String(raw || '').trim();
   }
   function messageRole(message) {
     return ['sent', 'user'].indexOf(message && message.role) >= 0 ? '用户' : '角色';
@@ -762,7 +771,7 @@
 
   function summaryRow(message,i){
     var at=message.time??message.timestamp??message.createdAt??null;
-    var raw=String(message.text||message.content||message.desc||'').trim(),projection=R.dailyEvidenceProjection(raw);
+    var raw=String(visibleRawText(message,message.text||message.content||message.desc||'')).trim(),projection=R.dailyEvidenceProjection(raw);
     return {n:i+1,id:String(message.mid??message.id??message.messageId??('legacy:'+R.dailyFingerprint(raw,at))),
       day:R.dailyDay(at),date:R.dailyDay(at)?at:null,speaker:['sent','user'].includes(message.role)?'用户':'角色',
       raw:raw,text:projection.text,...(projection.partial?{partial:true}:{})};
@@ -911,7 +920,7 @@
           !['private','role_only','hidden'].includes(message.visibility)&&
           [message.accountId,message.ownerAccountId].every(a=>a==null||String(a)===String(requestAccount||''))&&
           [message.characterId,message.sourceRoleId,message.roleId].every(r=>r==null||String(r)===String(roleId));
-        var content = (!eligible||message.isError || message.role === 'system_error') ? '' : String(message.text || message.content || message.desc || '').trim();
+        var content = (!eligible||message.isError || message.role === 'system_error') ? '' : String(visibleRawText(message,message.text || message.content || message.desc || '')).trim();
         if (content) {
           var messageDay=R.dailyKey(R.dailyDay(message.time??message.timestamp??message.createdAt));
           if(day!==null&&messageDay!==day)break;

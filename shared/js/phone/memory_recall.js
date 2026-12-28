@@ -1,6 +1,17 @@
 /* MAOMAO Memory Recall — local retrieval; no separate AI request per message. */
 (function (global) {
   'use strict';
+  // Withdrawn segments (hiddenSegments) must never reach this reader raw;
+  // project via ChatMessagePolicy, fail closed when it is not loaded.
+  function visibleRawText(message, raw) {
+    var segMark = message && message.hiddenSegments;
+    if (segMark == null || segMark === false || segMark === 0 || segMark === '' ||
+        (Array.isArray(segMark) && !segMark.length)) return raw;
+    var policy = global.ChatMessagePolicy;
+    if (!policy || typeof policy.visibleSegmentText !== 'function') return '';
+    var visible = policy.visibleSegmentText(message);
+    return visible === null ? '' : visible;
+  }
   var STOP = new Set(('今天 明天 昨天 最近 现在 之前 之后 刚才 刚刚 上次 这次 那次 事情 什么 怎么 为什么 我们 你们 他们 她们 这个 那个 这些 那些 这样 那样 然后 因为 所以 但是 而且 真的 感觉 觉得 可以 可能 应该 需要 知道 告诉 记得 记住 聊过 说过 发生 时候 已经 还是 不是 没有 一个 一些 一下 那种 就是 特别 如果 好像 比较 其实 当然 让我 对方 用户 角色 自己 这里 那里 哪里 怎么样 什么样 不知道 好不好 可以吗 好的 嗯嗯 哈哈 呵呵 嘻嘻 你好 谢谢 没事 继续 后来 当时').split(/\s+/));
 
   function cleanText(value) {
@@ -363,9 +374,10 @@
       if (options.groupPublicOnly && (m.visibility === 'private' || m.visibility === 'role_only' ||
           (m.type && m.type !== 'text'))) continue;
       if (m.isError || m.sendFailed || m.silent || m.role === 'system_error') continue;
+      if (m.hidden || m.hiddenInV21 || m.deleted || m.recalled || m.type === 'recalled') continue;
       var role = m.role;
       if (['sent','user','received','assistant'].indexOf(role) < 0) continue;
-      var content = cleanText(m.text || m.content || m.desc || '');
+      var content = cleanText(visibleRawText(m, m.text || m.content || m.desc || ''));
       if (content.length < 8) continue;
       var tokens = tokensOf(content);
       if (tokens.length) {
