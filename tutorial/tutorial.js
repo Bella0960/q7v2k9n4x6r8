@@ -20,6 +20,12 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-29', pr: 674, taskId: 'MAO-INDEX-CONTACT-1229',
+      guideIds: ['memory', 'chat-settings'],
+      title: '记忆空间与角色消息', status: 'qa-pending',
+      highlights: ['记忆空间里的 INDEX 往下挪了一点，和角色名字之间留出了空隙。', '开启云端角色消息预览后，在同一账号的另一个标签页修改角色资料，预览也会跟着更新。', '在另一个标签页开启主动联系或追问后，当前页会及时检查是否可以发送。静默时段和发送间隔仍然有效。']
+    },
+    {
       date: '2026-12-29', pr: 673, taskId: 'MAO-QA-MUSE-BUGS-1229-DATE-SYNC',
       guideIds: ['chat-history-recovery', 'desktop', 'chat-settings'],
       title: '聊天与桌面体验', status: 'qa-pending',
