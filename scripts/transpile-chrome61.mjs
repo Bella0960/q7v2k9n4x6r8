@@ -334,16 +334,22 @@ const compactScripts = new Set([
 const compactEntries = new Set([
   'index.html', 'chat/v21/home.html', 'chat/v21/r21.html', 'settings/settings.html',
   'diary/diary-v19-hidden-functions-v4.html', 'library/library.html',
-  'music/music.html', 'cafe/cafe.html'
+  'music/music.html', 'cafe/cafe.html', 'chat/date/date.html', 'growth/growth.html',
+  'wallet/shop.html', 'games/games.html', 'worldbook/characters/characters.html',
+  'theme-store/theme-store.html', 'wallet/takeout.html', 'forum/forum.html',
+  'novel/workshop.html'
 ]);
 
 async function transformJs(code, stats, label) {
   try {
+    const compact = compactScripts.has(label) || (code.length >= 8192 &&
+      (compactEntries.has(label.split('#inline-')[0]) ||
+       /^(?:shared\/js\/(?:phone\/)?|chat\/chat\/js\/|settings\/js\/|wallet\/js\/)[\w-]+\.js$/.test(label)));
     const result = await transform(code, {
       loader: 'js',
       target: TARGET,
-      minifyWhitespace: compactScripts.has(label) ||
-        (code.length >= 8192 && compactEntries.has(label.split('#inline-')[0])),
+      minifyWhitespace: compact,
+      charset: compact ? 'utf8' : 'ascii',
       legalComments: 'none',
       sourcemap: false
     });

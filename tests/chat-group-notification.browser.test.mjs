@@ -40,6 +40,11 @@ test('group notification settings control actual message feedback and persist th
     if(!await head.evaluate(e=>e.parentElement.classList.contains('open')))await head.click();
     const row=panel.locator('.setting-row').filter({hasText:label});await row.waitFor();return row;
    }
+   async function assertMuteState(row, muted){
+    assert.equal(await row.locator('.value').innerText(), muted ? '[ 开 ]' : '[ 关 ]');
+    assert.equal(await row.getAttribute('aria-pressed'), String(muted));
+    assert.equal(await page.evaluate(id => window.MaoGroupNotificationPrefs.read(id).muted, GID), muted);
+   }
    async function sendCheck(text,expected){
     await page.evaluate(()=>{window.__observedSound.length=0;window.go('chat');});
     const before=await page.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').length,GID);
@@ -48,9 +53,9 @@ test('group notification settings control actual message feedback and persist th
     const sounds=await page.evaluate(()=>window.__observedSound);
     if(expected)assert.ok(sounds.some(s=>s.event==='receive'&&s.key==='ding'));else assert.equal(sounds.length,0);
    }
-   await openChat();let row=await noticeRow('消息免打扰');assert.match(await row.innerText(),/\[ ON \]/);
+   await openChat();let row=await noticeRow('消息免打扰');await assertMuteState(row,true);
    await sendCheck('免打扰仍收到真实记录',false);
-   row=await noticeRow('消息免打扰');await row.click();assert.match(await row.innerText(),/\[ OFF \]/);
+   row=await noticeRow('消息免打扰');await row.click();await assertMuteState(row,false);
    await sendCheck('解除免打扰',true);
    row=await noticeRow('消息提示音');await row.click();await page.locator('#overlay .setting-row').filter({hasText:'静音'}).click();
    await sendCheck('静音仍收到记录',false);
@@ -59,7 +64,7 @@ test('group notification settings control actual message feedback and persist th
    const dnd=page.locator('#actionGroupDnd');await dnd.evaluate(button=>{for(let el=button.parentElement;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;});
    await dnd.click();
    assert.equal(await page.evaluate(id=>window.MaoGroupNotificationPrefs.read(id).muted,GID),true);
-   await openChat();row=await noticeRow('消息免打扰');assert.match(await row.innerText(),/\[ ON \]/);
+   await openChat();row=await noticeRow('消息免打扰');await assertMuteState(row,true);
    row=await noticeRow('消息提示音');assert.match(await row.innerText(),/静音/);
    await context.close();
   }finally{await browser.close();}

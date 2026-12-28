@@ -91,7 +91,7 @@ try {
                 !el.closest('[inert]')
               );
             }, to);
-            const metrics = await p.evaluate(async () => {
+            const metrics = await p.evaluate(async trace => {
               const start = Number(sessionStorage.navStart) || performance.timeOrigin;
               const ready = Date.now() - start;
               const atHit = window.homeTimeline
@@ -108,6 +108,15 @@ try {
               const paint = performance.getEntriesByName('first-contentful-paint')[0];
               return {
                 ready,
+                ...(trace ? {
+                  resources: resources.filter(e=>e.name.startsWith(location.origin+'/')).map(e=>[
+                    new URL(e.name).pathname,Math.round(e.startTime),Math.round(e.responseEnd),
+                    e.transferSize,e.decodedBodySize,
+                  ]),
+                  doc: performance.getEntriesByType('navigation').map(e=>[
+                    e.responseStart,e.responseEnd,e.transferSize,e.domInteractive,e.domContentLoadedEventEnd,
+                  ]),
+                } : {}),
                 atHit,
                 firstFrame,
                 timeline: window.homeTimeline,
@@ -125,7 +134,7 @@ try {
                 heap: performance.memory?.usedJSHeapSize,
                 duplicates: resources.length - new Set(resources.map((e) => e.name)).size,
               };
-            });
+            }, process.env.RESOURCES === '1');
             console.log(JSON.stringify({ root, width, round, name, ...metrics }));
           }
           await step('cold', null, chat);

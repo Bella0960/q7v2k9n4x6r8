@@ -165,8 +165,8 @@ try {
 
   // 1) 旧 r21 独立设置键兼容展示，切换后写入正式 phone_groups.group.settings 并镜像旧键。
   await openMechanism();
-  assert.match(await page.locator('#r4GroupPlaySheet').innerText(), /旁观模式[\s\S]*\[ ON \]/, '旧键旁观模式回退显示 ON');
-  assert.match(await page.locator('#r4GroupPlaySheet').innerText(), /允许角色私聊[\s\S]*\[ OFF \]/, '旧键私聊关闭回退显示 OFF');
+  assert.equal(await page.locator('#r4GroupPlaySheet .setting-row').filter({ hasText: '旁观模式' }).locator('.value').innerText(), '[ 开 ]', '旧键回退：旁观模式显示开');
+  assert.equal(await page.locator('#r4GroupPlaySheet .setting-row').filter({ hasText: '允许角色私聊' }).locator('.value').innerText(), '[ 关 ]', '旧键回退：允许角色私聊显示关');
   assert.match(await page.locator('#r4GroupPlaySheet').innerText(), /最多自动接话次数[\s\S]*\[ 3 轮 \]/, '旧 maxAutoTurns 回退显示 3 轮');
   assert.match(await page.locator('#r4GroupPlaySheet').innerText(), /秘密身份/, '群机制包含秘密身份');
   assert.match(await page.locator('#r4GroupPlaySheet').innerText(), /共享群聊历史/, '群机制包含共享群聊历史');
@@ -316,8 +316,8 @@ try {
   await openGroupSettings();
   await page.evaluate(() => window.v21R4GroupMemory());
   await page.locator('#r4GroupMemorySheet').waitFor();
-  assert.match(await page.locator('#r4GroupMemorySheet').innerText(), /共享群聊历史[\s\S]*\[ ON \]/);
-  assert.match(await page.locator('#r4GroupMemorySheet').innerText(), /同步成员的单聊记忆[\s\S]*\[ ON \]/);
+  assert.equal(await page.locator('#r4GroupMemorySheet [data-r4-memory-toggle="sharedHistory"]').filter({ hasText: '共享群聊历史' }).locator('.value').innerText(), '[ 开 ]');
+  assert.equal(await page.locator('#r4GroupMemorySheet [data-r4-memory-toggle="memorySharing"]').filter({ hasText: '同步成员的单聊记忆' }).locator('.value').innerText(), '[ 开 ]');
   await page.locator('[data-r4-memory-toggle="sharedHistory"]').click();
   await page.waitForTimeout(150);
   group = await readGroup();

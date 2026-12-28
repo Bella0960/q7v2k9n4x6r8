@@ -36,6 +36,19 @@
     clients.forEach(function (name) {
       var script = document.createElement('script');
       script.src = new URL(name + '.js' + new URL(base).search,base).href;
+      // A successful exact static copy already exists on R21. Re-evaluating it
+      // replaces SoundSystem (and its live AudioContext); retain the retry
+      // when the static copy was missing, from another version, or failed.
+      if (isR21 && name === 'sound-system' &&
+          Array.prototype.some.call(document.scripts,function(el){return el.src===script.src;})) {
+        if (window.SoundSystem && typeof window.SoundSystem.play === 'function' &&
+            typeof window.SoundSystem.getCtx === 'function') return;
+        // WebKit can retain the failed classic-script entry for this document.
+        // Try once using a distinct request key with the SAME pinned release.
+        var retry = new URL(script.src);
+        retry.searchParams.set('mao_retry','1');
+        script.src = retry.href;
+      }
       script.async = false;
       if (isR21 && name === 'wallpaper-store') {
         window.__maoWallpaperReady = new Promise(function (resolve) {
@@ -437,6 +450,10 @@
       location.href = '../../index.html';
     });
   }
+
+  // The list's return button can already be painted while deferred modules
+  // still hold DOMContentLoaded. This navigation needs no mounted controls.
+  if(isR34)installDesktopReturn();
 
   function gapOverlay(title, message, actionsHTML) {
     if (typeof window.showOverlay !== 'function') {
@@ -2968,7 +2985,7 @@
 
   function install() {
     installKeyboardAdapter();
-    installDesktopReturn();
+    if(!isR34)installDesktopReturn();
     if (isR34) installR34();
     if (isR21) installR21();
   }

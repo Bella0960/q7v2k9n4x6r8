@@ -18,7 +18,9 @@ function startSlowMock(queue, { delay = 12, size = 2 } = {}) {
     req.on('data', c => { raw += c; });
     req.on('end', async () => {
       let body = {}; try { body = JSON.parse(raw || '{}'); } catch (_) {}
-      hits.push({ url: req.url, model: body.model, stream: body.stream });
+      const hit = { url: req.url, model: body.model, stream: body.stream };
+      hits.push(hit);
+      const requestAt = performance.now();
       const content = String(queue.shift() ?? '收到。');
       res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       const parts = content.match(new RegExp('[\\s\\S]{1,' + size + '}', 'g')) || [];
@@ -29,7 +31,10 @@ function startSlowMock(queue, { delay = 12, size = 2 } = {}) {
         res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: part } }] }) + '\n\n');
         await new Promise(r => setTimeout(r, delay));
       }
-      if (!closed) res.end('data: [DONE]\n\n');
+      if (!closed) {
+        res.end('data: [DONE]\n\n');
+        hit.mockStreamMs = Math.round(performance.now() - requestAt);
+      }
     });
   });
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => {
@@ -49,6 +54,7 @@ history.push({ mid: 'h_last', role: 'assistant', type: 'text', text: '最后一�
 try {
   await withChatExt({
     apiBaseUrl: mock.url,
+    distRoot: process.env.DIST || 'dist',
     extraSeed: { chat_history_A: JSON.stringify(history) },
     defaultTextSnow: false,
     timeout: 12000
@@ -84,8 +90,10 @@ try {
       };
       const origUpdate = window.updateStreamingBubble;
       window.updateStreamingBubble = function () {
+        const t = performance.now();
         window.__perf.streamingUpdates++;
-        return origUpdate.apply(this, arguments);
+        try { return origUpdate.apply(this, arguments); }
+        finally { window.__perf.localUpdateMs = (window.__perf.localUpdateMs || 0) + performance.now() - t; }
       };
       try {
         new PerformanceObserver(list => {
@@ -136,7 +144,8 @@ try {
       clickToBubble: Math.round(window.__sendTiming.userBubbleAt - window.__sendTiming.clickedAt),
       oldNodesKept: (() => { const nodes = document.querySelectorAll('#chatStream .msg'); return window.__oldNodes.every(node => node.isConnected && [...nodes].find(current => current.dataset.archiveMessage === node.dataset.archiveMessage) === node); })()
     }));
-    console.log('PERF', JSON.stringify(perf));
+    assert.ok(Number.isFinite(mock.hits[0].mockStreamMs));
+    console.log('PERF', JSON.stringify({...perf, mockStreamMs: mock.hits[0].mockStreamMs, duringFrame: during.frame}));
     assert.equal(perf.fullRenders, 0, '承接发出与正式回复时不重建历史节点');
     assert.equal(perf.appendRenders, 2, '只追加用户消息和正式回复，忙碌状态独立更新');
     assert.equal(perf.olderRenders, 1, 'one deliberate upward scroll prepends one page without rebuilding');
