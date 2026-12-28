@@ -984,9 +984,19 @@
           localStorage.setItem('chat_call_mode_' + rid, String(value));
         } else if (key === 'soundMode') {
           localStorage.setItem('chat_sound_mode_' + rid, String(value));
-        } else if (key === 'walletRead' && window.PhoneContext &&
-                   typeof window.PhoneContext.setWalletContextPermission === 'function') {
-          window.PhoneContext.setWalletContextPermission(rid, !!value);
+        } else if (key === 'walletRead') {
+          // PhoneContext is on the lazy send path; never silently drop
+          // a permission write because it has not loaded yet.
+          var applyWalletRead = function () {
+            if (window.PhoneContext &&
+                typeof window.PhoneContext.setWalletContextPermission === 'function') {
+              window.PhoneContext.setWalletContextPermission(rid, !!value);
+            }
+          };
+          if (window.PhoneContext) applyWalletRead();
+          else if (typeof window.__maoEnsureSendPath === 'function') {
+            window.__maoEnsureSendPath().then(applyWalletRead).catch(function () {});
+          }
         }
       } catch (_) {}
     }

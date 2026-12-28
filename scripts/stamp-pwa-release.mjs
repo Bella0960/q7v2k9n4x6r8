@@ -126,6 +126,28 @@ export function stampPwaRelease(outputDir) {
     'shared/js/message-card-style.js', 'shared/js/beauty-css-live.js',
     'shared/js/chat-v21-beauty.js', 'shared/js/font-loader.js',
     'shared/js/appearance-runtime.js', 'shared/css/color-mode.css',
+    // Core-trio split: send/generation pipeline namespaces load lazily
+    // from bridge-derived ?mao_rev-only URLs (never in built HTML);
+    // precache those exact URLs so first send never re-downloads them.
+    'shared/js/phone/storage/media-repository.js',
+    'shared/js/phone/chat-role-avatar-request.js',
+    'shared/js/phone/r21-photo-turn.js',
+    'shared/js/phone/couple-ai-invitation.js',
+    'shared/js/phone/role-sticker-library.js',
+    'shared/js/phone/ai-response-parser.js',
+    'shared/js/phone/phone_api.js',
+    'shared/js/phone/worldbook-trigger-policy.js',
+    'shared/js/phone/phone_context.js',
+    'shared/js/phone/chat-context-policy.js',
+    'shared/js/phone/rp-default-protocol.js',
+    'shared/js/phone/role-worldbook-bindings.js',
+    'shared/js/phone/role-public-timeline.js',
+    'shared/js/phone/chat-role-context.js',
+    'shared/js/phone/memory_recall.js',
+    'shared/js/phone/group-chat-policy.js',
+    'shared/js/group-governance.js',
+    'shared/js/phone/phone_stream.js',
+    'shared/js/phone/chat-service.js',
   ]) {
     if (fs.existsSync(path.join(outputDir, client))) {
       coreAssets.add('./' + client + '?mao_rev=' + release);

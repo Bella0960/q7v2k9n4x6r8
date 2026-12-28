@@ -62,6 +62,62 @@
       document.head.appendChild(script);
     });
   }
+
+  // Core-trio split: the send/generation pipeline namespaces (~408KB)
+  // are not in the built r21 document (scripts/mobile-entry-assets.mjs
+  // removes their tags; source documents keep them synchronous, in
+  // which case every entry below is already present and this is a
+  // no-op). Load them in original document order (async=false) at
+  // idle after first paint, on first interaction, or when the chat
+  // runtime's send gate calls __maoEnsureSendPath, whichever is first.
+  // A failed load rejects so generation surfaces its existing explicit
+  // failure/retry instead of running with missing namespaces; the next
+  // ensure call retries from the first missing script.
+  var SEND_PATH_SCRIPTS = [
+    'phone/storage/media-repository.js', 'phone/chat-role-avatar-request.js',
+    'phone/r21-photo-turn.js', 'phone/couple-ai-invitation.js',
+    'phone/role-sticker-library.js', 'phone/ai-response-parser.js',
+    'phone/phone_api.js', 'phone/worldbook-trigger-policy.js',
+    'phone/phone_context.js', 'phone/chat-context-policy.js',
+    'phone/rp-default-protocol.js', 'phone/role-worldbook-bindings.js',
+    'phone/role-public-timeline.js', 'phone/chat-role-context.js',
+    'phone/memory_recall.js', 'phone/group-chat-policy.js',
+    'group-governance.js', 'phone/phone_stream.js', 'phone/chat-service.js'
+  ];
+  var sendPathPromise = null;
+  function sendPathPresent(name) {
+    var file = name.split('/').pop();
+    return Array.prototype.some.call(document.scripts, function (el) {
+      return el.src && el.src.split('?')[0].endsWith('/' + file);
+    });
+  }
+  function loadSendPath() {
+    if (sendPathPromise) return sendPathPromise;
+    if (!base) return Promise.resolve();
+    var missing = SEND_PATH_SCRIPTS.filter(function (name) { return !sendPathPresent(name); });
+    if (!missing.length) { sendPathPromise = Promise.resolve(); return sendPathPromise; }
+    sendPathPromise = Promise.all(missing.map(function (name) {
+      return new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        script.src = new URL(name + new URL(base).search, base).href;
+        script.async = false;
+        script.onload = function () { resolve(); };
+        script.onerror = function () { script.remove(); reject(new Error('SEND_PATH_UNAVAILABLE')); };
+        document.head.appendChild(script);
+      });
+    })).catch(function (error) { sendPathPromise = null; throw error; });
+    return sendPathPromise;
+  }
+  if (isR21) {
+    window.__maoEnsureSendPath = loadSendPath;
+    var kickSendPath = function () { loadSendPath().catch(function () {}); };
+    if (window.requestIdleCallback) window.requestIdleCallback(kickSendPath, { timeout: 2000 });
+    else window.setTimeout(kickSendPath, 1200);
+    ['pointerdown', 'keydown', 'focusin'].forEach(function (type) {
+      document.addEventListener(type, kickSendPath, { once: true, capture: true, passive: true });
+    });
+  }
+
   function readJSON(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -3196,7 +3252,62 @@
       try { syncArchiveGroups(runtime.listContactGroups(), null, null, null); } catch (_) {}
     }
 
-    installDirectoryBridges();
+    // Core-trio split: directory bridges (contacts/moments/me/search
+    // data assembly) are not needed for the single-chat first frame.
+    // Install at idle, or synchronously on the first directory
+    // navigation / sync call, whichever comes first; the stubs below
+    // preserve every entry point other modules already call.
+    var directoryInstalled = false;
+    function ensureDirectoryBridges() {
+      if (directoryInstalled) return;
+      directoryInstalled = true;
+      installDirectoryBridges();
+    }
+    var directoryPage = params.get('page');
+    if (directoryPage && directoryPage !== 'chat' && directoryPage !== 'chatSettings') {
+      ensureDirectoryBridges();
+    } else {
+      var routeBeforeDirectory = window.renderRoute;
+      if (typeof routeBeforeDirectory === 'function') {
+        var directoryRouteStub = function (page) {
+          if (!directoryInstalled &&
+              ['contacts', 'moments', 'me', 'search', 'contactGroups'].includes(page)) {
+            ensureDirectoryBridges();
+            if (window.renderRoute !== directoryRouteStub) {
+              return window.renderRoute.apply(this, arguments);
+            }
+          }
+          return routeBeforeDirectory.apply(this, arguments);
+        };
+        window.renderRoute = directoryRouteStub;
+      }
+      var v21OpenConversationStub = function () {
+        ensureDirectoryBridges();
+        if (window.v21OpenConversation !== v21OpenConversationStub) return window.v21OpenConversation.apply(this, arguments);
+        return undefined;
+      };
+      window.v21OpenConversation = v21OpenConversationStub;
+      var __MAO_V21_SYNC_DIRECTORY__Stub = function () {
+        ensureDirectoryBridges();
+        if (window.__MAO_V21_SYNC_DIRECTORY__ !== __MAO_V21_SYNC_DIRECTORY__Stub) return window.__MAO_V21_SYNC_DIRECTORY__.apply(this, arguments);
+        return undefined;
+      };
+      window.__MAO_V21_SYNC_DIRECTORY__ = __MAO_V21_SYNC_DIRECTORY__Stub;
+      var __MAO_V21_SYNC_ME__Stub = function () {
+        ensureDirectoryBridges();
+        if (window.__MAO_V21_SYNC_ME__ !== __MAO_V21_SYNC_ME__Stub) return window.__MAO_V21_SYNC_ME__.apply(this, arguments);
+        return undefined;
+      };
+      window.__MAO_V21_SYNC_ME__ = __MAO_V21_SYNC_ME__Stub;
+      var __MAO_V21_SYNC_MOMENTS__Stub = function () {
+        ensureDirectoryBridges();
+        if (window.__MAO_V21_SYNC_MOMENTS__ !== __MAO_V21_SYNC_MOMENTS__Stub) return window.__MAO_V21_SYNC_MOMENTS__.apply(this, arguments);
+        return undefined;
+      };
+      window.__MAO_V21_SYNC_MOMENTS__ = __MAO_V21_SYNC_MOMENTS__Stub;
+      if (window.requestIdleCallback) window.requestIdleCallback(ensureDirectoryBridges, { timeout: 2500 });
+      else window.setTimeout(ensureDirectoryBridges, 1500);
+    }
 
     function decorateGroupSenders(from) {
       if (!runtime || !runtime.current || runtime.current()?.type !== 'group') return;

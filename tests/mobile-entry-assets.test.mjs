@@ -79,29 +79,45 @@ test('charset stays within first 1024 bytes and sound-system never defers',()=>{
   // The reviewed defer set is exact (no silent rollback, no unreviewed
   // additions). defer is injected at build time by
   // scripts/mobile-entry-assets.mjs; source r21.html carries none.
-  // 34 build-injected (10 leaf features + 24 send-path policy/context
-  // namespaces from the core-split audit) + 5 already deferred in source
+  // 15 build-injected (10 leaf features + 5 first-frame/install
+  // namespaces; the other 19 send-path namespaces moved to the lazy
+  // loader below) + 5 already deferred in source
   // r21.html (chat-ui-grayscale, chat-interface-skin,
   // theme-studio-runtime, theme-studio-live, phone_api_monitor).
   // Parse-time/first-frame scripts must stay synchronous: phone_storage
   // (top-level capture), role-avatar-library, mask,
   // archive-v19-text-snow, couple-ai-card, role_family_cards,
   // live-photo, takeout-request, chat-bubble-optin, chat-layout-details.
-  assert.deepEqual([...deferred].sort(),['ai-response-parser.js',
-    'builtin-role-speech.js','chat-context-policy.js',
+  assert.deepEqual([...deferred].sort(),['builtin-role-speech.js',
     'chat-fanwai-r21.js','chat-fanwai.js','chat-group-notification-prefs.js',
     'chat-heart-policy.js','chat-history-atomic.js','chat-interface-skin.js',
-    'chat-message-policy.js','chat-poke-r21.js','chat-role-avatar-request.js',
-    'chat-role-context.js','chat-service.js','chat-time-settings.js',
-    'chat-tts.js','chat-ui-grayscale.js','couple-ai-invitation.js',
-    'group-chat-policy.js','group-governance.js','image-generation.js',
-    'local-role-speech.js','media-repository.js','memory_recall.js',
-    'moments-chat-action.js','phone_api.js','phone_api_monitor.js',
-    'phone_context.js','phone_stream.js','r21-photo-turn.js',
-    'role-life-sync.js','role-public-timeline.js','role-sticker-library.js',
-    'role-worldbook-bindings.js','rp-default-protocol.js',
-    'theme-studio-live.js','theme-studio-runtime.js','wallet-ledger.js',
-    'worldbook-trigger-policy.js'].sort());
+    'chat-message-policy.js','chat-poke-r21.js','chat-time-settings.js',
+    'chat-tts.js','chat-ui-grayscale.js','image-generation.js',
+    'local-role-speech.js','moments-chat-action.js','phone_api_monitor.js',
+    'role-life-sync.js','theme-studio-live.js','theme-studio-runtime.js',
+    'wallet-ledger.js'].sort());
+  // Core-trio split: the 19 send/generation pipeline namespaces are
+  // absent from the built document (bridge loads them lazily at idle /
+  // first interaction / send gate). Every entry must exist in the
+  // bridge loader list and in the SW core precache at the exact
+  // ?mao_rev-only URL the loader requests.
+  const lazy=['media-repository.js','chat-role-avatar-request.js',
+    'r21-photo-turn.js','couple-ai-invitation.js','role-sticker-library.js',
+    'ai-response-parser.js','phone_api.js','worldbook-trigger-policy.js',
+    'phone_context.js','chat-context-policy.js','rp-default-protocol.js',
+    'role-worldbook-bindings.js','role-public-timeline.js',
+    'chat-role-context.js','memory_recall.js','group-chat-policy.js',
+    'group-governance.js','phone_stream.js','chat-service.js'];
+  const bridge=fs.readFileSync('shared/js/chat-v21-bridge.js','utf8');
+  const release=JSON.parse(read('pwa-release.json')).release;
+  const core=read('sw.js').match(/const BUILD_CORE_ASSETS = (\[.*?\]);/)?.[1]||'';
+  for(const file of lazy){
+    assert.ok(!tags.some(a=>base(a)===file),file+' must not ship in r21 document');
+    assert.ok(bridge.includes("'"+file+"'")||bridge.includes('/'+file+"'"),
+      file+' in bridge send-path loader');
+    assert.ok(core.includes(file+'?mao_rev='+release),
+      file+' core precache exact loader URL');
+  }
   for(const sync of ['phone_storage.js','role-avatar-library.js','mask.js',
     'archive-v19-text-snow.js','couple-ai-card.js','role_family_cards.js',
     'live-photo.js','takeout-request.js','chat-bubble-optin.js',
