@@ -497,7 +497,15 @@
     dialog.addEventListener('click', onClick);
     root.addEventListener('group-settings:tiles', render);
     root.addEventListener('storage', function (event) {
-      if (event.key === 'phone_groups' || event.key === 'chat_pin_' + gid) render();
+      // Physical keys carry the account-scope prefix (twice for ordinary
+      // accounts until the rescue migration lands); decode through the
+      // shared policy helper so cross-tab group/pin changes refresh now
+      // instead of waiting for pageshow. Fall back to the raw key only if
+      // an older cached policy script has no decoder yet.
+      var policy = root.ChatMessagePolicy;
+      var key = policy && policy.decodeScopedStorageKey
+        ? policy.decodeScopedStorageKey(event && event.key) : event && event.key;
+      if (key === 'phone_groups' || key === 'chat_pin_' + gid) render();
     });
     render();
     // Open only the existing permission-checked notice viewer for a live member.

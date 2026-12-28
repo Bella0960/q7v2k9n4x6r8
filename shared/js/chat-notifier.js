@@ -1328,7 +1328,13 @@
             if (document.visibilityState === 'visible') checkProactiveContacts();
         });
         global.addEventListener('storage', function (event) {
-            if (event && event.key && event.key.indexOf('chat_proactive_contact_') === 0 &&
+            // Physical keys carry the account-scope prefix (twice for
+            // ordinary accounts until the rescue migration lands); decode
+            // through the same helper as the unread path so enabling
+            // proactive contact in another tab takes effect immediately
+            // instead of waiting for the 5-minute scheduler interval.
+            var key = scopedNotifierNativeKey(event && event.key);
+            if (key.indexOf('chat_proactive_contact_') === 0 &&
                 event.newValue === 'true') checkProactiveContacts();
         });
     }
@@ -1412,10 +1418,13 @@
         global.addEventListener('storage', function (e) {
             var key = scopedNotifierNativeKey(e && e.key);
             if (key && isUnreadDirtyKey(key)) queueNotifierTick([key]);
-            // Keep previous business eligibility exactly as it was. Only the
-            // unread presentation recognizes the account-scoped event keys.
-            if (e && e.key && (e.key.indexOf('chat_history_') === 0 ||
-                e.key.indexOf('chat_followup_enabled_') === 0 || e.key === 'phone_groups')) checkFollowUpTasks();
+            // Business eligibility inside checkFollowUpTasks is unchanged;
+            // only the event-key decoding recognizes the account-scoped
+            // physical keys (single or double prefix, never another
+            // account's namespace) so cross-tab history/settings changes
+            // re-evaluate follow-ups immediately.
+            if (key && (key.indexOf('chat_history_') === 0 ||
+                key.indexOf('chat_followup_enabled_') === 0 || key === 'phone_groups')) checkFollowUpTasks();
         });
         global.addEventListener('mao:local-notifier-dirty', function (event) {
             var scope = global.__MAO_ACCOUNT_SCOPE__, detail = event && event.detail;

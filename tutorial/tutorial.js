@@ -20,6 +20,12 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-28', pr: 669, taskId: 'MAO-CORE-R10',
+      guideIds: ['chat-list-actions'],
+      title: '聊天 · 跨标签同步与打开更快', status: 'qa-pending',
+      highlights: ['在另一个标签页里改了置顶、群聊设置或主动联系开关，这个标签页的聊天列表会及时刷新，不用等几分钟。', '打开单聊更快可读，预览和积雪出现时机与原来一致。']
+    },
+    {
       date: '2026-12-28', pr: 666, taskId: 'MAO-CORE-TRIO-PERF',
       guideIds: ['chat-list-actions'],
       title: '聊天 · 打开更快', status: 'qa-pending',
