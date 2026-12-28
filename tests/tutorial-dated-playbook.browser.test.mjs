@@ -17,7 +17,8 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       const log=page.locator('#view-log');
       await page.locator('#menuList button[data-target="log"]').click();
       await log.waitFor({state:'visible'});
-      const allTitles=await log.locator('.acc-title').allTextContents();
+      const [latest,...allTitles]=await log.locator('.acc-title').allTextContents();
+      assert.equal(latest,'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
       assert.ok(allTitles.slice(0,3).every(v=>v.startsWith('2026-12-26 20:05')));
       assert.deepEqual(allTitles.slice(0,3).map(v=>v.slice(19)).sort(),["聊天 · 角色独白、回复分段与拍一拍","气泡 · 全部恢复还是只还原一个角色","聊天与角色页面 · 输入、返回和档案"].sort());
       const titles=allTitles.slice(3);

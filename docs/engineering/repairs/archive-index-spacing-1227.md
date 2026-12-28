@@ -1,0 +1,5 @@
+# Archive index label spacing (owner report, Dec 27)
+- The desktop memory entry opens memory-space/memory-original-plus-v5.html. Its absolutely positioned INDEX trigger used a bottom inset of 8px plus 12px vertical padding, putting the letters on the role names' baseline while leaving 20px to the divider.
+- Adjust only the trigger's bottom inset and block padding in the existing page-specific stylesheet. The extended hit region goes downward rather than taking taps from the role row. This leaves the original typeface, right inset, role positions, divider, scroll and INDEX handler in place.
+- Regression: tests/memory-index-spacing.browser.test.mjs opens the built desktop app, switches between five synthetic roles, opens/closes INDEX, and checks label separation, unchanged avatar/divider positions and the 16px downward move in Chromium and WebKit. Covers 360/390/411/430/600/768px with default and larger serif text.
+- No data/key or real-device changes, no migration; reverting the stylesheet restores the prior spacing. QA deployment and physical iOS/Android verification are separate.

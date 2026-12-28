@@ -561,14 +561,30 @@
     return !!(message && (message.isError || message.role === 'system_error'));
   }
 
-  function isChatHistoryStorageKey(key, contactId) {
-    if (typeof key !== 'string') return false;
+  // Decode a physical storage-event key to its logical key, or '' when the
+  // key is not this account's. Ordinary accounts currently receive the
+  // scope prefix twice (worker double injection, rescue migration pending
+  // approval), so accept one or more repetitions of this account's own
+  // prefix: cross-tab sync then works before and after the rescue. Another
+  // account's namespace and (for scoped users) the raw logical key never
+  // decode; unscoped/super-admin pages keep the raw key as before.
+  function decodeScopedStorageKey(key) {
+    if (typeof key !== 'string') return '';
     var scope = global.__MAO_ACCOUNT_SCOPE__;
-    if (scope && !scope.ready) return false;
-    var prefix = scope && scope.role !== 'super_admin'
-      ? '__mao_account_v1__' + encodeURIComponent(scope.accountId) + '__' : '';
-    var logical = prefix + 'chat_history_';
-    return contactId == null ? key.startsWith(logical) : key === logical + contactId;
+    if (scope && !scope.ready) return '';
+    var namespace = '__mao_account_v1__';
+    if (scope && scope.role !== 'super_admin') {
+      var prefix = namespace + encodeURIComponent(scope.accountId) + '__';
+      if (!key.startsWith(prefix)) return '';
+      while (key.startsWith(prefix)) key = key.slice(prefix.length);
+    }
+    return key.startsWith(namespace) ? '' : key;
+  }
+
+  function isChatHistoryStorageKey(key, contactId) {
+    var logical = decodeScopedStorageKey(key);
+    return contactId == null ? logical.startsWith('chat_history_')
+      : logical === 'chat_history_' + contactId;
   }
 
   function recallNotice(message) {
@@ -630,6 +646,7 @@
     isOnlineSearchIndexVisible: isOnlineSearchIndexVisible,
     isErrorMessage: isErrorMessage,
     isChatHistoryStorageKey: isChatHistoryStorageKey,
+    decodeScopedStorageKey: decodeScopedStorageKey,
     recallMessage: recallMessage,
     recallNotice: recallNotice,
     getMessageText: getMessageText,

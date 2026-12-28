@@ -15,10 +15,19 @@
   // Format: {version:'1.0.0', date:'YYYY-MM-DD', approved:true,
   //          status:'published', title:'...', highlights:['...']}.
   var OFFICIAL_RELEASE_NOTES = [];
+  var PUBLISHED_BETA_NOTES = [
+    {date: '2026-12-29 04:15', title: '内测更新 · 聊天回复与翻译', text: '回复失败时，可以点原消息旁的感叹号重试。停止生成后，不会再冒出迟到的回复。中文消息不会自动翻译，想看英文时可以手动翻译。'}
+  ];
 
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {
+      date: '2026-12-29', pr: 674, taskId: 'MAO-INDEX-CONTACT-1229',
+      guideIds: ['memory', 'chat-settings'],
+      title: '记忆空间与角色消息', status: 'qa-pending',
+      highlights: ['记忆空间里的 INDEX 往下挪了一点，和角色名字之间留出了空隙。', '开启云端角色消息预览后，在同一账号的另一个标签页修改角色资料，预览也会跟着更新。', '在另一个标签页开启主动联系或追问后，当前页会及时检查是否可以发送。静默时段和发送间隔仍然有效。']
+    },
     {
       date: '2026-12-29', pr: 673, taskId: 'MAO-QA-MUSE-BUGS-1229-DATE-SYNC',
       guideIds: ['chat-history-recovery', 'desktop', 'chat-settings'],
@@ -830,12 +839,17 @@
         release.status === 'published' && release.version &&
         release.date && Array.isArray(release.highlights);
     });
+    var beta = PUBLISHED_BETA_NOTES.map(function (item) {
+      return '<article class="release-entry"><div class="release-status">' +
+        escapeHtml(item.date) + '（北京时间）</div><h3>' + escapeHtml(item.title) +
+        '</h3><ul><li>' + escapeHtml(item.text) + '</li></ul></article>';
+    }).join('');
     var newest = published[0];
     $('updatesDate').textContent = newest
       ? ('VERSION ' + newest.version + ' / ' + newest.date)
-      : 'PUBLIC RELEASE NOTES';
+      : (beta ? '内测更新' : 'PUBLIC RELEASE NOTES');
     if (!newest) {
-      $('updateList').innerHTML =
+      $('updateList').innerHTML = beta ||
         '<div class="release-empty">' +
           '<div class="release-status">NO PUBLIC RELEASE YET · 尚未发布</div>' +
           '<h3>有新的功能更新或问题修复时，会在这里说明。</h3>' +
@@ -844,7 +858,7 @@
         '</div>';
       return;
     }
-    $('updateList').innerHTML = published.map(function (release) {
+    $('updateList').innerHTML = beta + published.map(function (release) {
       return '<article class="release-entry">' +
         '<div class="release-status">PUBLIC RELEASE / ' + escapeHtml(release.version) +
           ' · ' + escapeHtml(release.date) + '</div>' +

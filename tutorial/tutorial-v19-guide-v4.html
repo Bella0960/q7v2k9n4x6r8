@@ -260,6 +260,7 @@ const guideAssignments = {
     "beta-role-docx"
   ],
   "chat": [
+    "beta-chat-retry-1229",
     "beta-chat-reply-timing-1227",
     "beta-chat-thought-rhythm-1226",
     "beta-chat-role-initiatives-1226",
@@ -355,6 +356,7 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
+  "beta-chat-retry-1229": "2026-12-29 04:15",
   "beta-chat-thought-rhythm-1226": "2026-12-26 20:05",
   "beta-bubble-all-restore-1226": "2026-12-26 20:05",
   "beta-chat-view-controls-1226": "2026-12-26 20:05",
@@ -419,6 +421,7 @@ const verifiedReleaseTimes = {
 };
 // Public summaries describe what a reader can actually see; topic IDs still link to the original guide.
 const plainLogNotes = {
+  'beta-chat-retry-1229': ['内测更新 · 聊天回复与翻译','回复失败时，可以点原消息旁的感叹号重试。停止生成后，不会再冒出迟到的回复。中文消息不会自动翻译，想看英文时可以手动翻译。'],
   'beta-reader-folio-clearance-1226': ['阅读 · 纸质页脚修正','纸质阅读的页脚不再盖住正文。原有纸纹、字体和阅读设置都保留；这条更新只涉及页脚。'],
   'beta-chat-favorites-visible-1223': ['聊天 · 打开收藏更顺畅','进入聊天时不用等收藏列表一起加载；点「收藏」才打开列表。已有收藏和取消收藏的方式不变。'],
   'beta-chat-cover-on-demand': ['聊天 · 打开页面时加载相应背景','进入单聊时先显示当前聊天背景；点开朋友圈、赴约或群设置时再显示对应封面，不改已选好的图片。'],
@@ -436,7 +439,8 @@ function publicLogKind(title) {
 }
 const logSection = sections.find(s=>s[0]==='log');
 logSection[4] = '记录近期功能更新、问题修复与体验优化。具体玩法请查看对应分类。';
-const historicalEntries = logSection[5].slice();
+const publishedBetaNotes = [['内测更新 · 聊天回复与翻译','进入单聊，输入框旁显示 STOP 时，点它就能停止这次回复。若原消息旁出现感叹号，按提示处理后点感叹号重试，不用重发原文。\n自动翻译：打开单聊，查看收到的外语消息下方的中文译文。中文消息不会自动翻译。\n手动翻译：长按文字消息，点「翻译」。中文可译成英文，外语可译成中文。已有译文时，再点可收起或展开。','beta-chat-retry-1229']];
+const historicalEntries = publishedBetaNotes.concat(logSection[5]);
 const guideTargets = new Map();
 for (const [group, ids] of Object.entries(guideAssignments)) {
   const target = sections.find(s=>s[0]===group);
