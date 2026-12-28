@@ -104,17 +104,7 @@ export function stampPwaRelease(outputDir) {
   if (shellMatch) {
     // Match each single-quoted entry inside APP_SHELL; keep surrounding quotes
     // outside the capture group so the replacement string preserves them.
-    // Keep BUILD_CORE_ASSETS limited to root/account HTML. Built R34 helpers
-    // are public app-shell scripts alongside their existing full-depth sibling.
-    const r34 = ['chat-v21-bridge.r34.js','chat-v21-p0.r34.js'];
-    const builtR34 = r34.filter(name=>fs.existsSync(path.join(outputDir,'shared/js',name)));
-    if (builtR34.length && builtR34.length !== r34.length) throw Error('Incomplete R34 list helpers');
-    const anchor = /(['"])\.\/shared\/js\/chat-v21-bridge\.js\1/;
-    if (builtR34.length && !anchor.test(shellMatch[1])) throw Error('R34 app-shell anchor changed');
-    const rawShell = builtR34.length
-      ? shellMatch[1].replace(anchor,(match,q)=>[match,...builtR34.map(name=>q+'./shared/js/'+name+q)].join(',\n  '))
-      : shellMatch[1];
-    const stampedShell = rawShell.replace(
+    const stampedShell = shellMatch[1].replace(
       /(['"])([^'"\n]+)\1/g,
       (match, quote, bare) => {
         const parts = bare.match(/^([^?#]+)(\?[^#]*)?(#.*)?$/);

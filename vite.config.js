@@ -1,6 +1,5 @@
 // build-trigger: 2026-10-27 (v2)
 import { defineConfig } from 'vite';
-import { r34ListAssets } from './scripts/r34-list-assets.mjs';
 import { resolve } from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -89,7 +88,7 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 
 export default defineConfig({
   base: './',
-  plugins: [previewReleaseContract(), r34ListAssets(__dirname), {
+  plugins: [previewReleaseContract(), {
     name: 'mao-chat-beauty-static-reference',
     configureServer(server) {
       server.middlewares.use((req,res,next)=>{
