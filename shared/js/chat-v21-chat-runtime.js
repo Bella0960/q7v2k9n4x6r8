@@ -1219,6 +1219,21 @@
     }
     if(!remainingVisibleMedia.size)return;
     var part=range&&stream?visibleMediaViews(stream,views,range):(range?views.slice(range.start,range.end):views);
+    if(range && stream && part.length){
+      // A forwarded image may also occur just outside overscan. Reuse the
+      // same scoped conversion for its loaded rows, without asking IndexedDB
+      // for any additional asset. Keep unrelated offscreen media lazy.
+      var ids=new Set();
+      part.forEach(function(view){
+        if(view.type==='image' && view.photoAssetId && !view.photo)ids.add(view.photoAssetId);
+      });
+      if(ids.size){
+        var selected=new Set(part);
+        remainingVisibleMedia.forEach(function(view){
+          if(view.type==='image' && ids.has(view.photoAssetId) && !selected.has(view))part.push(view);
+        });
+      }
+    }
     resolveChatMedia(views,part);
   }
   NS.hydrateLoadedChatMedia=function(){hydrateChatMediaWindow(true);};
