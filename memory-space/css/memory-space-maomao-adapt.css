@@ -65,3 +65,12 @@ html.mao-memory-keyboard-open #maoStudio .studio-body {
     transition: none !important;
   }
 }
+
+/* Place INDEX in the existing bottom inset, below the role labels. */
+#phoneTheme .avatar-strip > .mao-index-trigger {
+  bottom: 0;
+  padding-block: 4px;
+}
+#phoneTheme .avatar-strip > .mao-index-trigger::after {
+  inset: 0 0 -8px;
+}
