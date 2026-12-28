@@ -176,8 +176,15 @@
   if (isR21) {
     window.__maoEnsureSendPath = loadSendPath;
     var kickSendPath = function () { loadSendPath().catch(function () {}); };
-    if (window.requestIdleCallback) window.requestIdleCallback(kickSendPath, { timeout: 2000 });
-    else window.setTimeout(kickSendPath, 1200);
+    // Speculative preload must not compete with the entry's first formal
+    // paint: idle time exists between parse tasks long before the chat is
+    // painted, and executing the send pipeline there delays the frame.
+    // Preload after load plus a beat instead; any pointer/key/focus
+    // interaction below still kicks it immediately, and generation entry
+    // awaits readiness (explicit failure on load error) as before.
+    var scheduleSendPathPreload = function () { window.setTimeout(kickSendPath, 1000); };
+    if (document.readyState === 'complete') scheduleSendPathPreload();
+    else window.addEventListener('load', scheduleSendPathPreload, { once: true });
     ['pointerdown', 'keydown', 'focusin'].forEach(function (type) {
       document.addEventListener(type, kickSendPath, { once: true, capture: true, passive: true });
     });

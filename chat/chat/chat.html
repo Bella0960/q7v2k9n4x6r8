@@ -1291,23 +1291,23 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
 
     function renderChatList() {
       var container = document.getElementById('chatListContainer');
-      var hiddenStr = getHiddenChatIds().map(String);
+      var hiddenSet = new Set(getHiddenChatIds().map(String));
       var roles = loadCharacters().filter(function (r) {
-        return r && r.id != null && hiddenStr.indexOf(String(r.id)) === -1;
+        return r && r.id != null && !hiddenSet.has(String(r.id));
       });
 
       // 置顶排序：chat_pin_<roleId> === 'true' 的排最前；组内保持原有顺序（稳定分区，不用 sort）
+      // 单遍分区：每个角色只读一次置顶键（旧写法双 filter 读两遍）。
       var metaCache = Object.create(null);
       function cachedMeta(id) {
         var key = String(id);
         if (!Object.prototype.hasOwnProperty.call(metaCache,key)) metaCache[key] = getConversationMeta(id);
         return metaCache[key];
       }
-      var pinnedRoles = roles.filter(function (r) {
-        return localStorage.getItem('chat_pin_' + r.id) === 'true';
-      });
-      var otherRoles = roles.filter(function (r) {
-        return localStorage.getItem('chat_pin_' + r.id) !== 'true';
+      var pinnedRoles = [];
+      var otherRoles = [];
+      roles.forEach(function (r) {
+        (localStorage.getItem('chat_pin_' + r.id) === 'true' ? pinnedRoles : otherRoles).push(r);
       });
       // 置顶分区内保持既有顺序；其他会话按最后一条线上消息时间排序。
       otherRoles.sort(function(a,b){
@@ -1316,10 +1316,15 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
       roles = pinnedRoles.concat(otherRoles);
 
       // 群聊放在普通角色之前；群内按最近一条线上消息排序。
+      // 置顶状态预计算一次，避免排序比较器里反复读 localStorage。
       var groups = loadGroups();
+      var groupPinned = Object.create(null);
+      groups.forEach(function (g) {
+        groupPinned[String(g.id)] = localStorage.getItem('chat_pin_' + g.id) === 'true' ? 1 : 0;
+      });
       groups.sort(function(a,b){
-        var pinned = function (g) { return localStorage.getItem('chat_pin_' + g.id) === 'true' ? 1 : 0; };
-        return pinned(b) - pinned(a) || cachedMeta(b.id).time - cachedMeta(a.id).time;
+        return groupPinned[String(b.id)] - groupPinned[String(a.id)] ||
+          cachedMeta(b.id).time - cachedMeta(a.id).time;
       });
 
       var groupInvites = window.GroupGovernance ? window.GroupGovernance.pendingInvitations() : [];
@@ -1494,10 +1499,17 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
       if(window.MAOMAORealChatList)window.MAOMAORealChatList.refresh();
     });
     window.addEventListener('storage', function(event) {
-      if (event.key === PROFILE_KEY) renderProfile();
-      if (event.key === CHARACTERS_KEY || event.key === 'phone_groups' || event.key === null ||
-          /^(chat_history_|chat_lastread_|chat_group_read_)/.test(event.key) ||
-          window.ChatMessagePolicy?.isChatHistoryStorageKey(event.key)) renderChatList();
+      // Physical keys carry the account-scope prefix (twice for ordinary
+      // accounts until the rescue migration lands); decode through the
+      // shared policy helper so cross-tab profile/list changes refresh now
+      // instead of waiting for pageshow. Fall back to the raw key only if
+      // an older cached policy script has no decoder yet.
+      var policy = window.ChatMessagePolicy;
+      var key = policy && policy.decodeScopedStorageKey
+        ? policy.decodeScopedStorageKey(event.key) : event.key;
+      if (key === PROFILE_KEY) renderProfile();
+      if (key === CHARACTERS_KEY || key === 'phone_groups' || event.key === null ||
+          /^(chat_history_|chat_lastread_|chat_group_read_)/.test(key)) renderChatList();
     });
   </script>
 <script src="../../shared/generated/chat-home-r34-drawer-assets.js?v=20261216r34"></script>

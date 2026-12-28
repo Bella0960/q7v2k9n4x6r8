@@ -1450,8 +1450,11 @@
       // The browser dispatches storage events to other tabs, not the tab that
       // performed setItem. A visible sibling chat tab can therefore help flush
       // a pending event immediately instead of waiting for its next heartbeat.
-      var scope=global.__MAO_ACCOUNT_SCOPE__,physical=scope?.role==='user'?'__mao_account_v1__'+encodeURIComponent(scope.accountId)+'__'+contextPendingKey:contextPendingKey;
-      if (stopped || !routeActive() || document.visibilityState==='hidden' || !event || (event.key!==physical&&event.key!==contextPendingKey) || !event.newValue) return;
+      var scope=global.__MAO_ACCOUNT_SCOPE__,prefix=scope?.role==='user'?'__mao_account_v1__'+encodeURIComponent(scope.accountId)+'__':'';
+      // Ordinary accounts currently get the scope prefix twice (worker
+      // double injection, rescue pending); accept single and double
+      // physical keys for this account only, plus the legacy raw key.
+      if (stopped || !routeActive() || document.visibilityState==='hidden' || !event || (event.key!==prefix+contextPendingKey&&event.key!==prefix+prefix+contextPendingKey&&event.key!==contextPendingKey) || !event.newValue) return;
       flushCharacterContextVersion(characterId).catch(function (error) {
         if (!stopped) {
           console.warn('[cloud] 跨标签页上下文版本同步失败，将保留待同步事件', error);
