@@ -23,3 +23,63 @@ test('preload and classic script share an immutable release URL, no duplicate in
     if(page==='index.html')assert.ok(read('sw.js').includes('./'+url));
   }
 });
+
+// Perf-structural: large inline blocks leave the protected document so chat
+// entry stops re-downloading/re-parsing them from HTML on every navigation.
+// The shell must stay small, every extracted asset must share the stamped
+// release URL between preload and use site, and chat entry assets must be
+// in the SW core precache set.
+test('chat shells stay small and extracted assets are release-stamped core assets',()=>{
+  const release=JSON.parse(read('pwa-release.json')).release;
+  const sw=read('sw.js');
+  const core=sw.match(/const BUILD_CORE_ASSETS = (\[.*?\]);/)?.[1]||'';
+  for(const [page,maxBytes] of [['chat/v21/r21.html',60000],['chat/v21/home.html',30000]]){
+    const html=read(page);
+    assert.ok(Buffer.byteLength(html)<maxBytes,page+' shell '+Buffer.byteLength(html));
+    // No large inline script/style remains (prepaint guards are <2KB).
+    for(const [,tag,attrs,code] of html.matchAll(/<!--[\s\S]*?-->|<(script|style)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi)){
+      if(!tag||/\bsrc=/.test(attrs))continue;
+      assert.ok(Buffer.byteLength(code)<4096,page+' inline '+tag+' '+Buffer.byteLength(code));
+    }
+    const refs=[...html.matchAll(/(?:src|href)="(\.\.\/\.\.\/assets\/mao-entry-[^"]+)"/g)].map(m=>m[1]);
+    assert.ok(refs.length>=10,page+' extracted refs '+refs.length);
+    for(const ref of refs){
+      assert.ok(ref.endsWith('?mao_rev='+release),ref);
+      // preload + use site share the exact URL (split length 3)
+      assert.equal(html.split(ref).length,3,ref);
+      assert.ok(core.includes('./'+ref.slice(6)),'core precache '+ref);
+      assert.ok(fs.existsSync('dist/'+ref.slice(6).split('?')[0]),ref);
+    }
+  }
+  // Extracted CSS relative url() must resolve from assets/, not the page.
+  const css=fs.readdirSync('dist/assets').filter(f=>/^mao-entry-conversation-\d+\.css$/.test(f))
+    .map(f=>read('assets/'+f)).join('\n');
+  assert.doesNotMatch(css,/url\(['"]?\.\.\/\.\.\/assets\//);
+});
+
+// Review remediation locks (88/100 round): preload insertion must not push
+// the charset declaration out of the first 1024 bytes, and sound-system
+// must never defer — chat-v21-bridge checks window.SoundSystem at parse
+// time and would inject a mao_retry duplicate (double evaluation, live
+// AudioContext replaced) if the static tag had not executed yet.
+test('charset stays within first 1024 bytes and sound-system never defers',()=>{
+  for(const page of ['index.html','settings/settings.html','chat/v21/home.html','chat/v21/r21.html']){
+    const html=read(page);
+    const meta=html.match(/<meta\b[^>]*\bcharset\s*=[^>]*>/i);
+    assert.ok(meta,page+' charset meta');
+    const offset=Buffer.byteLength(html.slice(0,meta.index))+meta[0].toLowerCase().indexOf('charset');
+    assert.ok(offset<1024,page+' charset offset '+offset);
+  }
+  const r21=read('chat/v21/r21.html');
+  const tags=[...r21.matchAll(/<script\b([^>]*)>/gi)].map(m=>m[1]);
+  const base=attrs=>attrs.match(/\bsrc="([^"?]+)/)?.[1].split('/').pop();
+  const deferred=tags.filter(a=>/\bdefer\b/.test(a)).map(base);
+  assert.ok(!deferred.includes('sound-system.js'),'sound-system must not defer');
+  assert.ok(tags.some(a=>base(a)==='sound-system.js'),'sound-system static tag present');
+  // The reviewed leaf-script defer set stays deferred (no silent rollback).
+  for(const name of ['wallet-ledger.js','image-generation.js','moments-chat-action.js',
+    'chat-tts.js','builtin-role-speech.js','local-role-speech.js','role-life-sync.js',
+    'chat-fanwai.js','chat-fanwai-r21.js','chat-poke-r21.js']){
+    assert.ok(deferred.includes(name),name+' stays deferred');
+  }
+});
