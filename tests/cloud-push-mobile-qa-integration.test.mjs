@@ -62,7 +62,10 @@ function swHarness({ session = ACCOUNT, online = true } = {}) {
 
 test('v157 shows sender and message but strips visible origin and ignores unsafe click routes', async () => {
   const h = swHarness();
+  // Round3: current server always sends previewMode; a payload without
+  // it (rolled-back server) now fails closed to generic in the SW.
   await h.push({ type: 'chat_message', accountId: ACCOUNT, roleId: ROLE,
+    previewMode: 'full',
     url: 'https://secret.example.com/credentials',
     title: '小狐狸 https://preview.mao520.com',
     body: '我到家啦 https://secret.example.com/credentials 你呢？',

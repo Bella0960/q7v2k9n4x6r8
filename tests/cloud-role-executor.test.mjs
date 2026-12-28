@@ -31,10 +31,18 @@ test('server claims a consented role task once and refuses generation after sess
     config: { leaseMs: 60000, tickLimit: 4, retryBackoffMs: [1000] },
     policy: () => ({ autonomyAllowed: true, characterState: 'active' }),
     env: {
+      // Relax round3 frequency defaults so this test isolates session
+      // revocation, not the 24h cooldown / daily cap.
+      MAO_CLOUD_GLOBAL_COOLDOWN_MS: '900000',
+      MAO_CLOUD_ROLE_COOLDOWN_MS: '900000',
+      MAO_CLOUD_DAILY_PER_ACCOUNT: '24',
       MAO_CLOUD_ROLE_EXECUTOR: 'true', MAO_CLOUD_ROLE_MODEL: '@cf/test-model',
       AI: { async run(_model, payload) {
         calls++;
-        assert.equal(payload.messages[1].content, 'Fictional guide');
+        // Round3: description is assembled into a delimited context
+        // block (prompt-injection guard), no longer sent bare.
+        assert.match(payload.messages[1].content, /【角色简介】\nFictional guide/);
+        assert.match(payload.messages[0].content, /send":false/);
         return { response: 'Good morning!' };
       } }
     }

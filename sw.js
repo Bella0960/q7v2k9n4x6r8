@@ -933,9 +933,11 @@ self.addEventListener('push', event => {
     // so an older or misconfigured server cannot widen the lock screen.
     // Unknown tier fails closed to generic. Cloud-generated (cloudInbox)
     // messages follow the same tier as device-generated ones.
+    // Missing/unknown tier fails closed to generic: a rolled-back or
+    // misconfigured server that omits previewMode must never widen
+    // what the lock screen reveals beyond the user's chosen tier.
     var mode = payload.previewMode === 'full' || payload.previewMode === 'name_only' ||
-      payload.previewMode === 'generic' ? payload.previewMode :
-      (payload.previewMode == null ? 'full' : 'generic');
+      payload.previewMode === 'generic' ? payload.previewMode : 'generic';
     var cloudInbox = payload.cloudInbox === true;
     var title = mode === 'generic' ? 'Mao'
       : visiblePushText(payload.title, 48) || '新消息';

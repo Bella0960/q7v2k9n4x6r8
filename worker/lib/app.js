@@ -15,6 +15,7 @@ import { planTask, nextRetryAt } from './scheduler-policy.js';
 import { createSchedulerGate } from './scheduler-gate.js';
 import { createAdminCloud, createAdminGuard } from './admin-cloud/index.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
+import { PUSH_FAILURE_DISABLE_THRESHOLD } from './store.js';
 
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const DEVICE_SECRET_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -561,7 +562,15 @@ export async function dispatchPendingOutboundPushes({
       store.markPushFailure(candidate.subscription_id);
     } else {
       summary.failed += 1;
-      store.markPushFailure(candidate.subscription_id);
+      // A subscription that keeps failing without ever returning
+      // 404/410 (dead endpoint behind a 5xx-ing push service) is
+      // disabled after a bounded number of consecutive failures
+      // instead of being retried for every future message forever.
+      // Re-subscribing from the device resurrects it (upsert resets
+      // the counter), so this cannot permanently lock a live device out.
+      if (store.markPushFailure(candidate.subscription_id) >= PUSH_FAILURE_DISABLE_THRESHOLD) {
+        store.disableSubscriptionById(candidate.subscription_id, 'failure_threshold', finishedAt);
+      }
       if (canRetry) summary.retryScheduled += 1;
     }
 
