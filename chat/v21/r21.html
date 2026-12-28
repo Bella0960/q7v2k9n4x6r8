@@ -16,6 +16,14 @@
 html:not([data-mao-stock-ready]) #pages > .page[aria-hidden="true"]:not(.active):not(.route-enter):not(.route-exit){--snow:none;--forest:none;--ridge:none}
 html:not([data-mao-stock-ready]) #pages > #p-offline[aria-hidden="true"]:not(.active):not(.route-enter):not(.route-exit) .scene-bg{background-image:none}
 </style>
+<style id="mao-page-layout">
+/* Hidden sub-pages skip style/layout/paint until they enter a route.
+   The page box itself (absolute, inset:0) is unchanged, geometry queries
+   still force on-demand layout and return real values, and entering /
+   exiting pages are excluded so transition semantics are untouched.
+   Engines without content-visibility simply keep the previous behavior. */
+#pages>.page:not(.active):not(.route-enter):not(.route-exit){content-visibility:hidden}
+</style>
 <script>
 /* A controlled PWA used to incidentally prime these three public, built-in
    covers. Restore that existing behavior after first content (not during its
@@ -431,7 +439,7 @@ function create(id,html){let p=document.createElement('section');p.id='p-'+id;p.
 let routeTimer=0,routeEpoch=0;
 function activatePage(p){p.inert=false;p.setAttribute('aria-hidden','false');p.classList.add('active')}
 function settleRoutes(){clearTimeout(routeTimer);$$('.page').forEach(p=>{p.classList.add('route-reset');p.classList.remove('route-enter','route-exit','route-back');const current=p.id==='p-'+state.page;p.classList.toggle('active',current);p.inert=!current;p.setAttribute('aria-hidden',String(!current))});void $('#pages').offsetWidth;$$('.page.route-reset').forEach(p=>p.classList.remove('route-reset'))}
-function renderRoute(id){if((id==='favorites'||id==='blocked')&&typeof window.v21LoadArchiveCover==='function')window.v21LoadArchiveCover(id);if(id==='avatarArchive')renderAvatarArchive();if(id==='offline')renderOfflineHeader();if(id==='moments')renderPosts();if(id==='home')renderHome();if(id==='notices')renderNotices();if(id==='diaryTimeline')renderDiaryTimeline();if(id==='chat')renderChat();if(id==='search')renderSearch();if(id==='contactRequests')renderContactRequests();if(id==='contactGroups')renderContactGroups();if(id==='chatSettings')syncChatSettings()}
+function renderRoute(id){if(typeof window.__MAO_SYNC_PAGE_LABELS__==='function')window.__MAO_SYNC_PAGE_LABELS__(id);if((id==='favorites'||id==='blocked')&&typeof window.v21LoadArchiveCover==='function')window.v21LoadArchiveCover(id);if(id==='avatarArchive')renderAvatarArchive();if(id==='offline')renderOfflineHeader();if(id==='moments')renderPosts();if(id==='home')renderHome();if(id==='notices')renderNotices();if(id==='diaryTimeline')renderDiaryTimeline();if(id==='chat')renderChat();if(id==='search')renderSearch();if(id==='contactRequests')renderContactRequests();if(id==='contactGroups')renderContactGroups();if(id==='chatSettings')syncChatSettings()}
 function changeRoute(id,backward=false){if(state.page==='moments'&&id!=='moments')resetMomentThumbnails();if(id==='offline'){if(window.openRoleDate)return window.openRoleDate('chat');return}if(['diary','diaryRead','diaryCompose','diaryTimeline'].includes(id)||!$('#p-'+id))return;if(state.page===id){renderRoute(id);return}const epoch=++routeEpoch;settleRoutes();const from=$('#p-'+state.page),to=$('#p-'+id);if(from.contains(document.activeElement))document.activeElement.blur();state.page=id;renderRoute(id);if(matchMedia('(prefers-reduced-motion: reduce)').matches){settleRoutes();return}to.classList.add('route-reset','route-enter');to.classList.toggle('route-back',backward);activatePage(to);void to.offsetWidth;to.classList.remove('route-reset');from.inert=true;from.setAttribute('aria-hidden','true');from.classList.remove('active');from.classList.toggle('route-back',backward);from.classList.add('route-exit');to.classList.remove('route-enter');routeTimer=setTimeout(()=>{if(epoch===routeEpoch)settleRoutes()},390)}
 function go(id,root=false){if(id==='offline'){if(window.openRoleDate)return window.openRoleDate('chat');return}if(['diary','diaryRead','diaryCompose','diaryTimeline'].includes(id)||!$('#p-'+id))return;if(id!=='chat')clearSelection();closeOverlay();closeMatrix();if(root)state.stack=[];else if(state.page!==id)state.stack.push(state.page);changeRoute(id)}
 function backPage(){if(selectedMessages!==null&&!$('#overlay').classList.contains('active'))return clearSelection(true);if($('#overlay').classList.contains('active'))return closeOverlay();if($('#matrix').classList.contains('active'))return closeMatrix();let target=state.stack.pop()||'home';while(target===state.page&&state.stack.length)target=state.stack.pop();if(target===state.page)target='home';changeRoute(target,true)}
@@ -1046,7 +1054,8 @@ function v15LabelText(text){const key=text.trim().replace(/^\[\s*|\s*\]$/g,'');l
  return labelZh(key);
 }
 const v15LabelSelector='.ticket-title,.ticket-foot>span:first-child,.nav-title,.section-label>span,.sysheader>span,.matrix-grid .group,.stat small,.hero-title small,.folder-title small,.archive-link .mono,.home-index-head>span:first-child,.packet .ptop>span,.packet .pfoot>span:first-child,.file-type,.file-footer>span:first-child,.search-result>span:last-child,.role-label,.add-option .mono:not(.idx),.sheet-row>.mono:first-child,.notice-footer>span:first-child,.coverstamp,.me-hero .topline>span,.homebanner .caption .mono>span,.home-index .quiet-links small,.msg-meta,.momenttext .sub,.quote .sub,.read-head>.mono,.month,#p-moments .pad>div.mono,.packet .ptop>span:last-child,.notice-footer>span>span,.wallpaper-preview>.mono,.profile-sheet .sub,#p-home .conversation .time,#p-home .conversation .portrait>.mono,.portrait-idx,#p-offline .avatar-frame .portrait-idx,.date-divider,.notice-meta>span,.pair-label>span,.status-typing,#wordCount,.read-body .sub,.momenthead .author+.mono,.index,.swipe-badge,.packet-code,.avatar-frame .portrait-idx,.letter,.sub,.coverstamp,.meta .time,.loc-coord,.anni-date,.record-label,.sheet-row>.mono,.folder-title small:last-child,.mono.muted,.diary-note-label';
-function enableLabelTranslations(root=document){const entries=Array.from(root.querySelectorAll(v15LabelSelector));if(root.matches?.(v15LabelSelector))entries.unshift(root);entries.forEach(el=>{
+function v15VisibleRoots(){const roots=[];document.querySelectorAll('#pages>.page.active,#pages>.page.route-enter,#pages>.page.route-exit').forEach(p=>roots.push(p));if(!roots.length){const first=document.getElementById('p-'+state.page)||document.getElementById('p-home');if(first)roots.push(first);const chat=document.getElementById('p-chat');if(chat&&chat!==roots[0])roots.push(chat)}const phone=document.getElementById('phone');if(phone)Array.from(phone.children).forEach(el=>{if(el.id!=='pages')roots.push(el)});return roots}
+function enableLabelTranslations(root=document){const entries=[];if(root===document){for(const scope of v15VisibleRoots()){if(scope.matches?.(v15LabelSelector))entries.push(scope);entries.push(...scope.querySelectorAll(v15LabelSelector))}}else{entries.push(...root.querySelectorAll(v15LabelSelector));if(root.matches?.(v15LabelSelector))entries.unshift(root)}entries.forEach(el=>{
  if(el.children.length||el.matches('button,input,textarea,select,option,[onclick]')||el.closest('[data-en]'))return;
  if(el.closest('.scene-meta'))return;
  const value=el.textContent.trim(),previous=v15LabelState.get(el);
@@ -1060,13 +1069,20 @@ function enableLabelTranslations(root=document){const entries=Array.from(root.qu
 Object.assign(labelTranslations,{'SECURE_LINE_01':'安全线路 01','SYS.04':'系统编号 04','PLAYING':'播放中','COLLECTION':'收藏','CURRENT':'当前','PAIRED':'配对','Archive Phone X':'档案设备 X','ARCHIVE / CHAT':'对话档案','PERSONA':'人设','REQUESTS':'好友申请','GROUPS':'分组','TIMELINE':'时间轴','RECORD':'记录','CHANNEL':'通道','SECURE CHANNEL / INPUT':'输入通道','INPUT':'输入','TYPE':'类型','DATE':'日期','LOCATION':'位置','GIFT':'礼物','ANNIVERSARY':'纪念日','INTIMATE PAY':'虚拟亲密付','GEN':'提词','UNPAIR':'解除配对','TAP TO REPLACE':'点击替换','SELECT NEW PORTRAIT':'选择新底片','VISUAL PREVIEW':'视觉预览','STATUS':'状态','OPTIONS':'选项','PRIVATE':'私密','PUBLIC':'公开','EXCLUDE':'不给谁看','PARTIAL':'部分可见','SYNC':'同步','RECORD_01':'记录 01','CH-01':'通道 01','YOUR_ACTION':'你的动作','NOT SET':'未设置','NARRATION':'旁白','OFFLINE':'线下','ONLINE':'线上','SCENE':'场景','LOG OUT ARCHIVE':'退出档案','SYSTEM & SETTINGS':'系统与设置','KEEP YOUR SPIRIT FREE.':'保持精神自由'});
 const v15DrawerSelector='.folder,.home-index,.contact,.timeline-item';
 const syncAllDrawers=(root=document)=>{
+ if(root===document){for(const scope of v15VisibleRoots()){if(scope.matches?.(v15DrawerSelector))syncDrawer(scope);scope.querySelectorAll(v15DrawerSelector).forEach(syncDrawer)}return}
  if(root.matches?.(v15DrawerSelector))syncDrawer(root);
  root.querySelectorAll(v15DrawerSelector).forEach(syncDrawer);
 };
+// Hidden pages pay no label/drawer scan at boot or on background mutation;
+// the target page is synced synchronously in renderRoute, before the
+// transition starts, so first visible paint is identical.
+window.__MAO_SYNC_PAGE_LABELS__=id=>{const page=document.getElementById('p-'+id);if(!page)return;enableLabelTranslations(page);syncAllDrawers(page)};
 const translateObserver=new MutationObserver(records=>{
  const stream=$('#chatStream');
- // Keep the original whole-page behavior when another surface mutates.
- if(!stream||records.some(record=>!stream.contains(record.target))){enableLabelTranslations();syncAllDrawers();return;}
+ // Mutations confined to hidden pages defer their label/drawer sync to
+ // route entry; any visible-surface mutation keeps the scoped scan.
+ const outside=records.filter(record=>!stream||!stream.contains(record.target));
+ if(outside.length){const visible=outside.some(record=>{const page=record.target.closest?.('#pages>.page');return !page||page.classList.contains('active')||page.classList.contains('route-enter')||page.classList.contains('route-exit')});if(visible){enableLabelTranslations();syncAllDrawers();return}if(outside.length===records.length)return;}
  // For chat-only updates, keep sibling-dependent selectors inside their
  // message row and avoid re-reading every unrelated settings/archive drawer.
  const roots=new Set();
