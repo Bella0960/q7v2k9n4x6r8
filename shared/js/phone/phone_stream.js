@@ -525,10 +525,17 @@
                 }).join('') : '');
             return { ok: true, fullText: fullText, error: null };
         } catch (error) {
-            return { ok: false, fullText: '', error: {
-                kind: error && error.name === 'AbortError' ? 'abort' : 'network',
+            // complete has no internal timeout: an AbortError can only come
+            // from the caller's signal (user stop / page teardown), so it is
+            // a caller abort, never a request timeout. Tag it like NS.chat
+            // does, or callers misreport a user stop as a network timeout.
+            var isAbort = !!(error && error.name === 'AbortError');
+            var failure = {
+                kind: isAbort ? 'abort' : 'network',
                 detail: String(error && error.message || error)
-            } };
+            };
+            if (isAbort) failure.reason = 'caller';
+            return { ok: false, fullText: '', error: failure };
         }
     };
 

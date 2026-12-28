@@ -6137,6 +6137,20 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // R3 防重入锁：AI 回复期间（含流式）忽略重复发送，防止并发请求交错写坏聊天记录
         let aiSending = false;
         let singleChatSendPending = false;
+        // Generation ownership token: exactly one in-flight request owns the
+        // stop control; identity comparison in the dispatch finally decides
+        // who may clear it. This is NOT a late-conversation guard:
+        // currentCharacter is a page-level const, switching conversation is
+        // a page navigation, and account/role changes mid-flight are caught
+        // by the existing streamAuthorized() recheck before commit.
+        let activeGeneration = null;
+        function stopActiveGeneration() {
+            if (!activeGeneration) return false;
+            window.__groupAutoStopRequested = true;
+            try { activeGeneration.controller.abort(); } catch (e) {}
+            return true;
+        }
+        window.stopChatGeneration = stopActiveGeneration;
         let lastGroupUserSend = { text: '', time: 0 };
         let groupAutoFollowupToken = 0;
 
@@ -6366,7 +6380,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     .filter(function (mid, index, items) { return mid && items.indexOf(mid) === index; }).slice(0, 4)
                 : [];
             var avatarCandidateImages = [];
-            window.__groupAutoStopRequested = false;
             const wakeMentionIds = !isRegen && !contextOnly && !silent && !isGroupFollowup
                 ? getGroupWakeMentionIds(text) : [];
             let preflightReason;
@@ -6422,6 +6435,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 return;
             }
+            // Only a send that actually proceeds clears a previous stop's
+            // group-auto block. A send turned away above (busy while
+            // generating, empty, group unavailable, /photo) must not reset
+            // it, or a stopped round could still auto-continue.
+            window.__groupAutoStopRequested = false;
             // blocked 不再拦截发送：消息照常发出，但标记为 sendFailed（渲染为红色感叹号），不调用 API
             // 提前处理：不走 API Key 检查，直接落库显示
             if (isBlocked(aliasRoleId) && !isRegen && !contextOnly) {
@@ -8225,12 +8243,17 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const chatResponseTimeoutMs = 60000;
             let streamResult;
             aiSending = true;
+            const generation = { controller: new AbortController() };
+            activeGeneration = generation;
+            updateSendBtnState();
             // 发送前置校验与流式传输统一经 ChatService 门面（四关顺序与参数
             // 规范映射保持页面既有实现）；门面失败码映射回既有失败收尾，
             // PhoneStream「永不 reject」契约与失败结果形状原样保留。
             // 流式输出开关：角色显式值 > 全局键 > 默认开启（保持既有体验）。
             var useStream = window.ChatPrefs ? window.ChatPrefs.stream(currentRoleId) : true;
-            const dispatchResult = await (useStream
+            let dispatchResult;
+            try {
+            dispatchResult = await (useStream
                 ? window.MAOMAOChatService.sendTurnStream({
                 apiMessages: apiMessages,
                 requestFields: requestFields,
@@ -8253,6 +8276,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     topP: config.topP
                 },
                 connectMs: chatResponseTimeoutMs,
+                    signal: generation.controller.signal,
                     onCheckpoint: checkpointStream,
                     onPaint: paintStreamLive,
                     lastPaintedStreamText: lastPaintedStreamText
@@ -8269,6 +8293,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     beforeSend: window.MAOMAOPromptDiagnostic && window.MAOMAOPromptDiagnostic.isEnabled()
                         ? function (messages) { return window.MAOMAOPromptDiagnostic.beforeSend(messages); }
                         : null,
+                    signal: generation.controller.signal,
                     apiConfig: {
                         baseUrl: baseUrl,
                         apiKey: apiKey,
@@ -8278,6 +8303,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         topP: config.topP
                     }
                 }));
+            } finally {
+                if (activeGeneration === generation) activeGeneration = null;
+                updateSendBtnState();
+            }
             if (!dispatchResult.ok) {
                 aiSending = false;
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
@@ -8339,11 +8368,13 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 } else if (e.kind === 'http') {
                     errText = friendlyHttpError(e.status, e.detail || '');
                 } else if (e.kind === 'abort') {
-                    errText = e.reason === 'watchdog'
+                    errText = e.reason === 'caller'
+                        ? '已停止生成'
+                        : (e.reason === 'watchdog'
                         ? '连接中断（' + (chatResponseTimeoutMs / 1000) + ' 秒未收到新内容），请检查网络后重试。'
                         : (e.reason === 'total'
                             ? '回复超时（120 秒上限），未收到有效内容。'
-                            : '请求超时（' + (chatResponseTimeoutMs / 1000) + ' 秒未响应），请检查网络或 API 地址。');
+                            : '请求超时（' + (chatResponseTimeoutMs / 1000) + ' 秒未响应），请检查网络或 API 地址。'));
                 } else if (e.kind === 'empty') {
                     errText = '模型没有返回可用回复，请重试。';
                 } else if (e.kind === 'stream') {
@@ -9153,9 +9184,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         // 中断提示：放在已收到内容之后（保命语义：以上为已收到的回复）
                         const e = streamResult.error || {};
                         var tipText = e.kind === 'abort'
-                            ? (e.reason === 'total'
+                            ? (e.reason === 'caller'
+                                ? '已停止生成，以上为已收到的回复'
+                                : (e.reason === 'total'
                                 ? '回复较长已截断（120 秒上限），以上为已收到的内容'
-                                : '连接中断（' + (e.reason === 'watchdog' ? '30 秒未收到新内容' : '连接超时') + '），以上为已收到的回复')
+                                : '连接中断（' + (e.reason === 'watchdog' ? '30 秒未收到新内容' : '连接超时') + '），以上为已收到的回复'))
                             : '连接中断：' + (e.detail || '网络错误');
                         if (!_isRepeatedSystemError(historyList, tipText)) {
                             const tipMsg = { role: 'system_error', isError: true, text: tipText, time: Date.now() };
@@ -10178,17 +10211,59 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         });
 
         
+        // IME composition guard: some browsers (Safari/WebViews) fire
+        // compositionend BEFORE the confirming Enter keydown, so isComposing
+        // alone is false by then. Track composition explicitly and suppress
+        // an Enter/submit arriving within 50ms after compositionend. Pure
+        // state machine (clock injectable) so the timing is unit-testable;
+        // keep in sync with the copy in chat/date/date.html.
+        function createImeGuard(now) {
+            var composing = false;
+            var endedAt = -Infinity;
+            var clock = typeof now === 'function' ? now : function () { return Date.now(); };
+            function justEnded() { return !composing && clock() - endedAt < 50; }
+            return {
+                compositionStart: function () { composing = true; },
+                compositionEnd: function () { composing = false; endedAt = clock(); },
+                // A compositionstart without compositionend (programmatic
+                // blur) must not wedge Enter/implicit submit forever.
+                blur: function () { composing = false; endedAt = -Infinity; },
+                justEnded: justEnded,
+                confirming: function () { return composing || justEnded(); },
+                suppressEnter: function (e) {
+                    return !!(e && (e.isComposing || e.keyCode === 229)) || composing || justEnded();
+                },
+                // Implicit submit (soft-keyboard Enter) during composition
+                // confirms a candidate; an explicit tap on send still sends.
+                suppressSubmit: function (e) {
+                    return !(e && e.submitter) && (composing || justEnded());
+                }
+            };
+        }
+        const chatImeGuard = createImeGuard();
+        if (chatInput) {
+            chatInput.addEventListener('compositionstart', function () { chatImeGuard.compositionStart(); });
+            chatInput.addEventListener('compositionend', function () { chatImeGuard.compositionEnd(); });
+            chatInput.addEventListener('blur', function () { chatImeGuard.blur(); });
+        }
         if (chatForm) {
             chatForm.addEventListener('submit', function(e) {
                 e.preventDefault();
+                // While generating, the existing send control is the stop control.
+                if (activeGeneration) { stopActiveGeneration(); return; }
+                if (chatImeGuard.suppressSubmit(e)) return;
                 sendMsg();
             });
         }
 
         if (chatInput) {
             chatInput.addEventListener('keydown', function(e) {
-                // IME candidate confirmation belongs to the keyboard, including legacy WebViews.
-                if (e.isComposing || e.keyCode === 229) return;
+                // compositionend already fired, so this Enter would insert a
+                // newline into the textarea if left alone; swallow it. While
+                // composition is still active, never preventDefault: the
+                // Enter belongs to candidate confirmation.
+                if (e.key === 'Enter' && !e.shiftKey && chatImeGuard.justEnded()) e.preventDefault();
+                if (chatImeGuard.suppressEnter(e)) return;
                 if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     sendMsg();
@@ -10212,9 +10287,18 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         function updateSendBtnState() {
             if (!sendBtns.length || !chatInput) return;
             const hasText = chatInput.value.trim().length > 0;
+            const generating = !!activeGeneration;
             sendBtns.forEach(function (btn) {
-                btn.classList.toggle('disabled', !hasText);
-                btn.disabled = !hasText;
+                btn.classList.toggle('disabled', !generating && !hasText);
+                btn.disabled = !generating && !hasText;
+                if (generating) {
+                    btn.setAttribute('aria-label', '停止生成');
+                    if (btn.classList.contains('send-pair-send')) btn.textContent = 'STOP';
+                } else {
+                    btn.setAttribute('aria-label',
+                        btn.classList.contains('send-pair-send') ? '发送文字' : '发送');
+                    if (btn.classList.contains('send-pair-send')) btn.textContent = 'SEND';
+                }
             });
         }
 
@@ -12399,7 +12483,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
       b = document.createElement('button');
       b.id = 'myFloatSend';
       b.type = 'button';
-      b.onclick = function(){ if(typeof window.sendMsg==='function') window.sendMsg(); };
+      b.onclick = function(){ if(typeof window.stopChatGeneration==='function' && window.stopChatGeneration()) return; if(typeof window.sendMsg==='function') window.sendMsg(); };
       d.appendChild(b);
     }
     b.style.cssText = 'position:absolute;right:14px;bottom:8px;width:36px;height:36px;border-radius:6px;background:#07C160;border:none;box-shadow:none;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:60;color:#fff;';

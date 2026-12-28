@@ -4065,12 +4065,49 @@ html[data-shell="1"] .date-toast{
     }
 
     /* ---------- 输入框 ---------- */
+    // IME composition guard (incl. compositionend-before-keydown browsers):
+    // suppress an Enter/submit arriving within 50ms after compositionend.
+    // Pure state machine (clock injectable) so the timing is unit-testable;
+    // keep in sync with the copy in chat/chat/chat-detail.html.
+    function createImeGuard(now) {
+        var composing = false;
+        var endedAt = -Infinity;
+        var clock = typeof now === 'function' ? now : function () { return Date.now(); };
+        function justEnded() { return !composing && clock() - endedAt < 50; }
+        return {
+            compositionStart: function () { composing = true; },
+            compositionEnd: function () { composing = false; endedAt = clock(); },
+            // A compositionstart without compositionend (programmatic
+            // blur) must not wedge Enter/implicit submit forever.
+            blur: function () { composing = false; endedAt = -Infinity; },
+            justEnded: justEnded,
+            confirming: function () { return composing || justEnded(); },
+            suppressEnter: function (e) {
+                return !!(e && (e.isComposing || e.keyCode === 229)) || composing || justEnded();
+            },
+            // Implicit submit (soft-keyboard Enter) during composition
+            // confirms a candidate; an explicit tap on send still sends.
+            suppressSubmit: function (e) {
+                return !(e && e.submitter) && (composing || justEnded());
+            }
+        };
+    }
+    var imeGuard = createImeGuard();
     if (input) {
+        input.addEventListener('compositionstart', function () { imeGuard.compositionStart(); });
+        input.addEventListener('compositionend', function () { imeGuard.compositionEnd(); });
+        input.addEventListener('blur', function () { imeGuard.blur(); });
         input.addEventListener('input', function () {
             input.style.height = 'auto';
             input.style.height = Math.min(input.scrollHeight, 110) + 'px';
         });
         input.addEventListener('keydown', function (e) {
+            // compositionend already fired, so this Enter would insert a
+            // newline into the textarea if left alone; swallow it. While
+            // composition is still active, never preventDefault: the
+            // Enter belongs to candidate confirmation.
+            if (e.key === 'Enter' && !e.shiftKey && imeGuard.justEnded()) e.preventDefault();
+            if (imeGuard.suppressEnter(e)) return;
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 send();
@@ -4078,7 +4115,11 @@ html[data-shell="1"] .date-toast{
         });
     }
     var form = document.getElementById('dateForm');
-    if (form) form.addEventListener('submit', function (e) { e.preventDefault(); send(); });
+    if (form) form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (imeGuard.suppressSubmit(e)) return;
+        send();
+    });
 
     var btnContinue = document.getElementById('actContinue');
     var btnReroll = document.getElementById('actReroll');

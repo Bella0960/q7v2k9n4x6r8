@@ -108,6 +108,7 @@
         connectMs: connectMs,
         watchdogMs: Number(opts.watchdogMs) > 0 ? Number(opts.watchdogMs) : connectMs,
         verifyDispatch: typeof opts.privacyVerify === 'function' ? opts.privacyVerify : undefined,
+        signal: opts.signal,
         onCheckpoint: opts.onCheckpoint,
         onPaint: opts.onPaint
       });
