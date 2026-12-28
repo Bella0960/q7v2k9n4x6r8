@@ -244,15 +244,20 @@
     p.sign = String(value || '').trim().slice(0, 8);
     p.updatedAt = new Date().toISOString();
     try {
+      var saved;
       if (window.PhoneStorage && typeof window.PhoneStorage.saveMyProfile === 'function') {
-        window.PhoneStorage.saveMyProfile(p);
+        saved = window.PhoneStorage.saveMyProfile(p);
       } else {
         localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+        saved = localStorage.getItem(PROFILE_KEY) === JSON.stringify(p);
       }
+      if (!saved) throw new Error('signature save not persisted');
       splitSignature(p.sign);
       document.dispatchEvent(new CustomEvent('maomao:profile-change', { detail: p }));
+      return true;
     } catch (_) {
-      window.alert('签名保存失败，请检查浏览器存储空间。');
+      window.alert('签名保存失败：存储空间不足或原资料异常，未保存。');
+      return false;
     }
   }
 
@@ -268,14 +273,12 @@
     var input = overlayContent.querySelector('#r34SignatureInput');
     overlayContent.querySelector('[data-r34-cancel]').addEventListener('click', closeOverlay);
     overlayContent.querySelector('[data-r34-save]').addEventListener('click', function () {
-      saveSignature(input.value);
-      closeOverlay();
+      if (saveSignature(input.value)) closeOverlay();
     });
     input.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') {
         event.preventDefault();
-        saveSignature(input.value);
-        closeOverlay();
+        if (saveSignature(input.value)) closeOverlay();
       }
     });
   }
