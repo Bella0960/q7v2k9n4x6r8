@@ -6,6 +6,11 @@ on:
     paths:
       - 'chat/**'
       - 'shared/js/phone/**'
+      - '**/*.js'
+      - '**/*.html'
+      - '**/*.css'
+      - 'scripts/**'
+      - 'tests/r8-chat-perf.browser.test.mjs'
       - 'perf/**'
       - 'tests/p0-02-page-load-perf.browser.mjs'
       - 'package-lock.json'
@@ -14,6 +19,11 @@ on:
     paths:
       - 'chat/**'
       - 'shared/js/phone/**'
+      - '**/*.js'
+      - '**/*.html'
+      - '**/*.css'
+      - 'scripts/**'
+      - 'tests/r8-chat-perf.browser.test.mjs'
       - 'perf/**'
       - 'tests/p0-02-page-load-perf.browser.mjs'
       - 'package-lock.json'
@@ -40,3 +50,30 @@ jobs:
         run: npm run perf:gate
       - name: Run P0-02 page load browser regression (msedge)
         run: node tests/p0-02-page-load-perf.browser.mjs
+
+  site-navigation-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run build
+      - name: Check desktop round trips and conversation budgets
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -o pipefail
+          npm run --silent perf:site | tee site.ndjson
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-navigation-${{ matrix.engine }}
+          path: site.ndjson

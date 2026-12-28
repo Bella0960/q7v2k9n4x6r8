@@ -19,6 +19,24 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {
+      date: '2026-12-28', pr: 663, taskId: 'MAO-WEBKIT-NAV-PERF',
+      guideIds: ['desktop'],
+      title: '桌面 · 返回速度优化', status: 'qa-pending',
+      highlights: ['从应用返回桌面更快可点；图标外观与毛玻璃效果不变，半透明图标的玻璃模糊在桌面可交互后随即落定。']
+    },
+    {
+      date: '2026-12-28', pr: 661, taskId: 'MAO-MUSE-CORE-1228',
+      guideIds: ['chat-history-recovery'],
+      title: '聊天失败可重试', status: 'qa-pending',
+      highlights: ['回复失败时可以重新发送，不再无声消失。', '停止生成后，迟到的回复不会再冒出来。', '聊天设置保存失败时会明确提示。']
+    },
+    {
+      date: '2026-12-28', pr: 660, taskId: 'MAO-HANDOFF-C1-1228',
+      guideIds: ['chat-history-recovery', 'backup-integrity'],
+      title: '停止回复和备份检查', status: 'qa-pending',
+      highlights: ['生成中可点 STOP，停止当前会话的回复。', '恢复带校验和的新备份前会检查文件内容。']
+    },
     {date:'2026-12-27',taskId:'BETA-ROLE-REPLY-TIMING',guideIds:['app-chat'],title:'21:40 · 单聊回复时机',status:'qa-pending',highlights:['单聊右上角 MENU → 对话设置 → 消息偏好 → 回复时机。默认「每条回复」。选「手动续写」后，可以连续点 SEND 发普通文字，每条都会出现在聊天里；说完再点输入框右侧 GEN，角色才会结合这一批一起回答。也可选「累计 2–5 条」自动回一次，不想凑满时直接点 GEN。设置仅对当前角色有效，刷新不丢待回复文字；出错可再点 GEN，不要重发原文。一批太长超出模型容量时会提示并保留原文，不会悄悄丢掉前几条。撤回的文字不计数，切换模式不会自己触发生成。单独开启的云端主动消息、明确的红包或通话指令不是普通文字回复。']},
     {date:'2026-12-25',taskId:'QA-CHAT-GRAY-ONE-WALLPAPER',guideIds:['app-chat'],title:'聊天 · 灰度总开关与背景清晰度',status:'qa-pending',highlights:['个人功能灰度一个开关控制聊天内所有头像、照片、表情与预览。上传背景减少默认叠白，保留独立图片和已设参数。']},
     {date:'2026-12-25',taskId:'QA-NOVEL-ARCHIVE-PLAN',guideIds:['app-novel'],title:'小说工坊 · 作品设定、资料库与章节策划',status:'qa-pending',highlights:['点击作品标题进入原作品管理，编辑设定、人物、时间线、伏笔及本章策划。原数据保存结构不变，续写使用本书本章策划。']},
@@ -402,6 +420,7 @@
       location: '桌面 → 聊天 → 打开原会话。',
       steps: [
         '单聊和群聊中，用输入法回车选词后，点 SEND 发送文字。GEN 只生成回复，会保留尚未发送的草稿。',
+        '生成回复时，看到 STOP 就可以点它停止当前会话的回复。输入框为空也能停止。若正在排队发送文字，按钮仍显示 SEND，点它会发送草稿。',
         '如果看到「保存状态无法确认」，先刷新并检查最后一条记录。确认记录不存在后再重试，避免重复发图或发消息。',
         '如果切换页面时单聊回复尚未结束，返回原会话查看已经恢复的文字。再次刷新时同一片段只会保留一次。',
         '其他窗口修改记录时，旧窗口的编辑可能会被取消。刷新后找到原消息再编辑。'
@@ -510,6 +529,7 @@
       summary: '整机备份会带上图片、音频和字体的原始字节与引用，并在导出时生成完整性清单；导入前先校验，失败不会清空现有数据。',
       location: '桌面 →「设置」→「数据备份与恢复」→ 导出全量备份 / 恢复数据。',
       steps: [
+        '在备份中心查看只读存储诊断。如果提示有未覆盖的数据，请保留原设备上的记录。新备份如提示校验和不匹配，请使用未改动的原文件。',
         '导出时等待完成提示。若提示“部分备份（不完整）”或列出缺少的音频、图片、字体，不要把这个文件当作可靠备份。',
         '完整的备份在文件内应有 __backup.complete 为 true 和 manifest 清单；清单记录 localStorage 键、各数据库版本、记录数与账号归属。',
         '恢复前会先校验整个文件。损坏的 base64、重复主键、缺少二进制、数量不符或来自更新版本的数据库会被拒绝，现有数据不会被清空。',

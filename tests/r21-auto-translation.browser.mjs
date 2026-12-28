@@ -63,6 +63,34 @@ const origin='http://127.0.0.1:'+server.address().port;
 const browser=await (engine==='webkit'?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']}));
 const eventually=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;await sleep(60);}throw Error(label);};
 const exact=(page,label)=>page.locator('#chatStream [data-archive-message="'+label+'"]');
+// The chat opens on the latest 28 rows. Exercise real prepend/anchor
+// behavior until the requested row exists before scrolling it into view.
+async function pageBackTo(page,index) {
+  for(let i=0;i<=count;i++){
+    const start=await page.evaluate(()=>window.chatLoadedRange().start);
+    if(start<=index) {
+      await exact(page,index).waitFor({state:'attached'});
+      return;
+    }
+    // Translation commits can restore the anchor before the next scroll
+    // event. A translation refresh seeks six rows before its anchor,
+    // whereas an ordinary prepend brings in 18. Check the whole range.
+    await page.waitForFunction(start=>{
+      const current=window.chatLoadedRange().start;
+      if(current!==start)return true;
+      document.getElementById('chatStream').scrollTop=0;
+      return false;
+    },start);
+    const loaded=await page.evaluate(()=>{
+      const {start,end}=window.chatLoadedRange();
+      const rows=[...document.querySelectorAll('#chatStream [data-archive-message]')];
+      return {start,end,rows:rows.map(e=>Number(e.dataset.archiveMessage))};
+    });
+    assert.ok(loaded.start>=0 && loaded.start<start);
+    assert.deepEqual(loaded.rows,Array.from({length:loaded.end-loaded.start},(_,i)=>loaded.start+i));
+  }
+  assert.fail('failed to prepend history to '+index);
+}
 const history=(page,label)=>page.evaluate(({scopedHistory,label})=>JSON.parse(localStorage.getItem(scopedHistory)).find(x=>x.mid==='t-'+label)?.translation??null,{scopedHistory,label});
 const enter=async(page)=>{
   await Promise.all([page.waitForURL('**/chat/v21/r21.html*',{waitUntil:'commit'}),page.getByText(name,{exact:true}).first().tap()]);
@@ -178,6 +206,7 @@ try{
     assert.equal(await page.evaluate(scopedHistory=>JSON.parse(localStorage.getItem(scopedHistory)).some(x=>x.translation),scopedHistory),false);
     assert.equal(await page.evaluate(other=>JSON.parse(localStorage.getItem('chat_history_'+other)).some(x=>x.translation),other),false);
   }else if(testCase==='anchor'){
+    await pageBackTo(page,96);
     await exact(page,100).evaluate(el=>el.scrollIntoView({block:'center'}));
     await eventually(()=>calls.some(x=>/^(99|100|101)$/.test(x.label)&&active.has(x)),'need a pending older result');
     const upstream=calls.find(x=>/^(99|100|101)$/.test(x.label)&&active.has(x)).label;
@@ -191,6 +220,7 @@ try{
     console.log('failure cohort',engine,slow,Boolean(baseline),{firstCalls,peak,errors:errors.length,firstMs});
     if(!baseline){assert.ok(firstCalls>=1&&firstCalls<24);assert.ok(peak>=1&&peak<=2);assert.deepEqual(errors,[]);}
     if(testCase==='manual'){
+      await pageBackTo(page,0);
       await page.locator('#chatStream').evaluate(el=>{el.scrollTop=0;});
       await eventually(()=>completed.includes('2'),'visible older row did not finish automatic attempt');
       const box=await exact(page,2).boundingBox();
@@ -203,6 +233,7 @@ try{
   }else{
     await page.locator('#chatStream .r13-trans-box').first().waitFor({state:'attached'});
     assert.ok(!calls.some(x=>x.label==='2'),'offscreen archived row reached provider before being viewed');
+    await pageBackTo(page,0);
     await page.locator('#chatStream').evaluate(el=>{el.scrollTop=0;});
     await eventually(async()=>Boolean(await history(page,2)),'older visible row did not translate');
     await page.evaluate(async role=>{
@@ -217,6 +248,10 @@ try{
     await leave(page);
     const reopenMs=await enter(page);
     assert.ok(await history(page,9876),'translation disappeared on reopen');
+    // A pending return can seek directly to the saved MID before paging.
+    await page.waitForFunction(()=>!sessionStorage.getItem('v21_chat_return_state'));
+    assert.equal(await page.evaluate(()=>window.chatLoadedRange().list.length),302);
+    await pageBackTo(page,0);
     assert.equal(await page.locator('#p-chat.active .msg').count(),302);
     console.log('first / reopen readiness',firstMs,reopenMs);
   }

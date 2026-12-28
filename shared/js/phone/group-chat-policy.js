@@ -626,7 +626,156 @@
     return record;
   }
 
+  // Hard ceiling for autonomous group follow-up rounds. Explicit @mentions
+  // may spend rounds beyond the configured auto-talk count, but never beyond
+  // this cap: a mentioned member who never counts as "spoken" (speaker
+  // selection keeps choosing others, typed/card replies, ...) must not turn
+  // into an unbounded chain of paid API calls.
+  var MAX_GROUP_AUTO_ROUNDS = 3;
+
+  function resolveGroupAutoRounds(options) {
+    options = options && typeof options === 'object' ? options : {};
+    var configured = Number(options.configuredAutoRounds);
+    if (!isFinite(configured) || configured < 0) configured = 0;
+    configured = Math.floor(configured);
+    var depth = Number(options.groupAutoDepth);
+    if (!isFinite(depth) || depth < 0) depth = 0;
+    depth = Math.floor(depth);
+    var pending = Number(options.pendingMentionCount);
+    if (!isFinite(pending) || pending < 0) pending = 0;
+    pending = Math.floor(pending);
+    var wanted = Math.max(configured, depth + pending);
+    var maxAutoRounds = Math.min(MAX_GROUP_AUTO_ROUNDS, wanted);
+    return {
+      maxAutoRounds: maxAutoRounds,
+      canContinue: depth < MAX_GROUP_AUTO_ROUNDS && maxAutoRounds > depth,
+      cappedByHardLimit: pending > 0 && depth >= MAX_GROUP_AUTO_ROUNDS
+    };
+  }
+
+  // Classify a finished group turn whose visible text may be empty.
+  // Marker-only replies that produced a card/effect are real replies; a
+  // [群聊结束] stop marker during an auto follow-up is a legitimate silent
+  // end. Anything else with no visible text is an empty reply and must be
+  // surfaced as an error, never as silent success.
+  function classifyGroupReplyOutcome(options) {
+    options = options && typeof options === 'object' ? options : {};
+    if (String(options.visibleText || '').trim()) return 'visible';
+    if (options.hasArtifacts || options.hasDeferredEffects) return 'artifact';
+    if (options.stopMarkerOnly && options.isFollowup) return 'silent-stop';
+    return 'empty-error';
+  }
+
+  function sameMessageJson(a, b) {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // Three-way merge for a group turn that finalized while another tab/page
+  // wrote to the same group history.
+  //   baseline: the history this turn loaded (its verified snapshot)
+  //   ours:     baseline with this turn's in-place edits + appended messages
+  //             (append-only: ours[i] is baseline[i] edited in place, new
+  //             messages only ever appear after the baseline prefix)
+  //   theirs:   the latest stored history (may contain appends, edits and
+  //             deletions from the concurrent writer)
+  // Concurrent appends are preserved, our edits to messages they did not
+  // touch are kept, their deletions are respected, and both sides editing
+  // the same message is a conflict (fail closed) instead of a silent
+  // overwrite in either direction.
+  function mergeConcurrentGroupHistory(baseline, ours, theirs) {
+    if (!Array.isArray(baseline) || !Array.isArray(ours) || !Array.isArray(theirs)) {
+      return { ok: false, code: 'invalid' };
+    }
+    if (ours.length < baseline.length) return { ok: false, code: 'ours-deleted' };
+    for (var i = 0; i < baseline.length; i++) {
+      var baseMid = baseline[i] && baseline[i].mid != null ? String(baseline[i].mid) : '';
+      var ourMid = ours[i] && ours[i].mid != null ? String(ours[i].mid) : '';
+      if (baseMid && ourMid && baseMid !== ourMid) return { ok: false, code: 'ours-reordered' };
+    }
+
+    // Index baseline positions by identity so each stored message can be
+    // matched back. Messages without a mid match by exact content; queues
+    // keep duplicate identities counted instead of collapsing them.
+    var baselineByMid = Object.create(null);
+    var baselineByJson = Object.create(null);
+    baseline.forEach(function (message, index) {
+      if (message && message.mid != null && String(message.mid) !== '') {
+        var mid = String(message.mid);
+        (baselineByMid[mid] || (baselineByMid[mid] = [])).push(index);
+      } else {
+        var json = JSON.stringify(message);
+        (baselineByJson[json] || (baselineByJson[json] = [])).push(index);
+      }
+    });
+
+    var matchedBaseline = Object.create(null);
+    var result = [];
+    for (var j = 0; j < theirs.length; j++) {
+      var stored = theirs[j];
+      var queue = null;
+      if (stored && stored.mid != null && String(stored.mid) !== '') {
+        queue = baselineByMid[String(stored.mid)];
+      } else {
+        queue = baselineByJson[JSON.stringify(stored)];
+      }
+      var baselineIndex = queue && queue.length ? queue.shift() : -1;
+      if (baselineIndex < 0) {
+        // Written by the concurrent writer after our snapshot: keep it.
+        result.push(stored);
+        continue;
+      }
+      matchedBaseline[baselineIndex] = true;
+      var base = baseline[baselineIndex];
+      var our = ours[baselineIndex];
+      var oursChanged = !sameMessageJson(our, base);
+      var theirsChanged = !sameMessageJson(stored, base);
+      if (oursChanged && theirsChanged && !sameMessageJson(our, stored)) {
+        return { ok: false, code: 'both-edited', mid: base && base.mid != null ? String(base.mid) : '' };
+      }
+      result.push(oursChanged ? our : stored);
+    }
+
+    // Baseline messages missing from theirs were deleted concurrently.
+    // Respect the deletion unless this turn edited that same message.
+    for (var k = 0; k < baseline.length; k++) {
+      if (matchedBaseline[k]) continue;
+      if (!sameMessageJson(ours[k], baseline[k])) {
+        return { ok: false, code: 'edit-vs-delete', mid: baseline[k] && baseline[k].mid != null ? String(baseline[k].mid) : '' };
+      }
+    }
+
+    // This turn's appended messages go after everything already stored.
+    var theirsByMid = Object.create(null);
+    theirs.forEach(function (message) {
+      if (message && message.mid != null && String(message.mid) !== '') {
+        theirsByMid[String(message.mid)] = message;
+      }
+    });
+    for (var n = baseline.length; n < ours.length; n++) {
+      var appended = ours[n];
+      if (appended && appended.mid != null && String(appended.mid) !== '') {
+        var existing = theirsByMid[String(appended.mid)];
+        if (existing) {
+          if (!sameMessageJson(existing, appended)) {
+            return { ok: false, code: 'append-conflict', mid: String(appended.mid) };
+          }
+          continue; // Already persisted (e.g. checkpoint recovery): no duplicate.
+        }
+      }
+      result.push(appended);
+    }
+    return { ok: true, messages: result };
+  }
+
   global.GroupChatPolicy = {
+    MAX_GROUP_AUTO_ROUNDS: MAX_GROUP_AUTO_ROUNDS,
+    resolveGroupAutoRounds: resolveGroupAutoRounds,
+    classifyGroupReplyOutcome: classifyGroupReplyOutcome,
+    mergeConcurrentGroupHistory: mergeConcurrentGroupHistory,
     extractMentionedMemberIds: extractMentionedMemberIds,
     getPendingMentionIds: getPendingMentionIds,
     getDirectionalRelationship: getDirectionalRelationship,

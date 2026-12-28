@@ -2408,14 +2408,19 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       try {
         var raw = localStorage.getItem('phone_groups');
         var arr = raw ? JSON.parse(raw) : [];
-        if (!Array.isArray(arr)) arr = [];
+        // Corrupt/wrong-shape group table is preserved, never replaced
+        // with a one-group table that would erase every other group.
+        if (!Array.isArray(arr)) return false;
         var hit = false;
         for (var i = 0; i < arr.length; i++) {
-          if (String(arr[i].id) === String(group.id)) { arr[i] = group; hit = true; break; }
+          if (arr[i] && String(arr[i].id) === String(group.id)) { arr[i] = group; hit = true; break; }
         }
-        if (!hit) arr.push(group);
-        localStorage.setItem('phone_groups', JSON.stringify(arr));
-        return true;
+        // A group removed elsewhere (dismissed) must not be resurrected
+        // by a stale settings page saving its old copy back.
+        if (!hit) return false;
+        var serialized = JSON.stringify(arr);
+        localStorage.setItem('phone_groups', serialized);
+        return localStorage.getItem('phone_groups') === serialized;
       } catch (e) { return false; }
     }
 
@@ -2715,16 +2720,43 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     document.getElementById('actionGpDismiss').addEventListener('click', function () {
       if (window.GroupGovernance.rank(loadCurrentGroup(), '__user') < 3) { showToast('只有群主可以解散群聊'); return; }
       if (!window.confirm('解散群聊后将清空该群的聊天记录，且不可恢复。确定解散吗？')) return;
+      // Validate the group table before deleting anything: a corrupt
+      // phone_groups must not be silently kept while history is erased.
+      var groupsRaw, groups;
       try {
-        var raw = localStorage.getItem('phone_groups');
-        var arr = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(arr)) {
-          localStorage.setItem('phone_groups', JSON.stringify(arr.filter(function (g) { return String(g.id) !== String(roleId); })));
-        }
-      } catch (e) {}
-      try { localStorage.removeItem('chat_history_' + roleId); } catch (e) {}
-      try { localStorage.removeItem(GP_ALIAS_KEY); } catch (e) {}
-      try { localStorage.removeItem(GP_NOTICE_KEY); } catch (e) {}
+        groupsRaw = localStorage.getItem('phone_groups');
+        groups = groupsRaw ? JSON.parse(groupsRaw) : [];
+      } catch (e) { showToast('群数据读取失败，已取消解散'); return; }
+      if (!Array.isArray(groups)) { showToast('群数据异常，已取消解散'); return; }
+      // Atomic clear of primary history + phone_data_v2 legacy copy only
+      // (bare removeItem of the primary let the old copy resurrect).
+      // Memories/summary/archive are preserved: the confirm copy above
+      // promises clearing chat records, not memory.
+      if (!window.PhoneStorage?.clearConversationHistory(roleId)) {
+        showToast('解散失败：聊天记录未能清空，请重试'); return;
+      }
+      var failures = [];
+      try {
+        // Re-read: another tab may have changed the table meanwhile.
+        var latestRaw = localStorage.getItem('phone_groups');
+        var latest = latestRaw ? JSON.parse(latestRaw) : [];
+        if (!Array.isArray(latest)) throw new Error('phone_groups corrupt');
+        var serialized = JSON.stringify(latest.filter(function (g) {
+          return !g || String(g.id) !== String(roleId);
+        }));
+        localStorage.setItem('phone_groups', serialized);
+        if (localStorage.getItem('phone_groups') !== serialized) throw new Error('write unverified');
+      } catch (e) { failures.push('群列表'); }
+      [GP_ALIAS_KEY, GP_NOTICE_KEY].forEach(function (key) {
+        try {
+          localStorage.removeItem(key);
+          if (localStorage.getItem(key) !== null) failures.push('群设置');
+        } catch (e) { failures.push('群设置'); }
+      });
+      if (failures.length) {
+        showToast('聊天记录已清空，但' + failures[0] + '未能移除，请重试解散');
+        return;
+      }
       window.location.href = 'chat.html';
     });
 
@@ -2868,18 +2900,26 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   var BLOCKED_KEY = 'chat_blocked_ids';
   var HIDDEN_KEY = 'hidden_chat_dialog_ids';
 
+  // null = stored list is corrupt/unreadable (must not be treated as
+  // empty and overwritten, which would un-hide/un-block everyone else).
   function readIdList(key) {
     try {
-      var arr = JSON.parse(localStorage.getItem(key) || '[]');
-      return Array.isArray(arr) ? arr.map(String) : [];
-    } catch (e) { return []; }
+      var raw = localStorage.getItem(key);
+      if (raw === null) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.map(String) : null;
+    } catch (e) { return null; }
   }
   function writeIdList(key, arr) {
-    try { localStorage.setItem(key, JSON.stringify(arr)); return true; }
-    catch (e) { showToast('保存失败：本地存储空间不足'); return false; }
+    try {
+      var serialized = JSON.stringify(arr);
+      localStorage.setItem(key, serialized);
+      if (localStorage.getItem(key) !== serialized) throw new Error('write unverified');
+      return true;
+    } catch (e) { showToast('保存失败：本地存储空间不足'); return false; }
   }
   function refreshBlockUI() {
-    var blocked = readIdList(BLOCKED_KEY).indexOf(String(roleId)) !== -1;
+    var blocked = (readIdList(BLOCKED_KEY) || []).indexOf(String(roleId)) !== -1;
     var btn = document.getElementById('actionBlock');
     if (!btn) return;
     var t = btn.querySelector('.action-title');
@@ -2892,6 +2932,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   if (actionBlockBtn) {
     actionBlockBtn.addEventListener('click', function () {
       var arr = readIdList(BLOCKED_KEY);
+      if (!arr) { showToast('拉黑列表读取失败，未做更改'); return; }
       var idx = arr.indexOf(String(roleId));
       if (idx === -1) arr.push(String(roleId)); else arr.splice(idx, 1);
       if (!writeIdList(BLOCKED_KEY, arr)) return;
@@ -2905,9 +2946,21 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     actionDeleteForeverBtn.addEventListener('click', function () {
       if (!confirm('删除后「' + contactName + '」的会话与聊天记录都会消失，且不可恢复。确定继续？')) return;
       var arr = readIdList(HIDDEN_KEY);
-      if (arr.indexOf(String(roleId)) === -1) arr.push(String(roleId));
+      if (!arr) { showToast('会话列表读取失败，未删除任何数据'); return; }
+      var wasHidden = arr.indexOf(String(roleId)) !== -1;
+      if (!wasHidden) arr.push(String(roleId));
       if (!writeIdList(HIDDEN_KEY, arr)) return;
-      try { localStorage.removeItem(storageKey); } catch (e) {}
+      // Atomic clear of primary history + phone_data_v2 legacy copy only
+      // (memories/summary/archive preserved; confirm copy names the
+      // conversation and its chat records, not memory); bare removeItem
+      // let the old copy resurrect the deleted chat.
+      if (!window.PhoneStorage?.clearConversationHistory(roleId)) {
+        var rolledBack = wasHidden || writeIdList(HIDDEN_KEY, arr.filter(function (id) { return id !== String(roleId); }));
+        showToast(rolledBack
+          ? '删除失败：聊天记录未能清空，请重试'
+          : '删除失败且会话列表回滚失败：会话可能已被隐藏但记录未删，请重试删除');
+        return;
+      }
       showToast('已删除会话');
       setTimeout(function () { window.location.href = 'chat.html'; }, 600);
     });
@@ -3724,12 +3777,22 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     refreshFollowUpUI(readFollowUpEnabled());
     actionFollowUp.addEventListener('click', function () {
       var next = !followUpToggle.checked;
+      var previousSettingsRaw = null;
       try {
-        var saved=JSON.parse(localStorage.getItem(FOLLOW_UP_SETTINGS_KEY)||'{}');
+        previousSettingsRaw = localStorage.getItem(FOLLOW_UP_SETTINGS_KEY);
+        var saved=JSON.parse(previousSettingsRaw||'{}');
         if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
         localStorage.setItem(FOLLOW_UP_SETTINGS_KEY,JSON.stringify(Object.assign({},saved,{followUp:next})));
-        try{localStorage.setItem(FOLLOW_UP_KEY,next?'true':'false');}catch(_){}
-      } catch (e) { showToast('保存失败，请重试'); return; }
+        // legacy 镜像键仍被通知链读取：写失败必须整体回滚，不能翻转 UI
+        // 后留下一份新旧不一致的设置。
+        localStorage.setItem(FOLLOW_UP_KEY,next?'true':'false');
+      } catch (e) {
+        try {
+          if (previousSettingsRaw == null) localStorage.removeItem(FOLLOW_UP_SETTINGS_KEY);
+          else localStorage.setItem(FOLLOW_UP_SETTINGS_KEY,previousSettingsRaw);
+        } catch (_) {}
+        showToast('保存失败，请重试'); return;
+      }
       refreshFollowUpUI(next);
       if (!next) { try { localStorage.removeItem('chat_followup_state_private_' + roleId); } catch (e) {} }
       showToast(next ? '已开启自然追问' : '已关闭自然追问');

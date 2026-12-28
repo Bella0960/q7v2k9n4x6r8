@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v339';
+const CACHE_NAME = 'phone-app-pwa-v341';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -71,6 +71,7 @@ const APP_SHELL = [
   './chat/v21/r21.html',
   './shared/js/chat-v21-chat-runtime.js',
   './shared/js/chat-v21-bridge.js',
+  './shared/js/chat-v21-p0.js',
   './chat/contacts/npc-friends.html',
   './shared/js/phone/npc-social.js?v=20261108i',
   './chat/footprint/footprint.html',
@@ -288,11 +289,16 @@ self.addEventListener('install', event => {
             const pathname = entry.split('?')[0];
             return /\.(?:js|mjs|css)(?:$|#|\?)/i.test(pathname);
           });
+          // Priority order inside the bounded budget: release core assets
+          // (account/desktop/chat entry code) first, then the wider shell.
+          // Whatever the budget cannot reach stays on-demand cacheable via
+          // the fetch handler instead of stealing critical bandwidth from
+          // the navigation that triggered this install.
           const core = [...new Set([
-            ...shellAssets,
             ...BUILD_CORE_ASSETS,
             './account/index.html',
-            './account/bootstrap.html'
+            './account/bootstrap.html',
+            ...shellAssets
           ])];
           for (let i=0; i<core.length && !(signal && signal.aborted); i+=4) {
             await Promise.all(core.slice(i,i+4).map(async url => {
@@ -301,17 +307,24 @@ self.addEventListener('install', event => {
                 const request = new Request(new URL(url, self.registration.scope),
                   signal ? {cache:'no-store',signal} : {cache:'no-store'});
                 const response = await fetch(request);
-                if (signal && signal.aborted) return;
+                // Any response we do not cache must release its connection;
+                // an unconsumed body can stall the bounded install batches.
+                const discard = () => {
+                  try { if (response.body && response.body.cancel) response.body.cancel().catch(() => {}); } catch (_) {}
+                };
+                if (signal && signal.aborted) { discard(); return; }
                 const served = response.headers.get('x-mao-release');
                 // Server-declared release mismatch is hard fail — do not cache.
-                if (served && served !== BUILD_RELEASE) return;
+                if (served && served !== BUILD_RELEASE) { discard(); return; }
                 // For release-stamped URLs the server MUST confirm the release
                 // header; missing x-mao-release on a stamped URL fails closed.
                 const parsedUrl = new URL(url, self.registration.scope);
                 const stampedRev = parsedUrl.searchParams.get('mao_rev');
-                if (stampedRev && !served) return;
+                if (stampedRev && !served) { discard(); return; }
                 if (/\.html$/.test(url) ? cacheablePublicNavigationHtml(response) : cacheableStaticAsset(response, request)) {
                   await cache.put(request,response);
+                } else {
+                  discard();
                 }
               } catch (_) {}
             }));
@@ -328,6 +341,8 @@ self.addEventListener('install', event => {
           if (Array.isArray(entries)) {
             pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') && !requiresOnlineAuthPage(entry));
           }
+        } else {
+          try { if (response.body && response.body.cancel) response.body.cancel().catch(() => {}); } catch (_) {}
         }
       } catch (error) {
         // 清单不可用时仍继续安装已有核心资源，不阻塞整个 PWA。
@@ -345,7 +360,10 @@ self.addEventListener('install', event => {
         await Promise.all(resources.slice(i, i + 4).map(function (url) {
           if (url === './account/index.html' || url === './account/bootstrap.html') {
             return fetch(url, { cache: 'no-store' }).then(function (response) {
-              return cacheablePublicResponse(response) ? cache.put(url, response) : undefined;
+              if (cacheablePublicResponse(response)) return cache.put(url, response);
+              // Release the connection; an unconsumed body can stall install.
+              try { if (response.body && response.body.cancel) response.body.cancel().catch(() => {}); } catch (_) {}
+              return undefined;
             }).catch(function () { return undefined; });
           }
           return cache.add(url).catch(function () { return undefined; });
@@ -501,7 +519,8 @@ self.addEventListener('fetch', event => {
         const cachedRelease = hit && hit.headers.get('x-mao-release');
         if (cacheableStaticAsset(hit, req) && cachedRelease === requestedRelease) return { response: hit };
       }
-      const response = await fetch(req, { cache: 'no-store' }).catch(() =>
+      // Same bounded transport retry as navigation. Preserve the stamped URL and release check.
+      const response = await fetchProtectedNavigation(req).catch(() =>
         new Response('', {status: 503, headers: {'Cache-Control':'no-store'}}));
       const servedRelease = response.headers.get('x-mao-release');
       // Server must declare its release. Missing header on a stamped URL is

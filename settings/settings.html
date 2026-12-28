@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="zh-CN">
+<html lang="zh-CN" data-mao-own-viewport>
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
@@ -355,16 +355,39 @@ deck.addEventListener('scroll',()=>{if(window.__MAO_APPLE_VIEWPORT__||ticking||!
 function resetLiquid(x,y,size){Object.assign(liquid.style,{transition:'none',left:x+'px',top:y+'px',width:size+'px',height:size+'px',borderRadius:'46% 54% 50% 50% / 52% 48% 54% 46%',opacity:'1'});void liquid.offsetWidth}
 function liquidMaxSize(){return Math.hypot(phone.clientWidth,phone.clientHeight)*2.4}
 function itemPosition(item){const r=item.getBoundingClientRect(),p=phone.getBoundingClientRect();return [r.left-p.left+32,Math.min(phone.clientHeight-20,Math.max(20,r.top-p.top+r.height/2))]}
-function enterPage(idx,item){if(isAnimating||opened||!screens[idx])return;isAnimating=true;opened=true;const num=item.querySelector('.lp-num');const [x,y]=itemPosition(item);warp(num);if(!reduced()){resetLiquid(x,y,12);requestAnimationFrame(()=>requestAnimationFrame(()=>{const size=liquidMaxSize();Object.assign(liquid.style,{transition:'width .72s cubic-bezier(.62,0,.2,1),height .72s cubic-bezier(.62,0,.2,1),border-radius .6s cubic-bezier(.62,0,.2,1),opacity .4s',width:size+'px',height:size+'px',borderRadius:'0%'})}))}
+// The sheet and directory become interactive at reveal. The liquid effect
+// may finish later, but must never mutate a subsequent navigation.
+let directoryTransition=0;
+function enterPage(idx,item){if(isAnimating||opened||!screens[idx])return;const transition=++directoryTransition;const started=performance.now();isAnimating=true;opened=true;const num=item.querySelector('.lp-num');const [x,y]=itemPosition(item);warp(num);if(!reduced()){resetLiquid(x,y,12);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(transition!==directoryTransition)return;const size=liquidMaxSize();Object.assign(liquid.style,{transition:'width .72s cubic-bezier(.62,0,.2,1),height .72s cubic-bezier(.62,0,.2,1),border-radius .6s cubic-bezier(.62,0,.2,1),opacity .4s',width:size+'px',height:size+'px',borderRadius:'0%'})}))}
  placeDeck(idx*deck.clientWidth);currentIdx=-1;setActive(idx,true);
- delay(180,()=>{deck.inert=false;deckUi.inert=false;launchpad.inert=true;deck.classList.add('active');deckUi.classList.add('active');launchpad.classList.add('hide');placeDeck(idx*deck.clientWidth)});
- if (!window.__MAO_APPLE_SETTINGS_ENTRY__)
- delay(480,()=>{liquid.style.transition='opacity .42s ease';liquid.style.opacity='0'});
- if (window.__MAO_APPLE_SETTINGS_ENTRY__) window.__MAO_APPLE_SETTINGS_ENTRY__(idx,num);
- else
- delay(980,()=>{liquid.style.transition='none';liquid.style.opacity='0';num.classList.remove('warp');isAnimating=false;setActive(Math.round(deck.scrollLeft/deck.clientWidth))})}
-function backToIndex(){if(isAnimating||!opened||modal||innerPage)return;isAnimating=true;accountClose();const idx=Math.max(0,currentIdx),item=lpList.querySelectorAll('.lp-item')[idx];if(isKeyVisible)toggleKey();const [x,y]=itemPosition(item);if(!reduced()){resetLiquid(phone.clientWidth/2,phone.clientHeight/2,liquidMaxSize());liquid.style.borderRadius='0%';requestAnimationFrame(()=>{Object.assign(liquid.style,{transition:'width .68s cubic-bezier(.62,0,.2,1),height .68s cubic-bezier(.62,0,.2,1),left .68s cubic-bezier(.62,0,.2,1),top .68s cubic-bezier(.62,0,.2,1),border-radius .5s cubic-bezier(.62,0,.2,1),opacity .35s .32s',left:x+'px',top:y+'px',width:'18px',height:'18px',borderRadius:'50%',opacity:'0'})})}
- delay(150,()=>{opened=false;deck.classList.remove('active');deckUi.classList.remove('active');deck.inert=true;deckUi.inert=true;launchpad.classList.remove('hide');launchpad.inert=false;screens.forEach(s=>s.classList.remove('anim'))});delay(920,()=>{liquid.style.transition='none';liquid.style.opacity='0';currentIdx=-1;isAnimating=false;item.focus({preventScroll:true})})}
+ // Include synchronous mounting in the reveal interval. Never reveal
+ // before setActive has returned, even if the mount consumed the interval.
+ const remaining=Math.max(0,180-(performance.now()-started));
+ const appleEntry=window.__MAO_APPLE_SETTINGS_ENTRY__;
+ delay(remaining,()=>{
+   deck.inert=false;deckUi.inert=false;launchpad.inert=true;
+   deck.classList.add('active');deckUi.classList.add('active');launchpad.classList.add('hide');
+   placeDeck(idx*deck.clientWidth);
+   isAnimating=false;
+ });
+ if(appleEntry){appleEntry(idx,num,remaining);return}
+ delay(480,()=>{
+   if(transition!==directoryTransition)return;
+   liquid.style.transition='opacity .42s ease';liquid.style.opacity='0';
+ });
+ delay(980,()=>{
+   if(transition!==directoryTransition)return;
+   liquid.style.transition='none';liquid.style.opacity='0';num.classList.remove('warp');
+ });
+}
+function backToIndex(){if(isAnimating||!opened||modal||innerPage)return;
+ const transition=++directoryTransition;
+ lpList.querySelectorAll('.lp-num.warp').forEach(num=>num.classList.remove('warp'));
+ isAnimating=true;accountClose();const idx=Math.max(0,currentIdx),item=lpList.querySelectorAll('.lp-item')[idx];if(isKeyVisible)toggleKey();const [x,y]=itemPosition(item);if(!reduced()){resetLiquid(phone.clientWidth/2,phone.clientHeight/2,liquidMaxSize());liquid.style.borderRadius='0%';requestAnimationFrame(()=>{if(transition!==directoryTransition)return;Object.assign(liquid.style,{transition:'width .68s cubic-bezier(.62,0,.2,1),height .68s cubic-bezier(.62,0,.2,1),left .68s cubic-bezier(.62,0,.2,1),top .68s cubic-bezier(.62,0,.2,1),border-radius .5s cubic-bezier(.62,0,.2,1),opacity .35s .32s',left:x+'px',top:y+'px',width:'18px',height:'18px',borderRadius:'50%',opacity:'0'})})}
+ delay(150,()=>{opened=false;deck.classList.remove('active');deckUi.classList.remove('active');deck.inert=true;deckUi.inert=true;launchpad.classList.remove('hide');launchpad.inert=false;screens.forEach(s=>s.classList.remove('anim'));
+   currentIdx=-1;isAnimating=false;item.focus({preventScroll:true});
+ });
+ delay(920,()=>{if(transition!==directoryTransition)return;liquid.style.transition='none';liquid.style.opacity='0'})}
 lpList.querySelectorAll('.lp-item').forEach(item=>item.addEventListener('click',()=>enterPage(Number(item.dataset.idx),item)));
 function openModal(el){if(modal)return;modal=el;modalFocus=document.activeElement;deck.inert=true;deckUi.inert=true;el.inert=false;el.classList.add('active');const focus=el.querySelector('button,textarea,input');focus?.focus({preventScroll:true})}
 function closeModal(el){if(modal!==el)return;el.classList.remove('active');el.inert=true;modal=null;deck.inert=false;deckUi.inert=false;modalFocus?.focus({preventScroll:true});modalFocus=null}
@@ -1105,18 +1128,17 @@ function toast(){return undefined;}
       if (opened && !isAnimating && !modal && !innerPage) cancelAppleEntry();
       return legacyAppleBack.apply(this, arguments);
     };
-    window.__MAO_APPLE_SETTINGS_ENTRY__ = (idx, num) => {
+    window.__MAO_APPLE_SETTINGS_ENTRY__ = (idx, num, remaining) => {
       const epoch = ++appleEntryEpoch;
       if (liveSheets) deck.setAttribute('data-directory-entry','');
       const screen = screens[idx];
       // Hold signed motion until the sheet is actually in the visible deck.
       if (!reduced()) screen.classList.remove('anim');
       const stillEntering = () => epoch === appleEntryEpoch && opened && deck.classList.contains('active');
-      // Registered after the existing reveal callback, so this can't make a
-      // hidden deck interactive. The visual tail never owns the gesture lock.
-      delay(180, () => {
+      // The shared reveal callback already released the lock. This visual
+      // callback must never unlock a later gesture or a pending return.
+      delay(remaining, () => {
         if (!stillEntering() || currentIdx !== idx) return;
-        isAnimating = false;
         requestAnimationFrame(() => {
           if (!stillEntering() || currentIdx !== idx || swipe || isAnimating || reduced()) return;
           startAppleArrival(idx);

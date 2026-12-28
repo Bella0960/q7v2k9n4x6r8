@@ -114,7 +114,7 @@
         prefixes: ['chat_history_', 'chat_mode_', 'chat_pin_', 'chat_group_alias_',
           'chat_translation_', 'chat_unread_', 'chat_message_', 'chat_voice_', 'mao_local_role_speech_v1:',
           'conversation_', 'phone_chat_', 'group_chat_'],
-        databases: ['maomao-assets', 'maomao-media-store']
+        databases: ['maomao-assets', 'maomao-media-store', 'maomao-fanwai-v1']
     });
     register({
         id: 'themes', label: '主题、美化与字体',

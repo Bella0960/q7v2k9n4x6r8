@@ -557,7 +557,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 if(!runtime||typeof runtime.createMomentWithMedia!=='function')throw Error('动态存储未就绪');
                 var saved=await runtime.createMomentWithMedia({text:text,images:media,authorId:'me',
                     visibility:perm,visibleTo:perm==='custom'?mentions:[],mentions:mentions,canCommit:unchanged});
-                if(!saved||!saved.ok){showToast('动态未发布，草稿已保留，请重试');return;}
+                if(!saved||!saved.ok){showToast(saved&&saved.code==='INVALID_MOMENTS'?'已有动态数据异常，已保留原数据未覆盖':'动态未发布，草稿已保留，请重试');return;}
                 var post=saved.post;
                 try{pushNotification({
                     type:'new_post',actorId:myId,actorName:me.name||'我',actorAvatar:me.avatar||'',
@@ -630,7 +630,12 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                     };
                     target.commentList.push(entry);
                     target.comments.push(entry);
-                    try { if (_storage) { _storage.saveMoments(list); } else { localStorage.setItem('moments', JSON.stringify(list)); } } catch (e) {}
+                    var commentSaved = false;
+                    try {
+                        commentSaved = _storage ? _storage.saveMoments(list)
+                          : (localStorage.setItem('moments', JSON.stringify(list)), true);
+                    } catch (e) { commentSaved = false; }
+                    if (!commentSaved) { showToast('AI 评论未能保存：本地存储写入失败'); return; }
 
                     pushNotification({
                         type: 'mention_reply',

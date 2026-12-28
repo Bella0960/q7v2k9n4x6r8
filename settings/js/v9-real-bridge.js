@@ -3016,15 +3016,22 @@
           var width = image.naturalWidth || image.width;
           var height = image.naturalHeight || image.height;
           if (!width || !height || iconShape&&(width>8192||height>8192||width*height>24000000)) throw new Error('INVALID_SIZE');
-          var scale = Math.min(1, maxSide / Math.max(width, height));
+          // Cover crops use the shorter edge. Downscaling a panorama by its
+          // longest edge first can leave only a few dozen pixels for the tile.
+          var crop = iconShape && iconShape !== 'original';
+          var side = Math.min(width, height);
+          var scale = Math.min(1, maxSide / (crop ? side : Math.max(width, height)));
           var canvas = global.document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(width * scale));
-          canvas.height = Math.max(1, Math.round(height * scale));
+          canvas.width = Math.max(1, Math.round((crop ? side : width) * scale));
+          canvas.height = Math.max(1, Math.round((crop ? side : height) * scale));
           var context = canvas.getContext('2d');
           if (!context) throw new Error('CANVAS_UNAVAILABLE');
           // Only opt-in icons keep alpha; wallpaper and legacy icon modes are untouched.
           if(!iconShape){context.fillStyle='#FFFFFF';context.fillRect(0,0,canvas.width,canvas.height);}
-          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          if (iconShape) context.imageSmoothingQuality = 'high';
+          if (crop) {
+            context.drawImage(image, (width-side)/2, (height-side)/2, side, side, 0, 0, canvas.width, canvas.height);
+          } else context.drawImage(image, 0, 0, canvas.width, canvas.height);
           var mime=iconShape?'image/png':'image/jpeg';
           var dataUrl = canvas.toDataURL(mime, quality);
           if (String(dataUrl).indexOf('data:'+mime+';base64,') !== 0) throw new Error('ENCODE_FAILED');

@@ -21,6 +21,7 @@ import { cloudRolePilotConfigured, cloudRolePilotAccount, cloudRolePilotUsed, cl
 import { createAdminCloud, createAdminGuard } from './admin-cloud/index.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 import { qaMockAllowed, qaMockLocallyAuthorized, verifyQaMockAuthorization } from './qa-mock-scope.js';
+import { PUSH_FAILURE_DISABLE_THRESHOLD } from './store.js';
 
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const DEVICE_SECRET_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -392,7 +393,7 @@ export async function dispatchPendingOutboundPushes({
       try { const meta=JSON.parse(task.payload_json); return {userId:candidate.target_account_id,deviceId:candidate.device_id,characterId:candidate.character_id,sessionId:meta.sessionId,runId:meta.runId,globalRevision:meta.globalRevision,roleRevision:meta.roleRevision}; } catch { return null; }
     }
     function canSend() {
-      if (!store.isActivePushSubscription(candidate.subscription_id, candidate.device_id)) return false;
+      if (!store.isActivePushSubscription(candidate.subscription_id, candidate.device_id, typeof now === "function" ? clock() : timestamp)) return false;
       if (qaAi) return Boolean(trialDispatchIdentity(store,env,candidate,clock));
       if (qaMock) { const identity=mockIdentity(); return Boolean(identity && qaMockLocallyAuthorized(store,env,identity,clock())); }
       if (revision == null) return true;
@@ -560,7 +561,15 @@ export async function dispatchPendingOutboundPushes({
       store.markPushFailure(candidate.subscription_id);
     } else {
       summary.failed += 1;
-      store.markPushFailure(candidate.subscription_id);
+      // A subscription that keeps failing without ever returning
+      // 404/410 (dead endpoint behind a 5xx-ing push service) is
+      // disabled after a bounded number of consecutive failures
+      // instead of being retried for every future message forever.
+      // Re-subscribing from the device resurrects it (upsert resets
+      // the counter), so this cannot permanently lock a live device out.
+      if (store.markPushFailure(candidate.subscription_id) >= PUSH_FAILURE_DISABLE_THRESHOLD) {
+        store.disableSubscriptionById(candidate.subscription_id, 'failure_threshold', finishedAt);
+      }
       if (canRetry) summary.retryScheduled += 1;
     }
 
