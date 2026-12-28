@@ -5,10 +5,17 @@ import { Script } from 'node:vm';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('QA Settings AI menu links to the original cloud push module', () => {
+test('QA Settings cloud section wires the push switch to the cloud client', () => {
+  // Batch 5: the V19 settings page carries an inline 云端推送 switch in the
+  // 04 cloud section (wired by v9-real-bridge to MaomaoCloud.enablePush)
+  // instead of linking out; the standalone cloud-push page remains the
+  // detailed subscription/privacy surface.
   const settings = read('settings/settings.html');
-  assert.match(settings, /window\.location\.href='cloud-push\.html'/);
-  assert.match(settings, /<span class="t-cn">云端推送<\/span>/);
+  assert.match(settings, /云端推送/);
+  assert.match(settings, /cloud-push-client\.js/);
+  const bridge = read('settings/js/v9-real-bridge.js');
+  assert.match(bridge, /client\.enablePush\(\)/);
+  assert.match(bridge, /pushSwitch/);
   assert.ok(existsSync(new URL('../settings/cloud-push.html', import.meta.url)));
 });
 

@@ -860,6 +860,20 @@ function visiblePushText(value, limit) {
   return Array.from(cleaned).slice(0, limit).join('');
 }
 
+// userVisibleOnly subscriptions must show a notice for every push. When the
+// payload cannot be trusted for this account (switched account, malformed),
+// show a content-free generic notice: no role, no text, no deep link.
+async function showGenericMaoNotification(tag) {
+  await self.registration.showNotification('Mao', {
+    body: '你有一条新消息',
+    tag: tag || 'maomao-message',
+    data: { kind: 'generic' },
+    icon: './assets/mao-cat-192.png',
+    badge: './assets/icon-192.png',
+    renotify: false, silent: false
+  });
+}
+
 self.addEventListener('push', event => {
   var payload = {};
   try { payload = event.data ? event.data.json() : {}; }
@@ -869,39 +883,84 @@ self.addEventListener('push', event => {
       await showUnlinkedTestNotification();
       return;
     }
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      await showGenericMaoNotification();
+      return;
+    }
     if (payload.type === 'test') {
       await showUnlinkedTestNotification();
       return;
     }
-
     if (payload.type === 'mao-social-message' && /^msg_[A-Za-z0-9_-]{16,64}$/.test(String(payload.eventId || ''))) {
-      event.waitUntil((async function () {
-        await self.registration.showNotification('真人消息', {
-          body: '你收到了一条新消息',
-          tag: 'mao-social-' + payload.eventId,
-          data: { socialMessageId: payload.eventId }
-        });
-      })());
+      await self.registration.showNotification('真人消息', {
+        body: '你收到了一条新消息',
+        tag: 'mao-social-' + payload.eventId,
+        data: { socialMessageId: payload.eventId },
+        renotify: false, silent: false
+      });
       return;
     }
-    if (payload.type !== 'chat_message') return;
+    if (payload.type !== 'chat_message') {
+      await showGenericMaoNotification();
+      return;
+    }
     var accountId = String(payload.accountId || '');
     var roleId = String(payload.roleId || '');
-    if (!roleId || roleId.length > 96 ||
-        /[\u0000-\u001f\u007f]/.test(roleId)) return;
-    if (!await pushAccountActive(accountId)) return;
     var incomingTag = String(payload.tag || '');
     var tag = /^[A-Za-z0-9_-]{1,160}$/.test(incomingTag)
       ? incomingTag : 'maomao-message';
+    if (!roleId || roleId.length > 96 ||
+        /[\u0000-\u001f\u007f]/.test(roleId) ||
+        !await pushAccountActive(accountId)) {
+      // Same tag as the real notice would use, so a later valid redelivery
+      // replaces this generic one instead of stacking a duplicate.
+      await showGenericMaoNotification(tag);
+      return;
+    }
+    // Preview tier is cropped server-side before encryption; crop again here
+    // so an older or misconfigured server cannot widen the lock screen.
+    // Unknown tier fails closed to generic. Cloud-generated (cloudInbox)
+    // messages follow the same tier as device-generated ones.
+    var mode = payload.previewMode === 'full' || payload.previewMode === 'name_only' ||
+      payload.previewMode === 'generic' ? payload.previewMode :
+      (payload.previewMode == null ? 'full' : 'generic');
     var cloudInbox = payload.cloudInbox === true;
-    await self.registration.showNotification(cloudInbox ? '角色消息' : visiblePushText(payload.title, 48) || '新消息', {
-      body: cloudInbox ? '打开查看新消息' : visiblePushText(payload.body, 120) || '发来一条新消息',
+    var title = mode === 'generic' ? 'Mao'
+      : visiblePushText(payload.title, 48) || '新消息';
+    var body = mode === 'full'
+      ? visiblePushText(payload.body, 120) || '发来一条新消息'
+      : (mode === 'name_only' ? '发来一条新消息' : '你有一条新消息');
+    await self.registration.showNotification(title, {
+      body: body,
       tag: tag,
       data: { kind: 'chat_message', roleId: roleId, accountId: accountId, ...(cloudInbox ? { cloudInbox: true } : {}) },
       icon: './assets/mao-cat-192.png',
       badge: './assets/icon-192.png',
       renotify: false, silent: false
+    });
+  })());
+});
+
+// The push service may rotate or expire a subscription. Resubscribe with the
+// previous application server key immediately; the page re-registers the new
+// endpoint with the server on next open (the SW holds no device credential,
+// so it cannot call the authenticated subscription API itself).
+self.addEventListener('pushsubscriptionchange', event => {
+  event.waitUntil((async function () {
+    var oldSubscription = event.oldSubscription || null;
+    var key = oldSubscription && oldSubscription.options
+      ? oldSubscription.options.applicationServerKey : null;
+    if (!event.newSubscription && key && self.registration.pushManager) {
+      try {
+        await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key
+        });
+      } catch (error) { /* next page open re-syncs via subscription status */ }
+    }
+    var clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    clients.forEach(function (client) {
+      try { client.postMessage({ type: 'mao-push-subscription-changed' }); } catch (error) {}
     });
   })());
 });
@@ -920,7 +979,7 @@ self.addEventListener('notificationclick', event => {
   var notice = event.notification.data || {};
   event.waitUntil((async function () {
     var kind = String(notice.kind || '');
-    if (kind !== 'test' && !await pushAccountActive(String(notice.accountId || ''))) return;
+    if (kind !== 'test' && kind !== 'generic' && !await pushAccountActive(String(notice.accountId || ''))) return;
     var target = pushTargetUrl(notice);
     var clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (var i = 0; i < clients.length; i += 1) {

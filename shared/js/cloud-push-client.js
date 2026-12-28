@@ -16,6 +16,95 @@
   var basePath = scriptEl ? new URL('../../', scriptEl.src).pathname : '/';
   basePath = basePath.replace(/\/+$/, '');
   var DEVICE_STORAGE_KEY = 'cloud_device_v1';
+  // Preview-tier cache is bound to (account, device): a choice cached
+  // for one account must never be read back for another account on a
+  // shared browser, and the pre-binding global key is purged unread
+  // (its owner is unknowable). No account identity => no cache at all.
+  var PREVIEW_MODE_LEGACY_KEY = 'cloud_push_preview_mode_v1';
+  var PREVIEW_MODE_STORAGE_PREFIX = 'cloud_push_preview_mode_v2:';
+  var PUSH_PREVIEW_MODES = ['full', 'name_only', 'generic'];
+  function normalizePreviewMode(value) {
+    // Invalid/missing local values fail closed (null), never to 'full'.
+    return PUSH_PREVIEW_MODES.indexOf(value) !== -1 ? value : null;
+  }
+  function currentAccountId() {
+    try {
+      var scope = global.__MAO_ACCOUNT_SCOPE__;
+      var meta = document.querySelector('meta[name="mao-account-id"]');
+      var id = (scope && scope.accountId) ||
+        (meta && (meta.content || meta.getAttribute('content')));
+      return /^MAO-[A-Z0-9]{12,24}$/.test(String(id || '')) ? String(id) : null;
+    } catch (error) { return null; }
+  }
+  function previewModeStorageKey(deviceId) {
+    var accountId = currentAccountId();
+    if (!accountId) return null;
+    return PREVIEW_MODE_STORAGE_PREFIX + encodeURIComponent(accountId) + ':' +
+      encodeURIComponent(deviceId || 'pending');
+  }
+  function purgeLegacyPreviewMode() {
+    try { localStorage.removeItem(PREVIEW_MODE_LEGACY_KEY); } catch (error) {}
+  }
+  function readPreviewMode(deviceId) {
+    purgeLegacyPreviewMode();
+    var device = readDevice();
+    var key = previewModeStorageKey(deviceId || (device && device.deviceId));
+    if (!key) return null;
+    try { return normalizePreviewMode(localStorage.getItem(key)); }
+    catch (error) { return null; }
+  }
+  function writePreviewMode(mode, deviceId) {
+    purgeLegacyPreviewMode();
+    var normalized = normalizePreviewMode(mode);
+    var device = readDevice();
+    var key = previewModeStorageKey(deviceId || (device && device.deviceId));
+    if (!normalized || !key) return;
+    try { localStorage.setItem(key, normalized); }
+    catch (error) { /* server copy remains authoritative */ }
+  }
+  function clearPreviewModesForDevice(deviceId) {
+    purgeLegacyPreviewMode();
+    if (!deviceId) return;
+    try {
+      var suffix = ':' + encodeURIComponent(deviceId);
+      var doomed = [];
+      for (var i = 0; i < localStorage.length; i += 1) {
+        var key = localStorage.key(i);
+        if (key && key.indexOf(PREVIEW_MODE_STORAGE_PREFIX) === 0 &&
+            key.slice(-suffix.length) === suffix) doomed.push(key);
+      }
+      doomed.forEach(function (key) { localStorage.removeItem(key); });
+    } catch (error) { /* ignore */ }
+  }
+  async function getPushPreviewMode() {
+    var device = readDevice();
+    if (!device) return { previewMode: readPreviewMode() };
+    var payload = await requestJson('/api/push/preview-mode', { device: device });
+    var mode = normalizePreviewMode(payload.previewMode) || 'generic';
+    writePreviewMode(mode, device.deviceId);
+    return { previewMode: mode };
+  }
+  async function setPushPreviewMode(mode) {
+    var normalized = normalizePreviewMode(mode);
+    if (!normalized) throw new Error('通知预览档位无效');
+    var device = readDevice();
+    if (!device) {
+      // Pre-enrollment choice, bound to this account only; it is sent
+      // once as a subscribe seed and the server ignores it if the
+      // account already has a stored tier.
+      if (!previewModeStorageKey(null)) throw new Error('请先登录后再设置通知预览');
+      writePreviewMode(normalized, null);
+      return { previewMode: normalized, synced: false };
+    }
+    // Server first: a failed PUT must not leave the new (possibly
+    // wider) tier in the local cache for a later subscribe to apply.
+    var payload = await requestJson('/api/push/preview-mode', {
+      method: 'PUT', device: device, body: { previewMode: normalized }
+    });
+    var saved = normalizePreviewMode(payload.previewMode) || normalized;
+    writePreviewMode(saved, device.deviceId);
+    return { previewMode: saved, synced: true };
+  }
   var CONTEXT_FINGERPRINT_PREFIX = 'cloud_context_fingerprint_v1:';
   var CONTEXT_PENDING_PREFIX = 'cloud_context_pending_v1:';
   var CONTEXT_SNAPSHOT_PENDING_PREFIX = 'cloud_context_snapshot_pending_v1:';
@@ -52,11 +141,13 @@
   }
 
   function clearDevice() {
+    var device = readDevice();
     try {
       localStorage.removeItem(DEVICE_STORAGE_KEY);
     } catch (error) {
       // ignore
     }
+    clearPreviewModesForDevice(device && device.deviceId);
   }
 
   function randomBase64Url(byteLength) {
@@ -315,20 +406,26 @@
     // and device API calls serialized so a failed account check never reports
     // a successfully saved cloud subscription.
     var device = await registerDeviceForCurrentAccount(enrollmentToken);
-    await requestJson('/api/push/subscriptions', {
-      method: 'POST',
-      device: device,
-      body: {
-        subscription: {
-          endpoint: subscription.endpoint,
-          expirationTime: subscription.expirationTime || null,
-          keys: {
-            p256dh: bufferToBase64Url(subscription.getKey('p256dh')),
-            auth: bufferToBase64Url(subscription.getKey('auth'))
-          }
+    // Seed only from this account's bound cache; the server ignores the
+    // seed when a tier is already stored, and returns the effective
+    // tier, which becomes the new bound cache value.
+    var seedMode = readPreviewMode(device.deviceId) || readPreviewMode('pending');
+    var subscribeBody = {
+      subscription: {
+        endpoint: subscription.endpoint,
+        expirationTime: subscription.expirationTime || null,
+        keys: {
+          p256dh: bufferToBase64Url(subscription.getKey('p256dh')),
+          auth: bufferToBase64Url(subscription.getKey('auth'))
         }
       }
+    };
+    if (seedMode) subscribeBody.previewMode = seedMode;
+    var subscribed = await requestJson('/api/push/subscriptions', {
+      method: 'POST', device: device, body: subscribeBody
     });
+    var effectiveMode = normalizePreviewMode(subscribed && subscribed.previewMode);
+    if (effectiveMode) writePreviewMode(effectiveMode, device.deviceId);
 
     return { endpoint: subscription.endpoint };
   }
@@ -1537,6 +1634,29 @@
         }
       }
     }
+    var previewSelect = document.getElementById('cloudPushPreviewMode');
+    if (previewSelect) {
+      previewSelect.value = readPreviewMode() || 'full';
+      if (readDevice()) {
+        try {
+          var serverMode = (await getPushPreviewMode()).previewMode;
+          if (serverMode) previewSelect.value = serverMode;
+        } catch (error) { /* keep bound local choice; server tier still applies */ }
+      }
+      previewSelect.dataset.previewModeValue = previewSelect.value;
+    }
+    // Subscription rotated by the push service (pushsubscriptionchange):
+    // a local subscription exists but the server has a different endpoint.
+    // Re-register once instead of leaving push silently broken.
+    if (status.permission === 'granted' && status.currentBrowserHasSubscription &&
+        status.currentBrowserMatched === false && readDevice() &&
+        !refreshSettings._resyncAttempted) {
+      refreshSettings._resyncAttempted = true;
+      try {
+        await enablePush(false);
+        return refreshSettings();
+      } catch (error) { /* status text already explains the mismatch */ }
+    }
     setStatusText(status.message || '未连接');
     return status;
   }
@@ -1568,6 +1688,38 @@
     var roleAsleepEnd = document.getElementById('cloudRoleAsleepEnd');
     var roleAway = document.getElementById('cloudRoleAway');
     var roleScheduleSave = document.getElementById('cloudRoleScheduleSave');
+    var previewModeSelect = document.getElementById('cloudPushPreviewMode');
+    if (previewModeSelect) {
+      previewModeSelect.value = readPreviewMode() || 'full';
+      previewModeSelect.dataset.previewModeValue = previewModeSelect.value;
+      previewModeSelect.addEventListener('change', async function () {
+        var previous = previewModeSelect.dataset.previewModeValue ||
+          readPreviewMode() || 'full';
+        var desired = normalizePreviewMode(previewModeSelect.value);
+        previewModeSelect.disabled = true;
+        try {
+          var result = await setPushPreviewMode(desired);
+          previewModeSelect.value = result.previewMode;
+          previewModeSelect.dataset.previewModeValue = result.previewMode;
+          setStatusText(result.synced ? '通知预览已更新' : '已保存，开启推送后同步到云端');
+        } catch (error) {
+          // Roll the selector back: the failed tier was not saved
+          // locally or on the server and must not appear applied.
+          previewModeSelect.value = previous;
+          setStatusText('通知预览保存失败：' + (error.message || '未知错误'));
+        } finally {
+          previewModeSelect.disabled = false;
+        }
+      });
+    }
+    if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+      navigator.serviceWorker.addEventListener('message', function (event) {
+        if (event.data && event.data.type === 'mao-push-subscription-changed') {
+          refreshSettings._resyncAttempted = false;
+          refreshSettings();
+        }
+      });
+    }
     if (!toggle && !testRow && !readinessRow && !revokeRow && !pairCreateRow && !pairConnectButton &&
         !autonomyToggle && !contextSharingToggle && !roleSelect && !roleAutonomySave && !roleScheduleSave) return;
 
@@ -2205,6 +2357,8 @@
     startCharacterPresence: startCharacterPresence,
     disconnect: disconnect,
     getStatus: getStatus,
+    getPushPreviewMode: getPushPreviewMode,
+    setPushPreviewMode: setPushPreviewMode,
     refreshSettings: refreshSettings,
     mountSettings: mountSettings,
     _internal: { ensureDevice: ensureDevice, readDevice: readDevice, clearDevice: clearDevice, registerDeviceForCurrentAccount: registerDeviceForCurrentAccount, getPresenceRenewInterval: getPresenceRenewInterval, requestNotificationPermissionFromGesture: requestNotificationPermissionFromGesture, notificationPermissionMessage: notificationPermissionMessage, fingerprintCharacterHistory: fingerprintCharacterHistory }

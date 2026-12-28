@@ -94,17 +94,24 @@ test('empty and explicit diagnostics are link-free even when sleeping PWA has no
   assert.equal(h.requests.length, 0);
 });
 
-test('session switch and invalid role suppress chat notices and click; legacy URL never opens external site', async () => {
+test('session switch and invalid role show only generic Mao notice; legacy URL never opens external site', async () => {
+  // Batch 5: userVisibleOnly pushes must show a visible notice, so a
+  // switched-account or malformed payload degrades to a content-free
+  // generic Mao notice (no role, no text, no deep link) instead of silence.
   const h = swHarness({ session: OTHER });
-  await h.push({ type: 'chat_message', accountId: ACCOUNT, roleId: ROLE });
-  assert.equal(h.notices.length, 0);
+  await h.push({ type: 'chat_message', accountId: ACCOUNT, roleId: ROLE, title: 'SecretRole', body: 'secret text' });
+  assert.equal(h.notices.length, 1);
+  assert.equal(h.notices[0].title, 'Mao');
+  assert.doesNotMatch(JSON.stringify(h.notices[0]), /SecretRole|secret text/);
   await h.click({ kind: 'chat_message', accountId: ACCOUNT, roleId: ROLE });
   assert.deepEqual(h.opened, []);
   const active = swHarness();
   await active.click({ accountId: ACCOUNT, url: 'https://external.invalid/private' });
   assert.deepEqual(active.opened, ['https://preview.mao520.com/index.html']);
-  await active.push({ type: 'chat_message', accountId: ACCOUNT, roleId: 'role\nwrong' });
-  assert.equal(active.notices.length, 0);
+  await active.push({ type: 'chat_message', accountId: ACCOUNT, roleId: 'role\nwrong', title: 'SecretRole', body: 'secret text' });
+  assert.equal(active.notices.length, 1);
+  assert.equal(active.notices[0].title, 'Mao');
+  assert.doesNotMatch(JSON.stringify(active.notices[0]), /SecretRole|secret text/);
 });
 
 function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first' }],

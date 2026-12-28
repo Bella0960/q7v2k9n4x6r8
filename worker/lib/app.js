@@ -226,8 +226,15 @@ function validateScheduleInput(body) {
  * 创建 API 处理器。不依赖 Workerd 专有 API，便于用 node:sqlite 直接跑契约测试。
  */
 /**
- * Build a privacy-safe notification for an already-persisted chat outbox row.
- * Message text is intentionally omitted so lock-screen previews reveal no chat content.
+ * Lock-screen preview privacy tiers (batch 5). Default 'full' shows the
+ * character name and message text; 'name_only' hides the text; 'generic'
+ * hides both. An unknown value fails closed to 'generic' so a corrupt
+ * preference can never widen what a lock screen reveals. Cropping happens
+ * here, before encryption, so hidden text never leaves the server.
+ */
+/**
+ * Build a notification for an already-persisted chat outbox row, cropped to
+ * the device's preview tier. URLs and account ids are always stripped.
  */
 export function safePushPreview(value, limit = 100) {
   if (typeof value !== 'string') return '';
@@ -240,9 +247,33 @@ export function safePushPreview(value, limit = 100) {
   return Array.from(clean).slice(0, limit).join('');
 }
 
+export const PUSH_PREVIEW_MODES = ['full', 'name_only', 'generic'];
+export function normalizePushPreviewMode(value, fallback = 'generic') {
+  return PUSH_PREVIEW_MODES.includes(value) ? value : fallback;
+}
+
+/**
+ * Resolve the effective preview tier for (account, device).
+ * Exact row wins. A device with no row of its own fails closed to
+ * 'generic' when the account has chosen a tier on any other device
+ * (e.g. the same browser enrolled under two device ids must not widen
+ * a generic choice back to full). Only an account that has never
+ * chosen anywhere gets the product default 'full'.
+ */
+export function resolvePushPreviewMode(store, accountId, deviceId) {
+  const row = store.exec(
+    'SELECT preview_mode FROM push_notification_preferences WHERE account_id=? AND device_id=?',
+    accountId, deviceId)[0];
+  if (row) return normalizePushPreviewMode(row.preview_mode);
+  const any = store.exec(
+    'SELECT 1 AS present FROM push_notification_preferences WHERE account_id=? LIMIT 1',
+    accountId)[0];
+  return any ? 'generic' : 'full';
+}
+
 export function buildOutboundPushPayload({
   characterId, serverMessageId, timestamp, accountId = OWNER_USER_ID,
-  characterName = '', messageText = ''
+  characterName = '', messageText = '', previewMode = 'full'
 }) {
   const roleId = String(characterId || '');
   const messageId = String(serverMessageId || '');
@@ -252,11 +283,16 @@ export function buildOutboundPushPayload({
       !(maoAccountId === OWNER_USER_ID || /^MAO-[A-Z0-9]{12,24}$/.test(maoAccountId))) {
     throw new TypeError('outbound push target is invalid');
   }
+  const mode = normalizePushPreviewMode(previewMode);
+  const name = safePushPreview(characterName, 48);
   return {
     type: 'chat_message',
     accountId: maoAccountId,
-    title: safePushPreview(characterName, 48) || '新消息',
-    body: safePushPreview(messageText, 120) || '发来一条新消息',
+    previewMode: mode,
+    title: mode === 'generic' ? 'Mao' : (name || '新消息'),
+    body: mode === 'full'
+      ? (safePushPreview(messageText, 120) || '发来一条新消息')
+      : (mode === 'name_only' ? '发来一条新消息' : '你有一条新消息'),
     roleId,
     tag: 'maomao-chat-' + messageId,
     dedupeKey: ('outbound:' + messageId).slice(0, 96),
@@ -403,13 +439,22 @@ export async function dispatchPendingOutboundPushes({
       try { persisted = JSON.parse(candidate.payload_json); } catch {}
       const validText = persisted && persisted.type === 'text' &&
         typeof persisted.text === 'string';
+      // Per-device preview tier: bound to (account, device) so one account's
+      // choice never crops or widens another account's notifications on a
+      // shared browser profile. Unreadable preference fails closed.
+      let previewMode = 'generic';
+      try {
+        previewMode = resolvePushPreviewMode(
+          store, candidate.target_account_id || OWNER_USER_ID, candidate.device_id);
+      } catch { previewMode = 'generic'; }
       const payload = buildOutboundPushPayload({
         accountId: candidate.target_account_id || OWNER_USER_ID,
         characterId: candidate.character_id,
         serverMessageId: candidate.server_message_id,
         timestamp: Number(candidate.created_at || timestamp),
         characterName: validText ? persisted.characterName : '',
-        messageText: validText ? persisted.text : ''
+        messageText: validText ? persisted.text : '',
+        previewMode
       });
       if (revision != null) payload.cloudInbox = true;
       outcome = await sendWebPush(
@@ -817,6 +862,9 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
   async function subscribe(request) {
     const device = await authenticate(request);
     const body = await readJsonBody(request);
+    if (body.previewMode != null && !PUSH_PREVIEW_MODES.includes(body.previewMode)) {
+      throw new ApiError(400, 'INVALID_PREVIEW_MODE', '通知预览档位无效');
+    }
     const validated = validateSubscription(body.subscription || body);
     const existing = await store.listSubscriptions(device.id, { includeDisabled: true });
     if (existing.length >= MAX_SUBSCRIPTIONS_PER_DEVICE && !existing.some(item => item.endpoint === validated.endpoint)) {
@@ -844,7 +892,22 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       }
       throw new ApiError(409, 'SUBSCRIPTION_IN_USE', '该推送订阅仍属于另一台已授权设备');
     }
+    if (body.previewMode != null) {
+      // Subscribe may only seed a first-ever choice for the account; it
+      // must never overwrite a stored tier. A stale local cache (e.g.
+      // left by another account on a shared browser) therefore cannot
+      // widen generic back to full. Explicit changes go through PUT.
+      store.exec(`INSERT INTO push_notification_preferences (account_id, device_id, preview_mode, updated_at)
+        SELECT ?, ?, ?, ?
+        WHERE NOT EXISTS (
+          SELECT 1 FROM push_notification_preferences WHERE account_id = ?)
+        ON CONFLICT(account_id, device_id) DO NOTHING`,
+      device.user_id || OWNER_USER_ID, device.id, body.previewMode, timestamp,
+      device.user_id || OWNER_USER_ID);
+    }
     return ok({
+      previewMode: resolvePushPreviewMode(
+        store, device.user_id || OWNER_USER_ID, device.id),
       subscription: {
         id: result.id,
         endpoint: validated.endpoint,
@@ -866,6 +929,30 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     }
     await store.disableAllSubscriptions(device.id, 'user', timestamp);
     return ok({ disabled: 'all' });
+  }
+
+  // Lock-screen preview tier for this (account, device). Default 'full'
+  // (character name + content) only when the account never chose a tier;
+  // a device without its own row fails closed to 'generic' (see
+  // resolvePushPreviewMode). The user may hide content or both via PUT.
+  async function pushPreviewMode(request, method) {
+    const device = await authenticate(request);
+    const accountId = device.user_id || OWNER_USER_ID;
+    if (method === 'GET') {
+      return ok({ previewMode: resolvePushPreviewMode(store, accountId, device.id) });
+    }
+    const body = await readJsonBody(request);
+    if (!body || typeof body !== 'object' ||
+        Object.keys(body).some(key => key !== 'previewMode') ||
+        !PUSH_PREVIEW_MODES.includes(body.previewMode)) {
+      throw new ApiError(400, 'INVALID_PREVIEW_MODE', '通知预览档位无效');
+    }
+    store.exec(`INSERT INTO push_notification_preferences (account_id, device_id, preview_mode, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(account_id, device_id) DO UPDATE SET
+        preview_mode=excluded.preview_mode, updated_at=excluded.updated_at`,
+    accountId, device.id, body.previewMode, now());
+    return ok({ previewMode: body.previewMode });
   }
 
   async function setSocialPushConsent(request) {
@@ -1334,11 +1421,20 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       const row = store.exec('SELECT * FROM cloud_role_context WHERE account_id=? AND character_id=?',
         device.user_id, characterId)[0];
       const revision = row?.revision ?? 0;
-      if (method === 'GET') return ok({ revision, enabled: Boolean(row?.role_description), contextVersion: row?.context_version ?? 0 });
+      const nameRow = store.exec(
+        'SELECT character_name FROM cloud_role_notification_names WHERE account_id=? AND character_id=?',
+        device.user_id, characterId)[0];
+      if (method === 'GET') return ok({ revision, enabled: Boolean(row?.role_description), contextVersion: row?.context_version ?? 0, characterName: nameRow?.character_name || '' });
       const description = typeof body?.description === 'string' ? body.description.trim() : null;
+      // Optional notification display name, explicitly consented in the
+      // cloud-inbox form. Absent (old client) preserves the stored name;
+      // disabling cloud generation always deletes it.
+      const hasName = Object.prototype.hasOwnProperty.call(body || {}, 'characterName');
+      const characterName = hasName ? safePushPreview(body.characterName, 48) : null;
       if (description === null || description.length > 1000 || !Number.isSafeInteger(body.baseRevision) ||
           body.baseRevision < 0 || !Number.isSafeInteger(body.contextVersion) || body.contextVersion < 0 ||
-          Object.keys(body).some(key => !['description', 'baseRevision', 'contextVersion'].includes(key))) {
+          (hasName && typeof body.characterName !== 'string') ||
+          Object.keys(body).some(key => !['description', 'baseRevision', 'contextVersion', 'characterName'].includes(key))) {
         throw new ApiError(400, 'INVALID_CLOUD_CONTEXT', '只允许同步角色简介、版本及授权状态');
       }
       if (revision !== body.baseRevision) {
@@ -1359,6 +1455,16 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           session_id=excluded.session_id, role_description=excluded.role_description`,
       device.user_id, characterId, revision + 1, description ? body.contextVersion : 0,
       device.id, session.session_id, description);
+      if (!description) {
+        store.exec('DELETE FROM cloud_role_notification_names WHERE account_id=? AND character_id=?',
+          device.user_id, characterId);
+      } else if (hasName) {
+        store.exec(`INSERT INTO cloud_role_notification_names (account_id, character_id, character_name, updated_at)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(account_id, character_id) DO UPDATE SET
+            character_name=excluded.character_name, updated_at=excluded.updated_at`,
+        device.user_id, characterId, characterName, now());
+      }
       return ok({ revision: revision + 1, enabled: Boolean(description) });
     });
   }
@@ -2375,6 +2481,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       if (path === '/api/push/subscriptions' && method === 'POST') return await subscribe(request);
       if (path === '/api/push/subscriptions' && method === 'GET') return await listSubscriptions(request);
       if (path === '/api/push/unsubscribe' && method === 'POST') return await unsubscribe(request);
+      if (path === '/api/push/preview-mode' && ['GET', 'PUT'].includes(method)) return await pushPreviewMode(request, method);
       if (path === '/api/push/test' && method === 'POST') return await testPush(request);
       if (path.startsWith('/api/')) throw new ApiError(404, 'NOT_FOUND', '接口不存在');
       throw new ApiError(405, 'METHOD_NOT_ALLOWED', '不支持该请求方法');

@@ -405,6 +405,15 @@
                         <span class="slider"></span>
                     </label>
                 </div>
+                <div class="cloud-control-row">
+                    <label for="cloudPushPreviewMode">锁屏通知预览</label>
+                    <select id="cloudPushPreviewMode" aria-label="锁屏通知预览">
+                        <option value="full">角色名与消息内容</option>
+                        <option value="name_only">仅显示角色名</option>
+                        <option value="generic">仅显示 Mao 通用提醒</option>
+                    </select>
+                </div>
+                <p class="cloud-hint">默认显示角色名与消息内容。隐藏档位在服务端裁剪，未选中的内容不会发送到这台设备。iPhone/iPad 需先添加到主屏幕并从桌面图标打开，才能开启推送。</p>
             </div>
             <button class="cloud-action" id="cloudTestRow" type="button" aria-label="发送一条不需要 AI 或角色的手机系统测试通知">发送测试通知</button>
             <p class="cloud-hint" id="cloudPushResult" role="status" aria-live="polite">测试通知不需要角色或 API。请先开启上方推送。</p>

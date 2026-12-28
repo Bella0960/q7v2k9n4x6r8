@@ -52,7 +52,8 @@ test('迁移清单是唯一、有序、未重编号的单一事实来源', () =>
     '0017_mao_email_verification',
     '0018_mao_social_encrypted',
     '0019_mao_social_push_consent',
-    '0020_cloud_role_context'
+    '0020_cloud_role_context',
+    '0021_push_preview_privacy'
   ]);
   const versions = new Set(MIGRATIONS.map(m => m.version));
   assert.equal(versions.size, MIGRATIONS.length, 'migration versions must be unique');
@@ -123,14 +124,14 @@ test('仅含上下文时代的旧库（0001-0004）升级不重复执行、不�
   }
 });
 
-test('0016 旧库只补 0017-0020 迁移，保持与既有实现相同的升级路径', () => {
+test('0016 旧库只补 0017-0021 迁移，保持与既有实现相同的升级路径', () => {
   const db = new DatabaseSync(':memory:');
   try {
     const exec = createExec(db);
     applyMigrations(exec, 1, null, MIGRATIONS.slice(0, 16));
     const ledgerBefore = appliedVersions(exec);
     assert.deepEqual(applyMigrations(exec, 2),
-      ['0017_mao_email_verification', '0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context']);
+      ['0017_mao_email_verification', '0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context', '0021_push_preview_privacy']);
     assert.deepEqual(appliedVersions(exec).slice(0, ledgerBefore.length), ledgerBefore);
     assert.deepEqual(appliedVersions(exec), MIGRATIONS.map(m => m.version));
     assert.equal(exec("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='mao_social_messages'")[0].n, 1);
@@ -195,9 +196,9 @@ test('部分失败的社交组保持二连迁移的整体回滚语义', () => {
       'a failed social group leaves none of 0018/0019 applied');
     assert.ok(!userTables(failingExec).includes('mao_social_messages'),
       '0018 tables must roll back with the failed group');
-    // 恢复后重放：social 二连 + 0020_cloud_role_context。
+    // 恢复后重放：social 二连 + 0020_cloud_role_context + 0021_push_preview_privacy（非社交，恒包含）。
     assert.deepEqual(applyMigrations(exec, 3),
-      ['0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context']);
+      ['0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context', '0021_push_preview_privacy']);
     assert.deepEqual(appliedVersions(exec), MIGRATIONS.map(m => m.version));
   } finally {
     db.close();
@@ -256,12 +257,12 @@ test('上下文旧库（0001-0004）带业务数据行升级：既有行逐字�
     const versionsBefore = exec('SELECT user_id, character_id, version, updated_at FROM character_context_versions ORDER BY user_id, character_id');
     assert.equal(devicesBefore.length, 2);
     assert.equal(versionsBefore.length, 1);
-    // 升级到 0019：后续迁移不得改写既有行，也不得重建既有表。
+    // 升级到最新（0021）：后续迁移不得改写既有行，也不得重建既有表。
     assert.deepEqual(applyMigrations(exec, 2), MIGRATIONS.slice(4).map(m => m.version));
     assert.deepEqual(exec(`SELECT ${deviceCols} FROM devices ORDER BY id`), devicesBefore,
-      'device rows must survive the 0005-0019 upgrade with identical original fields');
+      'device rows must survive the 0005-0021 upgrade with identical original fields');
     assert.deepEqual(exec('SELECT user_id, character_id, version, updated_at FROM character_context_versions ORDER BY user_id, character_id'), versionsBefore,
-      'context version rows must survive the 0005-0019 upgrade with identical original fields');
+      'context version rows must survive the 0005-0021 upgrade with identical original fields');
     // 新增列必须是可空加列：旧行的新列取 null，不得有默认值回填或改写。
     assert.equal(exec("SELECT updated_by_device_id FROM character_context_versions WHERE user_id = 'MAO-SYNTHUSER01' AND character_id = 'char-synth-a'")[0].updated_by_device_id, null,
       'added columns stay NULL for pre-existing rows (additive schema change only)');
@@ -299,9 +300,9 @@ test('社交二连最后一个成员失败时整组回滚：0018 不得残留', 
       '0018 tables must roll back when the group tail fails');
     assert.ok(!userTables(failingExec).includes('mao_social_push_consent'),
       'the failed 0019 table must not exist');
-    // 恢复后重放：social 二组一次性补齐。email_verification 已在 ledger。
+    // 恢复后重放：social 二组 + 0020/0021 非社交尾部一次性补齐。email_verification 已在 ledger。
     assert.deepEqual(applyMigrations(exec, 3),
-      ['0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context']);
+      ['0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context', '0021_push_preview_privacy']);
     assert.deepEqual(appliedVersions(exec), MIGRATIONS.map(m => m.version));
     assert.equal(exec('PRAGMA integrity_check')[0].integrity_check, 'ok');
   } finally {
@@ -315,8 +316,9 @@ test('delegated 门禁裁剪集在空库真实执行：与生产委托路径一�
     const exec = createExec(db);
     const trimmed = runtimeMigrations({ MAO_IDENTITY_MODE: 'delegated_preview', MAO_SOCIAL_ENABLED: 'true' });
     // #624: 0018_mao_social_encrypted + 0019_mao_social_push_consent are filtered.
-    // 0017_mao_email_verification and 0020_cloud_role_context stay non-social.
-    assert.equal(trimmed.length, 18, 'delegated runtime keeps exactly the non-social chain');
+    // 0017_mao_email_verification, 0020_cloud_role_context and
+    // 0021_push_preview_privacy stay non-social, so delegated keeps 19 of 21.
+    assert.equal(trimmed.length, 19, 'delegated runtime keeps exactly the non-social chain');
     assert.deepEqual(applyMigrations(exec, 1, null, trimmed), trimmed.map(m => m.version));
     assert.deepEqual(appliedVersions(exec), trimmed.map(m => m.version),
       'the delegated ledger must match the trimmed inventory exactly');

@@ -29,8 +29,9 @@ button:active{opacity:.6}button:disabled{opacity:.45;cursor:default}
 <a id="back" href="./chat.html" aria-label="返回聊天">[ BACK ]</a>
 <h1>角色云端消息</h1>
 <form id="consent">
+<label>角色称呼（用于通知标题）<input name="characterName" maxlength="48" autocomplete="off" placeholder="例如：小满"></label>
 <label>允许上传的角色简介<textarea name="description" maxlength="1000" required></textarea></label>
-<p>只上传这里填写的简介。服务器可在关闭网页后生成一条角色问候。</p>
+<p>只上传这里填写的称呼与简介。称呼只用于锁屏通知标题，可在云端推送设置里隐藏；服务器可在关闭网页后生成一条角色问候。</p>
 <label>允许时段 <span class="cloud-time-range"><input name="start" type="time" value="09:00" aria-label="开始时间" required><span>至</span><input name="end" type="time" value="21:00" aria-label="结束时间" required></span></label>
 <button>开启并安排一条问候</button>
 </form>

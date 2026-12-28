@@ -9,8 +9,11 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
   const owner = 'cloud:' + crypto.randomUUID();
   function context(task) {
     if (!enabled || task.kind !== 'contact') return null;
-    const row = store.exec(`SELECT * FROM cloud_role_context
-      WHERE account_id=? AND character_id=? AND device_id=? AND role_description!=''`,
+    const row = store.exec(`SELECT c.*, COALESCE(n.character_name, '') AS character_name
+      FROM cloud_role_context c
+      LEFT JOIN cloud_role_notification_names n
+        ON n.account_id=c.account_id AND n.character_id=c.character_id
+      WHERE c.account_id=? AND c.character_id=? AND c.device_id=? AND c.role_description!=''`,
     task.user_id, task.character_id, task.device_id)[0];
     if (!row || !store.isActiveAccountDeviceSession(row.account_id, row.device_id, row.session_id, now())) return null;
     let version;
@@ -72,7 +75,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
         id: task.id, owner: task.device_id, leaseOwner: owner, attemptCount: task.attempt_count,
         now: now(), serverMessageId: 'autonomy_' + task.id + '_' + task.attempt_count,
         dedupeKey: 'autonomy:' + task.id + ':' + task.attempt_count,
-        payload: { type: 'text', text: message, cloudContextRevision: snapshot.revision }
+        payload: { type: 'text', text: message, characterName: snapshot.character_name || '', cloudContextRevision: snapshot.revision }
       });
       if (completed) result.generated++;
     } catch {

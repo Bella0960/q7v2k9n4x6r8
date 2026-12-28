@@ -5,6 +5,7 @@ const role = '/api/characters/' + encodeURIComponent(roleId);
 const autonomy = '/api/autonomy/characters/' + encodeURIComponent(roleId);
 const buttons = document.querySelectorAll('button');
 let device;
+let nameBackfilled = false;
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('');
 
 async function api(path, method = 'GET', body) {
@@ -88,7 +89,14 @@ if (!scope?.ready || !roleId || !navigator.locks || (targetAccount && targetAcco
       const { version } = await api(role + '/context-version', 'POST', { eventId: nonce() });
       await api('/api/autonomy/global', 'PUT', { enabled: true });
       await api(autonomy, 'PUT', { enabled: true });
-      await api(role + '/cloud-context', 'PUT', { baseRevision: current.revision, contextVersion: version, description });
+      const enteredName = String(data.get('characterName') || '').trim();
+      // If the stored name was never backfilled into the form, an empty
+      // input means "not shown", not "clear it" — preserve the stored
+      // name instead of overwriting it with ''. After a successful
+      // backfill, clearing the field is an explicit user action.
+      const characterName = enteredName ||
+        (nameBackfilled ? '' : String(current.characterName || ''));
+      await api(role + '/cloud-context', 'PUT', { baseRevision: current.revision, contextVersion: version, description, characterName });
       await api(autonomy + '/activities', 'POST', { contextVersion: version });
       status.textContent = '问候已排队。你可以关闭网页。';
     });
@@ -105,8 +113,11 @@ if (!scope?.ready || !roleId || !navigator.locks || (targetAccount && targetAcco
     const { publicKey } = await api('/api/push/config');
     const registration = await navigator.serviceWorker.register('/sw.js');
     await navigator.serviceWorker.ready;
+    const keyBytes = Uint8Array.from(
+      atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4)),
+      c => c.charCodeAt(0));
     const subscription = await registration.pushManager.getSubscription() ||
-      await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+      await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
     await api('/api/push/subscriptions', 'POST', { subscription: subscription.toJSON() });
     status.textContent = '已开启该设备的通知。';
   });
@@ -127,6 +138,16 @@ if (!scope?.ready || !roleId || !navigator.locks || (targetAccount && targetAcco
   });
   perform(async () => {
     device = JSON.parse(localStorage.getItem('mao.cloud.device') || 'null');
+    if (device) {
+      try {
+        const current = await api(role + '/cloud-context');
+        const nameInput = document.querySelector('input[name="characterName"]');
+        if (nameInput && !nameInput.value && current.characterName) {
+          nameInput.value = current.characterName;
+        }
+        nameBackfilled = true;
+      } catch (error) { /* submit path preserves the stored name */ }
+    }
     await refresh();
   });
 }
