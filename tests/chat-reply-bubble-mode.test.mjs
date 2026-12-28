@@ -456,6 +456,11 @@ test('未读按 turn 去重：一轮 3 气泡算 1 条未读；老记录仍逐�
   const safeJsonParse = extractFunction(notifierSource, 'function safeJsonParse(s)', '\n    }');
   const readHistory = extractFunction(notifierSource, 'function readHistory(roleId)', '\n    }');
   const unreadOf = extractFunction(notifierSource, 'function unreadOf(contact)', '\n    }');
+  // 批3 给 unreadOf 加了闭包缓存；抽取函数体时必须带上闭包变量声明，
+  // 否则 ReferenceError（页面内作用域完整，运行时无此问题）。
+  const unreadClosure = ['var unreadCache = Object.create(null);',
+    'var unreadCacheKeys = [];', 'var UNREAD_CACHE_MAX = 24;'];
+  for (const decl of unreadClosure) assert.ok(notifierSource.includes(decl), `闭包声明缺失: ${decl}`);
   const storage = makeLocalStorage({
     'chat_lastread_role_1': '100',
     'chat_history_role_1': JSON.stringify([
@@ -468,12 +473,16 @@ test('未读按 turn 去重：一轮 3 气泡算 1 条未读；老记录仍逐�
   });
   const context = { localStorage: storage, JSON, Object, Array, Number };
   runInNewContext(
-    `${safeGet}\n${safeJsonParse}\n${readHistory}\n${unreadOf}\nglobalThis.__unread = unreadOf;`,
+    `${safeGet}\n${safeJsonParse}\n${readHistory}\n${unreadClosure.join('\n')}\n${unreadOf}\nglobalThis.__unread = unreadOf;`,
     context
   );
   const result = context.__unread({ id: 'role_1' });
   assert.equal(result.count, 3, '一轮 3 气泡算 1 条 + 2 条老记录');
   assert.equal(result.newest.text, '老记录二');
+  // 第二次调用走闭包缓存命中路径，结果必须一致。
+  const cached = context.__unread({ id: 'role_1' });
+  assert.equal(cached.count, 3, '缓存命中后未读计数不变');
+  assert.equal(cached.newest.text, '老记录二');
 });
 
 test('上下文拼接：同 turnId 合并回一条 assistant；老记录不受影响', () => {

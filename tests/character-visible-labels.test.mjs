@@ -43,8 +43,11 @@ test('PWA refreshes the edited resources and notification headings use neutral n
   // Use the validated role name and one persisted message; never render
   // arbitrary server URLs or raw payload directly in the OS notification.
   assert.match(sw, /showNotification\('推送测试'/);
-  assert.match(sw, /showNotification\([^)]*visiblePushText\(payload\.title, 48\) \|\| '新消息'/);
-  assert.match(sw, /body: [^,}]*visiblePushText\(payload\.body, 120\) \|\| '发来一条新消息'/);
+  // 批5 三档预览：标题/正文先按 mode 算入 title/body 变量再 showNotification，
+  // 语义不变——generic 不露角色名、name_only 不露正文、full 才用净化后的 payload。
+  assert.match(sw, /var title = mode === 'generic' \? 'Mao'\s*: visiblePushText\(payload\.title, 48\) \|\| '新消息';/);
+  assert.match(sw, /var body = mode === 'full'\s*\? visiblePushText\(payload\.body, 120\) \|\| '发来一条新消息'\s*: \(mode === 'name_only' \? '发来一条新消息' : '你有一条新消息'\);/);
+  assert.match(sw, /showNotification\(title, \{\s*body: body,/);
   assert.match(sw, /function visiblePushText\(/);
   assert.match(sw, /data: \{ kind: 'test' \}/);
   assert.match(sw, /data: \{ kind: 'chat_message', roleId: roleId, accountId: accountId/);

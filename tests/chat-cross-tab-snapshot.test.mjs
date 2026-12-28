@@ -117,7 +117,11 @@ test('derived write paths remain source-tracked in the real chat page',()=>{
   const singleEnd = page.indexOf('// ---------- 编辑消息', singleStart);
   assert.ok(singleStart >= 0 && singleEnd > singleStart);
   assert.doesNotMatch(page.slice(singleStart, singleEnd), /saveMessages\(/);
-  assert.match(page,/scheduleHistoryCleanup\(_inheritChatBaseline\(cleaned, list\)\)/);
+  // 批3 可见列表缓存：先 cleanupList = _inheritChatBaseline(cleaned, list)
+  // 再 scheduleHistoryCleanup(cleanupList)，缓存命中路径复用同一 cleanupList；
+  // 基线继承语义不变，仍须 source-tracked。
+  assert.match(page,/cleanupList = _inheritChatBaseline\(cleaned, list\);\s*scheduleHistoryCleanup\(cleanupList\);/);
+  assert.match(page,/scheduleHistoryCleanup\(_visibleListCache\.cleanupList\);/);
   const cleanupStart=page.indexOf('function scheduleHistoryCleanup(list)');
   const cleanupEnd=page.indexOf('function removeLegacyStickerCaptions',cleanupStart);
   assert.ok(cleanupStart>0 && cleanupEnd>cleanupStart);
