@@ -6,6 +6,8 @@
 <title>亲密付 · 小手机</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
+<script src="../shared/js/phone/phone_storage.js"></script>
+<script src="./js/wallet-ledger.js?v=20261228int2"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -265,8 +267,26 @@
     } catch (e) {}
     return { enabled: false, roleId: '', roleName: '', limit: 500, used: 0, history: [] };
   }
+  /* 本月有效已用：跨月归零口径与结算页/账本共用 wallet-ledger。 */
+  function effectiveUsed(d) {
+    var L = window.WalletLedger;
+    if (L && typeof L.closePayEffectiveUsed === 'function') {
+      var v = L.closePayEffectiveUsed(d);
+      if (v !== null) return v;
+    }
+    return Number(d.used) || 0;
+  }
+  /* 保存必须回读确认；失败返回 false，调用方如实提示并回滚界面，
+     绝不假报成功。写入时把 used 归一为本月有效值并盖 month 章。 */
   function saveData(d) {
-    try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+    try {
+      d.used = effectiveUsed(d);
+      var L = window.WalletLedger;
+      if (L && typeof L.closePayMonthKey === 'function') d.month = L.closePayMonthKey();
+      var bytes = JSON.stringify(d);
+      localStorage.setItem(KEY, bytes);
+      return localStorage.getItem(KEY) === bytes;
+    } catch (e) { return false; }
   }
 
   function getCharacters() {
@@ -328,7 +348,7 @@
 
     // 进度
     var limit = Number(d.limit) || 0;
-    var used = Number(d.used) || 0;
+    var used = effectiveUsed(d);
     var remain = Math.max(0, limit - used);
     var pct = limit > 0 ? Math.min(100, used / limit * 100) : 0;
     document.getElementById('progressText').textContent = '¥' + used.toFixed(0) + ' / ¥' + limit;
@@ -363,7 +383,11 @@
       return;
     }
     d.enabled = !d.enabled;
-    saveData(d);
+    if (!saveData(d)) {
+      toast('没能保存：本机存储空间不足，请清理后重试');
+      render();
+      return;
+    }
     toast(d.enabled ? '亲密付已开启' : '亲密付已关闭');
     render();
   });
@@ -393,10 +417,18 @@
     var item = e.target.closest('.cp-picker-item');
     if (!item) return;
     var d = getData();
+    /* 换对象：上一个对象的本月已用不得继承给新对象（跨角色污染），
+       清零但保留全部历史记录；重选同一对象不清零。 */
+    if (String(item.dataset.id || '') !== String(d.roleId || '')) d.used = 0;
     d.roleId = item.dataset.id;
     d.roleName = item.dataset.name;
     d.roleAvatar = item.dataset.avatar;
-    saveData(d);
+    if (!saveData(d)) {
+      this.classList.remove('open');
+      toast('没能保存：本机存储空间不足，请清理后重试');
+      render();
+      return;
+    }
     this.classList.remove('open');
     toast('已选择 ' + d.roleName + ' 为亲密付对象');
     render();
@@ -408,7 +440,11 @@
     if (!isFinite(v) || v < 0) { toast('请输入有效额度'); return; }
     var d = getData();
     d.limit = Math.round(v * 100) / 100;
-    saveData(d);
+    if (!saveData(d)) {
+      toast('没能保存：本机存储空间不足，请清理后重试');
+      render();
+      return;
+    }
     toast('月额度已设为 ¥' + d.limit);
     render();
   });

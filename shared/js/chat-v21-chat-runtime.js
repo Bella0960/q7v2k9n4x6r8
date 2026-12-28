@@ -241,36 +241,131 @@
     }
     if (message.type === 'sticker') {
       view.type = 'sticker';
-      view.photo = message.photo || message.image || '';
+      view.photo = String(message.photo || message.image || '');
     }
     if (message.type === 'location') {
       view.type = 'location';
       view.text = message.text || message.address || '[位置]';
       view.address = message.address || '';
+      view.coord = message.coord || '';
       view.location = message.location || (message.lat != null ? { lat: message.lat, lng: message.lng } : null);
     }
     if (message.type === 'card') {
       view.type = 'card';
       view.card = message.card || {
-        name: message.name || '',
+        name: message.cardName || message.name || '',
         title: message.title || '',
         text: message.text || ''
       };
+      // b2 card renderer/detail read these flat fields.
+      view.cardId = message.cardId || (view.card && view.card.id) || '';
+      view.cardName = message.cardName || (view.card && view.card.name) || '';
+      if (!view.text) view.text = view.cardName || '[名片]';
     }
     if (message.type === 'file') {
       view.type = 'file';
-      view.file = message.file || { name: message.text || '[文件]' };
+      var rawFile = message.file && typeof message.file === 'object' ? message.file : {};
+      view.file = {
+        name: String(rawFile.name || message.text || '[文件]'),
+        size: rawFile.size,
+        kind: rawFile.kind || 'FILE',
+        created: !!rawFile.created
+      };
+      if (typeof rawFile.text === 'string') view.file.text = rawFile.text;
+      // blob: URLs die on reload; never resurrect them as durable links.
+      if (typeof rawFile.url === 'string' && !/^blob:/i.test(rawFile.url)) view.file.url = rawFile.url;
     }
     if (message.type === 'image') {
       view.type = 'image';
-      view.photo = message.image || message.photo || message.url || '';
+      view.photo = String(message.image || message.photo || message.url || '');
       if (!view.photo) view.text = message.text || '[图片]';
     }
-    if ((message.type === 'packet' || message.type === 'transfer') && (message.amount != null)) {
+    if (message.type === 'packet' || message.type === 'transfer') {
       view.type = message.type;
-      view.amount = message.amount;
+      view.amount = message.amount != null ? message.amount : '';
       view.opened = !!message.opened;
       view.packetStatus = message.packetStatus;
+    }
+    // Special cards (legacy-A #2): pass type + renderer fields through
+    // instead of degrading to a plain text bubble. Arrays/objects are
+    // normalized so a malformed stored message can never throw in
+    // renderChat and blank the whole conversation.
+    var stringList = function (value) {
+      if (!Array.isArray(value)) return [];
+      return value.map(function (item) {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          return String(item.text || item.label || item.name || item.content || '');
+        }
+        return item == null ? '' : String(item);
+      }).filter(Boolean);
+    };
+    if (message.type === 'poll') {
+      view.type = 'poll';
+      view.options = stringList(message.options);
+      view.vote = Number.isInteger(message.vote) ? message.vote : -1;
+      view.closed = !!message.closed;
+    }
+    if (message.type === 'chain') {
+      view.type = 'chain';
+      view.entries = stringList(message.entries);
+      view.closed = !!message.closed;
+      view.joined = !!message.joined;
+      if (Number.isInteger(message.selfEntry)) view.selfEntry = message.selfEntry;
+    }
+    if (message.type === 'todo') {
+      view.type = 'todo';
+      var todo = message.todo && typeof message.todo === 'object' ? message.todo : {};
+      view.todo = todo;
+      view.due = message.due || todo.due || todo.date || '';
+      view.note = message.note || todo.note || '';
+      view.done = !!(message.done != null ? message.done : (todo.done != null ? todo.done : todo.completed));
+      if (!view.text || view.text === '[待办]') {
+        view.text = todo.title || todo.text || stringList(todo.items).join('、') || '[待办]';
+      }
+    }
+    if (message.type === 'momentShare') {
+      view.type = 'momentShare';
+      view.author = message.author || message.authorName || '';
+      view.date = message.date || '';
+      view.excerpt = message.excerpt || '';
+    }
+    if (message.type === 'gameResult') {
+      view.type = 'gameResult';
+      view.outcome = message.outcome || '';
+      view.note = message.note || '';
+    }
+    if (message.type === 'groupInvite') {
+      view.type = 'groupInvite';
+      view.inviteStatus = ['pending', 'accepted', 'declined', 'withdrawn'].indexOf(message.inviteStatus) >= 0
+        ? message.inviteStatus : 'pending';
+      view.inviter = message.inviter || message.name || '';
+    }
+    if (message.type === 'gift' || message.type === 'family') {
+      view.type = message.type;
+      view.accepted = !!message.accepted;
+      if (message.amount != null) view.amount = message.amount;
+      if (message.date) view.date = message.date;
+    }
+    if (message.type === 'anniversary') {
+      view.type = 'anniversary';
+      view.date = message.date != null ? String(message.date) : '';
+    }
+    if (message.type === 'innerVoice') {
+      view.type = 'innerVoice';
+    }
+    if (message.type === 'privateHint') {
+      view.type = 'privateHint';
+      view.target = message.target || '';
+    }
+    if (message.type === 'call') {
+      view.type = 'call';
+      view.duration = message.duration || 0;
+      view.callType = message.callType || message.mode || '';
+      view.status = message.status || '';
+      if (!view.text || view.text === '[通话]') {
+        view.text = '[通话]' + (view.duration ? ' ' + view.duration + ' 秒' : '');
+      }
     }
     return view;
   }
@@ -848,6 +943,10 @@
     streamTimer = global.setTimeout(function () {
       streamTimer = 0;
       if (!current) return;
+      // Display copy strips complete [记住:] markers; streamText stays
+      // raw because it is the fullText fallback at commit time. Computed
+      // here, not in paint(), so coalesced chunks show the latest text.
+      var displayText = extractMemoryMarkers(streamText).text;
       // Background: skip DOM work entirely; the next visible paint (or the
       // final refresh) shows the accumulated text.
       if (global.document && global.document.hidden) return;
@@ -858,19 +957,19 @@
           ? global.document.getElementById('chatStream') : null;
         var nearBottom = !stream ||
           stream.scrollHeight - stream.scrollTop - stream.clientHeight < 160;
-        streamBodyEl.innerHTML = escapeStreamText(streamText);
+        streamBodyEl.innerHTML = escapeStreamText(displayText);
         // Keep the view model in sync so leaving and re-entering the
         // chat mid-stream does not show the first frame's text.
         var state = global.__MAO_V21_R21_STATE__;
         var views = state && state.messages && state.messages[current.name];
         if (Array.isArray(views) && views.length) {
-          views[views.length - 1].text = streamText;
+          views[views.length - 1].text = displayText;
         }
         if (stream && nearBottom) stream.scrollTop = stream.scrollHeight;
         return;
       }
       var raw = loadRaw(current.id);
-      renderViews(raw, { text: streamText, name: speakerName });
+      renderViews(raw, { text: displayText, name: speakerName });
     }, 60);
   }
 
@@ -881,6 +980,101 @@
     }
     streamText = '';
     NS.refresh();
+  }
+
+  // [记住:内容] is a machine directive from the RP protocol, never
+  // visible text (legacy-A #2 P1). Prefer the shared policy extractor;
+  // the local fallback keeps the guarantee if the policy script failed
+  // to load. Extraction itself never writes storage.
+  function extractMemoryMarkers(raw) {
+    if (global.ChatMessagePolicy &&
+        typeof global.ChatMessagePolicy.extractMemoryMarkers === 'function') {
+      return global.ChatMessagePolicy.extractMemoryMarkers(raw);
+    }
+    var regex = /\[记住:([^\]]+)\]/g;
+    var text = String(raw || '');
+    var memories = [];
+    var match;
+    while ((match = regex.exec(text)) !== null) {
+      var memory = match[1] && match[1].trim();
+      if (memory) memories.push(memory);
+    }
+    return {
+      text: text.replace(regex, '').replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n').replace(/\s+$/, ''),
+      memories: memories
+    };
+  }
+
+  // Persist extracted memories with the same semantics as chat-detail:
+  // MemoryRecall (role-scoped) first, legacy user_memory fallback with
+  // role-scoped dedupe + 200 cap. Failures are surfaced, never silent;
+  // they do not roll back the already-committed visible reply.
+  function saveExtractedMemories(memories, roleId) {
+    if (!memories || !memories.length) return;
+    var roleMemoryId = String(roleId == null ? '' : roleId);
+    if (global.MemoryRecall && roleMemoryId &&
+        typeof global.MemoryRecall.upsertMemory === 'function') {
+      var okCount = 0;
+      var failCount = 0;
+      memories.forEach(function (content) {
+        try {
+          var res = global.MemoryRecall.upsertMemory(roleMemoryId, {
+            content: String(content || '').trim(),
+            category: 'detail',
+            importance: 3,
+            status: 'confirmed',
+            source: 'ai-marker'
+          });
+          if (res && res.ok) okCount += 1; else failCount += 1;
+        } catch (_) { failCount += 1; }
+      });
+      if (failCount > 0) {
+        toast(okCount > 0
+          ? (okCount + ' 条记忆已保存，' + failCount + ' 条未能写入')
+          : '记忆未能保存，请检查本地存储空间');
+      }
+      return;
+    }
+    try {
+      var list = readJSON('user_memory', []);
+      if (!Array.isArray(list)) list = [];
+      // readJSON returns the cached parse; copy before mutating.
+      list = list.map(function (item) {
+        return item && typeof item === 'object' ? Object.assign({}, item) : item;
+      });
+      var now = Date.now();
+      memories.forEach(function (content) {
+        content = String(content || '').trim();
+        if (!content) return;
+        var key = content.toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
+        var existing = list.find(function (item) {
+          var oldText = String(item && (item.text || item.content) || '')
+            .toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
+          return oldText && oldText === key &&
+            String(item.sourceRoleId || '') === roleMemoryId;
+        });
+        if (existing) {
+          existing.reinforcementCount =
+            Math.max(1, Number(existing.reinforcementCount) || 1) + 1;
+          existing.lastReinforcedAt = now;
+          existing.time = now;
+          existing.updatedAt = now;
+        } else {
+          list.push({
+            id: 'user_mem_' + now.toString(36) + '_' + list.length.toString(36),
+            text: content.slice(0, 240), time: now, createdAt: now,
+            lastReinforcedAt: now, reinforcementCount: 1,
+            sourceRoleId: roleMemoryId
+          });
+        }
+      });
+      while (list.length > 200) list.shift();
+      writeJSON('user_memory', list);
+      invalidateParseCache('user_memory');
+    } catch (_) {
+      toast('记忆未能保存，请检查本地存储空间');
+    }
   }
 
   async function runGeneration(options) {
@@ -935,7 +1129,17 @@
       if (global.AIResponseParser && typeof global.AIResponseParser.chatText === 'function') {
         fullText = global.AIResponseParser.chatText(fullText).trim();
       }
+      // Strip [记住:] before anything visible is built or persisted.
+      var parsedMem = extractMemoryMarkers(fullText);
+      fullText = parsedMem.text.trim();
       if (!streamResult.ok || !fullText) {
+        // Marker-only reply: the memory is the payload. Persist it
+        // (role chats only) instead of erroring or showing the marker.
+        if (streamResult.ok && parsedMem.memories.length && current.type !== 'group') {
+          saveExtractedMemories(parsedMem.memories, speaker.id);
+          clearPaint();
+          return null;
+        }
         throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
       }
 
@@ -970,6 +1174,12 @@
         }
       }
       await appendMessages(current.id, replies);
+      // Memories commit only after the visible reply is durable, and
+      // never from group chat: group secrets/per-role facts must not be
+      // promoted into personal memory (chat-detail parity).
+      if (parsedMem.memories.length && current.type !== 'group') {
+        saveExtractedMemories(parsedMem.memories, speaker.id);
+      }
       clearPaint();
       return replies[replies.length - 1];
     } finally {
@@ -1025,13 +1235,19 @@
     }
   };
 
-  NS.appendOutgoing = async function (partial) {
-    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+  NS.appendOutgoing = async function (partial, targetName) {
+    if (!current && !targetName) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     partial = partial && typeof partial === 'object' ? partial : {};
     var allowedFields = [
       'type', 'text', 'duration', 'transcript', 'photo', 'file', 'location', 'coord',
       'amount', 'packetStatus', 'card', 'title', 'address', 'lat', 'lng', 'name',
-      'memberId', 'quote', 'stickerId', 'voiceDuration'
+      'memberId', 'quote', 'stickerId', 'voiceDuration',
+      // Special-card fields (legacy-A #2): plain JSON only; blob: media
+      // is filtered by the bridge before it reaches here.
+      'options', 'entries', 'vote', 'closed', 'joined', 'selfEntry',
+      'due', 'note', 'done', 'todo', 'author', 'excerpt', 'outcome',
+      'inviteStatus', 'inviter', 'accepted', 'date', 'target',
+      'callType', 'mode', 'status', 'cardId', 'cardName', 'opened'
     ];
     var message = {
       mid: uid('mid_'),
@@ -1046,9 +1262,23 @@
     if (!message.text && message.type === 'voice') {
       message.text = String(message.duration || message.voiceDuration || 0) + ' SEC';
     }
+    // Cross-conversation sends (e.g. a group invite posted into a 1:1
+    // chat) resolve the target by display name; unknown targets fail
+    // explicitly instead of landing in the wrong history.
+    var targetId = current ? current.id : null;
+    var isCurrentTarget = true;
+    if (targetName && (!current || String(targetName) !== current.name)) {
+      var directory = NS.listContacts();
+      var found = directory.roles.concat(directory.groups).find(function (person) {
+        return person.name === String(targetName);
+      });
+      if (!found) return { ok: false, code: 'TARGET_CONVERSATION_NOT_FOUND' };
+      targetId = found.id;
+      isCurrentTarget = false;
+    }
     try {
-      await appendMessages(current.id, [message]);
-      NS.refresh({ forceBottom: true });
+      await appendMessages(targetId, [message]);
+      if (isCurrentTarget) NS.refresh({ forceBottom: true });
       return { ok: true, message: message };
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };

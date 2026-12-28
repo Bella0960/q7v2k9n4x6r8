@@ -311,11 +311,41 @@
     };
   }
 
+  /* Close-pay monthly quota. `used` only counts against the month named
+   * in cp.month ('YYYY-MM', local). A stale month means the stored used
+   * belongs to that past month and the current month starts at 0.
+   * Legacy records without month: infer from the newest history row —
+   * if it predates this month the used is stale; with no history the
+   * used is conservatively treated as current-month (never invent
+   * quota). Returns yuan, or null when used is not a valid amount. */
+  function closePayMonthKey(date) {
+    var d = date instanceof Date ? date : new Date(date == null ? Date.now() : date);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function closePayEffectiveUsed(cp, now) {
+    if (!cp || typeof cp !== 'object') return null;
+    var usedCents = cents(cp.used == null ? 0 : cp.used);
+    if (usedCents === null || usedCents < 0) return null;
+    var current = closePayMonthKey(now);
+    if (typeof cp.month === 'string' && /^\d{4}-\d{2}$/.test(cp.month)) {
+      return cp.month === current ? usedCents / 100 : 0;
+    }
+    var history = Array.isArray(cp.history) ? cp.history : [];
+    var latest = 0;
+    history.forEach(function (row) {
+      var t = row && Number(row.time);
+      if (Number.isFinite(t) && t > latest) latest = t;
+    });
+    if (latest && closePayMonthKey(latest) !== current) return 0;
+    return usedCents / 100;
+  }
+
   function closePayUnderLock(storage, checkout, cp, amount, note) {
     if (!cp || !cp.enabled || !cp.roleName || (cp.history != null && !Array.isArray(cp.history))) return false;
     var active = captureSession();
     var raw = storage.getItem('close_pay');
-    var used = cents(cp.used == null ? 0 : cp.used), limit = cents(cp.limit);
+    var effective = closePayEffectiveUsed(cp), used = effective === null ? null : cents(effective), limit = cents(cp.limit);
     var cost = cents(amount);
     var history = cp.history || [];
     var existing = history.find(function (row) { return row && row.txnId === checkout.id; });
@@ -334,12 +364,14 @@
     if (existing) return true;
     if (!active() || storage.getItem('close_pay') !== raw) return false;
     cp.used = (used + cost) / 100;
+    cp.month = closePayMonthKey();
     cp.history = history;
-    history.push({txnId:checkout.id, amount:amount, note:note, time:Date.now()});
+    history.push({txnId:checkout.id, amount:amount, note:note, time:Date.now(),
+      roleId: cp.roleId || '', roleName: cp.roleName || '', month: cp.month});
     var bytes = JSON.stringify(cp);
     storage.setItem('close_pay', bytes);
     return storage.getItem('close_pay') === bytes;
   }
 
-  global.WalletLedger = Object.freeze({captureSession, checkoutUnderLock, closePayUnderLock, read:read, save:save, receiveUnderLock:receiveUnderLock, transactUnderLock:transactUnderLock});
+  global.WalletLedger = Object.freeze({captureSession, checkoutUnderLock, closePayUnderLock, closePayMonthKey, closePayEffectiveUsed, read:read, save:save, receiveUnderLock:receiveUnderLock, transactUnderLock:transactUnderLock});
 })(window);

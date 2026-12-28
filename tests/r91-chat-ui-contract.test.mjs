@@ -160,7 +160,7 @@ test('slow tab navigation never hides the whole document', () => {
 
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
-  assert.match(serviceWorker, /phone-app-pwa-v324/);
+  assert.match(serviceWorker, /phone-app-pwa-v325/);
   assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });

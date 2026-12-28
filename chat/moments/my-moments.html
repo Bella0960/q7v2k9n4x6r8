@@ -9,6 +9,7 @@
 <script src="../../shared/js/wallpaper-store.js?v=20261024v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/moments-post-utils.js?v=20261228int2"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
@@ -254,6 +255,9 @@
     box-shadow: none !important;
     display: block;
   }
+  .my-post-images { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .my-post-images[data-count="2"], .my-post-images[data-count="4"] { grid-template-columns: repeat(2, 1fr); }
+  .my-post-images .my-post-image { aspect-ratio: 1; height: 100%; object-fit: cover; }
   .my-post-meta {
     display: flex;
     align-items: center;
@@ -714,24 +718,10 @@
       return { id: p.id || '', name: name === '未设置昵称' ? '' : p.nickname || '' };
     }
 
-    /* ===== 评论数据归一化：优先 comments（新），回退 commentList（朋友圈页旧结构） ===== */
+    /* ===== 评论数据归一化：comments[] 与 commentList[] 并集合并（共享模块），
+       空数组不遮蔽另一侧，评论图 image 保留 ===== */
     function getComments(m) {
-      if (Array.isArray(m.comments)) {
-        return m.comments.map(function (c) {
-          return {
-            author: c.author || c.name || '匿名用户',
-            avatar: c.avatar || '',
-            text: c.text || '',
-            timestamp: c.timestamp || c.time || 0
-          };
-        });
-      }
-      if (Array.isArray(m.commentList)) {
-        return m.commentList.map(function (c) {
-          return { author: c.name || c.author || '匿名用户', avatar: '', text: c.text || '', timestamp: c.time || 0 };
-        });
-      }
-      return [];
+      return window.MomentsPostUtils ? MomentsPostUtils.mergeComments(m) : [];
     }
     function getLiked(m) {
       // 以 moments.html 写入的 liked 为准确字段，isLiked 仅作兼容兜底
@@ -755,7 +745,7 @@
     function renderStats(list, me) {
       var images = 0, commentsTotal = 0;
       list.forEach(function (m) {
-        if (m.image) images++;
+        images += window.MomentsPostUtils ? MomentsPostUtils.postImages(m).length : (m.image ? 1 : 0);
         commentsTotal += getComments(m).length;
       });
 
@@ -855,16 +845,22 @@
       panel.innerHTML = list.map(function (m) {
         var liked = getLiked(m);
         var comments = getComments(m);
+        var postImgs = window.MomentsPostUtils ? MomentsPostUtils.postImages(m) : [];
+        var imagesHTML = postImgs.length > 1
+          ? '<div class="my-post-images" data-count="' + postImgs.length + '">' +
+              postImgs.map(function (src) { return '<img class="my-post-image" src="' + src + '" alt="">'; }).join('') +
+            '</div>'
+          : (postImgs.length ? '<img class="my-post-image" src="' + postImgs[0] + '" alt="">' : '');
         var preview = comments.length ? (
           '<div class="my-post-comments">' +
             comments.slice(-2).map(function (c) {
-              return '<div class="mpc-row"><span class="mpc-name">' + escapeHtml(c.author) + '：</span>' + escapeHtml(c.text) + '</div>';
+              return '<div class="mpc-row"><span class="mpc-name">' + escapeHtml(c.author) + '：</span>' + escapeHtml(c.text) + (c.image ? (c.text ? ' ' : '') + '[图片]' : '') + '</div>';
             }).join('') +
           '</div>'
         ) : '';
         return '<div class="my-post" data-id="' + escapeHtml(m.id) + '">' +
           (m.content ? '<div class="my-post-text">' + escapeHtml(m.content) + '</div>' : '') +
-          (m.image ? '<img class="my-post-image" src="' + m.image + '" alt="">' : '') +
+          imagesHTML +
           preview +
           '<div class="my-post-meta">' +
             '<span class="my-post-time">' + formatTime(m.time) + '</span>' +

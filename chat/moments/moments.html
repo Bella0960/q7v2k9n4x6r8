@@ -284,6 +284,9 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
             border-radius: 10px;
             display: block;
         }
+        .post-images { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+        .post-images[data-count="2"], .post-images[data-count="4"] { grid-template-columns: repeat(2, 1fr); }
+        .post-images .post-image { aspect-ratio: 1; height: 100%; object-fit: cover; }
 
         /* 点赞 / 评论 */
         .post-actions {
@@ -702,6 +705,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
 
     <script src="../../shared/js/phone/role-public-timeline.js?v=20261102v1"></script>
     <script src="../../shared/js/phone/moments-chat-action.js?v=20261124v4"></script>
+    <script src="../../shared/js/phone/moments-post-utils.js?v=20261228int2"></script>
         <script src="../../shared/js/nav.js"></script>
     <script>
         /* ================= 数据层 ================= */
@@ -887,12 +891,16 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 var textContent = String(m.content == null ? '' : m.content)
                     .replace(/用户动态：/g, '')
                     .replace(/\[图片：/g, '[配图：');
-                // 只渲染真实位图（jpeg/png/webp/gif）；SVG 等假图一律不渲染，也不留空占位
-                var rawImage = m.image || m.imageData || '';
-                var imageSrc = /^data:image\/(jpeg|png|webp|gif)[;,]/i.test(rawImage) ? rawImage : '';
-                var commentItems = Array.isArray(m.commentList) ? m.commentList : [];
-                var rawComments = m.comments;
-                var commentCount = commentItems.length || (Array.isArray(rawComments) ? rawComments.length : (rawComments || 0));
+                // 多图：images[] 全部渲染（共享归一化过滤非位图、去重、上限 9），单图回退 image
+                var postImgs = window.MomentsPostUtils ? MomentsPostUtils.postImages(m) : [];
+                var imagesHTML = postImgs.length > 1
+                    ? '<div class="post-images" data-count="' + postImgs.length + '">' +
+                        postImgs.map(function (src) { return '<img class="post-image" src="' + src + '" alt="">'; }).join('') +
+                      '</div>'
+                    : (postImgs.length ? '<img class="post-image" src="' + postImgs[0] + '" alt="">' : '');
+                // 评论：comments[] 与 commentList[] 并集合并，空数组不遮蔽另一侧
+                var commentItems = window.MomentsPostUtils ? MomentsPostUtils.mergeComments(m) : [];
+                var commentCount = commentItems.length;
                 var commentsHTML = commentItems.length ? (
                     '<div class="post-comments">' +
                         commentItems.map(function (c) {
@@ -935,7 +943,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                                 '<span class="post-time">' + formatPostTime(m.time != null ? m.time : m.timestamp) + '</span>' +
                             '</div>' +
                             '<div class="post-text">' + escapeHtml(textContent) + '</div>' +
-                            (imageSrc ? '<img class="post-image" src="' + imageSrc + '" alt="">' : '') +
+                            imagesHTML +
                             commentsHTML +
                             metaBadges +
                             '<div class="post-actions">' +
@@ -993,7 +1001,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             var post = findPost(list, commentPostId);
             if (!post) { closeCommentDrawer(); return; }
             commentTitleEl.textContent = '评论 · ' + (post.author || '匿名用户');
-            var items = Array.isArray(post.commentList) ? post.commentList : [];
+            var items = window.MomentsPostUtils ? MomentsPostUtils.mergeComments(post) : [];
             if (!items.length) {
                 commentListEl.innerHTML = '<div class="comment-empty">还没有评论，说点什么吧</div>';
                 return;
@@ -1085,7 +1093,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             if (!Array.isArray(post.comments)) post.comments = [];
             post.commentList.push(commentEntry);
             post.comments.push(commentEntry);
-            post.commentsCount = (post.commentList || []).length;
+            post.commentsCount = window.MomentsPostUtils ? MomentsPostUtils.mergeComments(post).length : (post.commentList || []).length;
             saveMoments(list);
             resetCommentInput();
             renderMoments();
@@ -1186,7 +1194,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 ? String(userComment.text || (userComment.image ? '[用户评论了一张图片]' : '[用户发来评论]')).slice(0, 400)
                 : '';
             var newline = String.fromCharCode(10);
-            var recentComments = (Array.isArray(post.commentList) ? post.commentList : []).slice(-6).map(function (c) {
+            var recentComments = (window.MomentsPostUtils ? MomentsPostUtils.mergeComments(post) : []).slice(-6).map(function (c) {
                 return String(c.name || c.author || '用户') + '：' + String(c.text || (c.image ? '[图片]' : '')).slice(0, 160);
             }).join(newline);
             var systemPrompt = '你是' + String(role.name || '一个角色') + '。角色人设：' + persona +
@@ -1240,7 +1248,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 };
                 target.commentList.push(entry);
                 target.comments.push(entry);
-                target.commentsCount = target.commentList.length;
+                target.commentsCount = window.MomentsPostUtils ? MomentsPostUtils.mergeComments(target).length : target.commentList.length;
                 saveMoments(saved);
 
                 pushNotification({
@@ -1432,7 +1440,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                     };
                     target.commentList.push(commentEntry);
                     target.comments.push(commentEntry);
-                    target.commentsCount = (target.commentList || []).length;
+                    target.commentsCount = window.MomentsPostUtils ? MomentsPostUtils.mergeComments(target).length : (target.commentList || []).length;
                     try { saveMoments(list); } catch (e) {}
 
                     // 通知：TA 回复了你的动态

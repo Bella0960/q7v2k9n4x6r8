@@ -147,7 +147,7 @@
         id: 'diary', label: '日记、备忘与生活记录',
         keys: ['anniversaries','chat_special_moments'],
         prefixes: ['diary_', 'memo_', 'note_', 'todos_', 'footprint_',
-          'travel_', 'date_'],
+          'travel_', 'date_', 'maoer_couple_'],
         databases: ['maomao_diary_photo_store_v1','maomao-assets']
     });
     register({

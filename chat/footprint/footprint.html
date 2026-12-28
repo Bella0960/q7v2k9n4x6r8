@@ -4,6 +4,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>角色足迹</title>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/storage/repository.js"></script>
+<script src="../../shared/js/phone/storage/media-repository.js?v=20261228int2"></script>
 <script src="../../shared/js/phone/world-events.js?v=20261123-eco2"></script>
 <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script><script src="../../shared/js/phone/phone_api.js"></script>
 <script src="footprint-ai.js?v=20261123-persona-json-v1"></script>
@@ -502,6 +504,51 @@
     } catch (e) {}
   }
   
+  /* 角色主键只认 id：无 id 角色不得以显示名作键（同名共享、改名孤儿、
+     与他人 id 撞名串数据）。无 id 角色仍列出并提示补 id，旧数据不删。 */
+  function validRoleId(role) {
+    return role && role.id != null && String(role.id).trim() ? String(role.id) : '';
+  }
+  const nameKeyMigrated = new Set();
+  /* 补齐 id 后，把旧版按名字存的 footprint_<name> 合并进 footprint_<id>：
+     复制不删除旧键；同名多角色或名字与他人 id 撞名时不猜、不迁移。 */
+  function maybeMigrateNameKey(role) {
+    const id = validRoleId(role), name = role && role.name ? String(role.name) : '';
+    if (!id || !name || name === id || nameKeyMigrated.has(id)) return;
+    nameKeyMigrated.add(id);
+    if (realRoles.filter(r => String(r.name || '') === name).length !== 1) return;
+    if (realRoles.some(r => validRoleId(r) === name)) return;
+    let legacyRaw, currentRaw;
+    try {
+      legacyRaw = localStorage.getItem('footprint_' + name);
+      currentRaw = localStorage.getItem('footprint_' + id);
+    } catch (e) { return; }
+    if (!legacyRaw) return;
+    let legacy, current;
+    try { legacy = JSON.parse(legacyRaw); } catch (e) { return; }
+    try { current = currentRaw ? JSON.parse(currentRaw) : {}; } catch (e) { return; }
+    if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return;
+    if (!current || typeof current !== 'object' || Array.isArray(current)) return;
+    let changed = false;
+    Object.keys(legacy).forEach(date => {
+      const legacyRows = Array.isArray(legacy[date]) ? legacy[date] : [];
+      const currentRows = Array.isArray(current[date]) ? current[date] : [];
+      const seen = new Set(currentRows.map(r => r && r.id != null ? String(r.id) : JSON.stringify(r)));
+      const extra = legacyRows.filter(r => !seen.has(r && r.id != null ? String(r.id) : JSON.stringify(r)));
+      if (extra.length) { current[date] = currentRows.concat(extra); changed = true; }
+    });
+    if (!changed) return;
+    try {
+      const bytes = JSON.stringify(current);
+      localStorage.setItem('footprint_' + id, bytes);
+      if (localStorage.getItem('footprint_' + id) === bytes) {
+        footprintStatus('已将旧版按名字保存的足迹迁移到该角色 id 名下，旧数据仍保留。', 'success');
+      }
+    } catch (e) {
+      footprintStatus('旧版足迹仍保留，但没能迁移到角色 id 名下，请清理存储后重新进入。', 'error');
+    }
+  }
+
   // Records are strictly keyed by immutable character ID, never by display name.
   const itemsOf = (_role, date) => {
     if (!currentRoleId) return [];
@@ -535,15 +582,19 @@
 
   function renderRoles() {
     realRoles = loadRealRoles();
-    // 使用角色 ID 维持选择，避免重名角色串用足迹。
-    let selected = realRoles.find(r => String(r.id != null ? r.id : r.name) === String(currentRoleId));
-    if (!selected && !ecoRouteRoleId) selected = realRoles[0] || null;
+    // 使用角色 ID 维持选择，避免重名角色串用足迹；无 id 角色不可选作足迹主人。
+    let selected = realRoles.find(r => validRoleId(r) && validRoleId(r) === String(currentRoleId));
+    if (!selected && !ecoRouteRoleId) selected = realRoles.find(r => validRoleId(r)) || null;
     if (selected) {
       currentRole = selected.name || '角色';
-      currentRoleId = String(selected.id != null ? selected.id : selected.name);
+      currentRoleId = validRoleId(selected);
+      maybeMigrateNameKey(selected);
     } else {
       currentRole = '';
       currentRoleId = '';
+      if (realRoles.length && !realRoles.some(r => validRoleId(r))) {
+        footprintStatus('现有角色缺少 id，无法按角色保存足迹。请先在角色档案为角色补齐 id，旧足迹数据未删除。', 'error');
+      }
     }
 
     const build = (containerId) => {
@@ -555,12 +606,14 @@
       }
       box.innerHTML = realRoles.map(r => {
         const nm = r.name || '角色';
-        const rid = r.id != null ? String(r.id) : String(r.name || '');
-        const active = rid === currentRoleId ? ' active' : '';
+        const rid = validRoleId(r);
+        const active = rid && rid === currentRoleId ? ' active' : '';
+        const label = rid ? nm : nm + '（缺少 id）';
         return '<button class="role-item' + active + '" data-role-name="' +
-                 escapeFootprintHtml(nm) + '" data-role-id="' + escapeFootprintHtml(rid) + '">' +
+                 escapeFootprintHtml(nm) + '" data-role-id="' + escapeFootprintHtml(rid) + '"' +
+                 (rid ? '' : ' data-role-missing-id="1" title="该角色缺少 id，请先在角色档案补齐"') + '>' +
                  avatarHTML(r) +
-                 '<span class="role-name">' + escapeFootprintHtml(nm) + '</span>' +
+                 '<span class="role-name">' + escapeFootprintHtml(label) + '</span>' +
                '</button>';
       }).join('');
     };
@@ -734,6 +787,7 @@
     return null;
   }
 
+  let currentDetailId = '';
   function openDetail(id) {
     const found = findItem(id);
     if (!found) { showToast('足迹不存在或已被更新'); return; }
@@ -754,6 +808,8 @@
       '<br>' + escapeFootprintHtml(it.time);
     const location = document.querySelector('#page-detail .location span');
     if (location) location.textContent = '时间 · ' + String(it.time || '');
+    currentDetailId = String(it.id != null ? it.id : id);
+    applyDetailPhotos(it);
     switchPage('detail');
   }
 
@@ -775,10 +831,10 @@
     // in-memory profile captured before persona or life-line edits.
     const roles = loadRealRoles();
     const role = roles.find(function(item) {
-      return String(item.id != null ? item.id : item.name) === requestRoleId;
+      return validRoleId(item) === requestRoleId;
     });
     if (!requestRoleId || !role || !window.FootprintAI) {
-      footprintStatus('请先创建并选择角色，再生成足迹。','error');
+      footprintStatus('请先创建并选择带 id 的角色，再生成足迹（缺少 id 的角色无法按角色保存）。','error');
       return;
     }
     const model = window.FootprintAI;
@@ -841,7 +897,7 @@
       // a profile whose persona/life line changed during the paid request.
       const stillSelected=String(currentRoleId)===requestRoleId && currentDate===requestDate;
       const latest=loadRealRoles().find(function(item){
-        return String(item.id != null ? item.id : item.name)===requestRoleId;
+        return validRoleId(item)===requestRoleId;
       });
       if (!stillSelected || !latest || JSON.stringify(model.context(latest,requestDate))!==fingerprint) {
         throw new Error('生成期间切换了角色/日期或修改了人设，本次结果未写入');
@@ -931,13 +987,21 @@
     if (item) {
       const key = item.dataset.roleName || (item.querySelector('.role-name') || {}).textContent;
       const rid = item.dataset.roleId || '';
+      if (!rid) {
+        showToast('该角色缺少 id，请先在角色档案补齐 id');
+        footprintStatus('该角色缺少 id，无法按角色保存足迹；补齐 id 后旧足迹会自动迁移，数据未删除。', 'error');
+        return;
+      }
       if (key) {
         currentRole = key;
-        currentRoleId = String(rid || key);
+        currentRoleId = String(rid);
+        currentDetailId = '';
+        resetDetail();
         renderRoles();          // 重渲两条角色条，同步 active 高亮
         renderTimeline();
         updateCount();
         renderCalendar();
+        applyRolePhotos();
       }
       return;
     }
@@ -1007,60 +1071,199 @@
     if (e.target.closest('.top-bar .icon-btn')) { refreshToday(); return; }
   });
 
+
+  /* ================= 换图落盘：媒体仓 Blob + 角色/槽位映射 =================
+     照片二进制进 IndexedDB 媒体仓（maomao-assets，备份覆盖），localStorage
+     只存 footprint_photo_<roleId> 的 {槽位: assetId} 小映射（footprint_
+     前缀在备份登记内）。保存失败保留原图并如实提示，绝不裸 blob 假装已存；
+     切角色/详情时按当前角色映射复位，不串图。 */
+  let fpMediaRepo = null;
+  function mediaRepo() {
+    if (!window.PhoneStorage || typeof window.PhoneStorage.MediaRepository !== 'function') return null;
+    if (!fpMediaRepo) fpMediaRepo = new window.PhoneStorage.MediaRepository();
+    return fpMediaRepo;
+  }
+  function photoMap(roleId) {
+    if (!roleId) return {};
+    try {
+      const parsed = JSON.parse(localStorage.getItem('footprint_photo_' + roleId) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) { return {}; }
+  }
+  function savePhotoMap(roleId, map) {
+    try {
+      const bytes = JSON.stringify(map);
+      localStorage.setItem('footprint_photo_' + roleId, bytes);
+      return localStorage.getItem('footprint_photo_' + roleId) === bytes;
+    } catch (e) { return false; }
+  }
+  function setSlotImage(img, assetId, fallbackSrc) {
+    if (!img) return;
+    if (!img.dataset.fpDefaultSrc) img.dataset.fpDefaultSrc = img.getAttribute('src') || '';
+    const token = String((Number(img.dataset.fpToken) || 0) + 1);
+    img.dataset.fpToken = token;
+    if (img._fpRevoke) { try { img._fpRevoke(); } catch (e) {} img._fpRevoke = null; }
+    if (!assetId) {
+      img.src = fallbackSrc != null ? fallbackSrc : img.dataset.fpDefaultSrc;
+      img.style.filter = '';
+      return;
+    }
+    const repo = mediaRepo();
+    if (!repo) { img.src = fallbackSrc != null ? fallbackSrc : img.dataset.fpDefaultSrc; return; }
+    repo.toObjectUrl(assetId).then(function (r) {
+      if (img.dataset.fpToken !== token) { if (r && r.ok) r.value.revoke(); return; }
+      if (r && r.ok && r.value && r.value.url) {
+        img.src = r.value.url;
+        img._fpRevoke = r.value.revoke;
+        img.style.display = 'block';
+        img.style.filter = 'none';
+      } else {
+        img.src = fallbackSrc != null ? fallbackSrc : img.dataset.fpDefaultSrc;
+      }
+    }).catch(function () {
+      if (img.dataset.fpToken === token) img.src = fallbackSrc != null ? fallbackSrc : img.dataset.fpDefaultSrc;
+    });
+  }
+  function detailSlot(kind) {
+    return 'detail:' + (currentDetailId || 'default') + ':' + kind;
+  }
+  function applyDetailPhotos(item) {
+    const map = photoMap(currentRoleId);
+    const mainImg = document.querySelector('#page-detail .main-photo-wrapper img');
+    const wrapper = document.querySelector('#page-detail .main-photo-wrapper');
+    const mainAsset = map[detailSlot('main')];
+    if (mainAsset) {
+      if (wrapper) wrapper.style.display = '';
+      setSlotImage(mainImg, mainAsset, item && item.img ? item.img : null);
+    } else if (item) {
+      if (wrapper) wrapper.style.display = item.img ? '' : 'none';
+      if (item.img) setSlotImage(mainImg, '', item.img);
+    } else {
+      if (wrapper) wrapper.style.display = '';
+      setSlotImage(mainImg, '', null);
+    }
+    const noteImg = document.querySelector('#page-detail .note-photo');
+    const addBtn = document.querySelector('#page-detail #addPhotoBtn');
+    const noteAsset = map[detailSlot('note')];
+    if (noteAsset) {
+      setSlotImage(noteImg, noteAsset, null);
+      if (noteImg) noteImg.style.display = 'block';
+      if (addBtn) addBtn.style.display = 'none';
+    } else {
+      setSlotImage(noteImg, '', '');
+      if (noteImg) noteImg.style.display = 'none';
+      if (addBtn) addBtn.style.display = '';
+    }
+  }
+  function resetDetail() {
+    const title = document.querySelector('#page-detail .detail-title');
+    const story = document.querySelector('#page-detail .story');
+    const tag = document.querySelector('#page-detail .tag');
+    const dateText = document.querySelector('#page-detail .date-text');
+    const location = document.querySelector('#page-detail .location span');
+    if (title) title.textContent = '';
+    if (story) story.textContent = '';
+    if (tag) tag.textContent = '';
+    if (dateText) dateText.innerHTML = '';
+    if (location) location.textContent = '';
+    applyDetailPhotos(null);
+  }
+  function applyRolePhotos() {
+    const map = photoMap(currentRoleId);
+    setSlotImage(document.querySelector('.hero-image img'), map.hero || '', null);
+    document.querySelectorAll('.thumb').forEach(function (img, i) {
+      setSlotImage(img, map['thumb:' + i] || '', null);
+    });
+    if (!currentDetailId) applyDetailPhotos(null);
+  }
+  (function initPhotoPicker() {
+    const picker = document.getElementById('photoPicker');
+    if (!picker) return;
+    const SELECTOR = '.hero-image img, .main-photo-wrapper img, .small-photo-wrapper img, .thumb, .note-photo';
+    let targetImg = null, targetSlot = '';
+    function slotOf(img) {
+      if (img.classList.contains('note-photo')) return detailSlot('note');
+      if (img.closest('.main-photo-wrapper') || img.closest('.small-photo-wrapper')) return detailSlot('main');
+      if (img.classList.contains('thumb')) {
+        return 'thumb:' + Array.prototype.indexOf.call(document.querySelectorAll('.thumb'), img);
+      }
+      return 'hero';
+    }
+    document.addEventListener('click', function (e) {
+      const addBtn = e.target.closest ? e.target.closest('#addPhotoBtn') : null;
+      if (addBtn) {
+        targetImg = document.querySelector('#page-detail .note-photo');
+        targetSlot = detailSlot('note');
+        if (targetImg) { picker.value = ''; picker.click(); }
+        e.preventDefault();
+        return;
+      }
+      const img = e.target.closest ? e.target.closest(SELECTOR) : null;
+      if (!img) return;
+      if (img.closest('.role-item') || img.classList.contains('t-img')) return;
+      targetImg = img;
+      targetSlot = slotOf(img);
+      picker.value = '';
+      picker.click();
+      if (e.cancelable) e.stopPropagation();
+    }, true);
+    picker.addEventListener('change', async function () {
+      const file = picker.files && picker.files[0];
+      if (!file || !targetImg) return;
+      const roleAtPick = String(currentRoleId || '');
+      const slot = targetSlot, img = targetImg;
+      if (!roleAtPick) {
+        showToast('请先选择带 id 的角色，再换照片（照片按角色保存）');
+        return;
+      }
+      const repo = mediaRepo();
+      if (!repo) { showToast('图片存储模块未加载，照片没有保存'); return; }
+      let stored;
+      try {
+        stored = await repo.putBlob(file, {
+          ownerType: 'footprint-photo', ownerId: roleAtPick + ':' + slot,
+          type: 'image', mimeType: file.type || 'image/jpeg'
+        });
+      } catch (e) { stored = null; }
+      if (!stored || !stored.ok || !stored.value || !stored.value.assetId) {
+        showToast('照片没能保存，原照片已保留');
+        return;
+      }
+      const assetId = String(stored.value.assetId);
+      const map = photoMap(roleAtPick);
+      const previous = map[slot];
+      map[slot] = assetId;
+      if (!savePhotoMap(roleAtPick, map)) {
+        try { await repo.removeRef(assetId, 'footprint-photo', roleAtPick + ':' + slot); } catch (e) {}
+        showToast('照片没能保存，原照片已保留');
+        return;
+      }
+      if (previous && previous !== assetId) {
+        try { await repo.removeRef(previous, 'footprint-photo', roleAtPick + ':' + slot); } catch (e) {}
+      }
+      if (String(currentRoleId) === roleAtPick) {
+        setSlotImage(img, assetId, null);
+        if (img.classList && img.classList.contains('note-photo')) {
+          img.style.display = 'block';
+          const btn = document.querySelector('#page-detail #addPhotoBtn');
+          if (btn) btn.style.display = 'none';
+        }
+      }
+      showToast('照片已保存');
+    });
+  })();
+
   // ================= 初始化 =================
   renderRoles();      // 先按真实角色重渲两条角色条，并校正 currentRole
   syncWeekCapsule();  // 首次打开就显示真实日期所在的一周
   renderTimeline();
   updateCount();
   renderCalendar();
+  applyRolePhotos();
   
   // Opening the page never calls a paid API or invents a daily routine.
 </script>
 
-<script>
-  // ================= 静默换图：点击照片直接从相册选图，无缝替换为原色（无任何标识） =================
-  (function () {
-    const picker = document.getElementById('photoPicker');
-    if (!picker) return;
-    const SELECTOR = '.hero-image img, .main-photo-wrapper img, .small-photo-wrapper img, .thumb';
-    let targetImg = null;
-
-    document.addEventListener('click', function (e) {
-      const addBtn = e.target.closest ? e.target.closest('#addPhotoBtn') : null;
-      if (addBtn) {
-        targetImg = document.querySelector('#page-detail .note-photo');
-        if (targetImg) {
-          picker.value = '';
-          picker.click();
-        }
-        e.preventDefault();
-        return;
-      }
-      const img = e.target.closest ? e.target.closest(SELECTOR) : null;
-      if (!img) return;
-      // 仅限记忆照片，避开角色头像与时间线缩略图（它们已有各自交互）
-      if (img.closest('.role-item') || img.classList.contains('t-img')) return;
-      targetImg = img;
-      picker.value = '';
-      picker.click();
-      if (e.cancelable) e.stopPropagation();
-    }, true);
-
-    picker.addEventListener('change', function () {
-      const file = picker.files && picker.files[0];
-      if (!file || !targetImg) return;
-      const url = URL.createObjectURL(file);
-      targetImg.src = url;
-      targetImg.style.display = 'block';
-      targetImg.style.filter = 'none';
-      // 白卡内部选图：选完后隐藏相机按钮，变成已贴照片
-      if (targetImg.classList && targetImg.classList.contains('note-photo')) {
-        const btn = document.querySelector('#page-detail #addPhotoBtn');
-        if (btn) btn.style.display = 'none';
-      }
-    });
-  })();
-</script>
 
 <script>
   // ================= 真机触摸按压反馈（独立补充，不触碰任何原有逻辑） =================

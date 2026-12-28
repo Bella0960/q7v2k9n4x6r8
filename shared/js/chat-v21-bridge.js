@@ -851,7 +851,9 @@
         WORLD_BOOK_POLICY: '世界书读取策略未就绪，已停止本轮请求。',
         CONTEXT_BUDGET: '上下文超过当前模型预算，请减少挂载内容或历史条数后重试。',
         EMPTY_REPLY: '模型没有返回有效文本，本轮回复未写入。',
-        HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。'
+        HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。',
+        MESSAGE_SAVE_FAILED: '这条特殊消息未能写入正式聊天记录，刷新后不会保留。',
+        TARGET_CONVERSATION_NOT_FOUND: '没有找到目标会话，这条消息未能写入正式聊天记录。'
       };
       gapOverlay('CHAT SERVICE', messages[code] || ('聊天服务暂时不可用：' + code));
     }
@@ -1124,26 +1126,87 @@
       };
     }
 
-    var persistableOutgoingTypes = new Set(['voice', 'location', 'card', 'sticker']);
+    // Outgoing special messages (legacy-A #2): every typed card the UI
+    // can send either persists as plain JSON or produces an explicit
+    // gap notice. Nothing typed may vanish silently on refresh.
+    var persistableOutgoingTypes = new Set([
+      'voice', 'location', 'card', 'sticker',
+      'todo', 'momentShare', 'gameResult', 'poll', 'chain',
+      'gift', 'family', 'anniversary', 'groupInvite',
+      'innerVoice', 'privateHint', 'call', 'file', 'image'
+    ]);
     if (typeof window.appendChatMessage === 'function') {
       var originalAppendChatMessage = window.appendChatMessage;
       window.appendChatMessage = function (message, contact) {
         var quote = quoteSnapshot();
         var result = originalAppendChatMessage.apply(this, arguments);
         try {
-          var state = window.__MAO_V21_R21_STATE__;
-          var sameConversation = !contact || !state || contact === state.contact;
-          if (!runtime || !message || !sameConversation || !persistableOutgoingTypes.has(message.type)) {
+          // Plain text goes through runtime.sendText; untyped rows are
+          // demo/state-only by design and stay out of this path.
+          if (!message || !message.type || message.type === 'text') return result;
+          if (!runtime || typeof runtime.appendOutgoing !== 'function') {
+            gapOverlay('MESSAGE BRIDGE PENDING',
+              '这条特殊消息当前无法写入正式聊天记录，刷新后不会保留。');
             return result;
           }
-          // 本地 blob 表情/文件尚未接入持久媒体库，不能写成刷新后失效的正式消息。
-          if (message.type === 'sticker' && /^blob:/i.test(String(message.photo || ''))) return result;
+          if (!persistableOutgoingTypes.has(message.type)) {
+            // e.g. packet/transfer reaching here directly: payment data
+            // is never written by this bridge (see sendMoney gap).
+            gapOverlay('MESSAGE BRIDGE PENDING',
+              '这类消息当前不写入正式聊天记录，刷新后不会保留。');
+            return result;
+          }
           var payload = Object.assign({}, message);
+          delete payload.meta;
+          delete payload.sendState;
+          // Local blob media has no durable store yet: persisting the
+          // blob: URL would resurrect as a broken card after reload.
+          if ((message.type === 'sticker' || message.type === 'image') &&
+              /^blob:/i.test(String(message.photo || ''))) {
+            gapOverlay('MEDIA BRIDGE PENDING',
+              '本地图片 / 表情尚未接入持久媒体库，这条消息刷新后不会保留。');
+            return result;
+          }
+          if (message.type === 'image' &&
+              /^data:/i.test(String(message.photo || ''))) {
+            // No large Base64 in localStorage history (project rule);
+            // durable images belong in the media repository.
+            gapOverlay('MEDIA BRIDGE PENDING',
+              '本地图片尚未接入持久媒体库，这条消息刷新后不会保留。');
+            return result;
+          }
+          if (message.type === 'file' && message.file &&
+              typeof message.file.text === 'string' &&
+              message.file.text.length > 100000) {
+            payload.file = Object.assign({}, message.file);
+            delete payload.file.text;
+            delete payload.file.url;
+            gapOverlay('MEDIA BRIDGE PENDING',
+              '文件卡片已保存，但文件内容过大、尚未接入持久媒体库，刷新后无法打开原文。');
+          } else if (message.type === 'file' && message.file &&
+              /^blob:/i.test(String(message.file.url || '')) &&
+              typeof message.file.text !== 'string') {
+            // Keep the file card metadata, drop the dead blob link, and
+            // say so: the attachment bytes are not saved.
+            payload.file = Object.assign({}, message.file);
+            delete payload.file.url;
+            gapOverlay('MEDIA BRIDGE PENDING',
+              '文件卡片已保存，但附件内容尚未接入持久媒体库，刷新后无法下载原文件。');
+          } else if (message.type === 'file' && message.file &&
+              /^blob:/i.test(String(message.file.url || ''))) {
+            payload.file = Object.assign({}, message.file);
+            delete payload.file.url;
+          }
           if (!payload.quote && quote) payload.quote = quote;
-          runtime.appendOutgoing(payload).then(function (saved) {
-            if (!saved || saved.ok === false) reportChatError(saved && saved.code || 'MESSAGE_SAVE_FAILED');
+          runtime.appendOutgoing(payload, contact).then(function (saved) {
+            if (!saved || saved.ok === false) {
+              reportChatError(saved && saved.code || 'MESSAGE_SAVE_FAILED');
+            }
           });
-        } catch (_) {}
+        } catch (_) {
+          gapOverlay('MESSAGE BRIDGE PENDING',
+            '这条特殊消息未能写入正式聊天记录，刷新后不会保留。');
+        }
         return result;
       };
     }

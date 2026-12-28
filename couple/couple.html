@@ -274,6 +274,7 @@
 
     <div class="chat-btn-wrap">
       <button class="chat-btn" id="chatBtn" onclick="chatWithTa()">Message</button>
+      <button class="chat-btn" id="rolePickBtn" onclick="openRolePicker()">选择角色</button>
     </div>
   </div>
 </div>
@@ -459,7 +460,125 @@
   let checkins = read(K.checkin, []);
   let mood = read(K.mood, {});
 
+  /* 存量/导入条目归一化：null 条目、created 缺失或非字符串都不得让
+     渲染/排序崩溃。只在内存归一，下一次正常写入时落盘；未知字段保留。 */
+  const cleanEntries = (list, kind) => (Array.isArray(list) ? list : [])
+    .filter(x => x && typeof x === 'object' && !Array.isArray(x))
+    .map((x, i) => {
+      const out = { ...x, id: x.id != null && String(x.id) ? String(x.id) : 'legacy-' + kind + '-' + i };
+      if (kind === 'moments' || kind === 'bucket') out.created = typeof x.created === 'string' ? x.created : '';
+      if (kind === 'bucket') out.done = !!x.done;
+      if (kind === 'msgs') out.ts = Number(x.ts) || 0;
+      return out;
+    });
+  bucket = cleanEntries(bucket, 'bucket');
+  moments = cleanEntries(moments, 'moments');
+  msgs = cleanEntries(msgs, 'msgs');
+  checkins = (Array.isArray(checkins) ? checkins : []).filter(x => typeof x === 'string');
+  if (!mood || typeof mood !== 'object' || Array.isArray(mood)) mood = {};
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) profile = {nameA:'', nameB:'', startDate:'', partnerId:'', myAvatar:'', taAvatar:''};
+
   function toast(s){ const t=$('toast'); t.textContent=s; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),1800); }
+
+  /* 旧版 *_default 桶兼容迁移：复制合并进当前角色键，旧键原样保留可回滚；
+     冲突时双份都保留（按 id/内容去重）。迁移标记防止用户删掉已迁移条目后
+     下次进入又被旧桶“复活”。写失败不打标记，下次进入重试。 */
+  const LEGACY_KEYS = {
+    profile:'maoer_couple_profile_default', bucket:'maoer_couple_bucket_default',
+    moments:'maoer_couple_moments_default', msgs:'maoer_couple_msgs_default',
+    checkin:'maoer_couple_checkin_default', mood:'maoer_couple_mood_default'
+  };
+  const hasLegacyData = () => Object.values(LEGACY_KEYS).some(k => {
+    try { const v = localStorage.getItem(k); return v !== null && v !== '[]' && v !== '{}'; } catch(e) { return false; }
+  });
+  function migrateLegacyDefault(){
+    if (!canStore) return;
+    const marker = 'maoer_couple_legacy_migrated_' + roleId;
+    try { if (localStorage.getItem(marker)) return; } catch(e) { return; }
+    if (!hasLegacyData()) return;
+    const readLegacy = (k) => {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw === null) return null;
+        return JSON.parse(raw);
+      } catch(e) { return undefined; } /* 损坏：跳过该键，旧字节保留 */
+    };
+    const mergeList = (current, legacy, kind) => {
+      const seen = new Set(current.map(x => x.id));
+      const extra = cleanEntries(legacy, kind).filter(x => !seen.has(x.id));
+      return { merged: current.concat(extra), changed: extra.length > 0 };
+    };
+    let allWritten = true, anyChanged = false;
+    const apply = (key, current, merged, changed) => {
+      if (!changed) return current;
+      anyChanged = true;
+      if (!write(key, merged)) { allWritten = false; return merged; /* 内存先可见，磁盘下次重试 */ }
+      return merged;
+    };
+    const legacyProfile = readLegacy(LEGACY_KEYS.profile);
+    if (legacyProfile && typeof legacyProfile === 'object' && !Array.isArray(legacyProfile)) {
+      const merged = { ...profile };
+      let changed = false;
+      ['nameA','nameB','startDate','myAvatar','taAvatar'].forEach(f => {
+        if (!merged[f] && legacyProfile[f]) { merged[f] = legacyProfile[f]; changed = true; }
+      });
+      if (!merged.partnerId && legacyProfile.partnerId && validatedRoleId(legacyProfile.partnerId)) {
+        merged.partnerId = String(legacyProfile.partnerId); changed = true;
+      }
+      profile = apply(K.profile, profile, merged, changed);
+    }
+    [['bucket', K.bucket], ['moments', K.moments], ['msgs', K.msgs]].forEach(([kind, key]) => {
+      const legacy = readLegacy(LEGACY_KEYS[kind]);
+      if (!Array.isArray(legacy)) return;
+      const current = kind === 'bucket' ? bucket : kind === 'moments' ? moments : msgs;
+      const { merged, changed } = mergeList(current, legacy, kind);
+      const next = apply(key, current, merged, changed);
+      if (kind === 'bucket') bucket = next; else if (kind === 'moments') moments = next; else msgs = next;
+    });
+    const legacyCheckin = readLegacy(LEGACY_KEYS.checkin);
+    if (Array.isArray(legacyCheckin)) {
+      const merged = [...new Set(checkins.concat(legacyCheckin.filter(x => typeof x === 'string')))];
+      checkins = apply(K.checkin, checkins, merged, merged.length !== checkins.length);
+    }
+    const legacyMood = readLegacy(LEGACY_KEYS.mood);
+    if (legacyMood && typeof legacyMood === 'object' && !Array.isArray(legacyMood)) {
+      const merged = { ...mood };
+      let changed = false;
+      Object.keys(legacyMood).forEach(d => { if (!(d in merged)) { merged[d] = legacyMood[d]; changed = true; } });
+      mood = apply(K.mood, mood, merged, changed);
+    }
+    if (allWritten) {
+      try { localStorage.setItem(marker, '1'); } catch(e) {}
+      if (anyChanged) toast('已将旧情侣空间数据迁移到当前角色，旧数据仍保留');
+    } else {
+      toast('旧情侣空间数据已显示，但没能完整保存，请清理本机存储后重新进入');
+    }
+  }
+
+  /* 无当前角色不再是死局：列出正式角色，选后以 ?id= 重载进入该角色空间。 */
+  let pickerRoles = [];
+  window.openRolePicker = function(){
+    pickerRoles = sharedRoles();
+    const legacyHint = hasLegacyData()
+      ? '<div class="empty">检测到旧版情侣空间数据，选择角色后将自动迁移（旧数据保留）</div>' : '';
+    const list = pickerRoles.map((r, i) =>
+      '<div class="list-item" data-role-id="' + esc(r.id) + '" onclick="chooseCoupleRole(' + i + ')" style="cursor:pointer;">'
+      + '<div style="flex:1"><div class="li-text">' + esc(r.name || r.id) + '</div></div>'
+      + '<div class="li-meta">进入空间</div></div>'
+    ).join('');
+    $('sheetBody').innerHTML = '<div class="sheet-head"><h3>选择角色</h3>'
+      + '<button class="sheet-close" onclick="closeSheet()">✕</button></div>'
+      + legacyHint
+      + (list || '<div class="empty">还没有正式角色，先去聊天里创建一个角色吧</div>');
+    $('sheetBackdrop').classList.add('show');
+  };
+  window.chooseCoupleRole = function(pick){
+    const id = typeof pick === 'number'
+      ? (pickerRoles[pick] && String(pickerRoles[pick].id))
+      : validatedRoleId(pick);
+    if (!id) { toast('这个角色不可用，请重新选择'); return; }
+    window.location.href = (window.location.pathname || 'couple.html') + '?id=' + encodeURIComponent(id);
+  };
 
   function renderProfile(){
     let avA = $('avA'), avB = $('avB');
@@ -482,11 +601,19 @@
       $('daysNum').textContent = days;
       $('loveDate').textContent = '— Since ' + s + ' —';
       $('coupleSince').textContent = 'Our Story Begins';
+    } else if (!canStore) {
+      $('daysNum').textContent = '0';
+      $('loveDate').textContent = hasLegacyData()
+        ? '选择角色后，旧情侣空间数据将自动迁移'
+        : '选择一个角色，开启你们的情侣空间';
+      $('coupleSince').textContent = 'Choose a Role to Begin';
     } else {
       $('daysNum').textContent = '0';
       $('loveDate').textContent = '邀请TA，开启我们的情侣空间';
       $('coupleSince').textContent = 'Tap Invite to Begin';
     }
+    const pickBtn = $('rolePickBtn');
+    if (pickBtn) pickBtn.style.display = canStore ? 'none' : 'inline-block';
     renderIntimacy();
   }
 
@@ -516,6 +643,7 @@
 
   let currentSheet = '';
   function openSheet(type){
+    if (!canStore) { window.openRolePicker(); return; }
     currentSheet = type;
     let body = $('sheetBody');
     if(type==='bucket') body.innerHTML = bucketHTML();
@@ -538,7 +666,7 @@
       + (list || '<div class="empty">— 还没有想做的事 —</div>');
   }
   function momentsHTML(){
-    let list = moments.slice().sort((a,b)=>b.created.localeCompare(a.created)).map(x =>
+    let list = moments.slice().sort((a,b)=>String(b.created||'').localeCompare(String(a.created||''))).map(x =>
       '<div class="list-item" style="display:block;">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">'
       + '<span style="font-size:0.62rem;color:#b09888;letter-spacing:0.1em;">'+esc(x.created)+'</span>'
@@ -551,7 +679,7 @@
       + (list || '<div class="empty">— 还没有回忆 —</div>');
   }
   function msgHTML(){
-    let list = msgs.slice().sort((a,b)=>a.ts-b.ts).map(x =>
+    let list = msgs.slice().sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)).map(x =>
       '<div class="msg-item '+(x.who==='me'?'msg-row-me':'msg-row-them')+'">'
       + '<div class="msg-bubble">'+esc(x.text)+'</div>'
       + '<div class="msg-time">'+(x.who==='me'?esc(profile.nameA||'我'):esc(profile.nameB||'TA'))+' · '+esc(x.time)+'</div></div>'
@@ -565,7 +693,7 @@
       + (list || '<div class="empty">— 还没有留言 —</div>');
   }
   function moodHTML(){
-    let t = today(), cur = mood[t] || ['',''];
+    let t = today(), cur = Array.isArray(mood[t]) ? mood[t] : ['',''];
     return '<div class="sheet-head"><h3>Today</h3><button class="sheet-close" onclick="closeSheet()">✕</button></div>'
       + '<div style="font-size:0.62rem;color:#8a7060;margin-bottom:6px;letter-spacing:0.15em;">'+esc(profile.nameA||'我')+'</div>'
       + '<textarea id="moodA" maxlength="200" placeholder="今天感觉…" style="width:100%;border:1px solid #d8c8b8;padding:11px 13px;font-size:0.813rem;outline:none;background:#fff;color:#2a1f1f;min-height:60px;font-family:inherit;resize:vertical;margin-bottom:14px;">'+esc(cur[0]||'')+'</textarea>'
@@ -672,6 +800,11 @@
   });
 
   window.saveSet = async function(){
+    if (!canStore) {
+      const pid = validatedRoleId($('setPartner').value);
+      if (pid) { window.chooseCoupleRole(pid); return; }
+      toast('请先选择一个角色，再进入情侣空间'); return;
+    }
     const hadPartner = !!profile.partnerId;
     const nextProfile = { nameA:$('setNameA').value.trim(), nameB:$('setNameB').value.trim(), startDate:$('setDate').value, partnerId:$('setPartner').value, myAvatar:profile.myAvatar||'', taAvatar:profile.taAvatar||'' };
     if(nextProfile.partnerId&&!validatedRoleId(nextProfile.partnerId)){
@@ -724,6 +857,7 @@
   window.openSheet = openSheet;
   window.closeSet = closeSet;
 
+  migrateLegacyDefault();
   renderProfile(); renderDesc();
   $('chatBtn').style.display = profile.partnerId ? 'inline-block' : 'none';
 })();
