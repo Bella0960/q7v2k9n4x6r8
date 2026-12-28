@@ -12,19 +12,20 @@
  * 被 phone_context / phone_api / phone_engine 等上层引用，
  * 不依赖任何业务页面。
  *
- * ─── 返回值契约（历史遗留，本阶段不改动）───────────────────
- *   rawSet            → boolean（写入是否成功）
- *   rawRemove         → undefined
- *   _setRoot / setData / deleteData /
- *   saveCharacters / saveGroups / saveWorldbooks /
- *   saveMyProfile / saveFinanceRecords / ...
- *                     → undefined（调用方无反馈）
- *   getCharacters / getGroups / getWorldbooks /
- *   getChatHistory / getMemories / getFinanceRecords ...
- *                     → 数组（JSON 解析失败时退化为空数组，
- *                        调用方无法区分"无数据"与"数据损坏"）
+ * ─── 返回值契约 ─────────────────────────────────────────────
+ *   rawSet / rawRemove / _setRoot / setData / deleteData /
+ *   saveCharacters / saveGroups / saveWorldbooks / saveMyProfile /
+ *   saveFinanceRecords / pushApiLog / ...（全部旧式写 API）
+ *                     → boolean：true 仅当写入已落盘且读回校验一致；
+ *                        配额满、静默丢写、目标数据已损坏/不可读、
+ *                        入参形状非法时一律 false，绝不误报成功，
+ *                        也绝不把损坏的原始字节当空数据覆盖掉。
+ *   getCharacters / getGroups / ...（旧式读 API）
+ *                     → 数组（兼容旧调用方；损坏时退化为空数组，
+ *                        但写路径会拒绝覆盖损坏数据）
  *
- *   如需区分 NOT_FOUND / CORRUPT_DATA / QUOTA_EXCEEDED 等显式状态，
+ *   如需区分 NOT_FOUND / CORRUPT_DATA / DB_UNAVAILABLE /
+ *   QUOTA_EXCEEDED / CONFLICT 等显式状态，
  *   请使用追加在本文件末尾的 PhoneStorage.result 命名空间。
  * ============================================================ */
 
@@ -46,6 +47,90 @@
 
     /* ========== 原始读写 ========== */
 
+    function _isPlainObject(v) {
+        return !!v && typeof v === 'object' && !Array.isArray(v);
+    }
+
+    // Distinguish missing / ok / corrupt / unavailable without touching bytes.
+    function _probeRaw(key) {
+        try {
+            var raw = localStorage.getItem(key);
+            if (raw === null) return { state: 'missing', raw: null, parsed: null };
+            try { return { state: 'ok', raw: raw, parsed: JSON.parse(raw) }; }
+            catch (e) { return { state: 'corrupt', raw: raw, parsed: null }; }
+        } catch (e) {
+            return { state: 'unavailable', raw: null, parsed: null };
+        }
+    }
+
+    // A write counts only when the exact serialized bytes read back.
+    function _writeVerified(key, serialized) {
+        if (typeof serialized !== 'string') return false;
+        if (!NS.rawSet(key, serialized)) return false;
+        try {
+            if (localStorage.getItem(key) === serialized) return true;
+        } catch (e) { /* fall through to failure */ }
+        emitStorageFailure(key, 'WriteNotPersisted');
+        return false;
+    }
+
+    // Whole-table array save that refuses to (a) coerce an invalid payload
+    // to [] over good data, or (b) overwrite a corrupt/unreadable primary
+    // as if it were empty. Missing primary may be initialized.
+    function _saveArray(key, list) {
+        if (!Array.isArray(list)) return false;
+        var before = _probeRaw(key);
+        if (before.state === 'unavailable') { emitStorageFailure(key, 'PrimaryUnavailable'); return false; }
+        if (before.state === 'corrupt' || (before.state === 'ok' && !Array.isArray(before.parsed))) {
+            emitStorageFailure(key, 'CorruptPrimary'); return false;
+        }
+        var serialized;
+        try { serialized = JSON.stringify(list); } catch (e) { return false; }
+        return _writeVerified(key, serialized);
+    }
+
+    function _saveObject(key, value) {
+        if (!_isPlainObject(value)) return false;
+        var before = _probeRaw(key);
+        if (before.state === 'unavailable') { emitStorageFailure(key, 'PrimaryUnavailable'); return false; }
+        if (before.state === 'corrupt' || (before.state === 'ok' && !_isPlainObject(before.parsed))) {
+            emitStorageFailure(key, 'CorruptPrimary'); return false;
+        }
+        var serialized;
+        try { serialized = JSON.stringify(value); } catch (e) { return false; }
+        return _writeVerified(key, serialized);
+    }
+
+    // Read-modify-write of one bucket inside phone_data_v2. Re-probes the
+    // root immediately before writing and re-merges if another tab changed
+    // it, so a stale whole-root snapshot cannot erase other buckets.
+    // A corrupt root is preserved, never replaced with {}.
+    function _mutateRoot(contactId, appId, apply) {
+        if (contactId == null || !String(contactId).trim() ||
+            appId == null || !String(appId).trim() ||
+            contactId === '__proto__' || appId === '__proto__') return false;
+        for (var attempt = 0; attempt < 3; attempt++) {
+            var probe = _probeRaw(PHONE_DATA_KEY);
+            if (probe.state === 'unavailable') { emitStorageFailure(PHONE_DATA_KEY, 'PrimaryUnavailable'); return false; }
+            if (probe.state === 'corrupt' || (probe.state === 'ok' && !_isPlainObject(probe.parsed))) {
+                emitStorageFailure(PHONE_DATA_KEY, 'CorruptPrimary'); return false;
+            }
+            var root = probe.state === 'ok' ? probe.parsed : {};
+            var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
+            if (bucket != null && !_isPlainObject(bucket)) {
+                emitStorageFailure(PHONE_DATA_KEY, 'CorruptBucket'); return false;
+            }
+            if (!apply(root, bucket)) return true; // nothing to change
+            var serialized;
+            try { serialized = JSON.stringify(root); } catch (e) { return false; }
+            var latest = _probeRaw(PHONE_DATA_KEY);
+            if (latest.state !== probe.state || latest.raw !== probe.raw) continue; // re-merge on fresh root
+            return _writeVerified(PHONE_DATA_KEY, serialized);
+        }
+        emitStorageFailure(PHONE_DATA_KEY, 'Conflict');
+        return false;
+    }
+
     NS.rawGet = function (key, fallback) {
         try {
             var v = localStorage.getItem(key);
@@ -57,22 +142,34 @@
     };
 
     NS.rawSet = function (key, value) {
+        var serialized;
         try {
-            if (typeof value === 'string') {
-                localStorage.setItem(key, value);
-            } else {
-                localStorage.setItem(key, JSON.stringify(value));
-            }
-            return true;
+            serialized = typeof value === 'string' ? value : JSON.stringify(value);
+            if (typeof serialized !== 'string') return false;
+            localStorage.setItem(key, serialized);
         } catch (e) {
             console.warn('[PhoneStorage] set failed', key, e);
             emitStorageFailure(key, (e && e.name) || 'Error');
             return false;
         }
+        // Silent-drop shims must not be reported as a successful save.
+        try {
+            if (localStorage.getItem(key) === serialized) return true;
+        } catch (e) {
+            emitStorageFailure(key, 'ReadbackUnavailable');
+            return false;
+        }
+        emitStorageFailure(key, 'WriteNotPersisted');
+        return false;
     };
 
     NS.rawRemove = function (key) {
-        try { localStorage.removeItem(key); } catch (e) {}
+        try {
+            localStorage.removeItem(key);
+            if (localStorage.getItem(key) === null) return true;
+        } catch (e) { /* fall through */ }
+        emitStorageFailure(key, 'RemoveNotPersisted');
+        return false;
     };
 
     /* ========== 角色 App 层级 ========== */
@@ -87,7 +184,7 @@
     };
 
     NS._setRoot = function (root) {
-        NS.rawSet(PHONE_DATA_KEY, root);
+        return _saveObject(PHONE_DATA_KEY, root);
     };
 
     // phoneData[contactId][appId]
@@ -104,49 +201,55 @@
             if (bucket && bucket.chat != null) return bucket.chat;
         }
         if (appId === 'memories') {
-            var memories = NS.rawGet('chat_memories_' + contactId, null);
-            if (Array.isArray(memories)) return { items: memories };
+            var memProbe = _probeRaw('chat_memories_' + contactId);
+            if (memProbe.state === 'ok' && Array.isArray(memProbe.parsed)) {
+                return { items: memProbe.parsed };
+            }
+            // Corrupt/unreadable primary must not be hidden by a stale copy.
+            if (memProbe.state !== 'missing') return null;
             if (bucket && bucket.memories != null) return bucket.memories;
         }
 
-        if (bucket && bucket[appId] != null) return bucket[appId];
+        if (bucket && _isPlainObject(bucket) && bucket[appId] != null) return bucket[appId];
         return null;
     };
 
     NS.setData = function (contactId, appId, value) {
-        var root = NS._getRoot();
-        if (!root[contactId]) root[contactId] = {};
-        root[contactId][appId] = value;
-        NS._setRoot(root);
+        if (value === undefined) return false;
+        try { if (typeof JSON.stringify(value) !== 'string') return false; }
+        catch (e) { return false; }
+        return _mutateRoot(contactId, appId, function (root, bucket) {
+            if (!bucket) { bucket = {}; root[contactId] = bucket; }
+            bucket[appId] = value;
+            return true;
+        });
     };
 
     NS.deleteData = function (contactId, appId) {
-        var root = NS._getRoot();
-        if (root[contactId] && root[contactId][appId] != null) {
-            delete root[contactId][appId];
-            NS._setRoot(root);
-        }
+        return _mutateRoot(contactId, appId, function (root, bucket) {
+            if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, appId)) return false;
+            delete bucket[appId];
+            if (!Object.keys(bucket).length) delete root[contactId];
+            return true;
+        });
     };
 
     NS.listAppIds = function (contactId) {
         var root = NS._getRoot();
-        if (!root[contactId]) return [];
+        if (!_isPlainObject(root[contactId])) return [];
         return Object.keys(root[contactId]);
     };
 
     /* ========== 当前选中角色 ========== */
 
     NS.getCurrentContactId = function () {
-        var v = localStorage.getItem(CONTACT_KEY);
-        return v || null;
+        try { return localStorage.getItem(CONTACT_KEY) || null; }
+        catch (e) { return null; }
     };
 
     NS.setCurrentContactId = function (id) {
-        if (id) {
-            localStorage.setItem(CONTACT_KEY, String(id));
-        } else {
-            localStorage.removeItem(CONTACT_KEY);
-        }
+        if (id) return NS.rawSet(CONTACT_KEY, String(id));
+        return NS.rawRemove(CONTACT_KEY);
     };
 
     /* ========== 旧 key 兼容读取 ==========
@@ -165,7 +268,7 @@
     };
 
     NS.saveCharacters = function (list) {
-        NS.rawSet('ai_custom_characters', list || []);
+        return _saveArray('ai_custom_characters', list);
     };
 
     // 我（玩家 profile）
@@ -254,7 +357,7 @@
     };
 
     NS.saveMyProfile = function (profile) {
-        NS.rawSet('myProfile', profile || {});
+        return _saveObject('myProfile', profile);
     };
 
     // 早期初始化：清理历史遗留的系统内置动物头像（仅清系统值，保留自定义头像），不自动分配新头像。
@@ -270,7 +373,7 @@
     };
 
     NS.saveWorldbooks = function (list) {
-        NS.rawSet('phone_worldbooks', list || []);
+        return _saveArray('phone_worldbooks', list);
     };
 
     // 群组（全局）
@@ -281,7 +384,7 @@
     };
 
     NS.saveGroups = function (list) {
-        NS.rawSet('phone_groups', list || []);
+        return _saveArray('phone_groups', list);
     };
 
     // 聊天记录（按角色）
@@ -345,8 +448,9 @@
 
     // 记忆（按角色）
     NS.getMemories = function (contactId) {
-        var v = NS.rawGet('chat_memories_' + contactId, null);
-        if (Array.isArray(v)) return v;
+        var probe = _probeRaw('chat_memories_' + contactId);
+        if (probe.state === 'ok' && Array.isArray(probe.parsed)) return probe.parsed;
+        if (probe.state !== 'missing') return [];
         var root = NS._getRoot();
         var bucket = root[contactId];
         if (bucket && bucket.memories && Array.isArray(bucket.memories.items)) return bucket.memories.items;
@@ -619,8 +723,81 @@
 
     function newArchiveRevision() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
 
+    // Narrow history-only clear for delete-conversation / dismiss-group /
+    // repository remove: removes ONLY chat_history_<id> and the
+    // phone_data_v2 bucket.chat legacy copy (anti-resurrection).
+    // Memories (chat_memories_<id> + bucket.memories), summary cursors
+    // (chat_summary_pending/last/processed) and the memory archive are
+    // deliberately preserved; clearing those requires the explicit
+    // clearConversationMemory path whose confirm copy names memory.
+    // Atomic with rollback + readback verification; a corrupt root or
+    // malformed bucket fails closed and preserves every byte.
+    NS.clearConversationHistory = function (contactId) {
+        if (contactId == null || String(contactId).trim() === '') return false;
+        var historyKey = 'chat_history_' + contactId;
+        for (var attempt = 0; attempt < 3; attempt++) {
+            var changes = new Map();
+            var before = new Map();
+            var applied = [];
+            var rootRaw;
+            try {
+                rootRaw = localStorage.getItem(PHONE_DATA_KEY);
+                var root = rootRaw == null ? {} : JSON.parse(rootRaw);
+                if (!root || typeof root !== 'object' || Array.isArray(root)) return false;
+                var bucket = Object.hasOwn(root, contactId) ? root[contactId] : null;
+                if (bucket != null && !_isPlainObject(bucket)) return false;
+                if (bucket && Object.prototype.hasOwnProperty.call(bucket, 'chat')) {
+                    delete bucket.chat;
+                    if (!Object.keys(bucket).length) delete root[contactId];
+                    changes.set(PHONE_DATA_KEY, JSON.stringify(root));
+                }
+                changes.set(historyKey, null);
+                changes.forEach(function (_, key) { before.set(key, localStorage.getItem(key)); });
+                // Re-check the root snapshot: a concurrent bucket landing
+                // since our read must be re-merged, not erased.
+                if (changes.has(PHONE_DATA_KEY) &&
+                    localStorage.getItem(PHONE_DATA_KEY) !== rootRaw) continue;
+            } catch (error) {
+                return false;
+            }
+            try {
+                changes.forEach(function (value, key) {
+                    if (before.get(key) === value) return;
+                    if (value === null) localStorage.removeItem(key);
+                    else localStorage.setItem(key, value);
+                    applied.push(key);
+                    if (localStorage.getItem(key) !== value) throw new Error('Storage did not apply the change');
+                });
+                return true;
+            } catch (error) {
+                var rollbackFailed = false;
+                while (applied.length) {
+                    var key = applied.pop();
+                    var original = before.get(key);
+                    try {
+                        if (original === null) localStorage.removeItem(key);
+                        else localStorage.setItem(key, original);
+                        if (localStorage.getItem(key) !== original) rollbackFailed = true;
+                    } catch (rollbackError) {
+                        rollbackFailed = true;
+                    }
+                }
+                if (rollbackFailed) {
+                    console.warn('[PhoneStorage] Conversation history rollback failed');
+                    emitStorageFailure(historyKey, 'RollbackUnverified');
+                }
+                return false;
+            }
+        }
+        emitStorageFailure(PHONE_DATA_KEY, 'Conflict');
+        return false;
+    };
+
     // Clear primary keys and their legacy fallback as a single synchronous operation.
     // Restore already-written keys if a later localStorage call fails.
+    // Scope: memories + summary cursors + archive hidden (+ chat when
+    // includeChat). Only call from paths whose confirm copy explicitly
+    // names clearing memory; delete/dismiss use clearConversationHistory.
     NS.clearConversationMemory = function (contactId, includeChat) {
         if (contactId == null || String(contactId).trim() === '') return false;
         var changes = new Map();
@@ -631,7 +808,8 @@
             var root = raw == null ? {} : JSON.parse(raw);
             if (!root || typeof root !== 'object' || Array.isArray(root)) return false;
             var bucket = Object.hasOwn(root, contactId) ? root[contactId] : null;
-            if (bucket && typeof bucket === 'object') {
+            if (bucket != null && !_isPlainObject(bucket)) return false;
+            if (bucket) {
                 delete bucket.memories;
                 if (includeChat) delete bucket.chat;
                 if (!Object.keys(bucket).length) delete root[contactId];
@@ -657,15 +835,21 @@
             });
             return true;
         } catch (error) {
+            var rollbackFailed = false;
             while (applied.length) {
                 var key = applied.pop();
                 var original = before.get(key);
                 try {
                     if (original === null) localStorage.removeItem(key);
                     else localStorage.setItem(key, original);
+                    if (localStorage.getItem(key) !== original) rollbackFailed = true;
                 } catch (rollbackError) {
-                    console.warn('[PhoneStorage] Conversation memory rollback failed');
+                    rollbackFailed = true;
                 }
+            }
+            if (rollbackFailed) {
+                console.warn('[PhoneStorage] Conversation memory rollback failed');
+                emitStorageFailure('chat_history_' + contactId, 'RollbackUnverified');
             }
             return false;
         }
@@ -703,7 +887,10 @@
 
         if (changed) {
             var ok = NS.rawSet(PHONE_DATA_KEY, root);
-            if (!ok) console.warn('[PhoneStorage] duplicate-data compaction could not be saved');
+            if (!ok) {
+                console.warn('[PhoneStorage] duplicate-data compaction could not be saved');
+                return false;
+            }
         }
         return changed;
     };
@@ -733,7 +920,7 @@
     };
 
     NS.saveMoments = function (list) {
-        NS.rawSet('moments', list || []);
+        return _saveArray('moments', list);
     };
 
     // 动态通知
@@ -744,14 +931,18 @@
     };
 
     NS.saveMomentsNotifications = function (list) {
-        NS.rawSet('moments_notifications', list || []);
+        return _saveArray('moments_notifications', list);
     };
 
     NS.pushMomentsNotification = function (entry) {
-        var arr = NS.getMomentsNotifications();
+        if (!_isPlainObject(entry)) return false;
+        var probe = _probeRaw('moments_notifications');
+        if (probe.state !== 'missing' &&
+            !(probe.state === 'ok' && Array.isArray(probe.parsed))) return false;
+        var arr = probe.state === 'ok' ? probe.parsed : [];
         arr.unshift(entry);
         while (arr.length > 100) arr.pop();
-        NS.saveMomentsNotifications(arr);
+        return NS.saveMomentsNotifications(arr);
     };
 
     // 论坛通知
@@ -762,7 +953,7 @@
     };
 
     NS.saveForumNotifications = function (list) {
-        NS.rawSet('forum_notifications', list || []);
+        return _saveArray('forum_notifications', list);
     };
 
     // 财务记录（钱包）
@@ -773,7 +964,7 @@
     };
 
     NS.saveFinanceRecords = function (list) {
-        NS.rawSet('finance_records', list || []);
+        return _saveArray('finance_records', list);
     };
 
     // API 配置
@@ -802,7 +993,7 @@
     NS.getApiConfig = function () { return NS.resolveActiveApiConfig(); };
 
     NS.saveApiConfig = function (cfg) {
-        NS.rawSet('api_settings', cfg || {});
+        return _saveObject('api_settings', cfg);
     };
 
     // ===== API 多方案（profiles）=====
@@ -817,7 +1008,7 @@
     };
 
     NS.saveApiProfiles = function (list) {
-        NS.rawSet('api_profiles_v1', Array.isArray(list) ? list : []);
+        return _saveArray('api_profiles_v1', list);
     };
 
     NS.getActiveProfileId = function () {
@@ -826,8 +1017,8 @@
     };
 
     NS.setActiveProfileId = function (id) {
-        if (id) NS.rawSet('api_active_profile', String(id));
-        else NS.rawRemove('api_active_profile');
+        if (id) return NS.rawSet('api_active_profile', String(id));
+        return NS.rawRemove('api_active_profile');
     };
 
     // API 调用日志
@@ -838,14 +1029,17 @@
     };
 
     NS.pushApiLog = function (entry) {
-        var logs = NS.getApiLogs();
-        entry = entry || {};
+        if (!_isPlainObject(entry)) return false;
+        var probe = _probeRaw('api_call_logs');
+        if (probe.state !== 'missing' &&
+            !(probe.state === 'ok' && Array.isArray(probe.parsed))) return false;
+        var logs = probe.state === 'ok' ? probe.parsed : [];
         // 统一补齐展示所需字段，避免写入方遗漏导致时间/耗时显示异常
         if (entry.time == null) entry.time = Date.now();
         if (entry.duration == null) entry.duration = 0;
         logs.unshift(entry);
         while (logs.length > 50) logs.pop();
-        NS.rawSet('api_call_logs', logs);
+        return _saveArray('api_call_logs', logs);
     };
 
     /* ============================================================
@@ -918,7 +1112,14 @@
         function _write(key, value) {
             try {
                 var serialized = typeof value === 'string' ? value : JSON.stringify(value);
+                if (typeof serialized !== 'string') {
+                    return { state: 'error', error: new Error('value is not serializable') };
+                }
                 localStorage.setItem(key, serialized);
+                if (localStorage.getItem(key) !== serialized) {
+                    emitStorageFailure(key, 'WriteNotPersisted');
+                    return { state: 'error', error: new Error('write could not be verified') };
+                }
                 return { state: 'ok' };
             } catch (e) {
                 var name = (e && e.name) || '';
@@ -931,8 +1132,14 @@
         }
 
         function _remove(key) {
-            try { localStorage.removeItem(key); return { state: 'ok' }; }
-            catch (e) { return { state: 'error', error: e }; }
+            try {
+                localStorage.removeItem(key);
+                if (localStorage.getItem(key) !== null) {
+                    emitStorageFailure(key, 'RemoveNotPersisted');
+                    return { state: 'error', error: new Error('removal could not be verified') };
+                }
+                return { state: 'ok' };
+            } catch (e) { return { state: 'error', error: e }; }
         }
 
         /* ---------- 私有：把 probe 结果映射为最终 Result ---------- */
@@ -1027,8 +1234,17 @@
             return r;
         };
 
-        // setRoot
+        // setRoot: never replace a corrupt root, never coerce invalid input.
         R.setRoot = function (root) {
+            if (!_isPlainObject(root)) {
+                return failResult(ERR.VALIDATION_FAILED, 'phone_data_v2 root must be an object', false);
+            }
+            var before = _probe('phone_data_v2');
+            if (before.state === 'unavailable') return _probeToResult(before);
+            if (before.state === 'corrupt' ||
+                (before.state === 'ok' && !_isPlainObject(before.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, 'phone_data_v2 corrupt; preserved', false);
+            }
             return R.rawSet('phone_data_v2', root);
         };
 
@@ -1067,22 +1283,34 @@
             }
             if (appId === 'memories') {
                 var mem = _probe('chat_memories_' + contactId);
-                if (mem.state === 'ok') {
-                    if (Array.isArray(mem.parsed)) {
-                        return okResult({ items: mem.parsed },
-                            { found: true, source: 'chat_memories_' + contactId });
-                    }
+                if (mem.state === 'ok' && Array.isArray(mem.parsed)) {
+                    return okResult({ items: mem.parsed },
+                        { found: true, source: 'chat_memories_' + contactId });
                 }
-                if (mem.state === 'corrupt') {
+                if (mem.state === 'unavailable') {
+                    return failResult(ERR.DB_UNAVAILABLE, 'memories unavailable', true);
+                }
+                if (mem.state !== 'missing') {
                     return failResult(ERR.CORRUPT_DATA,
                         'chat_memories_' + contactId + ' corrupt', false, { raw: mem.raw });
                 }
+                if (!rootRes.ok) return rootRes;
+                if (bucket != null && !_isPlainObject(bucket)) {
+                    return failResult(ERR.CORRUPT_DATA, 'legacy bucket corrupt', false);
+                }
                 if (bucket && bucket.memories != null) {
+                    if (!_isPlainObject(bucket.memories) || !Array.isArray(bucket.memories.items)) {
+                        return failResult(ERR.CORRUPT_DATA, 'legacy memories corrupt', false);
+                    }
                     return okResult(bucket.memories, { found: true, source: 'phone_data_v2' });
                 }
                 return failResult(ERR.NOT_FOUND, 'memories data not found for ' + contactId, false);
             }
 
+            if (!rootRes.ok) return rootRes;
+            if (bucket != null && !_isPlainObject(bucket)) {
+                return failResult(ERR.CORRUPT_DATA, 'legacy bucket corrupt', false);
+            }
             if (bucket && bucket[appId] != null) {
                 return okResult(bucket[appId],
                     { found: true, source: 'phone_data_v2' });
@@ -1090,26 +1318,66 @@
             return failResult(ERR.NOT_FOUND, appId + ' not found for ' + contactId, false);
         };
 
-        // setData —— 写入 phone_data_v2
+        // setData/deleteData: merge one bucket into the freshest root.
+        // If another tab changed the root between probe and write, re-merge
+        // instead of overwriting its buckets with a stale whole-root copy.
+        function _mutateRootResult(contactId, appId, apply) {
+            if (contactId == null || !String(contactId).trim() ||
+                appId == null || !String(appId).trim() ||
+                contactId === '__proto__' || appId === '__proto__') {
+                return failResult(ERR.VALIDATION_FAILED, 'contactId and appId are required', false);
+            }
+            for (var attempt = 0; attempt < 3; attempt++) {
+                // Single probe: root and beforeRaw come from the SAME read.
+                // (Previously getRoot() then a second probe for beforeRaw:
+                // a concurrent bucket landing between the two reads made
+                // beforeRaw the new root while root stayed the old snapshot,
+                // so the stale whole root was written back and the
+                // concurrent bucket was erased with an ok result.)
+                var probe = _probe('phone_data_v2');
+                if (probe.state === 'unavailable') return _probeToResult(probe);
+                if (probe.state === 'corrupt' ||
+                    (probe.state === 'ok' && !_isPlainObject(probe.parsed))) {
+                    return failResult(ERR.CORRUPT_DATA, 'phone_data_v2 corrupt; preserved', false);
+                }
+                var root = probe.state === 'ok' ? probe.parsed : {};
+                var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
+                if (bucket != null && !_isPlainObject(bucket)) {
+                    return failResult(ERR.CORRUPT_DATA, 'legacy bucket corrupt; preserved', false);
+                }
+                if (!apply(root, bucket)) return okResult(true, { deleted: false });
+                var latest = _probe('phone_data_v2');
+                if (latest.state !== probe.state || latest.raw !== probe.raw) continue;
+                return R.rawSet('phone_data_v2', root);
+            }
+            return failResult(ERR.CONFLICT, 'phone_data_v2 changed repeatedly; retry', true);
+        }
+
         R.setData = function (contactId, appId, value) {
-            var rootRes = R.getRoot();
-            if (!rootRes.ok && rootRes.error.code !== ERR.NOT_FOUND) return rootRes;
-            var root = rootRes.value || {};
-            if (!root[contactId]) root[contactId] = {};
-            root[contactId][appId] = value;
-            return R.setRoot(root);
+            if (value === undefined) {
+                return failResult(ERR.VALIDATION_FAILED, 'value is required', false);
+            }
+            try {
+                if (typeof JSON.stringify(value) !== 'string') {
+                    return failResult(ERR.VALIDATION_FAILED, 'value is not serializable', false);
+                }
+            } catch (e) {
+                return failResult(ERR.VALIDATION_FAILED, 'value is not serializable', false);
+            }
+            return _mutateRootResult(contactId, appId, function (root, bucket) {
+                if (!bucket) { bucket = {}; root[contactId] = bucket; }
+                bucket[appId] = value;
+                return true;
+            });
         };
 
         R.deleteData = function (contactId, appId) {
-            var rootRes = R.getRoot();
-            if (!rootRes.ok && rootRes.error.code !== ERR.NOT_FOUND) return rootRes;
-            var root = rootRes.value || {};
-            if (root[contactId] && root[contactId][appId] != null) {
-                delete root[contactId][appId];
-                if (!Object.keys(root[contactId]).length) delete root[contactId];
-                return R.setRoot(root);
-            }
-            return okResult(true, { deleted: false });  // 本来就没有
+            return _mutateRootResult(contactId, appId, function (root, bucket) {
+                if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, appId)) return false;
+                delete bucket[appId];
+                if (!Object.keys(bucket).length) delete root[contactId];
+                return true;
+            });
         };
 
         /* ---------- 全局数组：characters / groups / worldbooks / moments / financeRecords ---------- */
@@ -1119,7 +1387,28 @@
             return _probeToResult(probe, 'array');
         }
         function _arraySave(key, list) {
-            return R.rawSet(key, Array.isArray(list) ? list : []);
+            if (!Array.isArray(list)) {
+                return failResult(ERR.VALIDATION_FAILED, key + ' must be an array', false);
+            }
+            var before = _probe(key);
+            if (before.state === 'unavailable') return _probeToResult(before);
+            if (before.state === 'corrupt' ||
+                (before.state === 'ok' && !Array.isArray(before.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, key + ' corrupt; preserved', false);
+            }
+            return R.rawSet(key, list);
+        }
+        function _objectSave(key, value) {
+            if (!_isPlainObject(value)) {
+                return failResult(ERR.VALIDATION_FAILED, key + ' must be an object', false);
+            }
+            var before = _probe(key);
+            if (before.state === 'unavailable') return _probeToResult(before);
+            if (before.state === 'corrupt' ||
+                (before.state === 'ok' && !_isPlainObject(before.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, key + ' corrupt; preserved', false);
+            }
+            return R.rawSet(key, value);
         }
 
         R.getCharacters = function ()    { return _arrayGet('ai_custom_characters'); };
@@ -1157,10 +1446,10 @@
             if (probe.state === 'unavailable') {
                 return failResult(ERR.DB_UNAVAILABLE, 'localStorage unavailable', true);
             }
-            return okResult(probe.parsed, { found: true, source: 'myProfile' });
+            return _probeToResult(probe, 'object');
         };
         R.saveMyProfile = function (profile) {
-            return R.rawSet('myProfile', profile || {});
+            return _objectSave('myProfile', profile);
         };
 
         /* ---------- Chat history / Memories（per-contact，旧 key 为主） ---------- */
@@ -1249,40 +1538,67 @@
                 !message || typeof message !== 'object' || Array.isArray(message)) {
                 return failResult(ERR.VALIDATION_FAILED, 'chat append requires a target and message', false);
             }
-            var primary = _probe('chat_history_' + contactId);
-            var history = [];
-            if (primary.state === 'missing') {
-                var legacyRead = R.getChatHistory(contactId);
-                if (!legacyRead || legacyRead.ok) {
-                    return failResult(ERR.BACKUP_VERIFICATION_REQUIRED,
-                        'legacy chat history requires verified recovery', false);
+            // Merge-retry: if a concurrent writer lands between our snapshot
+            // and the guarded write, re-read and append onto the fresh
+            // history instead of losing either message. A message whose mid
+            // is already present is an idempotent no-op, not a duplicate.
+            var lastConflict = null;
+            for (var attempt = 0; attempt < 3; attempt++) {
+                var primary = _probe('chat_history_' + contactId);
+                var history = [];
+                if (primary.state === 'missing') {
+                    var legacyRead = R.getChatHistory(contactId);
+                    if (!legacyRead || legacyRead.ok) {
+                        return failResult(ERR.BACKUP_VERIFICATION_REQUIRED,
+                            'legacy chat history requires verified recovery', false);
+                    }
+                    if (!legacyRead.error || legacyRead.error.code !== ERR.NOT_FOUND) return legacyRead;
+                } else {
+                    var read = _probeToResult(primary, 'array');
+                    if (!read.ok) return read;
+                    history = read.value;
                 }
-                if (!legacyRead.error || legacyRead.error.code !== ERR.NOT_FOUND) return legacyRead;
-            } else {
-                var read = _probeToResult(primary, 'array');
-                if (!read.ok) return read;
-                history = read.value;
+                if (message.mid != null && history.some(function (m) {
+                    return m && m.mid === message.mid;
+                })) {
+                    return okResult(true, { written: 'chat_history_' + contactId, alreadyPresent: true });
+                }
+                var saved = R.saveChatHistory(contactId, history.concat([message]), primary.raw);
+                if (saved.ok) return saved;
+                if (!saved.error || saved.error.code !== ERR.CONFLICT) return saved;
+                lastConflict = saved;
             }
-            return R.saveChatHistory(contactId, history.concat([message]), primary.raw);
+            return lastConflict;
         };
 
         R.getMemories = function (contactId) {
             var probe = _probe('chat_memories_' + contactId);
-            if (probe.state === 'corrupt') {
+            if (probe.state === 'unavailable') {
+                return failResult(ERR.DB_UNAVAILABLE, 'memories unavailable', true);
+            }
+            if (probe.state === 'corrupt' ||
+                (probe.state === 'ok' && !Array.isArray(probe.parsed))) {
                 return failResult(ERR.CORRUPT_DATA,
                     'chat_memories_' + contactId + ' corrupt', false, { raw: probe.raw });
             }
-            if (probe.state === 'ok' && Array.isArray(probe.parsed)) {
+            if (probe.state === 'ok') {
                 return okResult(probe.parsed,
                     { found: true, source: 'chat_memories_' + contactId });
             }
             var rootRes = R.getRoot();
-            if (rootRes.ok && rootRes.value) {
-                var bucket = rootRes.value[contactId];
-                if (bucket && bucket.memories && Array.isArray(bucket.memories.items)) {
-                    return okResult(bucket.memories.items,
-                        { found: true, source: 'phone_data_v2' });
+            if (!rootRes.ok) return rootRes;
+            var bucket = rootRes.value &&
+                Object.prototype.hasOwnProperty.call(rootRes.value, contactId)
+                ? rootRes.value[contactId] : null;
+            if (bucket != null && !_isPlainObject(bucket)) {
+                return failResult(ERR.CORRUPT_DATA, 'legacy bucket corrupt', false);
+            }
+            if (bucket && bucket.memories != null) {
+                if (!_isPlainObject(bucket.memories) || !Array.isArray(bucket.memories.items)) {
+                    return failResult(ERR.CORRUPT_DATA, 'legacy memories corrupt', false);
                 }
+                return okResult(bucket.memories.items,
+                    { found: true, source: 'phone_data_v2' });
             }
             return failResult(ERR.NOT_FOUND, 'memories not found for ' + contactId, false);
         };
@@ -1365,7 +1681,7 @@
             return _probeToResult(probe, 'object');
         };
         R.saveApiConfig = function (cfg) {
-            return R.rawSet('api_settings', cfg || {});
+            return _objectSave('api_settings', cfg);
         };
 
         R.rawSetVerified = function (key, serialized) {

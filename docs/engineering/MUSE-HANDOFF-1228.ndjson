@@ -1,0 +1,506 @@
+{"test": "headers9", "record": "preview.mao520.com/settings/settings.html"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 302   content-length: 0  cache-control: private, no-store, max-age=0  "}
+{"test": "headers9", "record": "preview.mao520.com/chat/v21/r21.html"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 302   content-length: 0  cache-control: private, no-store, max-age=0  "}
+{"test": "headers9", "record": "preview.mao520.com/shared/js/chat-v21-p0.js"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 200   content-type: text/javascript  cache-control: no-store  content-encoding: br  "}
+{"test": "headers9", "record": "preview.mao520.com/sw.js"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 200   content-type: text/javascript  cache-control: no-store  content-encoding: br  "}
+{"test": "headers9", "record": "mao520.com/settings/settings.html"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 302   content-length: 0  "}
+{"test": "headers9", "record": "mao520.com/chat/v21/r21.html"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 302   content-length: 0  "}
+{"test": "headers9", "record": "mao520.com/shared/js/chat-v21-p0.js"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 404   content-length: 0  "}
+{"test": "headers9", "record": "mao520.com/sw.js"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 200   content-type: text/javascript  cache-control: public, max-age=0, must-revalidate  content-encoding: br  "}
+{"test": "headers9", "record": "app.mao520.com/settings/settings.html"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 200   content-type: text/html  cache-control: public, max-age=0, must-revalidate  content-encoding: br  "}
+{"test": "headers9", "record": "app.mao520.com/chat/v21/r21.html"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 404   content-length: 0  "}
+{"test": "headers9", "record": "app.mao520.com/shared/js/chat-v21-p0.js"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 404   content-length: 0  "}
+{"test": "headers9", "record": "app.mao520.com/sw.js"}
+{"test": "headers9", "record": "HTTP/1.1 200 OK  HTTP/2 200   content-type: text/javascript  cache-control: public, max-age=0, must-revalidate  content-encoding: br  "}
+{"test": "handoffChecks", "record": "pwa-cross-release-upgrade.browser 0"}
+{"test": "handoffChecks", "record": "r21-static-identity-upgrade.browser 0"}
+{"test": "handoffChecks", "record": "chat-long-media-partial.browser 0"}
+{"test": "handoffChecks", "record": "upgrade340-chromium 0"}
+{"test": "handoffChecks", "record": "upgrade340-webkit 0"}
+{"test": "handoffChecks", "record": "pwa340 0"}
+{"test": "handoffChecks", "record": "wkDelegated340 0"}
+{"test": "handoffChecks", "record": "contracts340 0"}
+{"test": "handoffChecks", "record": "node 124"}
+{"test": "handoffChecks", "record": "chromium-r21-static-identity-upgrade.browser 0"}
+{"test": "handoffChecks", "record": "coreNode 0"}
+{"test": "handoffChecks", "record": "chromium-r21-auto-translation.browser 0"}
+{"test": "handoffChecks", "record": "webkit-r21-static-identity-upgrade.browser 0"}
+{"test": "handoffChecks", "record": "tailNode 0"}
+{"test": "handoffChecks", "record": "webkit-r21-auto-translation.browser 0"}
+{"test": "upgrade340-chromium", "record": "{\"engine\":\"chromium\",\"old\":\"7068ea019d96dccb38ed09ed\",\"next\":\"1d6454fd82b0a34ba6ede7de\",\"offlineAssets\":3,\"stale\":409,\"sharedURL\":true,\"chat\":true}"}
+{"test": "upgrade340-webkit", "record": "{\"engine\":\"webkit\",\"old\":\"7068ea019d96dccb38ed09ed\",\"next\":\"1d6454fd82b0a34ba6ede7de\",\"offlineAssets\":3,\"stale\":409,\"sharedURL\":true,\"chat\":true}"}
+{"test": "wkDelegated340", "record": "ℹ tests 1"}
+{"test": "wkDelegated340", "record": "ℹ pass 1"}
+{"test": "wkDelegated340", "record": "ℹ fail 0"}
+{"test": "wkDelegated340", "record": "ℹ cancelled 0"}
+{"test": "wkDelegated340", "record": "ℹ skipped 0"}
+{"test": "wkDelegated340", "record": "ℹ duration_ms 46973.869587"}
+{"test": "pwa340", "record": "ℹ tests 47"}
+{"test": "pwa340", "record": "ℹ pass 47"}
+{"test": "pwa340", "record": "ℹ fail 0"}
+{"test": "pwa340", "record": "ℹ cancelled 0"}
+{"test": "pwa340", "record": "ℹ skipped 0"}
+{"test": "pwa340", "record": "ℹ duration_ms 4387.133306"}
+{"test": "final-pwa-cross-release-upgrade.browser", "record": "PWA_CROSS_RELEASE_UPGRADE_PASS"}
+{"test": "final-chat-long-media-partial.browser", "record": "first screen chromium 800 {\"probe\":{\"renders\":[{\"ms\":1,\"t\":822.1999999992549,\"rows\":28},{\"ms\":0.5,\"t\":925.0999999977648,\"rows\":28}],\"replaced\":5,\"reads\":37,\"queryScans\":9,\"longtasks\":[{\"ms\":82,\"start\":579.8999999985099},{\"ms\":66,\"start\":802.5},{\"ms\":65,\"start\":895.7999999970198}]},\"first\":772,\"raw\":800,\"rows\":28}"}
+{"test": "final-chat-long-media-partial.browser", "record": "{\"engine\":\"chromium\",\"n\":800,\"ready\":1019,\"entry\":{\"renders\":[{\"ms\":1,\"t\":822.1999999992549,\"rows\":28},{\"ms\":0.5,\"t\":925.0999999977648,\"rows\":28}],\"replaced\":160,\"reads\":596,\"queryScans\":310,\"longtasks\":[{\"ms\":82,\"start\":579.8999999985099},{\"ms\":66,\"start\":802.5},{\"ms\":65,\"start\":895.7999999970198},{\"ms\":50,\"start\":2717.2999999970198},{\"ms\":50,\"start\":3009.099999997765},{\"ms\":63,\"start\":3717.099999997765},{\"ms\":60,\"start\":3799.099999997765},{\"ms\":61,\"start\":3911.199999999255},{\"ms\":67,\"start\":4011.199999999255},{\"ms\":61,\"start\":4420},{\"ms\":74,\"start\":4511.099999997765},{\"ms\":50,\"start\":4817.29999999702},{\"ms\":66,\"start\":4894.599999997765},{\"ms\":156,\"start\":5011.199999999255},{\"ms\":104,\"start\":5167.699999999255},{\"ms\":178,\"start\":5380.39999999851}],\"rows\":800,\"scroll\":1157,\"ordinaryPreserved\":true,\"portraits\":800},\"scrollP95\":52.69999999925494,\"reply\":{\"renders\":[{\"ms\":1,\"t\":822.1999999992549,\"rows\":28},{\"ms\":0.5,\"t\":925.0999999977648,\"rows\":28}],\"replaced\":160,\"reads\":660,\"queryScans\":314,\"longtasks\":[{\"ms\":82,\"start\":579.8999999985099},{\"ms\":66,\"start\":802.5},{\"ms\":65,\"start\":895.7999999970198},{\"ms\":50,\"start\":2717.2999999970198},{\"ms\":50,\"start\":3009.099999997765},{\"ms\":63,\"start\":3717.099999997765},{\"ms\":60,\"start\":3799.099999997765},{\"ms\":61,\"start\":3911.199999999255},{\"ms\":67,\"start\":4011.199999999255},{\"ms\":61,\"start\":4420},{\"ms\":74,\"start\":4511.099999997765},{\"ms\":50,\"start\":4817.29999999702},{\"ms\":66,\"start\":4894.599999997765},{\"ms\":156,\"start\":5011.199999999255},{\"ms\":104,\"start\":5167.699999999255},{\"ms\":178,\"start\":5380.39999999851},{\"ms\":134,\"start\":6334.79999999702}],\"rows\":802,\"actual\":802}}"}
+{"test": "final-chat-long-media-partial.browser", "record": "PASS long history true press, media forwarding, hide, recall, reload, role media isolation and delayed source callback guard chromium"}
+{"test": "final-chat-long-media-partial.browser", "record": "first screen chromium 1600 {\"probe\":{\"renders\":[{\"ms\":0.5,\"t\":916.1999999992549,\"rows\":28},{\"ms\":0.5999999977648258,\"t\":1017,\"rows\":28}],\"replaced\":5,\"reads\":37,\"queryScans\":9,\"longtasks\":[{\"ms\":69,\"start\":748.9000000022352},{\"ms\":84,\"start\":941.4000000022352},{\"ms\":50,\"start\":1047.6000000014901}]},\"first\":1572,\"raw\":1600,\"rows\":28}"}
+{"test": "final-chat-long-media-partial.browser", "record": "{\"engine\":\"chromium\",\"n\":1600,\"ready\":1159,\"entry\":{\"renders\":[{\"ms\":0.5,\"t\":916.1999999992549,\"rows\":28},{\"ms\":0.5999999977648258,\"t\":1017,\"rows\":28}],\"replaced\":320,\"reads\":1181,\"queryScans\":625,\"longtasks\":[{\"ms\":69,\"start\":748.9000000022352},{\"ms\":84,\"start\":941.4000000022352},{\"ms\":50,\"start\":1047.6000000014901},{\"ms\":50,\"start\":1742.800000000745},{\"ms\":61,\"start\":2134.60000000149},{\"ms\":60,\"start\":2245},{\"ms\":81,\"start\":2628.5},{\"ms\":72,\"start\":2826.10000000149},{\"ms\":63,\"start\":2959.60000000149},{\"ms\":180,\"start\":3345.5},{\"ms\":70,\"start\":3526.5},{\"ms\":110,\"start\":3643.60000000149},{\"ms\":74,\"start\":3754.300000000745},{\"ms\":77,\"start\":3832.400000002235},{\"ms\":243,\"start\":3994.400000002235},{\"ms\":94,\"start\":4237.5},{\"ms\":132,\"start\":4421.5},{\"ms\":90,\"start\":4643.800000000745},{\"ms\":92,\"start\":4825.199999999255},{\"ms\":181,\"start\":5026.10000000149},{\"ms\":137,\"start\":5297.400000002235},{\"ms\":57,\"start\":5438},{\"ms\":86,\"start\":5526.300000000745},{\"ms\":58,\"start\":5733.699999999255},{\"ms\":86,\"start\":5826},{\"ms\":80,\"start\":6127.199999999255},{\"ms\":66,\"start\":6260},{\"ms\":56,\"start\":6435.400000002235},{\"ms\":66,\"start\":6545.10000000149},{\"ms\":70,\"start\":6660.60000000149},{\"ms\":78,\"start\":6815.400000002235},{\"ms\":82,\"start\":7712.5},{\"ms\":50,\"start\":7892.5},{\"ms\":81,\"start\":7943},{\"ms\":134,\"start\":8095.5},{\"ms\":202,\"start\":8231.199999999255},{\"ms\":93,\"start\":8433.400000002235},{\"ms\":347,\"start\":8598.300000000745},{\"ms\":72,\"start\":8949.10000000149},{\"ms\":212,\"start\":9096},{\"ms\":95,\"start\":9308.5},{\"ms\":208,\"start\":9443.400000002235},{\"ms\":67,\"start\":9652.699999999255},{\"ms\":56,\"start\":10214.300000000745},{\"ms\":74,\"start\":10343},{\"ms\":76,\"start\":10462.800000000745},{\"ms\":56,\"start\":10539.5},{\"ms\":88,\"start\":10625.900000002235},{\"ms\":60,\"start\":10760.60000000149},{\"ms\":65,\"start\":10875.699999999255},{\"ms\":53,\"start\":11012},{\"ms\":53,\"start\":11126.699999999255},{\"ms\":73,\"start\":11249},{\"ms\":86,\"start\":11412.199999999255},{\"ms\":69,\"start\":11563.199999999255},{\"ms\":67,\"start\":11696.900000002235},{\"ms\":51,\"start\":11764.60000000149},{\"ms\":100,\"start\":11846.5},{\"ms\":76,\"start\":11948},{\"ms\":142,\"start\":12111.699999999255},{\"ms\":86,\"start\":12255.5},{\"ms\":69,\"start\":12344.199999999255},{\"ms\":120,\"start\":12443.900000002235},{\"ms\":89,\"start\":12642.400000002235},{\"ms\":106,\"start\":12731.5},{\"ms\":102,\"start\":12910.400000002235},{\"ms\":89,\"start\":13109.199999999255},{\"ms\":60,\"start\":13344},{\"ms\":110,\"start\":13496.199999999255},{\"ms\":87,\"start\":13710},{\"ms\":288,\"start\":13845.300000000745},{\"ms\":102,\"start\":14140.699999999255},{\"ms\":85,\"start\":14242.900000002235},{\"ms\":219,\"start\":14405.699999999255},{\"ms\":93,\"start\":14628},{\"ms\":317,\"start\":14837},{\"ms\":64,\"start\":15191.900000002235}],\"rows\":1600,\"scroll\":449,\"ordinaryPreserved\":true,\"portraits\":1600},\"scrollP95\":34,\"reply\":{\"renders\":[{\"ms\":0.5,\"t\":916.1999999992549,\"rows\":28},{\"ms\":0.5999999977648258,\"t\":1017,\"rows\":28}],\"replaced\":320,\"reads\":1245,\"queryScans\":629,\"longtasks\":[{\"ms\":69,\"start\":748.9000000022352},{\"ms\":84,\"start\":941.4000000022352},{\"ms\":50,\"start\":1047.6000000014901},{\"ms\":50,\"start\":1742.800000000745},{\"ms\":61,\"start\":2134.60000000149},{\"ms\":60,\"start\":2245},{\"ms\":81,\"start\":2628.5},{\"ms\":72,\"start\":2826.10000000149},{\"ms\":63,\"start\":2959.60000000149},{\"ms\":180,\"start\":3345.5},{\"ms\":70,\"start\":3526.5},{\"ms\":110,\"start\":3643.60000000149},{\"ms\":74,\"start\":3754.300000000745},{\"ms\":77,\"start\":3832.400000002235},{\"ms\":243,\"start\":3994.400000002235},{\"ms\":94,\"start\":4237.5},{\"ms\":132,\"start\":4421.5},{\"ms\":90,\"start\":4643.800000000745},{\"ms\":92,\"start\":4825.199999999255},{\"ms\":181,\"start\":5026.10000000149},{\"ms\":137,\"start\":5297.400000002235},{\"ms\":57,\"start\":5438},{\"ms\":86,\"start\":5526.300000000745},{\"ms\":58,\"start\":5733.699999999255},{\"ms\":86,\"start\":5826},{\"ms\":80,\"start\":6127.199999999255},{\"ms\":66,\"start\":6260},{\"ms\":56,\"start\":6435.400000002235},{\"ms\":66,\"start\":6545.10000000149},{\"ms\":70,\"start\":6660.60000000149},{\"ms\":78,\"start\":6815.400000002235},{\"ms\":82,\"start\":7712.5},{\"ms\":50,\"start\":7892.5},{\"ms\":81,\"start\":7943},{\"ms\":134,\"start\":8095.5},{\"ms\":202,\"start\":8231.199999999255},{\"ms\":93,\"start\":8433.400000002235},{\"ms\":347,\"start\":8598.300000000745},{\"ms\":72,\"start\":8949.10000000149},{\"ms\":212,\"start\":9096},{\"ms\":95,\"start\":9308.5},{\"ms\":208,\"start\":9443.400000002235},{\"ms\":67,\"start\":9652.699999999255},{\"ms\":56,\"start\":10214.300000000745},{\"ms\":74,\"start\":10343},{\"ms\":76,\"start\":10462.800000000745},{\"ms\":56,\"start\":10539.5},{\"ms\":88,\"start\":10625.900000002235},{\"ms\":60,\"start\":10760.60000000149},{\"ms\":65,\"start\":10875.699999999255},{\"ms\":53,\"start\":11012},{\"ms\":53,\"start\":11126.699999999255},{\"ms\":73,\"start\":11249},{\"ms\":86,\"start\":11412.199999999255},{\"ms\":69,\"start\":11563.199999999255},{\"ms\":67,\"start\":11696.900000002235},{\"ms\":51,\"start\":11764.60000000149},{\"ms\":100,\"start\":11846.5},{\"ms\":76,\"start\":11948},{\"ms\":142,\"start\":12111.699999999255},{\"ms\":86,\"start\":12255.5},{\"ms\":69,\"start\":12344.199999999255},{\"ms\":120,\"start\":12443.900000002235},{\"ms\":89,\"start\":12642.400000002235},{\"ms\":106,\"start\":12731.5},{\"ms\":102,\"start\":12910.400000002235},{\"ms\":89,\"start\":13109.199999999255},{\"ms\":60,\"start\":13344},{\"ms\":110,\"start\":13496.199999999255},{\"ms\":87,\"start\":13710},{\"ms\":288,\"start\":13845.300000000745},{\"ms\":102,\"start\":14140.699999999255},{\"ms\":85,\"start\":14242.900000002235},{\"ms\":219,\"start\":14405.699999999255},{\"ms\":93,\"start\":14628},{\"ms\":317,\"start\":14837},{\"ms\":64,\"start\":15191.900000002235},{\"ms\":100,\"start\":16149.400000002235},{\"ms\":52,\"start\":16249.400000002235},{\"ms\":93,\"start\":16398.800000000745}],\"rows\":1602,\"actual\":1602}}"}
+{"test": "x-before-success", "record": "first / reopen readiness 330 171"}
+{"test": "x-before-success", "record": "PASS chromium success { calls: 14, peak: 2, firstMs: 330 }"}
+{"test": "x-dist-success", "record": "first / reopen readiness 321 244"}
+{"test": "x-dist-success", "record": "PASS chromium success { calls: 14, peak: 2, firstMs: 321 }"}
+{"test": "x-dist-anchor", "record": "PASS chromium anchor { calls: 6, peak: 2, firstMs: 317 }"}
+{"test": "x-dist-manual", "record": "failure cohort chromium false false { firstCalls: 7, peak: 2, errors: 0, firstMs: 316 }"}
+{"test": "x-dist-manual", "record": "PASS chromium manual { calls: 18, peak: 2, firstMs: 316 }"}
+{"test": "coreNode", "record": "ℹ tests 3277"}
+{"test": "coreNode", "record": "ℹ pass 3277"}
+{"test": "coreNode", "record": "ℹ fail 0"}
+{"test": "coreNode", "record": "ℹ cancelled 0"}
+{"test": "coreNode", "record": "ℹ skipped 0"}
+{"test": "coreNode", "record": "ℹ duration_ms 85139.075567"}
+{"test": "tailNode", "record": "ℹ tests 73"}
+{"test": "tailNode", "record": "ℹ pass 73"}
+{"test": "tailNode", "record": "ℹ fail 0"}
+{"test": "tailNode", "record": "ℹ cancelled 0"}
+{"test": "tailNode", "record": "ℹ skipped 0"}
+{"test": "tailNode", "record": "ℹ duration_ms 73744.120728"}
+{"test": "allNode", "record": "✖ WebKit delegated Workerd (31910.979525ms)"}
+{"test": "allNode", "record": "✖ tests/inspect-phone-gesture.test.mjs (22900.704336ms)"}
+{"test": "allNode", "record": "✖ tests/mao-social-e2ee.test.mjs (987.110064ms)"}
+{"test": "allNode", "record": "✖ tests/market-collection.test.mjs (29.278735ms)"}
+{"test": "allNode", "record": "✖ tests/market-preview-scene.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mcp-ai-tools.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mcp-client.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mcp-role-permissions.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mcp-v161-restore.test.mjs"}
+{"test": "allNode", "record": "✖ tests/media-backup.test.mjs"}
+{"test": "allNode", "record": "✖ tests/memory-daily-aggregation.test.mjs"}
+{"test": "allNode", "record": "✖ tests/memory-domain-boundary.test.mjs"}
+{"test": "allNode", "record": "✖ tests/memory-result-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/memory-role-deeplink.test.mjs"}
+{"test": "allNode", "record": "✖ tests/memory-space-cleanup.test.mjs"}
+{"test": "allNode", "record": "✖ tests/memory-weight.test.mjs"}
+{"test": "allNode", "record": "✖ tests/message-card-exchange.test.mjs"}
+{"test": "allNode", "record": "✖ tests/message-card-style.test.mjs"}
+{"test": "allNode", "record": "✖ tests/migration-inventory.test.mjs"}
+{"test": "allNode", "record": "✖ tests/minimax-tts-runtime.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mobile-compact-chrome.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mobile-entry-assets.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mobile-navigation-overlap.test.mjs"}
+{"test": "allNode", "record": "✖ tests/mobile-viewport-owner.test.mjs"}
+{"test": "allNode", "record": "✖ tests/model-caller-inventory.test.mjs"}
+{"test": "allNode", "record": "✖ tests/moments-chat-action.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-data-integrity.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-duration-display.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-extensionless-import.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-import-concurrency-guard.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-lightweight-default.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-playback-checkpoint.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-qa-storage-trust.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-retired-sample-assets.test.mjs"}
+{"test": "allNode", "record": "✖ tests/music-storage-trust.test.mjs"}
+{"test": "allNode", "record": "✖ tests/native-transition-lifecycle.test.mjs"}
+{"test": "allNode", "record": "✖ tests/novel-ai-channel.test.mjs"}
+{"test": "allNode", "record": "✖ tests/npc-qa-integration.test.mjs"}
+{"test": "allNode", "record": "✖ tests/npc-social.test.mjs"}
+{"test": "allNode", "record": "✖ tests/offline-worldbook-binding-parity.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-api-abort.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-api-image-generation.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-api-monitor.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-api-nonstream-outcome.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-context-privacy.r50.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-request.round22.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-stream-http-timeout.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-transport-gate.r54.test.mjs"}
+{"test": "allNode", "record": "✖ tests/phone-usage-ledger.test.mjs"}
+{"test": "allNode", "record": "✖ tests/poster-visual-archive.test.mjs"}
+{"test": "allNode", "record": "✖ tests/production-assets-isolation.test.mjs"}
+{"test": "allNode", "record": "✖ tests/profile-me-personal-spacing.test.mjs"}
+{"test": "allNode", "record": "✖ tests/push-real-empty-mode.test.mjs"}
+{"test": "allNode", "record": "✖ tests/push-transport-guards.test.mjs"}
+{"test": "allNode", "record": "✖ tests/pwa-cross-version-upgrade.test.mjs"}
+{"test": "allNode", "record": "✖ tests/pwa-navigation-cache.test.mjs"}
+{"test": "allNode", "record": "✖ tests/pwa-release-stamp.test.mjs"}
+{"test": "allNode", "record": "✖ tests/pwa-route-cache-recovery.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-1227-group-chat-json-compat.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-ai-trial-workerd.runtime.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-ai-trial.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-android-app-links.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-cloud-settings-integration.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-gate-telemetry.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-identity-bootstrap.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-identity-reconnect.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-login-recovery.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-mock-contact.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-origin-guard.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-postupload-readiness.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-release-live-version.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-release-plan.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-release-snapshot.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa-webkit-install-timeout.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qa7-theme-recovery.test.mjs"}
+{"test": "allNode", "record": "✖ tests/qrcode-license-distribution.test.mjs"}
+{"test": "allNode", "record": "✖ tests/r21-photo-turn-policy.test.mjs"}
+{"test": "allNode", "record": "✖ tests/r21-resource-identity.test.mjs"}
+{"test": "allNode", "record": "✖ tests/r7-scheduled-persona-source.test.mjs"}
+{"test": "allNode", "record": "✖ tests/r91-chat-ui-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/reading-book-import.test.mjs"}
+{"test": "allNode", "record": "✖ tests/reading-paragraph-target.test.mjs"}
+{"test": "allNode", "record": "✖ tests/regex-editor-ui.test.mjs"}
+{"test": "allNode", "record": "✖ tests/release-account-assets-gate.test.mjs"}
+{"test": "allNode", "record": "✖ tests/role-avatar-choice.test.mjs"}
+{"test": "allNode", "record": "✖ tests/role-avatar-library.test.mjs"}
+{"test": "allNode", "record": "✖ tests/role-family-chat-wallet.test.mjs"}
+{"test": "allNode", "record": "✖ tests/role-gallery-image-autonomy.test.mjs"}
+{"test": "allNode", "record": "✖ tests/role-library-boundary.test.mjs"}
+{"test": "allNode", "record": "✖ tests/role-speech-audition-draft.test.mjs"}
+{"test": "allNode", "record": "✖ tests/role-worldbook-bindings.test.mjs"}
+{"test": "allNode", "record": "✖ tests/safe-area-resize-coalescing.test.mjs"}
+{"test": "allNode", "record": "✖ tests/settings-header-compact.test.mjs"}
+{"test": "allNode", "record": "✖ tests/settings-hidden-work-lifecycle.test.mjs"}
+{"test": "allNode", "record": "✖ tests/settings-v9-consumer-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/social-authority-proxy.test.mjs"}
+{"test": "allNode", "record": "✖ tests/social-core-release-guard.test.mjs"}
+{"test": "allNode", "record": "✖ tests/social-qa-enrollment.test.mjs"}
+{"test": "allNode", "record": "✖ tests/social-restore-v161.test.mjs"}
+{"test": "allNode", "record": "✖ tests/stage11-group-auto-followup.test.mjs"}
+{"test": "allNode", "record": "✖ tests/statusbar-first-paint-and-layout.test.mjs"}
+{"test": "allNode", "record": "✖ tests/storage-quota-reliability.test.mjs"}
+{"test": "allNode", "record": "✖ tests/store-font-lifecycle.test.mjs"}
+{"test": "allNode", "record": "✖ tests/story-storage-trust.test.mjs"}
+{"test": "allNode", "record": "✖ tests/sw-navigation-cache-lifecycle.test.mjs"}
+{"test": "allNode", "record": "✖ tests/takeout-request.test.mjs"}
+{"test": "allNode", "record": "✖ tests/theme-package-desktop-assets.test.mjs"}
+{"test": "allNode", "record": "✖ tests/theme-package-font.test.mjs"}
+{"test": "allNode", "record": "✖ tests/theme-package.test.mjs"}
+{"test": "allNode", "record": "✖ tests/theme-store-bottom-clearance.test.mjs"}
+{"test": "allNode", "record": "✖ tests/theme-store-expansion.test.mjs"}
+{"test": "allNode", "record": "✖ tests/theme-studio-advanced.test.mjs"}
+{"test": "allNode", "record": "✖ tests/theme-studio.test.mjs"}
+{"test": "allNode", "record": "✖ tests/travel-storage-trust.test.mjs"}
+{"test": "allNode", "record": "✖ tests/tutorial-page-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/v117-avatar-archive-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/v117-character-ai-drafts-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/v117-portrait-list-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/v19-return-routes.test.mjs"}
+{"test": "allNode", "record": "✖ tests/verification-email-delivery.test.mjs"}
+{"test": "allNode", "record": "✖ tests/voice-pack-download-path.test.mjs"}
+{"test": "allNode", "record": "✖ tests/wallet-owner.test.mjs"}
+{"test": "allNode", "record": "✖ tests/wallet-transaction-idempotency.test.mjs"}
+{"test": "allNode", "record": "✖ tests/wallpaper-legacy-migration-cas.test.mjs"}
+{"test": "allNode", "record": "✖ tests/workbench-editor-viewport.test.mjs"}
+{"test": "allNode", "record": "✖ tests/workbench-lazy-media.test.mjs"}
+{"test": "allNode", "record": "✖ tests/workbench-v2-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worker-account-injection.r38.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worker-page-auth-runtime.test.mjs"}
+{"test": "allNode", "record": "✖ tests/world-events-contract.test.mjs"}
+{"test": "allNode", "record": "✖ tests/world-events-memory-consent.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worldbook-account-scope.integration.r38.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worldbook-binding-scope.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worldbook-library-integrity.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worldbook-live-path.r28.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worldbook-resolver.round25.test.mjs"}
+{"test": "allNode", "record": "✖ tests/worldbook-trigger-policy.test.mjs"}
+{"test": "allNode", "record": "ℹ tests 2472"}
+{"test": "allNode", "record": "ℹ pass 2335"}
+{"test": "allNode", "record": "ℹ fail 2"}
+{"test": "allNode", "record": "ℹ cancelled 135"}
+{"test": "allNode", "record": "ℹ skipped 0"}
+{"test": "allNode", "record": "ℹ duration_ms 299996.294156"}
+{"test": "allNode", "record": "✖ failing tests:"}
+{"test": "allNode", "record": "test at tests/cloud-message-workerd.runtime.test.mjs:25:1"}
+{"test": "allNode", "record": "✖ WebKit delegated Workerd (31910.979525ms)"}
+{"test": "allNode", "record": "test at tests/inspect-phone-gesture.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/inspect-phone-gesture.test.mjs (22900.704336ms)"}
+{"test": "allNode", "record": "test at tests/mao-social-e2ee.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mao-social-e2ee.test.mjs (987.110064ms)"}
+{"test": "allNode", "record": "test at tests/market-collection.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/market-collection.test.mjs (29.278735ms)"}
+{"test": "allNode", "record": "test at tests/market-preview-scene.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/market-preview-scene.test.mjs"}
+{"test": "allNode", "record": "test at tests/mcp-ai-tools.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mcp-ai-tools.test.mjs"}
+{"test": "allNode", "record": "test at tests/mcp-client.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mcp-client.test.mjs"}
+{"test": "allNode", "record": "test at tests/mcp-role-permissions.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mcp-role-permissions.test.mjs"}
+{"test": "allNode", "record": "test at tests/mcp-v161-restore.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mcp-v161-restore.test.mjs"}
+{"test": "allNode", "record": "test at tests/media-backup.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/media-backup.test.mjs"}
+{"test": "allNode", "record": "test at tests/memory-daily-aggregation.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/memory-daily-aggregation.test.mjs"}
+{"test": "allNode", "record": "test at tests/memory-domain-boundary.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/memory-domain-boundary.test.mjs"}
+{"test": "allNode", "record": "test at tests/memory-result-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/memory-result-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/memory-role-deeplink.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/memory-role-deeplink.test.mjs"}
+{"test": "allNode", "record": "test at tests/memory-space-cleanup.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/memory-space-cleanup.test.mjs"}
+{"test": "allNode", "record": "test at tests/memory-weight.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/memory-weight.test.mjs"}
+{"test": "allNode", "record": "test at tests/message-card-exchange.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/message-card-exchange.test.mjs"}
+{"test": "allNode", "record": "test at tests/message-card-style.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/message-card-style.test.mjs"}
+{"test": "allNode", "record": "test at tests/migration-inventory.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/migration-inventory.test.mjs"}
+{"test": "allNode", "record": "test at tests/minimax-tts-runtime.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/minimax-tts-runtime.test.mjs"}
+{"test": "allNode", "record": "test at tests/mobile-compact-chrome.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mobile-compact-chrome.test.mjs"}
+{"test": "allNode", "record": "test at tests/mobile-entry-assets.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mobile-entry-assets.test.mjs"}
+{"test": "allNode", "record": "test at tests/mobile-navigation-overlap.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mobile-navigation-overlap.test.mjs"}
+{"test": "allNode", "record": "test at tests/mobile-viewport-owner.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/mobile-viewport-owner.test.mjs"}
+{"test": "allNode", "record": "test at tests/model-caller-inventory.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/model-caller-inventory.test.mjs"}
+{"test": "allNode", "record": "test at tests/moments-chat-action.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/moments-chat-action.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-data-integrity.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-data-integrity.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-duration-display.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-duration-display.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-extensionless-import.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-extensionless-import.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-import-concurrency-guard.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-import-concurrency-guard.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-lightweight-default.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-lightweight-default.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-playback-checkpoint.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-playback-checkpoint.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-qa-storage-trust.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-qa-storage-trust.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-retired-sample-assets.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-retired-sample-assets.test.mjs"}
+{"test": "allNode", "record": "test at tests/music-storage-trust.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/music-storage-trust.test.mjs"}
+{"test": "allNode", "record": "test at tests/native-transition-lifecycle.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/native-transition-lifecycle.test.mjs"}
+{"test": "allNode", "record": "test at tests/novel-ai-channel.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/novel-ai-channel.test.mjs"}
+{"test": "allNode", "record": "test at tests/npc-qa-integration.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/npc-qa-integration.test.mjs"}
+{"test": "allNode", "record": "test at tests/npc-social.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/npc-social.test.mjs"}
+{"test": "allNode", "record": "test at tests/offline-worldbook-binding-parity.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/offline-worldbook-binding-parity.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-api-abort.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-api-abort.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-api-image-generation.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-api-image-generation.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-api-monitor.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-api-monitor.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-api-nonstream-outcome.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-api-nonstream-outcome.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-context-privacy.r50.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-context-privacy.r50.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-request.round22.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-request.round22.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-stream-http-timeout.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-stream-http-timeout.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-transport-gate.r54.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-transport-gate.r54.test.mjs"}
+{"test": "allNode", "record": "test at tests/phone-usage-ledger.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/phone-usage-ledger.test.mjs"}
+{"test": "allNode", "record": "test at tests/poster-visual-archive.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/poster-visual-archive.test.mjs"}
+{"test": "allNode", "record": "test at tests/production-assets-isolation.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/production-assets-isolation.test.mjs"}
+{"test": "allNode", "record": "test at tests/profile-me-personal-spacing.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/profile-me-personal-spacing.test.mjs"}
+{"test": "allNode", "record": "test at tests/push-real-empty-mode.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/push-real-empty-mode.test.mjs"}
+{"test": "allNode", "record": "test at tests/push-transport-guards.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/push-transport-guards.test.mjs"}
+{"test": "allNode", "record": "test at tests/pwa-cross-version-upgrade.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/pwa-cross-version-upgrade.test.mjs"}
+{"test": "allNode", "record": "test at tests/pwa-navigation-cache.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/pwa-navigation-cache.test.mjs"}
+{"test": "allNode", "record": "test at tests/pwa-release-stamp.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/pwa-release-stamp.test.mjs"}
+{"test": "allNode", "record": "test at tests/pwa-route-cache-recovery.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/pwa-route-cache-recovery.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-1227-group-chat-json-compat.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-1227-group-chat-json-compat.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-ai-trial-workerd.runtime.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-ai-trial-workerd.runtime.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-ai-trial.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-ai-trial.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-android-app-links.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-android-app-links.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-cloud-settings-integration.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-cloud-settings-integration.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-gate-telemetry.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-gate-telemetry.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-identity-bootstrap.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-identity-bootstrap.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-identity-reconnect.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-identity-reconnect.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-login-recovery.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-login-recovery.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-mock-contact.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-mock-contact.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-origin-guard.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-origin-guard.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-postupload-readiness.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-postupload-readiness.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-release-live-version.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-release-live-version.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-release-plan.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-release-plan.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-release-snapshot.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-release-snapshot.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa-webkit-install-timeout.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa-webkit-install-timeout.test.mjs"}
+{"test": "allNode", "record": "test at tests/qa7-theme-recovery.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qa7-theme-recovery.test.mjs"}
+{"test": "allNode", "record": "test at tests/qrcode-license-distribution.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/qrcode-license-distribution.test.mjs"}
+{"test": "allNode", "record": "test at tests/r21-photo-turn-policy.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/r21-photo-turn-policy.test.mjs"}
+{"test": "allNode", "record": "test at tests/r21-resource-identity.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/r21-resource-identity.test.mjs"}
+{"test": "allNode", "record": "test at tests/r7-scheduled-persona-source.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/r7-scheduled-persona-source.test.mjs"}
+{"test": "allNode", "record": "test at tests/r91-chat-ui-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/r91-chat-ui-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/reading-book-import.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/reading-book-import.test.mjs"}
+{"test": "allNode", "record": "test at tests/reading-paragraph-target.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/reading-paragraph-target.test.mjs"}
+{"test": "allNode", "record": "test at tests/regex-editor-ui.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/regex-editor-ui.test.mjs"}
+{"test": "allNode", "record": "test at tests/release-account-assets-gate.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/release-account-assets-gate.test.mjs"}
+{"test": "allNode", "record": "test at tests/role-avatar-choice.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/role-avatar-choice.test.mjs"}
+{"test": "allNode", "record": "test at tests/role-avatar-library.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/role-avatar-library.test.mjs"}
+{"test": "allNode", "record": "test at tests/role-family-chat-wallet.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/role-family-chat-wallet.test.mjs"}
+{"test": "allNode", "record": "test at tests/role-gallery-image-autonomy.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/role-gallery-image-autonomy.test.mjs"}
+{"test": "allNode", "record": "test at tests/role-library-boundary.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/role-library-boundary.test.mjs"}
+{"test": "allNode", "record": "test at tests/role-speech-audition-draft.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/role-speech-audition-draft.test.mjs"}
+{"test": "allNode", "record": "test at tests/role-worldbook-bindings.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/role-worldbook-bindings.test.mjs"}
+{"test": "allNode", "record": "test at tests/safe-area-resize-coalescing.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/safe-area-resize-coalescing.test.mjs"}
+{"test": "allNode", "record": "test at tests/settings-header-compact.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/settings-header-compact.test.mjs"}
+{"test": "allNode", "record": "test at tests/settings-hidden-work-lifecycle.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/settings-hidden-work-lifecycle.test.mjs"}
+{"test": "allNode", "record": "test at tests/settings-v9-consumer-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/settings-v9-consumer-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/social-authority-proxy.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/social-authority-proxy.test.mjs"}
+{"test": "allNode", "record": "test at tests/social-core-release-guard.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/social-core-release-guard.test.mjs"}
+{"test": "allNode", "record": "test at tests/social-qa-enrollment.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/social-qa-enrollment.test.mjs"}
+{"test": "allNode", "record": "test at tests/social-restore-v161.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/social-restore-v161.test.mjs"}
+{"test": "allNode", "record": "test at tests/stage11-group-auto-followup.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/stage11-group-auto-followup.test.mjs"}
+{"test": "allNode", "record": "test at tests/statusbar-first-paint-and-layout.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/statusbar-first-paint-and-layout.test.mjs"}
+{"test": "allNode", "record": "test at tests/storage-quota-reliability.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/storage-quota-reliability.test.mjs"}
+{"test": "allNode", "record": "test at tests/store-font-lifecycle.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/store-font-lifecycle.test.mjs"}
+{"test": "allNode", "record": "test at tests/story-storage-trust.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/story-storage-trust.test.mjs"}
+{"test": "allNode", "record": "test at tests/sw-navigation-cache-lifecycle.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/sw-navigation-cache-lifecycle.test.mjs"}
+{"test": "allNode", "record": "test at tests/takeout-request.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/takeout-request.test.mjs"}
+{"test": "allNode", "record": "test at tests/theme-package-desktop-assets.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/theme-package-desktop-assets.test.mjs"}
+{"test": "allNode", "record": "test at tests/theme-package-font.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/theme-package-font.test.mjs"}
+{"test": "allNode", "record": "test at tests/theme-package.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/theme-package.test.mjs"}
+{"test": "allNode", "record": "test at tests/theme-store-bottom-clearance.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/theme-store-bottom-clearance.test.mjs"}
+{"test": "allNode", "record": "test at tests/theme-store-expansion.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/theme-store-expansion.test.mjs"}
+{"test": "allNode", "record": "test at tests/theme-studio-advanced.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/theme-studio-advanced.test.mjs"}
+{"test": "allNode", "record": "test at tests/theme-studio.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/theme-studio.test.mjs"}
+{"test": "allNode", "record": "test at tests/travel-storage-trust.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/travel-storage-trust.test.mjs"}
+{"test": "allNode", "record": "test at tests/tutorial-page-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/tutorial-page-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/v117-avatar-archive-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/v117-avatar-archive-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/v117-character-ai-drafts-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/v117-character-ai-drafts-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/v117-portrait-list-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/v117-portrait-list-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/v19-return-routes.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/v19-return-routes.test.mjs"}
+{"test": "allNode", "record": "test at tests/verification-email-delivery.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/verification-email-delivery.test.mjs"}
+{"test": "allNode", "record": "test at tests/voice-pack-download-path.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/voice-pack-download-path.test.mjs"}
+{"test": "allNode", "record": "test at tests/wallet-owner.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/wallet-owner.test.mjs"}
+{"test": "allNode", "record": "test at tests/wallet-transaction-idempotency.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/wallet-transaction-idempotency.test.mjs"}
+{"test": "allNode", "record": "test at tests/wallpaper-legacy-migration-cas.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/wallpaper-legacy-migration-cas.test.mjs"}
+{"test": "allNode", "record": "test at tests/workbench-editor-viewport.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/workbench-editor-viewport.test.mjs"}
+{"test": "allNode", "record": "test at tests/workbench-lazy-media.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/workbench-lazy-media.test.mjs"}
+{"test": "allNode", "record": "test at tests/workbench-v2-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/workbench-v2-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/worker-account-injection.r38.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worker-account-injection.r38.test.mjs"}
+{"test": "allNode", "record": "test at tests/worker-page-auth-runtime.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worker-page-auth-runtime.test.mjs"}
+{"test": "allNode", "record": "test at tests/world-events-contract.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/world-events-contract.test.mjs"}
+{"test": "allNode", "record": "test at tests/world-events-memory-consent.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/world-events-memory-consent.test.mjs"}
+{"test": "allNode", "record": "test at tests/worldbook-account-scope.integration.r38.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worldbook-account-scope.integration.r38.test.mjs"}
+{"test": "allNode", "record": "test at tests/worldbook-binding-scope.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worldbook-binding-scope.test.mjs"}
+{"test": "allNode", "record": "test at tests/worldbook-library-integrity.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worldbook-library-integrity.test.mjs"}
+{"test": "allNode", "record": "test at tests/worldbook-live-path.r28.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worldbook-live-path.r28.test.mjs"}
+{"test": "allNode", "record": "test at tests/worldbook-resolver.round25.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worldbook-resolver.round25.test.mjs"}
+{"test": "allNode", "record": "test at tests/worldbook-trigger-policy.test.mjs:1:1"}
+{"test": "allNode", "record": "✖ tests/worldbook-trigger-policy.test.mjs"}
+{"test": "contracts340", "record": "ℹ tests 3394"}
+{"test": "contracts340", "record": "ℹ pass 3394"}
+{"test": "contracts340", "record": "ℹ fail 0"}
+{"test": "contracts340", "record": "ℹ cancelled 0"}
+{"test": "contracts340", "record": "ℹ skipped 0"}
+{"test": "contracts340", "record": "ℹ duration_ms 162305.828767"}
+{"test": "close-chromium-r21-auto-translation.browser", "record": "first / reopen readiness 2168 821"}
+{"test": "close-chromium-r21-auto-translation.browser", "record": "PASS chromium success { calls: 33, peak: 2, firstMs: 2168 }"}
+{"test": "close-webkit-r21-auto-translation.browser", "record": "first / reopen readiness 1183 452"}
+{"test": "close-webkit-r21-auto-translation.browser", "record": "PASS webkit success { calls: 30, peak: 2, firstMs: 1183 }"}

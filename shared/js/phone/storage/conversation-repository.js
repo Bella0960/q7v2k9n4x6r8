@@ -15,7 +15,10 @@
  *     所以完全 override _readDomain / _writeDomain，用 contactId 动态拼键名。
  *   - 基类的 list() / get(id) 语义变成"列出该 contactId 的全部消息 /
  *     按 mid 查单条消息"。
- *   - clearScope() / remove() 语义变成"删除 chat_history_<contactId> 这个键"。
+ *   - clearScope() / remove() 删除会话历史：主 key 与 phone_data_v2
+ *     旧副本一并原子清理（走 PhoneStorage.clearConversationHistory，
+ *     只清历史，保留 memories/摘要游标/archive），
+ *     只删主 key 会让旧副本在下次读取时整体复活。
  *
  * 存储结构说明（本批不改）：
  *   chat_history_<id> = [
@@ -56,6 +59,18 @@
     /* ---------- 私有 ---------- */
 
     function _key(contactId) { return KEY_PREFIX + contactId; }
+
+    // Snapshot-guarded writes return CONFLICT when a concurrent writer
+    // landed first. Re-read and re-apply the same intent onto the fresh
+    // history (merge) instead of overwriting it or dropping our change.
+    function _retryOnConflict(operation) {
+        var result = operation();
+        for (var attempt = 1; attempt < 3 && result && !result.ok &&
+             result.error && result.error.code === 'CONFLICT'; attempt++) {
+            result = operation();
+        }
+        return result;
+    }
 
     /* ---------- override：per-contact 域读写 ---------- */
 
@@ -153,17 +168,23 @@
 
     /** 追加单条消息（append-only，符合对话历史的自然语义） */
     ConversationRepository.prototype.appendMessage = function (contactId, message) {
-        if (!message || typeof message !== 'object') {
+        if (!message || typeof message !== 'object' || Array.isArray(message)) {
             return { ok: false, error: { code: 'VALIDATION_FAILED',
                 message: 'message must be object', retryable: false } };
         }
-        var r = this.readHistory(contactId);
-        if (!r.ok && !(r.error && r.error.code === 'NOT_FOUND')) return r;
-        var arr = r.ok ? r.value : [];
-        arr.push(message);
-        var wr = this.save(contactId, arr, r.meta.raw);
-        if (!wr.ok) return wr;
-        return { ok: true, value: message, meta: { index: arr.length - 1, total: arr.length } };
+        var self = this;
+        return _retryOnConflict(function () {
+            var r = self.readHistory(contactId);
+            if (!r.ok) return r;
+            var arr = r.value.slice();
+            if (message.mid != null && arr.some(function (m) { return m && m.mid === message.mid; })) {
+                return { ok: true, value: message, meta: { alreadyPresent: true, total: arr.length } };
+            }
+            arr.push(message);
+            var wr = self.save(contactId, arr, r.meta.raw);
+            if (!wr.ok) return wr;
+            return { ok: true, value: message, meta: { index: arr.length - 1, total: arr.length } };
+        });
     };
 
     /** 批量追加 */
@@ -172,37 +193,58 @@
             return { ok: false, error: { code: 'VALIDATION_FAILED',
                 message: 'messages must be array', retryable: false } };
         }
-        var r = this.readHistory(contactId);
-        if (!r.ok && !(r.error && r.error.code === 'NOT_FOUND')) return r;
-        var arr = r.ok ? r.value : [];
-        for (var i = 0; i < messages.length; i++) arr.push(messages[i]);
-        var wr = this.save(contactId, arr, r.meta.raw);
-        if (!wr.ok) return wr;
-        return { ok: true, value: { appended: messages.length, total: arr.length } };
+        var self = this;
+        return _retryOnConflict(function () {
+            var r = self.readHistory(contactId);
+            if (!r.ok) return r;
+            var arr = r.value.slice();
+            var present = {};
+            arr.forEach(function (m) { if (m && m.mid != null) present[m.mid] = true; });
+            var appended = 0;
+            messages.forEach(function (m) {
+                if (m && m.mid != null && present[m.mid]) return;
+                if (m && m.mid != null) present[m.mid] = true;
+                arr.push(m); appended++;
+            });
+            var wr = self.save(contactId, arr, r.meta.raw);
+            if (!wr.ok) return wr;
+            return { ok: true, value: { appended: appended, total: arr.length } };
+        });
     };
 
     /** 按 mid 移除单条 */
     ConversationRepository.prototype.removeMessage = function (contactId, mid) {
-        var r = this.readHistory(contactId);
-        if (!r.ok) return r;
-        var arr = r.value;
-        var found = false;
-        var filtered = arr.filter(function (m) {
-            if (m && m.mid === mid) { found = true; return false; }
-            return true;
+        var self = this;
+        return _retryOnConflict(function () {
+            var r = self.readHistory(contactId);
+            if (!r.ok) return r;
+            var found = false;
+            var filtered = r.value.filter(function (m) {
+                if (m && m.mid === mid) { found = true; return false; }
+                return true;
+            });
+            if (!found) {
+                return { ok: false, error: { code: 'NOT_FOUND',
+                    message: 'message not found: ' + mid, retryable: false } };
+            }
+            return self.save(contactId, filtered, r.meta.raw);
         });
-        if (!found) {
-            return { ok: false, error: { code: 'NOT_FOUND',
-                message: 'message not found: ' + mid, retryable: false } };
-        }
-        return this.save(contactId, filtered, r.meta.raw);
     };
 
-    /** 删除整个会话的历史 */
+    /** 删除整个会话的历史（主 key + phone_data_v2 旧副本，防复活） */
     ConversationRepository.prototype.remove = function (contactId) {
-        if (!contactId) {
+        if (contactId == null || !String(contactId).trim()) {
             return { ok: false, error: { code: 'VALIDATION_FAILED',
                 message: 'contactId is required', retryable: false } };
+        }
+        // Default storage: purge primary + legacy copy atomically with
+        // rollback. Removing only chat_history_<id> lets the phone_data_v2
+        // duplicate resurrect the deleted conversation on next read.
+        if (this._storage === _PS.result && typeof _PS.clearConversationHistory === 'function') {
+            return _PS.clearConversationHistory(String(contactId))
+                ? { ok: true, value: true, meta: { removed: _key(contactId), legacyPurged: true } }
+                : { ok: false, error: { code: 'DB_UNAVAILABLE',
+                    message: 'conversation removal could not be verified', retryable: true } };
         }
         return this._storage.rawRemove(_key(contactId));
     };
@@ -234,9 +276,11 @@
                 message: 'ConversationRepository.update: patch must be non-null object', retryable: false } };
         }
 
-        var r = this.readHistory(contactId);
+        var self = this;
+        return _retryOnConflict(function () {
+        var r = self.readHistory(contactId);
         if (!r.ok) return r;
-        var arr = r.value;
+        var arr = r.value.slice();
         var foundIdx = -1;
         var existingRev = 0;
         for (var i = 0; i < arr.length; i++) {
@@ -269,11 +313,12 @@
         merged.revision = existingRev + 1;
 
         arr[foundIdx] = merged;
-        var wr = this.save(contactId, arr, r.meta.raw);
+        var wr = self.save(contactId, arr, r.meta.raw);
         if (!wr.ok) return wr;
 
         return { ok: true, value: merged,
             meta: { updated: true, index: foundIdx, contactId: contactId } };
+        });
     };
 
     /**
@@ -324,10 +369,12 @@
             return { ok: true, value: { imported: items.length, overwrite: true, contactId: contactId } };
         }
 
-        // 合并：已存在的 mid 被 data 覆盖，不存在的新增
-        var r = this.readHistory(contactId);
-        if (!r.ok && !(r.error && r.error.code === 'NOT_FOUND')) return r;
-        var existing = r.ok ? r.value.slice() : [];
+        // 合并：已存在的 mid 被 data 覆盖，不存在的新增（冲突时重读再合并）
+        var self = this;
+        return _retryOnConflict(function () {
+        var r = self.readHistory(contactId);
+        if (!r.ok) return r;
+        var existing = r.value.slice();
         var map = {};
         existing.forEach(function (m) { if (m && m.mid != null) map[m.mid] = m; });
         items.forEach(function (m) { if (m && m.mid != null) map[m.mid] = m; });
@@ -338,10 +385,11 @@
         });
         Object.keys(map).forEach(function (mid) { merged.push(map[mid]); });
 
-        var wr2 = this.save(contactId, merged, r.meta.raw);
+        var wr2 = self.save(contactId, merged, r.meta.raw);
         if (!wr2.ok) return wr2;
         return { ok: true, value: { imported: items.length, mergedInto: merged.length,
             overwrite: false, contactId: contactId } };
+        });
     };
 
     /* ---------- migrate（空实现） ---------- */

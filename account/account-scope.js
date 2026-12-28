@@ -227,14 +227,39 @@
 
   var prefix = '__mao_account_v1__' + encodeURIComponent(accountId) + '__';
 
+  // Enumeration cache: length/key(i)/ownKeys each used to rescan the whole
+  // physical namespace, so a plain Object.keys(localStorage) loop was O(n^2)
+  // (worse under the current double wrapping, where each layer rescans).
+  // The cached list is invalidated by any key-set change through this proxy,
+  // by storage events from other tabs, and by a native length change.
+  // Value-only writes to existing keys keep the cache. Callers must not
+  // mutate the returned array.
+  var keyCacheBusters = [];
+  function bustKeyCaches() {
+    keyCacheBusters.forEach(function (bust) { bust(); });
+  }
+
   function scopedStorage(nativeStorage) {
+    var cachedKeys = null;
+    var cachedNativeLength = -1;
+    keyCacheBusters.push(function () { cachedKeys = null; });
     function keys() {
+      var nativeLength = nativeStorage.length;
+      if (cachedKeys && nativeLength === cachedNativeLength) return cachedKeys;
       var result = [];
-      for (var i = 0; i < nativeStorage.length; i += 1) {
+      for (var i = 0; i < nativeLength; i += 1) {
         var key = nativeStorage.key(i);
         if (key && key.indexOf(prefix) === 0) result.push(key);
       }
+      cachedKeys = result;
+      cachedNativeLength = nativeLength;
       return result;
+    }
+    function noteKeyAdded(physicalKey) {
+      if (cachedKeys && cachedKeys.indexOf(physicalKey) === -1) cachedKeys = null;
+    }
+    function noteKeyRemoved(physicalKey) {
+      if (cachedKeys && cachedKeys.indexOf(physicalKey) !== -1) cachedKeys = null;
     }
     function physical(key) {
       return prefix + String(key);
@@ -248,13 +273,18 @@
           return value == null ? null : value;
         };
         if (property === 'setItem') return function (key, value) {
-          nativeStorage.setItem(physical(key), String(value));
+          var physicalKey = physical(key);
+          nativeStorage.setItem(physicalKey, String(value));
+          noteKeyAdded(physicalKey);
         };
         if (property === 'removeItem') return function (key) {
-          nativeStorage.removeItem(physical(key));
+          var physicalKey = physical(key);
+          nativeStorage.removeItem(physicalKey);
+          noteKeyRemoved(physicalKey);
         };
         if (property === 'clear') return function () {
           keys().forEach(function (key) { nativeStorage.removeItem(key); });
+          cachedKeys = null;
         };
         if (property === 'key') return function (index) {
           var list = keys();
@@ -273,11 +303,17 @@
       },
       set: function (target, property, value) {
         if (typeof property !== 'string') return false;
-        nativeStorage.setItem(physical(property), String(value));
+        var physicalKey = physical(property);
+        nativeStorage.setItem(physicalKey, String(value));
+        noteKeyAdded(physicalKey);
         return true;
       },
       deleteProperty: function (target, property) {
-        if (typeof property === 'string') nativeStorage.removeItem(physical(property));
+        if (typeof property === 'string') {
+          var physicalKey = physical(property);
+          nativeStorage.removeItem(physicalKey);
+          noteKeyRemoved(physicalKey);
+        }
         return true;
       },
       has: function (target, property) {
@@ -296,7 +332,9 @@
         if (typeof property !== 'string' || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
           return false;
         }
-        nativeStorage.setItem(physical(property), String(descriptor.value));
+        var physicalKey = physical(property);
+        nativeStorage.setItem(physicalKey, String(descriptor.value));
+        noteKeyAdded(physicalKey);
         return true;
       }
     });
@@ -349,6 +387,10 @@
   // key/value through the StorageEvent payload.
   if (global.addEventListener) {
     global.addEventListener('storage', function (event) {
+      // Bust unconditionally: under double wrapping the outer layer's
+      // rawLocalStorage is the inner proxy, so storageArea (the native
+      // object) never matches it and a guarded bust would never run.
+      bustKeyCaches();
       if (event.storageArea !== rawLocalStorage && event.storageArea !== rawSessionStorage) return;
       if (!event.key || event.key.indexOf(prefix) !== 0) {
         if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();

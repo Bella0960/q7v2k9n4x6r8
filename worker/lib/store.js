@@ -63,6 +63,17 @@ function buildMaoAuditFilter({ search = '', type = 'all', cursor = null, since =
   return { where: clauses.length ? ' WHERE ' + clauses.join(' AND ') : '', params };
 }
 
+/**
+ * Lock-screen freshness window for outbound push candidates. Older
+ * messages remain available in the cloud inbox; they are simply no
+ * longer pushed. Bounds the surprise of a backlog surfacing when push
+ * is first configured or a device re-subscribes after a long absence.
+ */
+export const PUSH_CANDIDATE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+
+/** Consecutive non-gone failures after which a subscription is disabled. */
+export const PUSH_FAILURE_DISABLE_THRESHOLD = 10;
+
 export function createStore(exec, transaction = null) {
   return new CloudStore(exec, transaction);
 }
@@ -460,7 +471,7 @@ class CloudStore {
     )[0] || null;
   }
 
-  isActivePushSubscription(subscriptionId, deviceId) {
+  isActivePushSubscription(subscriptionId, deviceId, now = Date.now()) {
     const row = this.exec(
       `SELECT d.user_id, d.id
        FROM push_subscriptions s
@@ -469,9 +480,11 @@ class CloudStore {
          AND d.id = ?
          AND s.disabled_at IS NULL
          AND d.revoked_at IS NULL
+         AND (s.expiration_time IS NULL OR s.expiration_time <= 0 OR s.expiration_time > ?)
        LIMIT 1`,
       subscriptionId,
-      deviceId
+      deviceId,
+      now
     )[0] || null;
     return Boolean(row && this.isActiveAccountDevice(row.user_id, row.id));
   }
@@ -509,7 +522,12 @@ class CloudStore {
   }
 
   markPushFailure(subscriptionId) {
-    this.exec('UPDATE push_subscriptions SET failure_count = failure_count + 1 WHERE id = ?', subscriptionId);
+    const row = this.exec(
+      `UPDATE push_subscriptions SET failure_count = failure_count + 1
+       WHERE id = ? RETURNING failure_count`,
+      subscriptionId
+    )[0];
+    return Number(row?.failure_count || 0);
   }
 
   disableSubscriptionById(subscriptionId, reason, now) {
@@ -1250,6 +1268,7 @@ class CloudStore {
         AND target_device.revoked_at IS NULL
        INNER JOIN push_subscriptions s
          ON s.device_id = target_device.id AND s.disabled_at IS NULL
+        AND (s.expiration_time IS NULL OR s.expiration_time <= 0 OR s.expiration_time > ?)
        LEFT JOIN outbound_device_receipts r
          ON r.server_message_id = o.server_message_id
         AND r.user_id = source_device.user_id
@@ -1257,7 +1276,7 @@ class CloudStore {
        LEFT JOIN push_deliveries p
          ON p.dedupe_key = ('outbound:' || o.server_message_id)
         AND p.subscription_id = s.id
-       WHERE r.local_saved_at IS NULL
+       WHERE o.created_at >= ? AND r.local_saved_at IS NULL
          AND (substr(o.server_message_id,1,8) <> 'qa_mock_' OR (
            target_device.user_id=? AND source_device.id=? AND target_device.id=? AND o.character_id=?
            AND EXISTS(SELECT 1 FROM activity_queue q WHERE q.result_server_message_id=o.server_message_id
@@ -1297,6 +1316,7 @@ class CloudStore {
          )
        ORDER BY o.created_at ASC, o.id ASC, target_device.created_at ASC, target_device.id ASC
        LIMIT ?`,
+      timestamp, timestamp - PUSH_CANDIDATE_MAX_AGE_MS,
       qaMockScope?.userId || '',qaMockScope?.deviceId || '',qaMockScope?.deviceId || '',
       qaMockScope?.characterId || '',qaMockScope?.runId || '',
       timestamp,

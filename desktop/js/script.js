@@ -49,7 +49,22 @@ function showToast(msg) {
     if (style || customBg || Number.isFinite(opacity)) root.setAttribute('data-mao-icon-finish', '');
     else root.removeAttribute('data-mao-icon-finish');
     root.style.setProperty('--icon-bg', resolvedBg);
-    // 模糊：毛玻璃开 blur，纯净关掉（此前 CSS 写死 none，毛玻璃一直不生效）
-    root.style.setProperty('--icon-blur', isClean ? 'none' : 'blur(14px)');
+    // 模糊：毛玻璃开 blur，纯净关掉（此前 CSS 写死 none，毛玻璃一直不生效）。
+    // WebKit 导航预算：37 个图标的 backdrop blur 是返回桌面帧停滞的主因
+    // （本地 WebKit 消融 raf2 700→230ms）。底色不透明时 blur 完全不可见，
+    // 直接关掉零视觉变化；底色半透明时 blur 是玻璃效果本身，保留但推迟到
+    // 首帧后空闲时触发（有界），桌面先可交互、玻璃随后落定。
+    var alphaMatch = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(String(resolvedBg));
+    var translucent = alphaMatch ? parseFloat(alphaMatch[1]) < 1
+      : !/^#[0-9a-f]{3,8}$/i.test(String(resolvedBg).trim()) &&
+        !/^rgb\(/.test(String(resolvedBg).trim());
+    if (isClean || !translucent) {
+      root.style.setProperty('--icon-blur', 'none');
+    } else {
+      root.style.setProperty('--icon-blur', 'none');
+      var applyBlur = function () { root.style.setProperty('--icon-blur', 'blur(14px)'); };
+      if (window.requestIdleCallback) requestIdleCallback(applyBlur, { timeout: 1500 });
+      else setTimeout(applyBlur, 400);
+    }
   } catch (e) {}
 })();

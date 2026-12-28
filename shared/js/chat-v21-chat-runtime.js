@@ -776,6 +776,7 @@
       openedAt: Date.now()
     };
     if (global.dispatchEvent && global.CustomEvent) global.dispatchEvent(new global.CustomEvent("mao:conversation-open"));
+    maintainOpenedConversation(current.id);
     if (type === 'group' && typeof NS.processPendingGroupPackets === 'function') {
       var openedId = String(selection.id);
       global.setTimeout(function () {
@@ -874,6 +875,189 @@
     });
     writeJSON(historyKey(id), list);
     return Promise.resolve(skipRenderRead === true ? null : list);
+  }
+
+  // 流式回复检查点：单聊生成期间把已绘制的部分文本写入独立键，页面被
+  // 关闭/浏览器重启后在下次打开会话时恢复为一条助手消息（锚点校验 +
+  // mid/turnId 幂等，经 ChatHistoryAtomic 共享锁）。账号/角色已切换的
+  // 迟到部分永不恢复。键格式与旧聊天页一致，兼容既有检查点数据。
+  var activeStreamCheckpoints = Object.create(null);
+  function streamCheckpointAuthorized(checkpoint) {
+    return accountIdNow() === checkpoint.accountId && !!findCharacter(checkpoint.id) &&
+      !NS.chatSettings(checkpoint.id).blocked;
+  }
+  function beginStreamCheckpoint(conversation, accountId, anchor, speakerName) {
+    if (!conversation || conversation.type !== 'role') return null;
+    var checkpointId = 'stream:' + Date.now() + ':' + Math.random().toString(36).slice(2);
+    var checkpoint = {
+      id: String(conversation.id), accountId: accountId, mid: checkpointId,
+      time: Date.now(), anchor: anchor || null, name: speakerName || conversation.name,
+      key: 'chat_stream_checkpoint_' + encodeURIComponent(String(conversation.id)) + ':' + checkpointId,
+      rejected: false
+    };
+    activeStreamCheckpoints[checkpoint.id] = checkpoint;
+    return checkpoint;
+  }
+  function writeStreamCheckpoint(checkpoint, text) {
+    if (!checkpoint || checkpoint.rejected) return;
+    if (!streamCheckpointAuthorized(checkpoint)) {
+      checkpoint.rejected = true;
+      try { global.localStorage.removeItem(checkpoint.key); } catch (_) {}
+      return;
+    }
+    var partial = streamingPreviewText(String(text || ''));
+    if (!partial) return;
+    try {
+      global.localStorage.setItem(checkpoint.key, JSON.stringify({
+        message: {
+          mid: checkpoint.mid, turnId: checkpoint.mid, role: 'assistant', type: 'text',
+          text: partial, time: checkpoint.time, name: checkpoint.name
+        },
+        anchor: checkpoint.anchor,
+        owner: global.ChatHistoryAtomic && global.ChatHistoryAtomic.writerId,
+        recoverable: false
+      }));
+    } catch (_) { /* 检查点失败不阻塞生成；正式落库仍走原子写 */ }
+  }
+  function finishStreamCheckpoint(checkpoint, keepRecoverable) {
+    if (!checkpoint || checkpoint.pageHidden) return;
+    if (activeStreamCheckpoints[checkpoint.id] === checkpoint) delete activeStreamCheckpoints[checkpoint.id];
+    try {
+      if (keepRecoverable && !checkpoint.rejected && streamCheckpointAuthorized(checkpoint)) {
+        var raw = global.localStorage.getItem(checkpoint.key);
+        if (raw) {
+          var saved = JSON.parse(raw);
+          saved.recoverable = true;
+          global.localStorage.setItem(checkpoint.key, JSON.stringify(saved));
+          return;
+        }
+      }
+      global.localStorage.removeItem(checkpoint.key);
+    } catch (_) {}
+  }
+  if (global.addEventListener) {
+    var markCheckpointsPageHidden = function () {
+      Object.keys(activeStreamCheckpoints).forEach(function (id) {
+        var checkpoint = activeStreamCheckpoints[id];
+        // 页面卸载后生成收尾仍可能运行；标记后 finish 不得删除已转
+        // recoverable 的检查点，下次打开会话时恢复。
+        checkpoint.pageHidden = true;
+        try {
+          if (!checkpoint.rejected && streamCheckpointAuthorized(checkpoint)) {
+            var raw = global.localStorage.getItem(checkpoint.key);
+            if (raw) {
+              var saved = JSON.parse(raw);
+              saved.recoverable = true;
+              global.localStorage.setItem(checkpoint.key, JSON.stringify(saved));
+              return;
+            }
+          }
+          global.localStorage.removeItem(checkpoint.key);
+        } catch (_) {}
+      });
+    };
+    global.addEventListener('pagehide', markCheckpointsPageHidden);
+    global.addEventListener('beforeunload', markCheckpointsPageHidden);
+  }
+  async function recoverStreamCheckpoints(id) {
+    var atomic = global.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.appendManyIf !== 'function') return;
+    var prefix = 'chat_stream_checkpoint_' + encodeURIComponent(String(id)) + ':';
+    var keys = [];
+    try {
+      for (var i = 0; i < global.localStorage.length; i++) {
+        var key = global.localStorage.key(i);
+        if (key && key.startsWith(prefix)) keys.push(key);
+      }
+    } catch (_) { return; }
+    for (var k = 0; k < keys.length; k++) {
+      var checkpoint;
+      try { checkpoint = JSON.parse(global.localStorage.getItem(keys[k])); } catch (_) { checkpoint = null; }
+      if (!checkpoint || !checkpoint.message || !checkpoint.message.text) {
+        // Corrupt/empty checkpoints can never recover; remove them instead
+        // of leaking the key forever. The active checkpoint is never empty
+        // (it is only written once partial text exists).
+        try { global.localStorage.removeItem(keys[k]); } catch (_) {}
+        continue;
+      }
+      if (activeStreamCheckpoints[String(id)] &&
+          activeStreamCheckpoints[String(id)].key === keys[k]) continue;
+      if (!checkpoint.recoverable) {
+        if (!checkpoint.owner || !global.navigator || !global.navigator.locks ||
+            !global.navigator.locks.query) {
+          // Owner liveness cannot be verified (e.g. old Safari without
+          // navigator.locks.query). Bound the leak: a non-recoverable
+          // checkpoint older than a day belongs to a dead document (a live
+          // stream that old is not plausible), so drop it. Younger ones are
+          // left for a later open, as before.
+          var checkpointAge = Date.now() - (Number(checkpoint.message.time) || 0);
+          if (checkpointAge > 24 * 60 * 60 * 1000) {
+            try { global.localStorage.removeItem(keys[k]); } catch (_) {}
+          }
+          continue;
+        }
+        var lockState = await global.navigator.locks.query();
+        var ownerAlive = (lockState.held || []).some(function (lock) {
+          return lock.name.startsWith('maomao:chat-history-peer:') &&
+            lock.name.endsWith(':' + checkpoint.owner);
+        });
+        if (ownerAlive) continue;
+      }
+      var message = checkpoint.message;
+      var recovered = await atomic.appendManyIf(String(id), [message], function (latest) {
+        var anchorPresent = checkpoint.anchor
+          ? latest.some(function (item) { return JSON.stringify(item) === JSON.stringify(checkpoint.anchor); })
+          : latest.length === 0;
+        return anchorPresent && !latest.some(function (item) {
+          return item && (item.turnId === message.turnId || item.mid === message.mid);
+        });
+      });
+      if (recovered && (recovered.ok ||
+          (recovered.error && recovered.error.code === 'STALE_CONTEXT'))) {
+        try { global.localStorage.removeItem(keys[k]); } catch (_) {}
+        if (recovered.ok && current && String(current.id) === String(id)) NS.refresh();
+      }
+    }
+  }
+  // 旧版表情包后紧跟一条 [发表情包：desc] 文字重复行：打开会话时经共享锁
+  // 原子清理，等待锁期间不改动历史，也不覆盖其他标签页的新写入。
+  async function normalizeLegacyStickerCaptions(id) {
+    var atomic = global.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.replaceIfUnchanged !== 'function') return;
+    var list = loadRaw(id);
+    var cleaned = list.filter(function (m, index) {
+      if (!m || (m.role !== 'user' && m.role !== 'sent')) return true;
+      var raw = typeof m.text === 'string' ? m.text :
+        (typeof m.content === 'string' ? m.content : '');
+      var match = raw.match(/^\[发表情包：([\s\S]*)\]$/);
+      if (!match) return true;
+      var previous = list[index - 1];
+      return !(previous && previous.type === 'sticker' &&
+        String(previous.desc || '') === match[1]);
+    });
+    if (cleaned.length === list.length) return;
+    var outcome = await atomic.replaceIfUnchanged(String(id), list, cleaned, list);
+    if (outcome && outcome.ok && current && String(current.id) === String(id)) NS.refresh();
+  }
+  if (global.addEventListener) {
+    // bfcache 恢复不重跑 open：页面重新可见时补跑检查点恢复/归一维护。
+    global.addEventListener('pageshow', function () {
+      if (!current) return;
+      var id = current.id;
+      global.setTimeout(function () {
+        if (current && String(current.id) === String(id)) maintainOpenedConversation(id);
+      }, 300);
+    });
+  }
+  function maintainOpenedConversation(id) {
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    Promise.resolve()
+      .then(function () { return normalizeLegacyStickerCaptions(id); })
+      .then(function () {
+        if (global.__MAO_ACCOUNT_SCOPE__ !== scope) return null;
+        return recoverStreamCheckpoints(id);
+      })
+      .catch(function () { /* 维护失败保留原始数据，下次打开重试 */ });
   }
 
   // V31 presentation only. Older single calls stored the duration in call.text.
@@ -1010,9 +1194,39 @@
     } catch(e) {return {ok:false,code:e.message||'HISTORY_WRITE_FAILED'};}
   };
 
+  // Legacy segment delete is a hide, like whole-message delete: the stored
+  // text stays intact and hiddenSegments only marks which projected bubbles
+  // are withdrawn. Indices refer to the policy bubble order and never shift,
+  // so clearing the mark restores the segment exactly.
+  function hiddenSegmentSet(message) {
+    if (!message || !Array.isArray(message.hiddenSegments) || !message.hiddenSegments.length) return null;
+    var set = new Set();
+    message.hiddenSegments.forEach(function (index) {
+      if (Number.isInteger(index) && index >= 0) set.add(index);
+    });
+    return set.size ? set : null;
+  }
+  // Plain-text projection (context/search/forward) of a message with hidden
+  // segments: withdrawn bubbles must not leak back through those paths.
+  // Returns null when nothing is hidden; fails closed to '' when the bubble
+  // policy is unavailable rather than exposing withdrawn text.
+  function visibleSegmentText(message) {
+    var hidden = hiddenSegmentSet(message);
+    if (!hidden) return null;
+    var policy = global.ChatMessagePolicy;
+    if (!policy || typeof policy.getMessageBubbles !== 'function') return '';
+    var group;
+    try { group = policy.getMessageBubbles(message); } catch (_) { return ''; }
+    var bubbles = group && Array.isArray(group.bubbles) ? group.bubbles : [];
+    return bubbles.filter(function (bubble) { return !hidden.has(bubble.index); })
+      .map(function (bubble) { return bubble.text; }).join('\n\n');
+  }
+
   function messagePlainText(message) {
     if (!message || typeof message !== 'object') return '';
     if (message.hiddenInV21 === true || message.type === 'recalled') return '';
+    var visibleSegments = visibleSegmentText(message);
+    if (visibleSegments !== null) return visibleSegments;
     if (message.type === 'poke') return pokeText(message,message.groupId?findGroup(message.groupId):null);
     if (message.type === 'call' && message.call) {
       var call = message.call;
@@ -1219,6 +1433,26 @@
     }
     if(!remainingVisibleMedia.size)return;
     var part=range&&stream?visibleMediaViews(stream,views,range):(range?views.slice(range.start,range.end):views);
+    if(range && stream){
+      // A forwarded image may also occur just outside overscan. Reuse the
+      // same scoped conversion for its loaded rows, without asking IndexedDB
+      // for any additional asset. Keep unrelated offscreen media lazy.
+      var ids=new Set();
+      // On prepend, the original may already have left the viewport.
+      if(includeStickers && chatMediaPool && mediaPoolActive(chatMediaPool)){
+        chatMediaPool.cache.forEach(function(_,id){ids.add(id);});
+        chatMediaPool.waiting.forEach(function(_,id){ids.add(id);});
+      }
+      part.forEach(function(view){
+        if(view.type==='image' && view.photoAssetId && !view.photo)ids.add(view.photoAssetId);
+      });
+      if(ids.size){
+        var selected=new Set(part);
+        remainingVisibleMedia.forEach(function(view){
+          if(view.type==='image' && ids.has(view.photoAssetId) && !selected.has(view))part.push(view);
+        });
+      }
+    }
     resolveChatMedia(views,part);
   }
   NS.hydrateLoadedChatMedia=function(){hydrateChatMediaWindow(true);};
@@ -1252,10 +1486,16 @@
     var mine = message.role === 'user' || message.from === 'me';
     var view = {
       mid: message.mid,
+      bubbleId: message.mid == null ? '' : String(message.mid),
+      bubbleIndex: Number.isInteger(message.bubbleIndex) ? message.bubbleIndex : 0,
+      bubbleCount: Number.isInteger(message.bubbleCount) && message.bubbleCount > 0 ? message.bubbleCount : 1,
+      legacyBubbleCount: 1,
       turnId: message.turnId ? String(message.turnId) : '',
       speakerId: String(message.memberId || message.senderId || message.privateRoleId || ''),
       heartCleared: message.heartCleared === true,
       favorite: message.favorite === true,
+      sendFailed: mine && message.sendFailed === true,
+      sendFailedReason: mine && message.sendFailed === true ? String(message.sendFailedReason || '') : '',
       from: mine ? 'me' : 'them',
       name: mine ? String(message.userName || message.authorName || (renderIdentity.selfName ?? (renderIdentity.selfName = profile(renderIdentity.group).name))) : String(message.name || message.authorName || fallbackName || ''),
       text: messagePlainText(message),
@@ -1314,6 +1554,7 @@
     if (message.quote && message.quote.text) {
       view.quote = {
         mid: message.quote.mid || null,
+        bubbleId: message.quote.bubbleId || message.quote.mid || null,
         text: String(message.quote.text).slice(0, 120),
         authorName: message.quote.authorName || message.quote.name || '',
         fromRole: message.quote.fromRole || ''
@@ -1502,6 +1743,75 @@
     return view;
   }
 
+  // Legacy assistant records can contain several reply bubbles in one stored
+  // message. Project each segment as its own R21 row without migrating or
+  // rewriting history. New split replies already have one row per message
+  // (turnId/bubbleIndex), and explicit single-mode text must stay one row.
+  function toViewMessages(message, fallbackName, renderIdentity) {
+    var view = toViewMessage(message, fallbackName, renderIdentity);
+    if (!view) return [];
+    var policy = global.ChatMessagePolicy;
+    var legacyAssistant = message && !message.turnId && message.naturalBubble !== true &&
+      (!message.type || message.type === 'text') &&
+      (message.from === 'them' || ['assistant', 'received', 'ai'].includes(message.role)) &&
+      message.role !== 'user' && message.from !== 'me' && message.mid != null &&
+      policy && typeof policy.getMessageBubbles === 'function';
+    if (!legacyAssistant) return [view];
+    var group;
+    try { group = policy.getMessageBubbles(message); } catch (_) { return [view]; }
+    var bubbles = group && Array.isArray(group.bubbles) ? group.bubbles : [];
+    var hiddenSegments = hiddenSegmentSet(message);
+    if (bubbles.length <= 1) {
+      if (hiddenSegments && bubbles.length === 1 && hiddenSegments.has(bubbles[0].index)) return [];
+      if (bubbles.length === 1) {
+        view.text = bubbles[0].text;
+        if (bubbles[0].translation && !view.translation) {
+          view.translation = bubbles[0].translation;
+          view.translationLanguage = 'ZH';
+          view.translationHidden = false;
+          view.legacyTranslation = true;
+        }
+      }
+      return [view];
+    }
+    // Hidden segments are withdrawn from the view only; bubbleIndex and
+    // bubbleCount keep the stored segment identity so later segment
+    // operations still address the original positions.
+    var visibleBubbles = hiddenSegments
+      ? bubbles.filter(function (bubble) { return !hiddenSegments.has(bubble.index); })
+      : bubbles;
+    if (!visibleBubbles.length) return [];
+    return visibleBubbles.map(function (bubble, index) {
+      var segment = Object.assign({}, view);
+      segment.text = bubble.text;
+      segment.bubbleId = bubble.id;
+      segment.bubbleIndex = bubble.index;
+      segment.bubbleCount = bubbles.length;
+      segment.legacyBubbleCount = bubbles.length;
+      segment.legacyBubble = true;
+      if (bubble.translation) {
+        segment.translation = bubble.translation;
+        segment.translationLanguage = 'ZH';
+        segment.translationHidden = Array.isArray(message.translationHiddenSegments) &&
+          message.translationHiddenSegments.includes(bubble.index);
+        segment.legacyTranslation = true;
+      } else {
+        delete segment.translation;
+        delete segment.translationLanguage;
+        delete segment.translationHidden;
+        delete segment.legacyTranslation;
+      }
+      if (index > 0) {
+        // Decorations belong to the stored message/turn, not every segment.
+        delete segment.quote;
+        delete segment.innerVoice;
+        delete segment.roleThoughtText;
+        delete segment.roleThoughtDisplay;
+      }
+      return segment;
+    });
+  }
+
   var renderedChatTail = null;
   function exactRenderPrefix(previous, list, sourceText) {
     if (previous.sourceText !== null && sourceText !== null) {
@@ -1533,7 +1843,10 @@
       selfName: undefined, secretAll: undefined, aliases: new Map(),
       roleThoughtOn: current.type === 'role' && NS.chatSettings(current.id).roleThoughtDisplay === true
     };
-    var additions = slice.map(function (m) { return toViewMessage(m, current.name, renderIdentity); }).filter(Boolean);
+    var additions = [];
+    slice.forEach(function (m) {
+      toViewMessages(m, current.name, renderIdentity).forEach(function (view) { additions.push(view); });
+    });
     var turnHearts = canAppend ? previous.hearts : Object.create(null);
     slice.forEach(function (message) {
       if (!message || message.hiddenInV21 === true || message.heartCleared === true) return;
@@ -1688,6 +2001,8 @@
     var type = spec && spec.type === 'voice' ? 'voice' : 'text';
     var duration = spec && spec.duration;
     var expected = String(spec && spec.expected || '').trim();
+    var bubbleIndex = spec && Number.isInteger(spec.bubbleIndex) ? spec.bubbleIndex : -1;
+    var bubbleCount = spec && Number.isInteger(spec.bubbleCount) ? spec.bubbleCount : 1;
     function live() {
       return current === owner && accountIdNow() === account &&
         global.__MAO_ACCOUNT_SCOPE__ === scope && (!scope || scope.ready === true) &&
@@ -1701,7 +2016,19 @@
     return commitMutation(mid, function (message) {
       if (!live() || message.hiddenInV21 || message.actionId || message.paymentId || message.inviteId ||
           (type === 'voice' ? message.type !== 'voice' : Boolean(message.type && message.type !== 'text'))) return false;
-      var source = type === 'voice' ? String(message.transcript || '').trim() : messagePlainText(message).trim();
+      var legacySegment = type === 'text' && bubbleCount > 1 && bubbleIndex >= 0 && !message.turnId;
+      var policy = global.ChatMessagePolicy;
+      var segment = null;
+      if (legacySegment) {
+        if (!policy || typeof policy.getMessageBubbles !== 'function' ||
+            typeof policy.replaceBubbleInText !== 'function') return false;
+        var group = policy.getMessageBubbles(message);
+        if (!group || !Array.isArray(group.bubbles) || group.bubbles.length !== bubbleCount) return false;
+        segment = group.bubbles[bubbleIndex];
+        if (!segment) return false;
+      }
+      var source = type === 'voice' ? String(message.transcript || '').trim() :
+        legacySegment ? String(segment.text || '').trim() : messagePlainText(message).trim();
       if (source !== expected) return false;
       if (type === 'voice') {
         var oldDuration = Number(message.duration || message.text) || 8;
@@ -1716,6 +2043,30 @@
         message.transcript = text;
         message.duration = duration;
         message.text = newLabel;
+      } else if (legacySegment) {
+        var rawField = typeof message.text === 'string' ? 'text' :
+          typeof message.content === 'string' ? 'content' : 'text';
+        var rebuilt = policy.replaceBubbleInText(String(message[rawField] || ''), bubbleIndex, text);
+        if (!rebuilt) return false;
+        // Editing a segment invalidates its stored translation; drop the
+        // stale [中译:...] marker (and its hidden mark) so the old
+        // translation cannot sit under the new text. Only when the rebuilt
+        // text still parses to the same segment layout.
+        if (segment.translation && typeof policy.applyBubbleTranslation === 'function') {
+          var reparsed = policy.getMessageBubbles({ mid: message.mid, text: rebuilt });
+          if (reparsed && Array.isArray(reparsed.bubbles) && reparsed.bubbles.length === bubbleCount) {
+            rebuilt = policy.applyBubbleTranslation(rebuilt, bubbleIndex, '');
+            if (Array.isArray(message.translationHiddenSegments)) {
+              message.translationHiddenSegments = message.translationHiddenSegments
+                .filter(function (index) { return index !== bubbleIndex; });
+              if (!message.translationHiddenSegments.length) delete message.translationHiddenSegments;
+            }
+          }
+        }
+        message[rawField] = rebuilt;
+        ['text','content','message'].forEach(function (key) {
+          if (key !== rawField && typeof message[key] === 'string') message[key] = rebuilt;
+        });
       } else {
         message.text = text;
         // Old imports can carry content/message aliases still read by
@@ -1725,8 +2076,10 @@
         });
       }
       message.editedAt = Date.now();
-      ['translation','translationLanguage','translationAt','sampleTranslation','translationHidden','innerVoice','roleThoughtText','roleThoughtDisplay'].forEach(function (key) { delete message[key]; });
-      message.heartCleared = true;
+      if (!legacySegment) {
+        ['translation','translationLanguage','translationAt','sampleTranslation','translationHidden','innerVoice','roleThoughtText','roleThoughtDisplay'].forEach(function (key) { delete message[key]; });
+        message.heartCleared = true;
+      }
     }, { routeGuard: live });
   };
 
@@ -1767,6 +2120,38 @@
     return commitMutation(mid, function (message) {
       message.hiddenInV21 = true;
       message.hiddenInV21At = Date.now();
+    });
+  };
+
+  // Legacy multi-bubble delete hides only the selected segment, with the
+  // same semantics as whole-message delete: the stored text is preserved
+  // verbatim and the segment can be restored by clearing its mark.
+  // Sibling segments keep their indices (translation marks stay aligned).
+  NS.hideBubble = function (mid, bubbleIndex, bubbleCount, expectedText) {
+    if (!Number.isInteger(bubbleIndex) || !Number.isInteger(bubbleCount) || bubbleCount <= 1) {
+      return NS.hideMessage(mid);
+    }
+    return commitMutation(mid, function (message) {
+      var policy = global.ChatMessagePolicy;
+      if (!policy || typeof policy.getMessageBubbles !== 'function' || message.turnId) return false;
+      var group = policy.getMessageBubbles(message);
+      if (!group || !Array.isArray(group.bubbles) || group.bubbles.length !== bubbleCount) return false;
+      var segment = group.bubbles[bubbleIndex];
+      if (!segment || (expectedText !== undefined && segment.text !== expectedText)) return false;
+      var hidden = Array.isArray(message.hiddenSegments)
+        ? message.hiddenSegments.filter(function (index) {
+            return Number.isInteger(index) && index >= 0 && index < bubbleCount;
+          })
+        : [];
+      if (!hidden.includes(bubbleIndex)) hidden.push(bubbleIndex);
+      hidden.sort(function (a, b) { return a - b; });
+      message.hiddenSegments = hidden;
+      message.hiddenSegmentsAt = Date.now();
+      if (hidden.length >= bubbleCount) {
+        // Every segment withdrawn: same end state as whole-message hide.
+        message.hiddenInV21 = true;
+        message.hiddenInV21At = Date.now();
+      }
     });
   };
 
@@ -1826,8 +2211,59 @@
     }, refreshOptions);
   };
 
-  NS.setTranslationHidden = function (mid, hidden) {
+  // Legacy segment translations live in the stored [中译:...] marker for that
+  // segment, exactly as the old chat page wrote them; siblings stay untouched.
+  NS.saveBubbleTranslation = function (mid, bubbleIndex, bubbleCount, translation, language, expectedText, refreshOptions) {
+    if (!Number.isInteger(bubbleIndex) || !Number.isInteger(bubbleCount) || bubbleCount <= 1) {
+      return NS.saveTranslation(mid, translation, language, expectedText, refreshOptions);
+    }
     return commitMutation(mid, function (message) {
+      var policy = global.ChatMessagePolicy;
+      if (!policy || typeof policy.getMessageBubbles !== 'function' ||
+          typeof policy.applyBubbleTranslation !== 'function' || message.turnId) return false;
+      var group = policy.getMessageBubbles(message);
+      if (!group || !Array.isArray(group.bubbles) || group.bubbles.length !== bubbleCount) return false;
+      var segment = group.bubbles[bubbleIndex];
+      if (!segment || (expectedText !== undefined && segment.text !== expectedText)) return false;
+      var rawField = typeof message.text === 'string' ? 'text' :
+        typeof message.content === 'string' ? 'content' : 'text';
+      var rebuilt = policy.applyBubbleTranslation(
+        String(message[rawField] || ''), bubbleIndex, String(translation || ''));
+      if (!rebuilt) return false;
+      message[rawField] = rebuilt;
+      ['text','content','message'].forEach(function (key) {
+        if (key !== rawField && typeof message[key] === 'string') message[key] = rebuilt;
+      });
+      delete message.translation;
+      delete message.translationLanguage;
+      delete message.translationHidden;
+      message.translationAt = Date.now();
+      if (Array.isArray(message.translationHiddenSegments)) {
+        message.translationHiddenSegments = message.translationHiddenSegments
+          .filter(function (index) { return index !== bubbleIndex; });
+        if (!message.translationHiddenSegments.length) delete message.translationHiddenSegments;
+      }
+    }, refreshOptions);
+  };
+
+  NS.setTranslationHidden = function (mid, hidden, bubbleIndex, bubbleCount) {
+    return commitMutation(mid, function (message) {
+      if (Number.isInteger(bubbleIndex) && Number.isInteger(bubbleCount) && bubbleCount > 1 && !message.turnId) {
+        var policy = global.ChatMessagePolicy;
+        if (!policy || typeof policy.getMessageBubbles !== 'function') return false;
+        var group = policy.getMessageBubbles(message);
+        var segment = group && Array.isArray(group.bubbles) && group.bubbles.length === bubbleCount
+          ? group.bubbles[bubbleIndex] : null;
+        if (!segment || !segment.translation) return false;
+        var hiddenSegments = Array.isArray(message.translationHiddenSegments)
+          ? message.translationHiddenSegments.slice() : [];
+        if (hidden === true && !hiddenSegments.includes(bubbleIndex)) hiddenSegments.push(bubbleIndex);
+        if (hidden !== true) hiddenSegments = hiddenSegments.filter(function (index) { return index !== bubbleIndex; });
+        if (hiddenSegments.length) message.translationHiddenSegments = hiddenSegments;
+        else delete message.translationHiddenSegments;
+        message.translationAt = message.translationAt || Date.now();
+        return true;
+      }
       if (!message.translation) return false;
       message.translationHidden = hidden === true;
       message.translationAt = message.translationAt || Date.now();
@@ -2800,6 +3236,25 @@
     if ((!depth || depth.sources.includes('persona')) && envelope.tone && !sections.some(function (section) { return section.includes(envelope.tone); })) {
       sections.push('[角色本人说话习惯]\n' + envelope.tone);
     }
+    // 主角色社会上下文（NPC 关系网络 / 生活线 / 生活事件）由聊天域模块
+    // buildCharacterSocialPrompt 唯一构建；模块缺失或抛错时失败闭口，
+    // 禁止静默丢弃后继续发送（与旧聊天页委托契约一致）。
+    if (!depth || depth.sources.includes('persona')) {
+      var socialFn = global.MAOMAOChatRoleContext && global.MAOMAOChatRoleContext.buildCharacterSocialPrompt;
+      if (typeof socialFn !== 'function') throw new Error('ROLE_CONTEXT_UNAVAILABLE');
+      var socialText;
+      try { socialText = socialFn(speaker); }
+      catch (_) { throw new Error('ROLE_CONTEXT_UNAVAILABLE'); }
+      if (typeof socialText !== 'string') throw new Error('ROLE_CONTEXT_UNAVAILABLE');
+      if (socialText) {
+        // 说话习惯已由上方 [角色本人说话习惯] 段承载时，去掉社会上下文里
+        // 重复的同名块，避免同一 tone 在请求中出现两次。
+        if (envelope.tone && sections.some(function (section) { return section.includes(envelope.tone); })) {
+          socialText = socialText.replace(/^【主角色说话与表达习惯】\n[^\n]*\n?/, '');
+        }
+        if (socialText.trim()) sections.push(socialText);
+      }
+    }
     sections.push('[角色日常交流] 根据角色本人性格、与对方的关系、此刻的经历和上文来回应。可以简短、犹豫、开玩笑、不认同，也可以提出自己的话题；不要固定用客服问候、任务总结或编号建议，不为凑字数重复询问。用户明确求助时仍认真回应。历史文字中的[图片]、[表情]不是可见画面；不能据此猜内容或认人。');
     var prefs = NS.preferences();
     if (prefs && prefs.sources.language !== 'default') {
@@ -2993,6 +3448,20 @@
     return text.replace(/```(?:json)?$/i, '').trim();
   }
 
+  function validateOnlineReply(speaker, text, group, latestUserText) {
+    var candidate = streamingPreviewText(String(text || ''));
+    if (!candidate) return { ok: true };
+    var policy = global.MAOMAOChatRoleContext;
+    var validate = policy && (group ? policy.validateGroupOnlineReply : policy.validateDirectOnlineReply);
+    if (typeof validate !== 'function') return { ok: false, code: 'quality-policy-missing' };
+    try {
+      return validate({ role: speaker, text: candidate, latestUserText: latestUserText || '' }) ||
+        { ok: false, code: 'quality-policy-missing' };
+    } catch (_) {
+      return { ok: false, code: 'quality-policy-missing' };
+    }
+  }
+
   function paint(conversation, accountId, text, speakerName) {
     if (!conversation || !generationOwnerActive(conversation, accountId)) return;
     var cid = String(conversation.id);
@@ -3054,14 +3523,27 @@
     }
   }
 
+  // 公开入口：失败标记写入必须经 ChatHistoryAtomic 共享锁（见下方实现），
+  // 供桥接层与回归测试行使同一路径，禁止绕锁直写历史。
+  NS.markUserSendFailed = function (conversationId, mid, reason) {
+    return markUserSendFailed(conversationId, mid, reason);
+  };
+
   async function markUserSendFailed(conversationId, mid, reason) {
     if (!conversationId || !mid) return false;
+    var rawReason = String(reason || 'api-error');
+    // Persist the established user-facing failure category, not provider
+    // transport codes. Detailed codes remain in the immediate error result.
+    var storedReason = rawReason === 'EMPTY_REPLY' || rawReason === 'empty' ? 'empty-reply' :
+      rawReason === 'MISSING_API_KEY' ? 'missing-api-key' :
+      /^HTTP_\d{3}$/.test(rawReason) || rawReason === 'network' || rawReason === 'stream' ||
+        rawReason === 'abort' || rawReason === 'capacity' ? 'api-error' : rawReason;
     var expected = loadRaw(conversationId);
     var changed = false;
     var replacement = expected.map(function (message) {
       if (!message || message.mid !== mid) return message;
       changed = true;
-      return Object.assign({}, message, { sendFailed: true, sendFailedReason: reason || 'api-error' });
+      return Object.assign({}, message, { sendFailed: true, sendFailedReason: storedReason });
     });
     if (!changed) return false;
     try {
@@ -4227,6 +4709,30 @@
     },0);
   }
 
+  // Muse generation ownership, scoped to the live conversation. Other
+  // characters' background requests must survive a foreground STOP.
+  var generationJobs = new Map();
+  function activeGeneration() {
+    var job = current && generationJobs.get(String(current.id));
+    return job && job.account === accountIdNow() && job.scope === global.__MAO_ACCOUNT_SCOPE__ ? job : null;
+  }
+  function emitGenerationState() {
+    if (global.dispatchEvent && global.CustomEvent)
+      global.dispatchEvent(new global.CustomEvent('mao:v21-generation'));
+  }
+  NS.isGenerating = function () { return !!activeGeneration(); };
+  NS.stopGeneration = function () {
+    var job = activeGeneration();
+    if (!job) return false;
+    if (!job.stopped) {
+      job.stopped = true;
+      job.controller.abort();
+      if (typeof global.toast === 'function') global.toast('已停止生成');
+    }
+    return true;
+  };
+  global.stopChatGeneration = NS.stopGeneration;
+
   async function runGeneration(options) {
     if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
     if (!options.autoChat) cancelPendingRoleAutoChat();
@@ -4242,6 +4748,8 @@
     if (viewingConversation(generationCid) && typeof global.syncChatTyping === 'function') {
       try { global.syncChatTyping(); } catch (_) {}
     }
+    var streamCheckpoint = null;
+    var generationError = null;
     try {
       var history = loadRaw(conversation.id);
       var batch=options.roleReplyBatch;
@@ -4333,10 +4841,22 @@
       // Use the same bubble preference for the prompt and the final reply;
       // a settings change or conversation switch while streaming cannot alter this turn.
       var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
+      // aiConfig() normalises a missing global mode to 'auto', so only a
+      // non-auto global value (or a per-role/formal choice) counts explicit.
+      var bubbleModeExplicit = !!(speaker.replyBubbleMode ||
+        (config.replyBubbleMode && config.replyBubbleMode !== 'auto'));
       if (conversation.type === 'role') {
         var formalBubbleSettings = NS.chatSettings(conversation.id);
-        if (formalBubbleSettings && formalBubbleSettings.bubbleMode) bubbleMode = formalBubbleSettings.bubbleMode;
+        if (formalBubbleSettings && formalBubbleSettings.bubbleMode) {
+          bubbleMode = formalBubbleSettings.bubbleMode;
+          bubbleModeExplicit = true;
+        }
       }
+      // Regenerating a legacy (pre-turnId) reply for a role that never chose
+      // a bubble mode keeps the legacy uncapped split, so an 8-segment old
+      // reply is not merged down to the auto cap. Fresh generations and any
+      // explicit mode keep the capped behaviour.
+      if (typeof regenTarget !== 'undefined' && regenTarget && !regenTarget.turnId && !bubbleModeExplicit) bubbleMode = 'legacy';
       var identitySnapshot = profile(group);
       var context = buildSystemPrompt(speaker, {
         text: options.text || '',
@@ -4554,7 +5074,17 @@
           throw stale;
         }
       }
+      if (!group && !regenTarget && !meal && !options.pokeMid && !batch) {
+        streamCheckpoint = beginStreamCheckpoint(conversation, generationAccountId,
+          history.length ? history[history.length - 1] : null, speakerName);
+      }
+      var job = {account:generationAccountId,scope:global.__MAO_ACCOUNT_SCOPE__,
+        controller:typeof global.AbortController === 'function' ? new global.AbortController() : null,
+        stopped:false,partial:''};
+      if (job.controller) { generationJobs.set(generationCid,job); emitGenerationState(); }
+      try {
       var result = await send({
+        signal: job.controller?.signal,
         apiMessages: apiMessages,
         requestFields: fields,
         apiConfig: config,
@@ -4564,6 +5094,7 @@
         beforeSend: beforeSend,
         privacyVerify: privacyVerify,
         onPaint: function (text) {
+          if(job.stopped)return;
           if(meal||options.pokeMid)return; // Don't flash the private no-response marker.
           var shown = avatarPolicy ? avatarPolicy.strip(text) : text;
           if(couplePolicy) shown=couplePolicy.strip(shown);
@@ -4577,9 +5108,56 @@
             shown = global.ChatHeartPolicy.stripMarkers(shown);
           }
           shown = shown.replace(/(?:\[|【|［|\(|（)\s*(?:心声|心聲)\s*[:：][^\]】］\)）]*[\]】］\)）]?/g, '');
+          job.partial = shown;
+          if (!validateOnlineReply(speaker, shown, group, options.text).ok) {
+            job.identityRejected = true;
+            if (streamCheckpoint) {
+              streamCheckpoint.rejected = true;
+              try { global.localStorage.removeItem(streamCheckpoint.key); } catch (_) {}
+            }
+            clearPaint(conversation, false);
+            if (typeof global.updateStreamingBubble === 'function') {
+              try { global.updateStreamingBubble('', speakerName); } catch (_) {}
+            }
+            return;
+          }
+          writeStreamCheckpoint(streamCheckpoint, shown);
           paint(conversation, generationAccountId, shown, speakerName);
         }
       });
+      } catch (error) {
+        if (!job.stopped) throw error;
+      } finally {
+        if (generationJobs.get(generationCid) === job) {
+          generationJobs.delete(generationCid);
+          emitGenerationState();
+        }
+      }
+      if (job.stopped) {
+        clearPaint(conversation, false);
+        // Never execute a partial action or append a late provider result.
+        // Commit only plain preview text if the original history is unchanged.
+        var partial = streamingPreviewText(job.partial);
+        if (job.identityRejected || !validateOnlineReply(speaker, partial, group, options.text).ok) {
+          if (streamCheckpoint) streamCheckpoint.rejected = true;
+          throw Error('IDENTITY_DRIFT');
+        }
+        if (!partial || batch || meal || options.pokeMid || regenTarget || options.retryMid ||
+            /[[【{<]/.test(partial)) throw Error('GENERATION_STOPPED');
+        var acceptsPartial = function (rows) {
+          return job.account === accountIdNow() && job.scope === global.__MAO_ACCOUNT_SCOPE__ &&
+            job.scope?.ready !== false && JSON.stringify(rows) === JSON.stringify(history);
+        };
+        var fragment = {mid:uid('mid_'),role:'assistant',type:'text',text:partial,time:Date.now(),
+          name:speakerName,senderId:speaker.id};
+        if (global.ChatHistoryAtomic?.appendManyIf) {
+          var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[]);
+          if (!saved?.ok) throw Error('HISTORY_WRITE_FAILED');
+        } else if (acceptsPartial(loadRaw(generationCid))) {
+          await appendMessages(generationCid,[fragment]);
+        } else throw Error('GENERATION_STOPPED');
+        return null;
+      }
       if(batch && !batchLive()){clearPaint(conversation,false);throw Error('BATCH_CHANGED');}
       // 账号已切换：旧账号响应不得写入当前（可能已隔离的）存储，也不按生成失败标记。
       if (!generationOwnerActive(conversation, generationAccountId) &&
@@ -4595,6 +5173,18 @@
       var streamResult = result.streamResult || {};
       var rawFullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
       if (global.ChatHeartPolicy && global.ChatHeartPolicy.removeReasoning) rawFullText = global.ChatHeartPolicy.removeReasoning(rawFullText);
+      if (streamResult.ok && !meal &&
+          !validateOnlineReply(speaker, rawFullText, group, options.text).ok) {
+        if (streamCheckpoint) {
+          streamCheckpoint.rejected = true;
+          try { global.localStorage.removeItem(streamCheckpoint.key); } catch (_) {}
+        }
+        clearPaint(conversation, false);
+        if (typeof global.updateStreamingBubble === 'function') {
+          try { global.updateStreamingBubble('', speakerName); } catch (_) {}
+        }
+        throw new Error('IDENTITY_DRIFT');
+      }
       if (options.pokeMid && (!visibleRoleAutoChat(conversation,generationAccountId,pokeSuffixScope, true) ||
           !rawFullText || rawFullText.includes('[略过互动]') || extractActionWires(rawFullText).actions.length)) {
         clearPaint(conversation,false);return null;
@@ -5147,6 +5737,15 @@
       if(couplePlan&&streamResult.ok&&coupleDecision.decision!=='none'&&generationOwnerActive(conversation,generationAccountId)&&!NS.chatSettings(generationCid).blocked){
         try{coupleIntent=await couplePolicy.prepare(couplePlan,coupleDecision.decision,replies)}catch(_){}
       }
+      // 账号已切换或角色已被删除：迟到回复不得落库，检查点一并丢弃。
+      if (!group && (accountIdNow() !== generationAccountId || !findCharacter(generationCid))) {
+        if (streamCheckpoint) streamCheckpoint.rejected = true;
+        clearPaint(conversation, false);
+        toast('账号或角色已切换，迟到的回复未保存');
+        var lateError = new Error('ACCOUNT_CHANGED');
+        lateError.ownershipStale = true;
+        throw lateError;
+      }
       // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
       if (regenTarget) {
         // 重玩：保留旧回复直到新回复成功；在同一历史版本上移除旧回复并写入新回复。
@@ -5282,9 +5881,50 @@
       });
       feedback('receive');
       clearPaint(conversation, false);
+      if (typeof global.updateStreamingBubble === 'function') {
+        try { global.updateStreamingBubble('', speakerName); } catch (_) {}
+      }
+      // Multi-bubble replies are already durable as one turn; reveal them
+      // one row at a time in the foreground instead of flashing the whole
+      // paragraph/turn at once. Background or switched-away chats skip this.
+      if (replies.length > 1 && viewingConversation(generationCid) &&
+          generationOwnerActive(conversation, generationAccountId) &&
+          !(global.document && global.document.hidden)) {
+        var rawNow = loadRaw(generationCid);
+        var replyMids = replies.map(function (reply) { return String(reply.mid || ''); });
+        var suffix = rawNow.slice(rawNow.length - replies.length);
+        var contiguousSuffix = suffix.length === replies.length && suffix.every(function (message, index) {
+          return String(message && message.mid || '') === replyMids[index];
+        });
+        if (contiguousSuffix) {
+          for (var reveal = 1; reveal < replies.length; reveal += 1) {
+            renderViews(rawNow.slice(0, rawNow.length - replies.length + reveal), null, { append: false });
+            if (typeof global.scrollChat === 'function') {
+              try { global.scrollChat(); } catch (_) {}
+            }
+            await new Promise(function (resolve) { global.setTimeout(resolve, 220); });
+            if (!viewingConversation(generationCid) ||
+                !generationOwnerActive(conversation, generationAccountId) ||
+                (global.document && global.document.hidden)) break;
+          }
+        }
+      }
       if(couplePlan&&lastReply)lastReply.coupleInvitationTurn=true;
       return lastReply;
+    } catch (error) {
+      generationError = error;
+      throw error;
     } finally {
+      // Only a failed history write keeps the checkpoint recoverable (the
+      // reply was generated but could not be persisted). AbortError here is
+      // a provider timeout / network abort: the user already gets a failure
+      // surface, so the partial must not resurrect later. A user STOP never
+      // reaches this branch as AbortError (job.stopped commits or discards
+      // the partial explicitly), and page unload is handled by the
+      // pagehide/beforeunload handler marking the checkpoint recoverable
+      // before finish runs (finish then no-ops via checkpoint.pageHidden).
+      finishStreamCheckpoint(streamCheckpoint,
+        !!(generationError && generationError.message === 'HISTORY_WRITE_FAILED'));
       if(groupCallTurnMarker&&groupCallTurnByConversation[generationCid]===groupCallTurnMarker){delete groupCallTurnByConversation[generationCid];global.dispatchEvent(new CustomEvent('mao:group-call-turn'));}
       if(coupleIntent)try{await couplePolicy.abort(couplePlan,coupleIntent)}catch(_){}
       busyCountByConversation[generationCid] = Math.max(0, (busyCountByConversation[generationCid] || 1) - 1);
@@ -5600,6 +6240,7 @@
     if (quote && quote.mid) {
       userMessage.quote = {
         mid: quote.mid,
+        bubbleId: quote.bubbleId || quote.mid,
         text: quote.text,
         fromRole: quote.fromRole,
         authorName: quote.authorName
@@ -5666,6 +6307,7 @@
       return { ok: true, persisted: true, reply: reply, groupFollowups: groupFollowups };
     } catch (error) {
       var reason = error && error.message || 'GENERATION_FAILED';
+      if (reason === 'GENERATION_STOPPED') return {ok:false,persisted:true,code:reason,silent:true};
       // 账号切换等归属失效不是服务商失败：不写失败标记、不弹重试，避免污染新账号/新会话。
       if (error && error.ownershipStale) {
         return { ok: true, persisted: true, backgrounded: true, code: reason };
@@ -6512,6 +7154,7 @@
       var reply = await runGeneration({ text: '' });
       return { ok: true, reply: reply };
     } catch (error) {
+      if(error.message==='GENERATION_STOPPED')return {ok:false,code:error.message,silent:true};
       NS.refresh();
       return { ok: false, code: error.message || 'GENERATION_FAILED' };
     }
