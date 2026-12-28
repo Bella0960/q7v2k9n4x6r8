@@ -516,9 +516,16 @@
         // A programmatic scroll or DOM change can precede its observer event.
         // Never reuse the previous anchor at a different position.
         if(draftStreamChanges&&draftStreamChanges.takeRecords().length)invalidateDraftGeometry();
-        var geo=draftOnly===true&&draftGeometry&&draftGeometry.owner===owner&&draftGeometry.stream===stream&&draftGeometry.scroll===scroll?draftGeometry:null;
+        // A split view or IME resize can rewrap every row before ResizeObserver
+        // fires. Validate the live viewport, including fractional CSS pixels.
+        var bounds=stream && stream.getBoundingClientRect();
+        var geo=draftOnly===true && bounds && draftGeometry &&
+          draftGeometry.owner===owner && draftGeometry.stream===stream &&
+          draftGeometry.scroll===scroll && draftGeometry.width===bounds.width &&
+          draftGeometry.height===bounds.height ? draftGeometry : null;
         if(!geo) {
-          geo={owner:owner,stream:stream,scroll:scroll,anchor:window.currentChatHistoryAnchor?.()||null};
+          geo={owner:owner,stream:stream,scroll:scroll,width:bounds?.width,height:bounds?.height,
+            anchor:window.currentChatHistoryAnchor?.()||null};
           draftGeometry=geo;
         }
         sessionStorage.setItem(RETURN_KEY, JSON.stringify({

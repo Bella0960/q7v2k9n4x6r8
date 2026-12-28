@@ -61,8 +61,18 @@ try {
      const start=performance.now();
      for(let k=1;k<=32;k++){input('字'.repeat(k));if(read().draft!=='字'.repeat(k))throw Error('draft not synchronously persisted');}
      const ms=performance.now()-start,burstReads=reads;
+     const parent=s.parentElement, prior=parent.style.width;
+     parent.style.width='75%';
+     const changedWidth=s.getBoundingClientRect().width;
+     input('宽度变化');
+     const widthReads=reads;
+     parent.style.width=prior;
+     const restoredWidth=s.getBoundingClientRect().width;
+     input('恢复宽度');
+     if(changedWidth===restoredWidth||reads<=widthReads)throw Error('stale draft geometry before resize delivery');
+     const beforeScroll=reads;
      s.scrollTop=Math.max(90,s.scrollTop-180); // immediate input, before async scroll delivery
-     input('测试草稿');const saved=read(),ref=real();const refreshed=reads>burstReads;
+     input('测试草稿');const saved=read(),ref=real();const refreshed=reads>beforeScroll;
      window.v21SaveChatReturnState();
      return {ms,burstReads,refreshed,savedId:saved.id,anchor:saved.anchor?.mid,ref:ref?.mid,offset:saved.anchor?.offset,expectedOffset:ref?.offset};
    });
