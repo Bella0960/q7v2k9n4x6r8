@@ -162,6 +162,18 @@ async function run(id,width,i,root) {
   return sample;
 }
 try{
+  // One unmeasured warmup navigation: the first measured entry otherwise
+  // absorbs browser/JIT/font-cache startup (inspect, the first tile, was
+  // the sole cold outlier at 1520ms vs a 174ms median while its page is
+  // 4KB). Budgets, rounds and entries measured are unchanged.
+  try {
+    const server = await startPwaBuiltServer({root});
+    const p = await browser.newPage({...devices[apple?'iPhone 13':'Pixel 7'],
+      viewport:{width:widths[0],height:844}, deviceScaleFactor:1, serviceWorkers:'block'});
+    await p.goto(server.origin+'/index.html',{waitUntil:'load'});
+    await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await p.close(); await server.close();
+  } catch {}
   for(const width of widths)for(const id of apps){
     const samples=[];
     for(let i=0;i<rounds;i++)for(const dir of i%2?[...roots].reverse():roots){
