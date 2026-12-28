@@ -79,7 +79,14 @@ export function stampPwaRelease(outputDir) {
         }
         const stamped = stampUrl(requested,file);
         if (stamped.includes('mao_rev='+release) &&
-            ['index.html','account/index.html','account/bootstrap.html'].includes(rel(file))) {
+            (['index.html','account/index.html','account/bootstrap.html'].includes(rel(file)) ||
+             // Chat entry code extracted from the protected documents is
+             // core: precaching it (release-scoped, fail-closed) is what
+             // makes repeat chat entry avoid re-downloading inline code.
+             // Only the extracted mao-entry assets, never the whole page's
+             // script graph, so precache stays bounded.
+             (['chat/v21/r21.html','chat/v21/home.html'].includes(rel(file)) &&
+              /(?:^|\/)assets\/mao-entry-[^/]+\.(?:js|css)$/.test(stamped.split('?')[0])))) {
           const asset = new URL(stamped, 'https://local.invalid/'+rel(file));
           coreAssets.add('.'+asset.pathname+asset.search);
         }
