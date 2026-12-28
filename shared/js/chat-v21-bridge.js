@@ -30,6 +30,105 @@
     }
   }
 
+  // Parse only the last maxItems elements of a JSON array string.
+  // Conversation previews need the last message and the chat page needs the
+  // last 200; full JSON.parse of every history on entry scales with total
+  // stored messages. Backward scan: string state is decided by backslash
+  // parity (valid for JSON), depth tracking finds top-level element starts.
+  // Returns { items, complete } or null; any doubt falls back to full parse.
+  function parseArrayTail(raw, maxItems) {
+    if (typeof raw !== 'string' || maxItems <= 0) return null;
+    var i = raw.length - 1;
+    while (i >= 0 && (raw[i] === ' ' || raw[i] === '\n' || raw[i] === '\r' || raw[i] === '\t')) i -= 1;
+    if (i < 1 || raw[i] !== ']') return null;
+    var end = i;
+    i -= 1;
+    var depth = 0;
+    var inString = false;
+    var elements = 0;
+    var start = -1;
+    var complete = false;
+    function isEscaped(pos) {
+      var bs = 0;
+      for (var j = pos - 1; j >= 0 && raw[j] === '\\'; j -= 1) bs += 1;
+      return bs % 2 === 1;
+    }
+    for (; i >= 0; i -= 1) {
+      var c = raw[i];
+      if (inString) {
+        if (c === '"' && !isEscaped(i)) {
+          inString = false;
+          if (depth === 0) {
+            elements += 1;
+            if (elements >= maxItems) { start = i; break; }
+          }
+        }
+        continue;
+      }
+      if (c === '"') { inString = true; continue; }
+      if (c === '}' || c === ']') { depth += 1; continue; }
+      if (c === '{' || c === '[') {
+        if (depth === 0) {
+          if (c === '[') { start = i + 1; complete = true; break; }
+          return null;
+        }
+        depth -= 1;
+        if (depth === 0) {
+          elements += 1;
+          if (elements >= maxItems) { start = i; break; }
+        }
+        continue;
+      }
+      if (depth === 0 && c !== ',' && c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t') {
+        var k = i;
+        while (k >= 0 && ',[]{} \n\r\t'.indexOf(raw[k]) < 0) k -= 1;
+        elements += 1;
+        if (elements >= maxItems) { start = k + 1; break; }
+        i = k + 1;
+      }
+    }
+    if (start < 0) return null;
+    // Reject truncated/corrupt storage that merely ends at a nested close:
+    // the value must start with '[', and an incomplete tail must begin right
+    // after a top-level comma (or be the first element, i.e. actually
+    // complete). E.g. '[[1,2]' (missing outer ']') must fall back, not
+    // return the pseudo-tail [1,2].
+    var first = 0;
+    while (first < raw.length && (raw[first] === ' ' || raw[first] === '\n' || raw[first] === '\r' || raw[first] === '\t')) first += 1;
+    if (raw[first] !== '[') return null;
+    if (!complete) {
+      var prev = start - 1;
+      while (prev >= 0 && (raw[prev] === ' ' || raw[prev] === '\n' || raw[prev] === '\r' || raw[prev] === '\t')) prev -= 1;
+      if (prev === first) complete = true;
+      else if (raw[prev] !== ',') return null;
+    } else if (start - 1 !== first) {
+      // Scan stopped at a '[' that is not the array opener (corrupt prefix).
+      return null;
+    }
+    var slice = raw.slice(start, end).trim();
+    if (!slice) return { items: [], complete: true };
+    try {
+      var items = JSON.parse('[' + slice + ']');
+      if (!Array.isArray(items) || items.length > maxItems) return null;
+      if (!complete && items.length < maxItems) return null;
+      return { items: items, complete: complete };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Last maxItems entries of a stored JSON array, or null when the stored
+  // value is not a parseable array tail (caller decides the fallback).
+  function readArrayTail(key, maxItems) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (raw == null || raw === '') return { items: [], complete: true };
+      return parseArrayTail(raw, maxItems);
+    } catch (error) {
+      return null;
+    }
+  }
+
   function text(value) {
     if (value == null) return '';
     if (typeof value === 'string') return value;
@@ -80,8 +179,22 @@
 
   function lastHistoryMessage(id) {
     if (!id) return null;
-    var list = readJSON('chat_history_' + id, []);
+    // Preview only needs the newest displayable message; parse the tail and
+    // fall back to the full history only when the tail has none.
+    var tail = readArrayTail('chat_history_' + id, 20);
+    var list = tail ? tail.items : readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return null;
+    var found = scanLastMessage(list);
+    if (found) return found;
+    if (tail && !tail.complete) {
+      // Tail held only system/date/empty rows; the preview may be older.
+      var full = readJSON('chat_history_' + id, []);
+      if (Array.isArray(full)) return scanLastMessage(full);
+    }
+    return null;
+  }
+
+  function scanLastMessage(list) {
     for (var i = list.length - 1; i >= 0; i -= 1) {
       var message = list[i];
       if (!message || message.type === 'date' || message.type === 'system') continue;
@@ -97,9 +210,11 @@
   }
 
   function historyForR21(id) {
-    var list = readJSON('chat_history_' + id, []);
+    var tail = readArrayTail('chat_history_' + id, 200);
+    var full = tail ? null : readJSON('chat_history_' + id, []);
+    var list = tail ? tail.items : (Array.isArray(full) ? full.slice(-200) : []);
     if (!Array.isArray(list)) return [];
-    return list.slice(-200).map(function (message) {
+    return list.map(function (message) {
       if (!message || typeof message !== 'object') return null;
       if (message.type === 'date') {
         return { type: 'date', text: text(message.text || message.content) };

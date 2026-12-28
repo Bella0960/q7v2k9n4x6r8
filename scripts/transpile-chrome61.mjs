@@ -275,9 +275,11 @@ function transformInlineStyle(value, stats, label = '') {
 }
 
 function transformEmbeddedPages(html, stats, label) {
-  const marker = 'const PAGES = ';
-  const start = html.indexOf(marker);
-  if (start < 0) return html;
+  // Inline minification may remove the spaces around '=', so match loosely.
+  const markerMatch = html.match(/const PAGES\s*=\s*/);
+  if (!markerMatch) return html;
+  const marker = markerMatch[0];
+  const start = markerMatch.index;
   const end = html.indexOf('const byKey', start);
   if (end < 0) return html;
   const between = html.slice(start + marker.length, end);
@@ -393,7 +395,7 @@ export async function transpileChrome61(outputDir) {
     let html = fs.readFileSync(file, 'utf8');
     let changed = false;
 
-    if (html.includes('const PAGES = ')) {
+    if (/const PAGES\s*=/.test(html)) {
       const nextPages = transformEmbeddedPages(html, stats, relative + '#embedded-pages');
       if (nextPages !== html) { html = nextPages; changed = true; }
     }

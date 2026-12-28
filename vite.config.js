@@ -1,5 +1,5 @@
 // build-trigger: 2026-10-27 (v2)
-import { defineConfig } from 'vite';
+import { defineConfig, transformWithEsbuild } from 'vite';
 import { resolve } from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -74,9 +74,65 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
   }
 })(__dirname, '');
 
+// Protected HTML is re-downloaded on every navigation (account gate, no-store),
+// and pages carry large inline classic scripts/styles that Vite does not bundle.
+// Minify inline JS/CSS whitespace+syntax at build time (identifiers untouched)
+// to cut both transfer and parse cost. Any block that fails to transform, or
+// is not plain JS/CSS (JSON, importmap, templates), is left byte-identical.
+function inlineMinifyPlugin() {
+  async function minifyBlocks(html, tag, loader) {
+    const pattern = new RegExp('<' + tag + '([^>]*)>([\\s\\S]*?)</' + tag + '\\s*>', 'gi');
+    const jobs = [];
+    html.replace(pattern, (match, attrs, code) => {
+      jobs.push({ match, attrs, code });
+      return match;
+    });
+    for (const job of jobs) {
+      const { match, attrs, code } = job;
+      if (!code.trim()) continue;
+      if (tag === 'script') {
+        if (/\bsrc\s*=/i.test(attrs)) continue;
+        const type = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+        if (type && !/^(text|application)\/(java|ecma)script$/i.test(type[1])) continue;
+      }
+      try {
+        const result = await transformWithEsbuild(code, 'inline.' + loader, {
+          loader,
+          minifyWhitespace: true,
+          minifySyntax: true
+        });
+        const minified = result.code.trim()
+          .replace(/<\/script/gi, '<\\/script')
+          .replace(/<\/style/gi, '<\\/style');
+        if (minified && minified.length < code.length) {
+          job.replacement = '<' + tag + attrs + '>' + minified + '</' + tag + '>';
+        }
+      } catch {
+        // Leave the original block untouched on any transform error.
+      }
+    }
+    let out = html;
+    for (const job of jobs) {
+      if (job.replacement) out = out.replace(job.match, () => job.replacement);
+    }
+    return out;
+  }
+  return {
+    name: 'mao-inline-minify',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      async handler(html) {
+        const withJs = await minifyBlocks(html, 'script', 'js');
+        return minifyBlocks(withJs, 'style', 'css');
+      }
+    }
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [previewReleaseContract(), {
+  plugins: [previewReleaseContract(), inlineMinifyPlugin(), {
     name: 'mao-chrome61-compat',
     apply: 'build',
     transformIndexHtml: {
