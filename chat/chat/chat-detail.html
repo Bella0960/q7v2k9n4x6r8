@@ -51,7 +51,7 @@
     <script src="../../shared/js/phone/moments-chat-action.js?v=20261124v4"></script>
     <script src="../../shared/js/phone/world-events.js?v=20261123-eco2"></script>
     <script src="../../shared/js/phone/world-events-memory.js?v=20261123-eco6"></script>
-    <script src="../../shared/js/phone/group-chat-policy.js?v=20261118groupvoice1"></script>
+    <script src="../../shared/js/phone/group-chat-policy.js?v=20261228batch1"></script>
     <script src="../../shared/js/group-governance.js?v=20261121group1"></script>
     <script src="../../shared/js/phone/group-game-session.js?v=20261116game11"></script>
     <script src="../../shared/js/phone/group-turn-effects.js?v=20261115gte2"></script>
@@ -3487,6 +3487,72 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             return saved;
         }
 
+        // Group turns finalize seconds after loading their history snapshot.
+        // A message written meanwhile by another tab/page must merge with
+        // this turn's reply instead of making the whole save fail (reply
+        // lost) or being overwritten by it (concurrent message lost).
+        // Three-way merge against the turn's verified baseline; both sides
+        // editing the same message still fails closed. On success the local
+        // list is synced to the merged history so later whole-list saves in
+        // the same turn cannot delete the concurrent messages again.
+        // Callers that render after saving pass a per-call result object and
+        // read mergedConcurrent from it; a page-global flag could be reset by
+        // another save landing between this save and its render.
+        async function saveGroupTurnHistory(list, saveResult) {
+            if (saveResult && typeof saveResult === 'object')
+                saveResult.mergedConcurrent = false;
+            if (_chatHistoryUnreadable || storageKey !== 'chat_history_' + currentCharacter.id) return false;
+            var atomic = window.ChatHistoryAtomic;
+            if (!atomic || typeof atomic.replaceIfUnchanged !== 'function') return false;
+            if (!_chatHistoryBaselines.has(list)) return false;
+            var baselineRaw = _chatHistoryBaselines.get(list);
+            if (baselineRaw === null) return false;
+            var baselineExact;
+            try { baselineExact = JSON.parse(baselineRaw); } catch (error) { return false; }
+            if (!Array.isArray(baselineExact)) return false;
+            // The turn's list came from loadMessages(), which may have
+            // removed legacy sticker captions; merge against that same
+            // cleaned baseline so positions line up with our list.
+            var baseline = removeLegacyStickerCaptions(
+                JSON.parse(baselineRaw), baselineRaw);
+            for (var attempt = 0; attempt < 3; attempt++) {
+                var latest = loadMessages();
+                if (_chatHistoryUnreadable || !_chatHistoryBaselines.has(latest)) return false;
+                var latestRaw = _chatHistoryBaselines.get(latest);
+                if (latestRaw === null) return false;
+                var merged = list;
+                var expected = baselineExact;
+                if (latestRaw !== baselineRaw) {
+                    var policy = window.GroupChatPolicy;
+                    if (!policy || typeof policy.mergeConcurrentGroupHistory !== 'function') return false;
+                    var mergeResult = policy.mergeConcurrentGroupHistory(baseline, list, latest);
+                    if (!mergeResult.ok) return false;
+                    merged = mergeResult.messages;
+                    // Compare against the exact stored bytes, not the
+                    // cleaned read view, or legacy-caption histories would
+                    // conflict on every merge attempt.
+                    try { expected = JSON.parse(latestRaw); } catch (error) { return false; }
+                }
+                var replacement;
+                try { replacement = JSON.parse(JSON.stringify(merged)); } catch (error) { return false; }
+                var saved = await atomic.replaceIfUnchanged(currentCharacter.id, expected, replacement);
+                if (saved && saved.ok) {
+                    if (saveResult && typeof saveResult === 'object')
+                        saveResult.mergedConcurrent = latestRaw !== baselineRaw;
+                    if (merged !== list) {
+                        list.length = 0;
+                        merged.forEach(function (message) { list.push(message); });
+                    }
+                    _rememberChatBaseline(list, JSON.stringify(list));
+                    return true;
+                }
+                if (!saved || !saved.error || saved.error.code !== 'CONFLICT') return false;
+                // Another write landed between our read and replace: reload
+                // and re-merge against the newest stored history.
+            }
+            return false;
+        }
+
         function saveMessages(list) {
             if (_chatHistoryUnreadable) {
                 if (typeof showToast === 'function' && _shouldWarnAgain('chat-corrupt')) {
@@ -3865,7 +3931,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             return await window.MAOMAOChatService.markSendFailure({
                 list: list,
                 locate: function (l) { return _locateUserMessageIndex(l, mid, time); },
-                persist: function (l) { return saveMessagesAtomically(l); },
+                persist: function (l) {
+                    return isGroupChat ? saveGroupTurnHistory(l) : saveMessagesAtomically(l);
+                },
                 reason: reason
             });
         }
@@ -3875,7 +3943,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // exit must leave the user's retry affordance intact.
         var _retryInFlight = false;
         window.retryFailedMessage = function (mid, time) {
-            if (aiSending || _retryInFlight || singleChatSendPending) {
+            if (aiSending || _retryInFlight || singleChatSendPending ||
+                (groupChatSendPending && !groupChatChainYielding)) {
                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
                 return;
             }
@@ -5749,9 +5818,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     timestamp: Date.now()
                 };
                 if (refundOfMid) payMsg.refundOfMid = refundOfMid;
+                ensureMid(payMsg);
                 historyList.push(payMsg);
             });
-            if (!await saveMessagesAtomically(historyList)) {
+            if (!await (isGroupChat ? saveGroupTurnHistory(historyList) : saveMessagesAtomically(historyList))) {
                 historyList.length = previousLength;
                 previousTransferStates.forEach(function (snapshot) {
                     if (snapshot.status == null) delete snapshot.message.status;
@@ -6113,9 +6183,54 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             } catch (error) {}
         });
 
+        // Group entry lock: taken synchronously at sendMsg entry, before any
+        // async preparation (history ready check, vision, persona assembly).
+        // aiSending alone was only set right before streaming, so a second
+        // send/regen/manual-continue during preparation ran concurrently.
+        // The auto follow-up chain re-enters with its owner token; while the
+        // chain is pausing between rounds a fresh user send may take over
+        // (cancelling the queued follow-up), preserving interjection.
+        let groupChatSendPending = false;
+        let groupChatSendOwner = 0;
+        let groupChatSendOwnerSeq = 0;
+        let groupChatChainYielding = false;
+
         // 3. 核心真实 AI 聊天发送逻辑 (含历史记录、人设构造与 15 秒超时控制)
         async function sendMsg(opts) {
-            if (isGroupChat) return sendMsgTurn(opts);
+            if (isGroupChat) {
+                var chainToken = opts && opts.__groupChainToken;
+                if (groupChatSendPending && chainToken === groupChatSendOwner) {
+                    return sendMsgTurn(opts, chainToken);
+                }
+                if (groupChatSendPending) {
+                    var takeoverText = opts && typeof opts.text === 'string' ? opts.text.trim() : '';
+                    if (!takeoverText && !(opts && (opts.contextOnly || opts.isRegenerate))) {
+                        var takeoverInput = document.getElementById('chat-input');
+                        takeoverText = takeoverInput ? takeoverInput.value.trim() : '';
+                    }
+                    var canTakeover = groupChatChainYielding && !(opts && opts.groupFollowup) &&
+                        (!!takeoverText || !!(opts && (opts.contextOnly || opts.isRegenerate)));
+                    if (!canTakeover) {
+                        // An empty plain send is a silent no-op, as before.
+                        if (!takeoverText && !(opts && (opts.contextOnly || opts.isRegenerate))) return;
+                        if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
+                        return;
+                    }
+                    groupAutoFollowupToken += 1;
+                    groupChatChainYielding = false;
+                }
+                var groupOwner = ++groupChatSendOwnerSeq;
+                groupChatSendOwner = groupOwner;
+                groupChatSendPending = true;
+                try {
+                    return await sendMsgTurn(opts, groupOwner);
+                } finally {
+                    if (groupChatSendOwner === groupOwner) {
+                        groupChatSendPending = false;
+                        groupChatChainYielding = false;
+                    }
+                }
+            }
             if (singleChatSendPending) {
                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
                 return;
@@ -6132,7 +6247,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
         }
 
-        async function sendMsgTurn(opts) {
+        async function sendMsgTurn(opts, groupOwner) {
             if (_storage?.result?.getChatHistory) {
                 const id = String(currentCharacter.id);
                 const ready = await ensureChatHistoryReady();
@@ -6169,6 +6284,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const isManualContinue = !!(opts && opts.manualContinue);
             const isGroupFollowup = sendState.isGroupFollowup || (isManualContinue && isGroupChat);
             const groupAutoDepth = sendState.groupAutoDepth;
+            // Hard cap, enforced at entry as well as at scheduling time: no
+            // caller (auto chain, activity starter, manual continue) may run
+            // a group follow-up turn beyond 3 auto rounds.
+            if (isGroupChat && isGroupFollowup && groupAutoDepth > 3) return;
             // 未发送的输入草稿不属于继续聊天的上下文，也绝不当作用户消息。
             const text = isManualContinue ? '' : sendState.text;
             // A role in an active NO-PRIVATE game cannot receive regular 1:1
@@ -8130,7 +8249,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 fullText = window.AIResponseParser.chatText(fullText);
             }
 
-            if (!isGroupChat && !stripInternalReasoning(fullText).trim()) {
+            // Empty / reasoning-only replies are errors in group chat too:
+            // never report them as a successful turn with no bubble.
+            if (!stripInternalReasoning(fullText).trim()) {
                 fullText = '';
                 if (streamResult.ok) streamResult = { ok: false, error: { kind: 'empty' } };
             }
@@ -8273,7 +8394,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
 
             var firstFailureMarked = false;
-            if (!isGroupChat && !silent && !streamResult.ok && !fullText && !retryTarget && sourceGateUser) {
+            if (!silent && !streamResult.ok && !fullText && !retryTarget && sourceGateUser) {
                 firstFailureMarked = await _markUserSendFailed(historyList, sourceGateUser.mid, sourceGateUser.time,
                     streamResult.error && streamResult.error.kind === 'empty' ? 'empty-reply' : 'api-error');
             }
@@ -8286,6 +8407,27 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // If the helper is unavailable, hidden actions fail closed.
             var groupTurnEffects = window.GroupTurnEffects
                 ? window.GroupTurnEffects.create() : null;
+            // Count effects actually queued on the barrier. Marker-only
+            // classification below uses this increment, never marker
+            // appearance: a malformed or semantically rejected marker queues
+            // nothing and must not count as a produced artifact.
+            var groupTurnQueuedEffects = 0;
+            if (groupTurnEffects) {
+                var queueGroupTurnEffect = groupTurnEffects.afterSave;
+                groupTurnEffects = {
+                    registerUndo: groupTurnEffects.registerUndo,
+                    afterSave: function (fn) {
+                        var queued = queueGroupTurnEffect(fn);
+                        if (queued) groupTurnQueuedEffects++;
+                        return queued;
+                    },
+                    // A [群聊结束] stop signal is scheduling, not an artifact
+                    // product; it queues on the same barrier without counting
+                    // toward the artifact increment.
+                    afterSaveStop: function (fn) { return queueGroupTurnEffect(fn); },
+                    finalize: groupTurnEffects.finalize
+                };
+            }
             var groupTurnFinalized = false;
             var groupAutoRevealReceipt = null;
             try {
@@ -8323,6 +8465,15 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     }
                     // ---- 标记剥离 → 清洗 → 落库 → 重渲染（成功与中断保文共用同一套收尾） ----
                     // 群投票/接龙/群管理标记先落到当前历史与群资料，再清理展示文本
+                    // Capture marker-only signals before stripping: they decide
+                    // whether an empty visible text is a real artifact reply, a
+                    // legitimate silent stop, or an empty-reply error.
+                    var groupStopMarkerSeen = isGroupChat && /\[群聊结束\]/.test(fullText);
+                    var groupQueuedEffectsBefore = groupTurnQueuedEffects;
+                    var groupPollChainBefore = isGroupChat && /\[群(?:投票|接龙)[:：]/.test(fullText)
+                        ? JSON.stringify(historyList.filter(function (m) {
+                            return m && (m.type === 'group_poll' || m.type === 'group_chain');
+                        })) : null;
                     var pendingGameWhisper = null;
                     fullText = processGroupInteractionMarkers(fullText, groupReplyPick, historyList, isRegen, isGroupFollowup, streamResult.ok, groupGameSessionForPrompt, function (event) {
                         pendingGameWhisper = event;
@@ -8343,6 +8494,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                             return result;
                         });
                     }
+                    // Actual queued increment from marker processing (plus the
+                    // game whisper queued just above). Zero means every
+                    // deferred marker was malformed or rejected: no artifact.
+                    var groupDeferredEffectsQueued = isGroupChat && streamResult.ok &&
+                        !contextOnly && !isRegen &&
+                        groupTurnQueuedEffects > groupQueuedEffectsBefore;
                     // 私聊角色可以发出待同意的群邀请；必须等模型完整成功，不允许中断回复改变入群状态。
                     if (window.GroupGovernance) {
                         fullText = fullText.replace(/\[群邀请[:：]([^\]]{1,100})\]/g, function (marker, proposedGroupId) {
@@ -8431,6 +8588,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     fullText = parsedTransferDecision.text;
                     // 转账状态会与本轮回复一并保存；若主回复写入失败，状态也回滚。
                     var transferDecisionSnapshots = [];
+                    var transferDecisionApplied = false;
                     // 剥离自动记忆标记 [记住:xxx]，并存进 user_memory
                     const parsedMem = extractMemoryMarkers(fullText);
                     fullText = parsedMem.text;
@@ -8450,10 +8608,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     // 删除模型意外输出的推理草稿，再进行普通聊天文本清洗
                     fullText = stripInternalReasoning(fullText);
                     fullText = cleanupAiReply(fullText);
-                    if (!isGroupChat && isRegen && !String(fullText || '').trim()) {
-                        restoreFailedRegeneration();
-                        return;
-                    }
                     groupReplyVisible = !!fullText;
                     var aiStickerMessages = (parsedRoleSticker.stickers || []).map(function (sticker) {
                         var stickerMessage = {
@@ -8484,6 +8638,56 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     }
                     var avatarCandidates = parsedAvatarCandidate.candidates || [];
                     var avatarPairs = parsedAvatarCandidate.pairs || [];
+                    // Marker-only group replies: cards/effects count as a real
+                    // reply, a stop marker in an auto follow-up ends silently,
+                    // anything else empty is an error (handled below), never
+                    // silent success. Heart/memory markers alone are not
+                    // visible replies and do not count as artifacts.
+                    var groupOutcome = null;
+                    if (isGroupChat) {
+                        var callCardWillShow = false;
+                        if (parsedCall.wantCall) {
+                            try { callCardWillShow = localStorage.getItem('call_ai_initiate') === 'true'; } catch (e) {}
+                        }
+                        var groupPollChainChanged = groupPollChainBefore !== null &&
+                            JSON.stringify(historyList.filter(function (m) {
+                                return m && (m.type === 'group_poll' || m.type === 'group_chain');
+                            })) !== groupPollChainBefore;
+                        // Transfer decisions count by cards actually matched,
+                        // not by marker amounts: apply now (the save below
+                        // persists it, a failed save rolls it back) and read
+                        // the real snapshot count. No matching unopened card
+                        // means no artifact.
+                        if (streamResult.ok) {
+                            transferDecisionSnapshots = applyTransferDecisionMarkers(
+                                historyList, parsedTransferDecision.amounts);
+                            transferDecisionApplied = true;
+                        }
+                        // Role family cards are gated off in group chat
+                        // (insert/apply both return early), so their markers
+                        // never produce a card here and do not count.
+                        var hasGroupArtifacts = aiStickerMessages.length > 0 ||
+                            parsedPay.items.length > 0 || callCardWillShow ||
+                            parsedImg.images.length > 0 ||
+                            !!groupAutoRevealReceipt || groupPollChainChanged ||
+                            transferDecisionSnapshots.length > 0;
+                        groupOutcome = window.GroupChatPolicy &&
+                            typeof window.GroupChatPolicy.classifyGroupReplyOutcome === 'function'
+                            ? window.GroupChatPolicy.classifyGroupReplyOutcome({
+                                visibleText: fullText,
+                                hasArtifacts: hasGroupArtifacts,
+                                hasDeferredEffects: groupDeferredEffectsQueued,
+                                stopMarkerOnly: groupStopMarkerSeen,
+                                isFollowup: isGroupFollowup
+                            })
+                            : (String(fullText || '').trim() ? 'visible'
+                                : (hasGroupArtifacts || groupDeferredEffectsQueued ? 'artifact' : 'empty-error'));
+                    }
+                    if (isRegen && !String(fullText || '').trim() &&
+                        (!isGroupChat || groupOutcome === 'empty-error' || groupOutcome === 'silent-stop')) {
+                        restoreFailedRegeneration();
+                        return;
+                    }
                     var replyMessages = [];
                     if (fullText && window.ChatMessagePolicy && typeof window.ChatMessagePolicy.buildReplyMessages === 'function') {
                         var replyTurnTime = Date.now();
@@ -8507,9 +8711,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                             name: groupReplyPick ? groupReplyPick.name : undefined,
                             memberId: groupReplyPick && groupReplyPick.id != null ? String(groupReplyPick.id) : undefined
                         }];
+                        ensureMid(replyMessages[0]);
                     }
                     if (fullText || aiStickerMessages.length || aiRoleGalleryMessages.length || avatarCandidates.length || avatarPairs.length ||
-                        (parsedTransferDecision.amounts && parsedTransferDecision.amounts.length)) {
+                        groupOutcome === 'artifact' ||
+                        (!isGroupChat && parsedTransferDecision.amounts && parsedTransferDecision.amounts.length)) {
                         // 正文按角色气泡偏好拆分；表情与图库图片仍保留在同一回复回合中。
                         groupReplyVisible = !!fullText || aiStickerMessages.length > 0 || aiRoleGalleryMessages.length > 0;
                         replyMessages.forEach(function (message) {
@@ -8519,14 +8725,15 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         aiStickerMessages.forEach(function (stickerMessage) { historyList.push(stickerMessage); });
                         aiRoleGalleryMessages.forEach(function (galleryMessage) { historyList.push(galleryMessage); });
                         window.__groupPrivateCardPending = false;
-                        if (streamResult.ok)
+                        if (streamResult.ok && !transferDecisionApplied)
                             transferDecisionSnapshots = applyTransferDecisionMarkers(historyList, parsedTransferDecision.amounts);
                         // The retry marker is resolved only together with a truly
                         // successful, visible AI reply. If this write fails, restore
                         // the in-memory marker; storage still contains the failed user.
                         var retryResolved = null;
                         if (retryTarget && streamResult.ok &&
-                            (replyMessages.length || aiStickerMessages.length || aiRoleGalleryMessages.length)) {
+                            (replyMessages.length || aiStickerMessages.length || aiRoleGalleryMessages.length ||
+                                groupOutcome === 'artifact')) {
                             var retryIndex = _locateRetryMessage(historyList, retryTarget.mid, retryTarget.time);
                             if (retryIndex >= 0) {
                                 retryResolved = {
@@ -8537,7 +8744,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                                 delete retryResolved.message.sendFailedReason;
                             }
                         }
-                        var replySaved = await saveMessagesAtomically(historyList);
+                        var groupReplySaveResult = { mergedConcurrent: false };
+                        var replySaved = await (isGroupChat && !isRegen
+                            ? saveGroupTurnHistory(historyList, groupReplySaveResult)
+                            : saveMessagesAtomically(historyList));
                         // No secondary state change from a failed/partial/unpersisted turn.
                         if (replySaved && streamResult.ok) {
                             if (parsedMem.memories.length && !isGroupChat)
@@ -8772,11 +8982,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                                 activeChatModeForPrompt !== 'date' &&
                                 !(isGroupChat && currentGroup && currentGroup.settings && currentGroup.settings.chatMode === 'offline');
                             if (_vl) {
-                                if (shouldPaceBubbles && replyMessages.length && !isRegen) {
+                                if (shouldPaceBubbles && replyMessages.length && !isRegen && !groupReplySaveResult.mergedConcurrent) {
                                     await appendReplyMessagesWithPacing(replyMessages, _vl.list.length, _vl.tail);
                                 }
                                 vlRefresh();
-                            } else if (!isGroupChat && isRegen) {
+                            } else if ((!isGroupChat && isRegen) || groupReplySaveResult.mergedConcurrent) {
+                                // Merged concurrent messages are not in the DOM
+                                // yet; a full render shows them and the reply
+                                // in stored order instead of appending blindly.
                                 renderAllMessages();
                             } else {
                                 var aiMessageIndex = chatMessages.querySelectorAll('.msg-row[data-idx]').length;
@@ -8822,6 +9035,38 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         if (window.__groupPrivateCardPending) {
                             window.__groupPrivateCardPending = false;
                             renderAllMessages();
+                        }
+                    }
+                    if (isGroupChat && streamResult.ok && groupOutcome === 'empty-error') {
+                        // Marker-only reply produced nothing visible: surface
+                        // it as an empty reply with a retryable user message,
+                        // instead of silent success with no bubble at all.
+                        if (sourceGateUser && !retryTarget && !silent) {
+                            var emptyMarked = await _markUserSendFailed(historyList,
+                                sourceGateUser.mid, sourceGateUser.time, 'empty-reply');
+                            if (emptyMarked) {
+                                if (_vl) vlRefresh(); else renderAllMessages();
+                            }
+                        }
+                        var emptyErrText = '模型没有返回可用回复，请重试。';
+                        if (!_isRepeatedSystemError(historyList, emptyErrText)) {
+                            var emptyErrMsg = {
+                                role: 'system_error', isError: true,
+                                text: emptyErrText, time: Date.now()
+                            };
+                            ensureMid(emptyErrMsg);
+                            historyList.push(emptyErrMsg);
+                            var emptyErrSaved = await appendChatSafely([emptyErrMsg]);
+                            if (!emptyErrSaved) {
+                                historyList.pop();
+                                if (typeof showToast === 'function') showToast(emptyErrText);
+                            } else if (_vl) {
+                                vlRefresh();
+                            } else {
+                                appendMessageToDOM(emptyErrMsg);
+                            }
+                        } else if (typeof showToast === 'function') {
+                            showToast(emptyErrText);
                         }
                     }
                     if (streamResult.ok && replySaved && parsedCall.wantCall) {
@@ -8927,14 +9172,25 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     ''
                 )
                 : [];
-            // Explicit @mentions are hard turns: every available named member gets a turn,
-            // even when ordinary autonomous group chatter is switched off.
-            const maxAutoRounds = Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length);
+            // Explicit @mentions may spend rounds beyond the configured
+            // auto-talk count, but never beyond the hard cap of 3 auto
+            // rounds: a mentioned member who never counts as spoken must
+            // not keep the chain (and its paid API calls) alive forever.
+            const autoBudget = window.GroupChatPolicy &&
+                typeof window.GroupChatPolicy.resolveGroupAutoRounds === 'function'
+                ? window.GroupChatPolicy.resolveGroupAutoRounds({
+                    configuredAutoRounds: configuredAutoRounds,
+                    groupAutoDepth: groupAutoDepth,
+                    pendingMentionCount: pendingMentionIds.length
+                })
+                : { canContinue: groupAutoDepth < 3 &&
+                        groupAutoDepth < Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length),
+                    cappedByHardLimit: pendingMentionIds.length > 0 && groupAutoDepth >= 3 };
             const hasTwoAvailableMembers = isGroupChat && getAvailableGroupMembers().length > 1;
             const canContinueGroupTalk = !!(
                 isGroupChat && currentGroup &&
                 (autoSettings.autoTalkEnabled || pendingMentionIds.length > 0) &&
-                maxAutoRounds > groupAutoDepth &&
+                autoBudget.canContinue &&
                 (hasTwoAvailableMembers || pendingMentionIds.length > 0) &&
                 groupReplyVisible &&
                 streamResult && streamResult.ok &&
@@ -8943,11 +9199,31 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 ((!contextOnly && !silent) || isGroupFollowup) &&
                 !isBlocked(aliasRoleId)
             );
+            if (!canContinueGroupTalk && autoBudget.cappedByHardLimit &&
+                groupReplyVisible && streamResult && streamResult.ok && !isRegen &&
+                typeof showToast === 'function') {
+                showToast('自动接话已达 3 轮上限，被 @ 的成员还没发言；可再发一条消息或点继续聊天');
+            } else if (!canContinueGroupTalk && pendingMentionIds.length > 0 &&
+                !groupReplyVisible && streamResult && streamResult.ok && !isRegen &&
+                !window.__groupAutoStopRequested &&
+                typeof groupOutcome !== 'undefined' && groupOutcome === 'artifact' &&
+                typeof showToast === 'function') {
+                // Artifact-only turn (hidden action, no visible reply) stops
+                // the chain; say so instead of leaving @ members silently
+                // unanswered.
+                showToast('本轮只有隐藏操作、没有可见回复，自动接话已停止；被 @ 的成员还没发言，可再发一条消息或点继续聊天');
+            }
             window.__groupAutoStopRequested = false;
             if (canContinueGroupTalk) {
                 var followupToken = ++groupAutoFollowupToken;
                 var followupDelay = getGroupReplyDelayMs();
+                // Yield the entry lock during the pause so a fresh user
+                // message can take over and cancel this queued follow-up.
+                if (groupOwner != null && groupChatSendOwner === groupOwner) {
+                    groupChatChainYielding = true;
+                }
                 await new Promise(function (resolve) { setTimeout(resolve, followupDelay); });
+                if (groupChatSendOwner === groupOwner) groupChatChainYielding = false;
                 // A new user message during the pause takes priority and cancels this queued turn.
                 if (followupToken !== groupAutoFollowupToken) return;
                 await sendMsg({
@@ -8955,7 +9231,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     silent: true,
                     groupFollowup: true,
                     groupAutoDepth: groupAutoDepth + 1,
-                    manualContinue: isManualContinue
+                    manualContinue: isManualContinue,
+                    __groupChainToken: groupOwner
                 });
             }
         }
@@ -8974,7 +9251,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             scrollToBottom(true);
         });
         window.regenerateReply = function(direction, mid) {
-            if (aiSending) { if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下'); return; }
+            if (aiSending || (groupChatSendPending && !groupChatChainYielding)) { if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下'); return; }
             if (isBlocked(aliasRoleId)) {
                 if (typeof showToast === 'function') showToast('你已把 TA 拉黑，无法重玩或改写');
                 return;
@@ -11009,12 +11286,20 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             });
             text = text.replace(/\[群聊结束\]/g, function () {
                 // A stop marker cannot change group scheduling before reply save.
-                turnEffects.afterSave(function () {
+                // It is not an artifact product, so queue it uncounted when
+                // the caller provides the stop lane.
+                (typeof turnEffects.afterSaveStop === 'function'
+                    ? turnEffects.afterSaveStop : turnEffects.afterSave)(function () {
                     window.__groupAutoStopRequested = true;
                     return { ok:true };
                 });
                 return '';
             });
+            // Leftover group markers are malformed or were rejected above:
+            // strip them like the incomplete-turn path does, so a marker-only
+            // reply with nothing queued classifies as an empty-reply error
+            // instead of showing the raw hidden marker as visible speech.
+            text = text.replace(/\[(?:群关系变化|群关系互动|群投票|群接龙|群私聊|游戏私聊|游戏猜测|游戏揭晓|群动作|群聊结束)[:：]?[^\]\r\n]{0,600}\]?/g, '');
             text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
             // Before writing a public group reply, discard malformed or
             // multiline private directives that escaped the normal parser.
@@ -11108,7 +11393,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 const settings = getGroupSettings();
                 const rounds = Number(settings.autoTalkRounds);
                 if (!settings.autoTalkEnabled || !rounds || getAvailableGroupMembers().length < 2) return;
-                if (aiSending) {
+                if (aiSending || groupChatSendPending) {
                     showToast('等当前回复结束后，再发起新的群互动');
                     return;
                 }

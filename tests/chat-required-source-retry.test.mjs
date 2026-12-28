@@ -29,6 +29,7 @@ const actualStop = detail.slice(helperStart, helperEnd);
 const setup = new Function(
   'sourceGateUser', 'historyList', 'saveMessagesAtomically', '_vl', 'vlRefresh',
   'renderAllMessages', 'showToast', 'retryTarget', 'window',
+  'isGroupChat', 'saveGroupTurnHistory',
   actualMark + '\n' + actualStop + '\nreturn stopForMissingRoleSource;'
 );
 
@@ -51,7 +52,7 @@ function fixture(opts={}) {
   const target=opts.newUser === false ? null : {mid:user.mid,time:user.time};
   const retry=opts.retry ? {mid:user.mid,time:user.time} : null;
   const stop=setup(target,list,onSave,null,()=>renderCount++,()=>renderCount++,
-    text=>notices.push(text),retry,serviceWindowStub);
+    text=>notices.push(text),retry,serviceWindowStub,false,onSave);
   return {stop, list, user, previous, notices, get saved(){return saved;},
     get rendered(){return renderCount;}, get saves(){return saveCount;}};
 }

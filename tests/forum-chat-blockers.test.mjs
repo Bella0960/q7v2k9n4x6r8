@@ -527,6 +527,8 @@ function currentRetryFixture(seed) {
     const console={warn(){}};
     var aiSending=false;
     var singleChatSendPending=false;
+    var groupChatSendPending=false;
+    var groupChatChainYielding=false;
     ${source}
     return {retry:window.retryFailedMessage,project:_buildRetryModelHistory};
   `);

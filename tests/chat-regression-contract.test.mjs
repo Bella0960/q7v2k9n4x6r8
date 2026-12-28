@@ -944,7 +944,7 @@ test('offline group context keeps narration text so the shared scene remains con
 });
 
 test('group chat wiring includes mention dispatch, paced replies, duplicate protection and shared-history modes', () => {
-  assert.match(detail, /group-chat-policy\.js\?v=20261118groupvoice1/);
+  assert.match(detail, /group-chat-policy\.js\?v=20261228batch1/);
   assert.match(detail, /groupPolicy\.selectSpeaker/);
   assert.match(detail, /getPendingMentionIds/);
   assert.match(detail, /本轮被@点名/);
@@ -1011,7 +1011,7 @@ test('shared policy is loaded by both relevant pages and precached for PWA', () 
     '人物关系网络算法权威在 chat-role-context 聊天域模块');
   assert.match(detail, /relationshipRole/);
   assert.match(serviceWorker, /chat-context-policy\.js\?v=20261118historybudget1/);
-  assert.match(serviceWorker, /group-chat-policy\.js\?v=20261118groupvoice1/);
+  assert.match(serviceWorker, /group-chat-policy\.js\?v=20261228batch1/);
   assert.match(serviceWorker, /phone_context\.js\?v=20261102npc1/);
   const contractFiles = packageJson.scripts['test:chat:contract'].split(/\s+/);
   assert.ok(contractFiles.includes('tests/chat-regression-contract.test.mjs'));
@@ -2447,7 +2447,7 @@ test('chat detail: generated cards and manual stickers render only after history
   assert.match(detail, /callAiInitiate = localStorage\.getItem\('call_ai_initiate'\) === 'true'/);
   assert.match(detail, /if \(await insertIncomingCallCard\(historyList\)\) \{\s*if \(!callDnd\) maybeAutoIncomingCall\(\);\s*\}/);
   assert.match(detail, /function insertVImageCards\(historyList, descs\)[\s\S]*?if \(!await appendChatSafely\(cards\)\)[\s\S]*?historyList\.length = previousLength[\s\S]*?return false/);
-  assert.match(detail, /function insertPayCards\(historyList, items\)[\s\S]*?if \(!await saveMessagesAtomically\(historyList\)\)[\s\S]*?previousTransferStates\.forEach/);
+  assert.match(detail, /function insertPayCards\(historyList, items\)[\s\S]*?if \(!await \(isGroupChat \? saveGroupTurnHistory\(historyList\) : saveMessagesAtomically\(historyList\)\)\)[\s\S]*?previousTransferStates\.forEach/);
   assert.match(detail, /if \(!await appendChatSafely\(\[msg\]\)\)[\s\S]*?表情没有保存到聊天记录[\s\S]*?return false[\s\S]*?sendMsg\(/);
 });
 
@@ -2548,7 +2548,7 @@ test('chat detail: AI transfer-decision state is committed with its reply and ro
   assert.match(detail, /var transferDecisionSnapshots = \[\]/);
   assert.match(detail, /transferDecisionSnapshots = applyTransferDecisionMarkers\(historyList, parsedTransferDecision\.amounts\)/);
   assert.match(detail, /rollbackTransferDecisionMarkers\(transferDecisionSnapshots\)/);
-  assert.match(detail, /\(parsedTransferDecision\.amounts && parsedTransferDecision\.amounts\.length\)/);
+  assert.match(detail, /\(!isGroupChat && parsedTransferDecision\.amounts && parsedTransferDecision\.amounts\.length\)/);
 });
 
 test('chat detail: group interaction state and private-message entry require verified persistence', () => {
@@ -2558,7 +2558,7 @@ test('chat detail: group interaction state and private-message entry require ver
   // Failure rolls staged vote/chain changes back through registered undo.
   assert.match(detail, /turnEffects\.registerUndo\(function \(\) \{/);
   assert.match(detail, /groupHistoryRollback\.length-1/);
-  assert.match(detail, /var replySaved = await saveMessagesAtomically\(historyList\)/);
+  assert.match(detail, /var replySaved = await \(isGroupChat && !isRegen\s*\? saveGroupTurnHistory\(historyList, groupReplySaveResult\)\s*: saveMessagesAtomically\(historyList\)\);/);
   assert.match(detail, /groupTurnEffects\.finalize\(replySaved && streamResult\.ok\)/);
   assert.match(detail, /var privateSaved = await saveGroupPrivateRoleMessageSafely\(targetId, privateMsg\)/);
   assert.match(detail, /if \(!privateSaved\)[\s\S]*?未显示已发送状态/);

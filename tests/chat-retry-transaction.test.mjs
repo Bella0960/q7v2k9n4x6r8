@@ -21,10 +21,10 @@ function createRetryEnv(messages,sendMsg, pending=false,persisted=messages) {
   const baselines=new WeakMap([[messages,JSON.stringify(persisted)]]);
   const config=()=>({apiKey:'FAKE_NOT_USED'});
   const init = new Function('window','getAiConfig','loadMessages','sendMsg',
-    'aiSending','singleChatSendPending','isBlocked','aliasRoleId','showToast','_locateRetryMessage','console','_chatHistoryBaselines','_chatHistoryUnreadable',
+    'aiSending','singleChatSendPending','isBlocked','aliasRoleId','showToast','_locateRetryMessage','console','_chatHistoryBaselines','_chatHistoryUnreadable','groupChatSendPending','groupChatChainYielding',
     retryCode+'\nreturn _buildRetryModelHistory;');
   const project=init(window,config,()=>messages,sendMsg,false,pending,()=>false,'role1',
-    ()=>{},locate,{warn(){}},baselines,false);
+    ()=>{},locate,{warn(){}},baselines,false,false,false);
   return {window,project};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));

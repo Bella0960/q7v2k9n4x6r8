@@ -138,12 +138,12 @@ test('group voice and recall changes reach real app and PWA without changing the
   assert.match(detail,/groupMembers: currentGroup && Array\.isArray\(currentGroup\.members\)/);
   assert.match(detail,/recallOptions\.groupMembers/);
   assert.match(detail,/chat-presence-policy\.js\?v=20261119scheduled1/);
-  assert.match(detail,/group-chat-policy\.js\?v=20261118groupvoice1/);
+  assert.match(detail,/group-chat-policy\.js\?v=20261228batch1/);
   assert.match(detail,/memory_recall\.js\?v=20261213memresult1/);
   const cacheVersion = Number(sw.match(/phone-app-pwa-v(\d+)/)?.[1] || 0);
   assert.ok(cacheVersion >= 254, 'group voice and recall cache must not regress below v254');
   for(const key of ['chat-presence-policy.js?v=20261119scheduled1',
-    'group-chat-policy.js?v=20261118groupvoice1','memory_recall.js?v=20261213memresult1']) {
+    'group-chat-policy.js?v=20261228batch1','memory_recall.js?v=20261213memresult1']) {
     assert.ok(sw.includes(key));
   }
 });
@@ -212,7 +212,7 @@ test('group persona output guard is before persistence and leaves offline/role d
   const rolePolicy=read('shared/js/phone/chat-role-context.js');
   const guard=detail.indexOf('const qualityResult = qualityPolicy &&');
   const marker=detail.indexOf('fullText = processGroupInteractionMarkers(fullText',guard);
-  const save=detail.indexOf('var replySaved = await saveMessagesAtomically(historyList)',guard);
+  const save=detail.indexOf('var replySaved = await (isGroupChat && !isRegen',guard);
   assert.ok(guard>0 && marker>guard && save>marker);
   assert.match(detail,/qualityPolicy\.validateGroupOnlineReply\(/);
   assert.match(detail,/if \(!qualityResult\.ok\) \{[\s\S]{0,1000}inflightSnapshot = null;/);

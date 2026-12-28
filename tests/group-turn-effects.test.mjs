@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (filename) => fs.readFileSync(path.join(root, filename), 'utf8');
 
-// Accept the legacy synchronous save barrier and the current awaited atomic
-// writer. Group effects must never finalize before either save has succeeded.
+// Accept the legacy synchronous save barrier, the awaited atomic writer and
+// the group concurrent-merge writer. Group effects must never finalize
+// before the reply save has succeeded.
 function findReplySaveBarrier(detail, startAt = 0) {
-  const pattern = /var replySaved = (?:saveMessages\(historyList\)|await saveMessagesAtomically\(historyList\));/g;
+  const pattern = /var replySaved = (?:saveMessages\(historyList\)|await saveMessagesAtomically\(historyList\)|await \(isGroupChat && !isRegen\s*\? saveGroupTurnHistory\(historyList, groupReplySaveResult\))/g;
   pattern.lastIndex = Math.max(0, startAt);
   const match = pattern.exec(detail);
   return match ? match.index : -1;
