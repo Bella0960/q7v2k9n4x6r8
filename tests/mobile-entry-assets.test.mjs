@@ -76,15 +76,73 @@ test('charset stays within first 1024 bytes and sound-system never defers',()=>{
   const deferred=tags.filter(a=>/\bdefer\b/.test(a)).map(base);
   assert.ok(!deferred.includes('sound-system.js'),'sound-system must not defer');
   assert.ok(tags.some(a=>base(a)==='sound-system.js'),'sound-system static tag present');
-  // The reviewed leaf-script defer set is exact (no silent rollback, no
-  // unreviewed additions). defer is injected at build time by
+  // The reviewed defer set is exact (no silent rollback, no unreviewed
+  // additions). defer is injected at build time by
   // scripts/mobile-entry-assets.mjs; source r21.html carries none.
-  // 10 build-injected above + 5 already deferred in source r21.html
-  // (chat-ui-grayscale, chat-interface-skin, theme-studio-runtime,
-  // theme-studio-live, phone_api_monitor).
-  assert.deepEqual([...deferred].sort(),['builtin-role-speech.js','chat-fanwai-r21.js',
-    'chat-fanwai.js','chat-interface-skin.js','chat-poke-r21.js','chat-tts.js',
-    'chat-ui-grayscale.js','image-generation.js','local-role-speech.js',
-    'moments-chat-action.js','phone_api_monitor.js','role-life-sync.js',
-    'theme-studio-live.js','theme-studio-runtime.js','wallet-ledger.js'].sort());
+  // 34 build-injected (10 leaf features + 24 send-path policy/context
+  // namespaces from the core-split audit) + 5 already deferred in source
+  // r21.html (chat-ui-grayscale, chat-interface-skin,
+  // theme-studio-runtime, theme-studio-live, phone_api_monitor).
+  // Parse-time/first-frame scripts must stay synchronous: phone_storage
+  // (top-level capture), role-avatar-library, mask,
+  // archive-v19-text-snow, couple-ai-card, role_family_cards,
+  // live-photo, takeout-request, chat-bubble-optin, chat-layout-details.
+  assert.deepEqual([...deferred].sort(),['ai-response-parser.js',
+    'builtin-role-speech.js','chat-context-policy.js',
+    'chat-fanwai-r21.js','chat-fanwai.js','chat-group-notification-prefs.js',
+    'chat-heart-policy.js','chat-history-atomic.js','chat-interface-skin.js',
+    'chat-message-policy.js','chat-poke-r21.js','chat-role-avatar-request.js',
+    'chat-role-context.js','chat-service.js','chat-time-settings.js',
+    'chat-tts.js','chat-ui-grayscale.js','couple-ai-invitation.js',
+    'group-chat-policy.js','group-governance.js','image-generation.js',
+    'local-role-speech.js','media-repository.js','memory_recall.js',
+    'moments-chat-action.js','phone_api.js','phone_api_monitor.js',
+    'phone_context.js','phone_stream.js','r21-photo-turn.js',
+    'role-life-sync.js','role-public-timeline.js','role-sticker-library.js',
+    'role-worldbook-bindings.js','rp-default-protocol.js',
+    'theme-studio-live.js','theme-studio-runtime.js','wallet-ledger.js',
+    'worldbook-trigger-policy.js'].sort());
+  for(const sync of ['phone_storage.js','role-avatar-library.js','mask.js',
+    'archive-v19-text-snow.js','couple-ai-card.js','role_family_cards.js',
+    'live-photo.js','takeout-request.js','chat-bubble-optin.js',
+    'chat-layout-details.js','chat-v21-chat-runtime.js',
+    'chat-v21-bridge.js','chat-v21-p0.js']){
+    assert.ok(!deferred.includes(sync),sync+' must stay synchronous');
+  }
+});
+
+// Core-split cache reuse: APP_SHELL precache entries must be exact URLs
+// pages request (SW cache match is exact-URL), with no same-file
+// duplicates under stale ?v= values; bridge dynamic clients (loaded
+// from ?mao_rev-only URLs that never appear in HTML) are core assets.
+test('APP_SHELL entries match page URLs without duplicates',()=>{
+  const release=JSON.parse(read('pwa-release.json')).release;
+  const sw=read('sw.js');
+  const shell=sw.match(/const APP_SHELL = \[([\s\S]*?)\];/)?.[1]||'';
+  const entries=[...shell.matchAll(/'([^']+)'/g)].map(m=>m[1]);
+  assert.ok(entries.length>100,'APP_SHELL entries '+entries.length);
+  assert.equal(new Set(entries).size,entries.length,'duplicate APP_SHELL entries');
+  const byPath=new Map();
+  for(const entry of entries){
+    const path=entry.split('?')[0].replace(/^\.\//,'');
+    if(/\.(?:js|css)$/.test(path)){
+      assert.ok(entry.includes('mao_rev='+release),entry);
+      byPath.set(path,(byPath.get(path)||0)+1);
+    }
+  }
+  // The chat runtime is requested as ?v=life1218 by every page; the
+  // precache entry must carry that exact query or it can never hit.
+  assert.ok(entries.includes(
+    './shared/js/chat-v21-chat-runtime.js?v=life1218&mao_rev='+release));
+  for(const dup of ['shared/js/phone/phone_api.js','shared/js/chat-beauty.js',
+    'shared/js/phone/chat-message-policy.js','shared/js/phone/phone_storage.js']){
+    assert.ok((byPath.get(dup)||0)<=2,dup+' precached '+(byPath.get(dup)||0)+'x');
+  }
+  const core=sw.match(/const BUILD_CORE_ASSETS = (\[.*?\]);/)?.[1]||'';
+  for(const client of ['wallpaper-store.js','chat-beauty.js','haptics.js',
+    'beauty-css-live.js','chat-v21-beauty.js','font-loader.js']){
+    assert.ok(core.includes('./shared/js/'+client+'?mao_rev='+release),
+      'bridge client core asset '+client);
+  }
+  assert.ok(core.includes('./shared/css/color-mode.css?mao_rev='+release));
 });

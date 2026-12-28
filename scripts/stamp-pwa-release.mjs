@@ -37,6 +37,12 @@ export function stampPwaRelease(outputDir) {
   if(derivedLifeInput)hash.update(derivedLifeInput);
   const release = hash.digest('hex').slice(0, 24);
   const coreAssets = new Set();
+  // Exact JS/CSS URLs the built HTML actually references, by pathname:
+  // pathname -> Map(query -> reference count). Used below to align
+  // APP_SHELL precache entries with real page URLs (the SW cache match
+  // is exact-URL, so a stale ?v= in APP_SHELL precaches bytes no page
+  // ever requests and the page load misses the precache).
+  const htmlRefs = new Map();
   // Scope to actual opening script/link elements in HTML, never alter inline
   // scripts, user content, remote libraries, data/blob URLs or app navigation.
   function stampUrl(url, htmlPath) {
@@ -78,6 +84,13 @@ export function stampPwaRelease(outputDir) {
           }
         }
         const stamped = stampUrl(requested,file);
+        if (stamped.includes('mao_rev='+release)) {
+          const ref = new URL(stamped, 'https://local.invalid/'+rel(file));
+          const query = ref.search.replace(/[?&]mao_rev=[^&]*/,'').replace(/^\?/,'');
+          if (!htmlRefs.has(ref.pathname)) htmlRefs.set(ref.pathname, new Map());
+          const variants = htmlRefs.get(ref.pathname);
+          variants.set(query, (variants.get(query) || 0) + 1);
+        }
         if (stamped.includes('mao_rev='+release) &&
             (['index.html','account/index.html','account/bootstrap.html'].includes(rel(file)) ||
              // Chat entry code extracted from the protected documents is
@@ -100,28 +113,69 @@ export function stampPwaRelease(outputDir) {
       buildScript);
     fs.writeFileSync(file,html);
   }
+  // chat-v21-bridge dynamically loads its client scripts (async=false)
+  // from URLs derived from its own stamped src: shared/js/<name>.js with
+  // only ?mao_rev=<release>, plus shared/css/color-mode.css on the list
+  // page. Those exact URLs never appear in HTML, so without this they
+  // always miss the precache and re-download on chat entry (~195KB).
+  // Add them to the bounded core precache set when the file exists.
+  for (const client of [
+    'shared/js/wallpaper-store.js', 'shared/js/phone/chat-regex-policy.js',
+    'shared/js/chat-prefs.js', 'shared/js/haptics.js',
+    'shared/js/sound-system.js', 'shared/js/chat-beauty.js',
+    'shared/js/message-card-style.js', 'shared/js/beauty-css-live.js',
+    'shared/js/chat-v21-beauty.js', 'shared/js/font-loader.js',
+    'shared/js/appearance-runtime.js', 'shared/css/color-mode.css',
+  ]) {
+    if (fs.existsSync(path.join(outputDir, client))) {
+      coreAssets.add('./' + client + '?mao_rev=' + release);
+    }
+  }
   // Stamp the APP_SHELL array entries. These are prefetch candidates; they
   // already carry hardcoded ?v= but must also carry the current build's
   // &mao_rev= so that the JS/CSS fetch handler's version guard (L669+)
   // admits them into the release-scoped cache. Without this, every APP_SHELL
   // JS/CSS would hit the no-store fetch path because its URL carries no
   // mao_rev, defeating the prefetch.
+  //
+  // Core-split cache-reuse fix: the SW cache match is exact-URL, and
+  // APP_SHELL had drifted from the pages — e.g. chat-v21-chat-runtime.js
+  // precached without the ?v=life1218 every page requests (419KB wasted
+  // inside the bounded precache budget, page load still misses), plus
+  // same-file duplicates under different stale ?v= values. When an
+  // entry's query matches no built HTML reference for that pathname,
+  // rewrite it to the most-referenced HTML query variant; entries whose
+  // query already matches a page, and entries no page references
+  // (dynamic loaders), keep their query. Exact duplicates after
+  // normalization are dropped, first position wins (priority order).
   const shellMatch = sw.match(/const APP_SHELL = \[([\s\S]*?)\];/);
   let stampedSw = sw;
   if (shellMatch) {
-    // Match each single-quoted entry inside APP_SHELL; keep surrounding quotes
-    // outside the capture group so the replacement string preserves them.
-    const stampedShell = shellMatch[1].replace(
-      /(['"])([^'"\n]+)\1/g,
-      (match, quote, bare) => {
-        const parts = bare.match(/^([^?#]+)(\?[^#]*)?(#.*)?$/);
-        if (!parts || !/\.(?:js|mjs|css)$/i.test(parts[1])) return match;
-        if (parts[2] && /(?:^|&)mao_rev=/.test(parts[2])) return match; // already stamped
-        const stamped = parts[1] + (parts[2] ? parts[2] + '&' : '?') + 'mao_rev=' + release + (parts[3] || '');
-        return quote + stamped + quote;
+    const seen = new Set();
+    const entries = [];
+    for (const [, , bare] of shellMatch[1].matchAll(/(['"])([^'"\n]+)\1/g)) {
+      const parts = bare.match(/^([^?#]+)(\?[^#]*)?(#.*)?$/);
+      let entry = bare;
+      if (parts && /\.(?:js|mjs|css)$/i.test(parts[1]) &&
+          !(parts[2] && /(?:^|&)mao_rev=/.test(parts[2]))) {
+        let query = parts[2] ? parts[2].slice(1) : '';
+        const pathname = '/' + parts[1].replace(/^\.\//, '');
+        const variants = htmlRefs.get(pathname);
+        if (variants && !variants.has(query)) {
+          query = [...variants.entries()]
+            .sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0];
+        }
+        entry = parts[1] + '?' + (query ? query + '&' : '') +
+          'mao_rev=' + release + (parts[3] || '');
       }
-    );
-    stampedSw = stampedSw.replace(shellMatch[0], 'const APP_SHELL = [' + stampedShell + '];');
+      if (seen.has(entry)) continue;
+      seen.add(entry);
+      entries.push(entry);
+    }
+    stampedSw = stampedSw.replace(shellMatch[0],
+      'const APP_SHELL = [\n' +
+      entries.map(entry => "  '" + entry + "'").join(',\n') +
+      '\n];');
   }
   fs.writeFileSync(swPath, stampedSw
     .replace(/const BUILD_CORE_ASSETS = \[\];/, 'const BUILD_CORE_ASSETS = '+JSON.stringify([...coreAssets].sort())+';')
