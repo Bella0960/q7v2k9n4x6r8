@@ -944,7 +944,7 @@ test('offline group context keeps narration text so the shared scene remains con
 });
 
 test('group chat wiring includes mention dispatch, paced replies, duplicate protection and shared-history modes', () => {
-  assert.match(detail, /group-chat-policy\.js\?v=20261228batch1/);
+  assert.match(detail, /group-chat-policy\.js\?v=20261228int1/);
   assert.match(detail, /groupPolicy\.selectSpeaker/);
   assert.match(detail, /getPendingMentionIds/);
   assert.match(detail, /本轮被@点名/);
@@ -1011,7 +1011,7 @@ test('shared policy is loaded by both relevant pages and precached for PWA', () 
     '人物关系网络算法权威在 chat-role-context 聊天域模块');
   assert.match(detail, /relationshipRole/);
   assert.match(serviceWorker, /chat-context-policy\.js\?v=20261118historybudget1/);
-  assert.match(serviceWorker, /group-chat-policy\.js\?v=20261228batch1/);
+  assert.match(serviceWorker, /group-chat-policy\.js\?v=20261228int1/);
   assert.match(serviceWorker, /phone_context\.js\?v=20261102npc1/);
   const contractFiles = packageJson.scripts['test:chat:contract'].split(/\s+/);
   assert.ok(contractFiles.includes('tests/chat-regression-contract.test.mjs'));
@@ -1896,12 +1896,12 @@ test('proactive contact is opt-in, foreground-only, daily-capped and reuses chat
 });
 
 test('proactive contact notifier is loaded on home and navigation pages and precached by PWA', () => {
-  assert.match(homePage, /chat-notifier\.js\?v=20261228perf2/);
-  assert.match(navPage, /chat-notifier\.js\?v=20261228perf2/);
-  assert.match(detail, /chat-notifier\.js\?v=20261228perf2/);
+  assert.match(homePage, /chat-notifier\.js\?v=20261228int1/);
+  assert.match(navPage, /chat-notifier\.js\?v=20261228int1/);
+  assert.match(detail, /chat-notifier\.js\?v=20261228int1/);
   assert.match(detail, /chat-presence-policy\.js\?v=20261119scheduled1/);
   assert.ok(pwaCacheVersion >= 204, 'PWA cache must not regress below v204');
-  assert.match(serviceWorker, /chat-notifier\.js\?v=20261228perf2/);
+  assert.match(serviceWorker, /chat-notifier\.js\?v=20261228int1/);
   assert.match(serviceWorker, /chat-presence-policy\.js\?v=20261119scheduled1/);
   assert.match(serviceWorker, /chat-followup-policy/);
 });

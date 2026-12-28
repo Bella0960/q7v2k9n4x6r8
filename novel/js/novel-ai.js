@@ -11,7 +11,7 @@
  *   - 对外错误文案与旧实现保持一致，调用方零改动。
  *
  * 用法（不变）：
- *   <script src="../shared/js/phone/phone_storage.js?v=20261031-envelope1"></script>
+ *   <script src="../shared/js/phone/phone_storage.js?v=20261228int1"></script>
  *   <script src="../shared/js/phone/phone_api.js?v=20261031-envelope1"></script>
  *   <script src="js/novel-ai.js?v=20261030"></script>
  *   const text = await novelAI(systemPrompt, userPrompt);

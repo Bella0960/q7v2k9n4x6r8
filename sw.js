@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v323';
+const CACHE_NAME = 'phone-app-pwa-v324';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -67,8 +67,8 @@ const APP_SHELL = [
   './theme-store/theme-store.html',
   './chat/v21/home.html',
   './chat/v21/r21.html',
-  './shared/js/chat-v21-chat-runtime.js?v=20261228perf2',
-  './shared/js/chat-v21-bridge.js?v=20261228perf2',
+  './shared/js/chat-v21-chat-runtime.js?v=20261228int1',
+  './shared/js/chat-v21-bridge.js?v=20261228int1',
   './chat/contacts/npc-friends.html',
   './shared/js/phone/npc-social.js?v=20261108i',
   './chat/footprint/footprint.html',
@@ -156,7 +156,7 @@ const APP_SHELL = [
   'shared/js/font-loader.js',
   'shared/js/native-feel.js',
   'shared/js/phone/phone_storage.js',
-  'shared/js/phone/phone_storage.js?v=20261121memory1',
+  'shared/js/phone/phone_storage.js?v=20261228int1',
   './shared/js/phone/phone_context.js?v=20261102npc1',
   'shared/js/phone/chat-message-policy.js?v=20261029v5',
   'shared/js/phone/chat-message-policy.js?v=20261122search1',
@@ -166,12 +166,12 @@ const APP_SHELL = [
   './shared/js/phone/chat-presence-policy.js?v=20261119scheduled1',
   './shared/js/phone/chat-heart-policy.js?v=20261213r21heart',
   './shared/js/phone/role-public-timeline.js?v=20261102v1',
-  './shared/js/phone/group-chat-policy.js?v=20261228batch1',
+  './shared/js/phone/group-chat-policy.js?v=20261228int1',
   './shared/js/phone/rp-default-protocol.js?v=20261120identity2',
   './shared/js/phone/chat-role-context.js?v=20261212social1',
   './shared/js/phone/context-assembler.js?v=20261213ca3',
   './shared/js/phone/app-adapters.js?v=20261213aa1',
-  './shared/js/phone/chat-service.js?v=20261213cs2',
+  './shared/js/phone/chat-service.js?v=20261228int1',
   './shared/js/phone/chat-scheduled-role-context.js?v=20261119scheduled1',
   './shared/js/group-governance.js?v=20261121group1',
   './shared/js/phone/group-game-session.js?v=20261116game11',
@@ -192,7 +192,7 @@ const APP_SHELL = [
   'shared/js/phone/memory-weight.js?v=20261212mw1',
   'shared/js/phone/memory_space_v2.js?v=20261121v2',
   './worldbook/memory/memory-v5-runtime.js?v=20261214v5',
-  './shared/js/chat-notifier.js?v=20261228perf2',
+  './shared/js/chat-notifier.js?v=20261228int1',
   'shared/js/phone/storage/repository.js',
   'shared/js/phone/storage/media-repository.js?v=20261107v2',
   './shared/js/phone/role-sticker-library.js?v=20261107v2',
