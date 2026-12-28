@@ -497,7 +497,14 @@
     dialog.addEventListener('click', onClick);
     root.addEventListener('group-settings:tiles', render);
     root.addEventListener('storage', function (event) {
-      if (event.key === 'phone_groups' || event.key === 'chat_pin_' + gid) render();
+      // Use the same physical-key decoder as chat. Scoped events are only
+      // wake-up signals; render() rereads the current account's stored group.
+      var policy = root.ChatMessagePolicy;
+      var scope = root.__MAO_ACCOUNT_SCOPE__;
+      var key = policy && typeof policy.decodeScopedStorageKey === 'function'
+        ? policy.decodeScopedStorageKey(event && event.key)
+        : ((!scope || (scope.ready && scope.role === 'super_admin')) ? event && event.key : '');
+      if (key === 'phone_groups' || key === 'chat_pin_' + gid) render();
     });
     render();
     // Open only the existing permission-checked notice viewer for a live member.
