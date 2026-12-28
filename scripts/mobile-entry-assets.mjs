@@ -6,6 +6,7 @@ import path from 'node:path';
 const entries = new Map([
   ['index.html', ['desktop-layout', 'var MAX_PAGES=4']],
   ['settings/settings.html', ['settings-deck', 'const iosDeck=']],
+  ['chat/v21/home.html', ['conversation-list', 'const state={page:"home"']],
   ['chat/v21/r21.html', ['conversation', 'function chatRowHTML(']],
 ]);
 

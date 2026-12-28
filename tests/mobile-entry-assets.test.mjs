@@ -8,6 +8,7 @@ test('preload and classic script share an immutable release URL, no duplicate in
   for(const [page,name,marker] of [
     ['index.html','desktop-layout','var MAX_PAGES=4'],
     ['settings/settings.html','settings-deck','const iosDeck='],
+    ['chat/v21/home.html','conversation-list','const state={page:"home"'],
     ['chat/v21/r21.html','conversation','function chatRowHTML('],
   ]){
     const html=read(page);
