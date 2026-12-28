@@ -10,7 +10,7 @@
     <meta name="application-name" content="MAO" />
     <meta name="apple-mobile-web-app-title" content="MAO" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="%BASE_URL%manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%assets/mao-launcher-cat-192.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%assets/mao-launcher-cat-192.png" />
@@ -31,6 +31,28 @@
       })();
     </script>
     <script>
+      // A first visit may not have an active worker yet. Replace only the failed
+      // desktop stylesheet, in place, once, without crossing a release boundary.
+      document.addEventListener('error', function (event) {
+        var link = event.target;
+        if (!link || link.tagName !== 'LINK' || link.rel !== 'stylesheet' ||
+            link.hasAttribute('data-mao-retried') || (navigator.serviceWorker && navigator.serviceWorker.controller)) return;
+        var url = new URL(link.href), release = document.querySelector('meta[name="mao-build-release"]');
+        if (!release || !release.content || url.origin !== location.origin ||
+            !/\/assets\/index-[^/]+\.css$/.test(url.pathname) || url.searchParams.get('mao_rev') !== release.content) return;
+        function retry() {
+          window.removeEventListener('online', retry);
+          if (!link.parentNode) return;
+          var replacement = link.cloneNode(false);
+          replacement.setAttribute('data-mao-retried', '');
+          replacement.onload = function () { window.dispatchEvent(new Event('mao:desktop-styled')); };
+          link.parentNode.replaceChild(replacement, link);
+        }
+        setTimeout(function () {
+          if (navigator.onLine === false) window.addEventListener('online', retry);
+          else retry();
+        }, 350);
+      }, true);
       // Scope viewport lock to the desktop document only.
       document.documentElement.setAttribute('data-mao-desktop-home', '');
       if (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
@@ -746,13 +768,27 @@
       if (!home || !home.clientWidth) return read();
       return Math.max(0, Math.min(home.querySelectorAll('.home-page').length - 1, Math.round(home.scrollLeft / home.clientWidth)));
     }
+    var releaseTimer;
+    function arrived() {
+      launchPending = false;
+      clearTimeout(releaseTimer);
+      var home = document.getElementById('homeScreen');
+      if (home) home.removeAttribute('data-mao-launching');
+    }
     function launching(tile) {
       var page = tile.closest('.home-page'), number = page && /^\d+$/.test(page.dataset.page) ? Number(page.dataset.page) : pageAtViewport();
       write(number);
       launchPending = true;
+      var home = document.getElementById('homeScreen');
+      if (home) {
+        home.setAttribute('data-mao-launching', '');
+        home.scrollTo({left:number * home.clientWidth, behavior:'instant'});
+      }
+      clearTimeout(releaseTimer);
+      releaseTimer = setTimeout(arrived, 1500);
     }
     return { read:read, write:write, launching:launching, pageAtViewport:pageAtViewport,
-      pending:function(){return launchPending;}, arrived:function(){launchPending=false;} };
+      pending:function(){return launchPending;}, arrived:arrived };
   })();
   // Register the same tile navigation early on Apple mobile only. Safari can
   // paint the desktop before its later scripts have finished downloading.
@@ -2130,7 +2166,7 @@
       var pendingGlassTouchTarget = null;
       // WebKit can deliver compatibility mouse movement during an active touch.
       // Keep the two input streams from cancelling or ending each other's drag.
-      var dragTouchActive = false;
+      var dragTouchActive = false, lastTouchRelease = 0;
       function clearPendingGlassTouch() {
         pendingGlassTouchTarget = null;
         if (!isDragging) document.removeEventListener('touchmove', handleActiveDragTouch);
@@ -2138,7 +2174,7 @@
       document.addEventListener('touchstart', function (e) {
         dragTouchActive = e.touches.length > 0;
         clearPendingGlassTouch();
-        if (e.touches.length !== 1) {
+        if (e.touches.length !== 1 || (typeof maoDesktopPageMemory !== 'undefined' && maoDesktopPageMemory.pending())) {
           if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
           if (isDragging) cancelDrag();
           return;
@@ -2167,11 +2203,11 @@
             startDrag(t, startX, startY);
           }, 40);
         } else {
-          // 常态下长按 280ms 触发编辑模式与拖拽
+          // 常态下长按 340ms 触发编辑模式与拖拽
           pressTimer = setTimeout(function () {
             pressTimer = null;
             startDrag(t, startX, startY);
-          }, 280);
+          }, 340);
         }
       }, { passive: true });
 
@@ -2217,6 +2253,7 @@
 
       document.addEventListener('touchend', function (e) {
         dragTouchActive = e.touches.length > 0;
+        if (e.type === 'touchend') lastTouchRelease = Date.now();
         clearPendingGlassTouch();
         if (pressTimer) {
           clearTimeout(pressTimer);
@@ -2262,7 +2299,7 @@
 
       // 2. Mouse Events
       document.addEventListener('mousedown', function (e) {
-        if (dragTouchActive || e.button !== 0) return;
+        if (dragTouchActive || e.button !== 0 || Date.now() - lastTouchRelease < 500) return;
         var t = e.target.closest('[data-drag]');
         if (!t) return;
         if (e.target.classList.contains('ds-del')) return;
@@ -2446,7 +2483,7 @@
         homeScreen.addEventListener('touchstart', function (event) {
           lastTouchSwipeAt = Date.now();
           swipeStart = null;
-          if (editing || isDragging || event.touches.length !== 1 ||
+          if (editing || isDragging || homeScreen.hasAttribute('data-mao-launching') || event.touches.length !== 1 ||
               event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
           var touch = event.touches[0];
           swipeStart = {x: touch.clientX, y: touch.clientY, left: homeScreen.scrollLeft,
@@ -2471,7 +2508,7 @@
           // Check after touch dispatch. A busy renderer may defer the next
           // animation frame until after a second complete swipe has begun.
           setTimeout(function () {
-            if (editing || isDragging || document.hidden || lastTouchSwipeAt !== start.time) return;
+            if (editing || isDragging || document.hidden || homeScreen.hasAttribute('data-mao-launching') || lastTouchSwipeAt !== start.time) return;
             var from = start.page;
             var width = homeScreen.clientWidth;
             if (start.pending && pendingFallback === start.pending) {
@@ -2633,6 +2670,7 @@
       // One synchronous restore after the valid layout is rendered. Pageshow
       // also handles BFCache; no background timers or per-frame storage writes.
       restoreDesktopPage();
+      window.addEventListener("mao:desktop-styled", restoreDesktopPage);
       window.addEventListener('pageshow', function (event) {
         if (event.persisted) restoreDesktopPage();
       });
@@ -3777,11 +3815,10 @@
       var appliedIcons = new WeakMap();
       var iconRefreshRevision = 0;
       var iconRefreshTimer = null;
-      var shapeSyncPending=false;
-      function noteShapeChanged(){
-        if(shapeSyncPending||document.documentElement.dataset.theme!=='liquid-glass')return;
-        shapeSyncPending=true;
-        requestAnimationFrame(function(){shapeSyncPending=false;if(!document.hidden)window.dispatchEvent(new CustomEvent('mao:desktop-icon-shape'));});
+      // Release the affected lens before painting the new bitmap. The first
+      // animation frame can arrive late, or never arrive on a hidden page.
+      function noteShapeChanged(icon) {
+        window.dispatchEvent(new CustomEvent('mao:desktop-icon-shape', {detail:{icon:icon}}));
       }
 
       function applyIcon(source, iconEl, revision) {
@@ -3790,9 +3827,11 @@
           var dataUrl=record.dataUrl||'',shape=record.shape||'',fingerprint=shape+'|'+dataUrl;
           if (appliedIcons.get(iconEl) === fingerprint) return;
           var previousShape=iconEl.dataset.maoIconShape||'';
+          var wasCustom=iconEl.hasAttribute('data-mao-custom-icon');
+          if(dataUrl)iconEl.dataset.maoCustomIcon='';else delete iconEl.dataset.maoCustomIcon;
           if(dataUrl&&shape)iconEl.dataset.maoIconShape=shape;
           else delete iconEl.dataset.maoIconShape;
-          if(previousShape!==shape)noteShapeChanged();
+          if(previousShape!==shape||wasCustom!==!!dataUrl)noteShapeChanged(iconEl);
           var svg = iconEl.querySelector('svg');
           if (!dataUrl) {
             // 预设切换或单个恢复为默认图标时，清除上一次自定义图标留下的内联样式。
@@ -4238,7 +4277,7 @@
 <script src="shared/js/dock-control.js?v=20261023v1"></script>
 <script src="shared/js/liquid-glass-controls.js?v=20261125motion2"></script>
 <script src="shared/js/role-life-sync.js"></script>
-<script src="shared/js/chat-notifier.js?v=20261119scheduled1"></script>
+<script async src="shared/js/chat-notifier.js?v=20261119scheduled1"></script>
 <script src="shared/js/call-mini-bar.js?v=20261218b"></script>
 </body>
 </html>

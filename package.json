@@ -57,6 +57,8 @@
     "perf:fixc:mobile": "THROTTLE=4 node perf/fixc-regression.mjs",
     "perf:fixab": "node perf/fixab-regression.mjs",
     "perf:fixab:mobile": "THROTTLE=4 node perf/fixab-regression.mjs",
+    "perf:site": "node perf/site-navigation.mjs && node perf/site-conversations.mjs",
+    "perf:endurance": "node perf/site-endurance.mjs",
     "perf:gate": "node perf/gate.mjs",
     "test:desktop:layout": "node --test tests/default-desktop-layout.test.mjs",
     "test:cloud:mobile:qa": "node --test tests/cloud-push-mobile-qa-integration.test.mjs",

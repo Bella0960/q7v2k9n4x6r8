@@ -15,7 +15,7 @@
   // Keep the signed document untouched. Load the existing clients alongside this bridge.
   if ((isR21 || isR34) && document.currentScript) {
     var base = document.currentScript.src;
-    var clients = isR21 ? ['phone/chat-regex-policy','chat-prefs','haptics','sound-system','wallpaper-store','chat-beauty','message-card-style','beauty-css-live','chat-v21-beauty'] :
+    var clients = isR21 ? ['wallpaper-store','phone/chat-regex-policy','chat-prefs','haptics','sound-system','chat-beauty','message-card-style','beauty-css-live','chat-v21-beauty'] :
       ['wallpaper-store','font-loader','appearance-runtime','beauty-css-live'];
     if (isR34) {
       var link = document.createElement('link');
@@ -28,6 +28,9 @@
         ':root.dark[data-mao-color-mode] {--paper:#181818;--ink:#eceeef;--body:#d3d9da;--muted:#a0a6a8;--line:#383838;--rule:#555}',
         ':root.dark[data-mao-color-mode] .phone {color:var(--ink)}',
         ':root.dark[data-mao-color-mode] .conversation .preview {color:var(--muted)}',
+        ':root.dark[data-mao-color-mode] .tabs button.active {color:var(--ink)}',
+        ':root.dark[data-mao-color-mode] .tabs button.active:after {background:var(--ink)}',
+        ':root.dark[data-mao-color-mode] .tabs button, :root.dark[data-mao-color-mode] .rootactions button {color:var(--muted)}',
         ':root #p-home .conversation .name {font-size:calc(15px * var(--global-font-scale,1))}',
         ':root #p-home .conversation .preview {font-size:calc(12px * var(--global-font-scale,1))}'
       ].join('\n');
@@ -36,7 +39,25 @@
     clients.forEach(function (name) {
       var script = document.createElement('script');
       script.src = new URL(name + '.js' + new URL(base).search,base).href;
+      // A successful exact static copy already exists on R21. Re-evaluating it
+      // replaces SoundSystem (and its live AudioContext); retain the retry
+      // when the static copy was missing, from another version, or failed.
+      if (isR21 && name === 'sound-system' &&
+          Array.prototype.some.call(document.scripts,function(el){return el.src===script.src;})) {
+        if (window.SoundSystem && typeof window.SoundSystem.play === 'function' &&
+            typeof window.SoundSystem.getCtx === 'function') return;
+        // WebKit can retain the failed classic-script entry for this document.
+        // Try once using a distinct request key with the SAME pinned release.
+        var retry = new URL(script.src);
+        retry.searchParams.set('mao_retry','1');
+        script.src = retry.href;
+      }
       script.async = false;
+      if (isR21 && name === 'wallpaper-store') {
+        window.__maoWallpaperReady = new Promise(function (resolve) {
+          script.onload = script.onerror = function () { resolve(); };
+        });
+      }
       if (name === 'haptics') script.setAttribute('data-maomao-haptics','');
       document.head.appendChild(script);
     });
@@ -79,6 +100,99 @@
           /fill=["']#(?:f5f5f6|e8e8ea)["']/i.test(decoded)) return true;
     }
     return false;
+  }
+
+  function parseArrayTail(raw, maxItems) {
+    if (typeof raw !== 'string' || maxItems <= 0) return null;
+    var i = raw.length - 1;
+    while (i >= 0 && (raw[i] === ' ' || raw[i] === '\n' || raw[i] === '\r' || raw[i] === '\t')) i -= 1;
+    if (i < 1 || raw[i] !== ']') return null;
+    var end = i;
+    i -= 1;
+    var depth = 0;
+    var inString = false;
+    var elements = 0;
+    var start = -1;
+    var complete = false;
+    function isEscaped(pos) {
+      var bs = 0;
+      for (var j = pos - 1; j >= 0 && raw[j] === '\\'; j -= 1) bs += 1;
+      return bs % 2 === 1;
+    }
+    for (; i >= 0; i -= 1) {
+      var c = raw[i];
+      if (inString) {
+        if (c === '"' && !isEscaped(i)) {
+          inString = false;
+          if (depth === 0) {
+            elements += 1;
+            if (elements >= maxItems) { start = i; break; }
+          }
+        }
+        continue;
+      }
+      if (c === '"') { inString = true; continue; }
+      if (c === '}' || c === ']') { depth += 1; continue; }
+      if (c === '{' || c === '[') {
+        if (depth === 0) {
+          if (c === '[') { start = i + 1; complete = true; break; }
+          return null;
+        }
+        depth -= 1;
+        if (depth === 0) {
+          elements += 1;
+          if (elements >= maxItems) { start = i; break; }
+        }
+        continue;
+      }
+      if (depth === 0 && c !== ',' && c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t') {
+        var k = i;
+        while (k >= 0 && ',[]{} \n\r\t'.indexOf(raw[k]) < 0) k -= 1;
+        elements += 1;
+        if (elements >= maxItems) { start = k + 1; break; }
+        i = k + 1;
+      }
+    }
+    if (start < 0) return null;
+    // Reject truncated/corrupt storage that merely ends at a nested close:
+    // the value must start with '[', and an incomplete tail must begin right
+    // after a top-level comma (or be the first element, i.e. actually
+    // complete). E.g. '[[1,2]' (missing outer ']') must fall back, not
+    // return the pseudo-tail [1,2].
+    var first = 0;
+    while (first < raw.length && (raw[first] === ' ' || raw[first] === '\n' || raw[first] === '\r' || raw[first] === '\t')) first += 1;
+    if (raw[first] !== '[') return null;
+    if (!complete) {
+      var prev = start - 1;
+      while (prev >= 0 && (raw[prev] === ' ' || raw[prev] === '\n' || raw[prev] === '\r' || raw[prev] === '\t')) prev -= 1;
+      if (prev === first) complete = true;
+      else if (raw[prev] !== ',') return null;
+    } else if (start - 1 !== first) {
+      // Scan stopped at a '[' that is not the array opener (corrupt prefix).
+      return null;
+    }
+    var slice = raw.slice(start, end).trim();
+    if (!slice) return { items: [], complete: true };
+    try {
+      var items = JSON.parse('[' + slice + ']');
+      if (!Array.isArray(items) || items.length > maxItems) return null;
+      if (!complete && items.length < maxItems) return null;
+      return { items: items, complete: complete };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Last maxItems entries of a stored JSON array, or null when the stored
+  // value is not a parseable array tail (caller decides the fallback).
+  function readArrayTail(key, maxItems) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (raw == null || raw === '') return { items: [], complete: true };
+      return parseArrayTail(raw, maxItems);
+    } catch (error) {
+      return null;
+    }
   }
 
   function text(value) {
@@ -131,8 +245,22 @@
 
   function lastHistoryMessage(id) {
     if (!id) return null;
-    var list = readJSON('chat_history_' + id, []);
+    // Preview only needs the newest displayable message; parse the tail and
+    // fall back to the full history only when the tail has none.
+    var tail = readArrayTail('chat_history_' + id, 20);
+    var list = tail ? tail.items : readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return null;
+    var found = scanLastMessage(list);
+    if (found) return found;
+    if (tail && !tail.complete) {
+      // Tail held only system/date/empty rows; the preview may be older.
+      var full = readJSON('chat_history_' + id, []);
+      if (Array.isArray(full)) return scanLastMessage(full);
+    }
+    return null;
+  }
+
+  function scanLastMessage(list) {
     for (var i = list.length - 1; i >= 0; i -= 1) {
       var message = list[i];
       if (!message || message.type === 'date' || message.type === 'system' || message.mode === 'date') continue;
@@ -142,7 +270,9 @@
       if (content) {
         return {
           text: content.replace(/\s+/g, ' ').trim(),
-          time: timeOf(message.timestamp || message.time || message.createdAt || message.date)
+          time: timeOf(message.timestamp || message.time || message.createdAt || message.date),
+          role: message.role || '',
+          rawTime: Number(message.timestamp || message.time || message.createdAt || message.date) || 0
         };
       }
     }
@@ -153,7 +283,10 @@
     var runtime = window.MaoV21Chat;
     var preview = runtime && typeof runtime.prepareR21HistoryBootstrap === 'function' ?
       runtime.prepareR21HistoryBootstrap(id, name, type) : null;
-    var list = Array.isArray(preview) ? preview : readJSON('chat_history_' + id, []);
+    // The runtime already owns a validated snapshot. Only the fallback
+    // path needs to parse storage, and only for the current 28-row window.
+    var tail = Array.isArray(preview) ? null : readArrayTail('chat_history_' + id, 28);
+    var list = Array.isArray(preview) ? preview : tail ? tail.items : readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return [];
     return list.slice(-28).map(function (message) {
       if (!message || typeof message !== 'object' || message.mode === 'date') return null;
@@ -217,7 +350,19 @@
         pinned = !!(legacyGroupPin && legacyGroupPin.pinned === true);
       }
       var explicitUnread = localStorage.getItem('r91_unread_' + id);
-      var unread = explicitUnread == null ? false : explicitUnread === '1';
+      // 未读语义：手动标记，或最后一条对方消息晚于已读指针（canonical
+      // chat_lastread_，群聊兼容旧 chat_group_read_；无指针=从未读过）。
+      // 免打扰（chat_mute_ / 群 preferences.muted）抑制未读指示。
+      var muted = localStorage.getItem('chat_mute_' + id) === 'true' ||
+        (type === 'group' && item.preferences && item.preferences.muted === true);
+      var readPointerRaw = localStorage.getItem('chat_lastread_' + id);
+      if (readPointerRaw == null && type === 'group') {
+        readPointerRaw = localStorage.getItem('chat_group_read_' + id);
+      }
+      var readPointer = Number(readPointerRaw) || 0;
+      var incomingUnread = !!(history && history.rawTime > readPointer &&
+        history.role !== 'user' && history.role !== 'sent');
+      var unread = !muted && (explicitUnread === '1' || incomingUnread);
       var avatar = avatarOf(item);
       var avatarKey = avatar ? 'v21-avatar:' + id : '';
       if (avatar) avatars.set(avatarKey, avatar);
@@ -417,13 +562,124 @@
     var chatPage = document.getElementById('p-chat');
     if (chatPage && window.MutationObserver) new MutationObserver(scheduleKeyboardSync).observe(chatPage,{attributes:true,attributeFilter:['class']});
     document.addEventListener('focusin', function () { window.setTimeout(scheduleKeyboardSync, 60); });
-    document.addEventListener('focusout', function () { window.setTimeout(scheduleKeyboardSync, 160); });
+    document.addEventListener('focusout', function (event) { if(event.target.id==='messageInput' && imeGuard)imeGuard.blur(); window.setTimeout(scheduleKeyboardSync, 160); });
+
+    if (!isR21) {
+      document.addEventListener('keydown',function(event){
+        if(event.isComposing || event.keyCode === 229) event.stopPropagation();
+      },true);
+      return;
+    }
+    var imeGuard = createImeGuard();
+    window.__MAO_V21_IME_GUARD__ = imeGuard;
+    document.addEventListener('compositionstart', function (event) {
+      if (event.target.id !== 'messageInput') return;
+      imeGuard.compositionStart();
+    }, true);
+    document.addEventListener('compositionend', function (event) {
+      if (event.target.id !== 'messageInput') return;
+      imeGuard.compositionEnd();
+    }, true);
 
     document.addEventListener('keydown', function (event) {
-      if (event.isComposing || event.keyCode === 229) {
+      if (event.target.closest?.('#p-chat .send-pair .send') && (event.key === 'Enter' || event.key === ' ')) explicitSubmitAt = Date.now();
+      if (event.target.id !== 'messageInput') return;
+      explicitSubmitAt = -Infinity;
+      if (event.key === 'Enter' && !event.shiftKey && imeGuard.justEnded()) {
+        // compositionend already fired; swallow this Enter so it cannot
+        // implicitly submit the composer form.
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (imeGuard.suppressEnter(event)) {
+        // While composition is active the Enter belongs to candidate
+        // confirmation: never preventDefault here.
         event.stopPropagation();
       }
     }, true);
+    // Explicit-activation tracking: Chrome sets SubmitEvent.submitter to
+    // the default button even for implicit (Enter) submission, so the
+    // legacy `!event.submitter` test cannot tell a composing Enter from
+    // a tap on SEND here. A real tap/keyboard activation of the button
+    // is preceded by pointerdown (or Enter/Space keydown on the button
+    // itself); implicit submission is not.
+    var explicitSubmitAt = -Infinity;
+    document.addEventListener('pointerdown', function (event) {
+      if (event.target && event.target.closest &&
+          event.target.closest('#p-chat .send-pair .send')) {
+        explicitSubmitAt = Date.now();
+      }
+    }, true);
+    document.addEventListener('submit', function (event) {
+      // Implicit submit (soft-keyboard / composing Enter) confirms a
+      // candidate; an explicit tap on the send button still sends.
+      if (!event.target.matches('#p-chat .composer-row')) return;
+      var explicit = Date.now() - explicitSubmitAt < 1000;
+      explicitSubmitAt = -Infinity;
+      if (imeGuard.suppressSubmit(event, explicit)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
+
+    // Stop control: while generating, the existing SEND button becomes
+    // STOP (same shape/styles, legacy send-pair parity). Driven by the
+    // runtime's generation events so GEN-triggered replies count too.
+    window.addEventListener('mao:v21-generation', function () {
+      syncStopControl();
+    });
+    window.addEventListener('mao:conversation-open', syncStopControl);
+    document.getElementById('messageInput')?.addEventListener('input',function(){
+      if(window.MaoV21Chat?.isGenerating?.())syncStopControl();
+    });
+    syncStopControl();
+  }
+
+  function createImeGuard(now) {
+    var composing = false;
+    var endedAt = -Infinity;
+    var clock = typeof now === 'function' ? now : function () { return Date.now(); };
+    function justEnded() { return !composing && clock() - endedAt < 50; }
+    return {
+      compositionStart: function () { composing = true; },
+      compositionEnd: function () { composing = false; endedAt = clock(); },
+      // A compositionstart without compositionend (programmatic blur)
+      // must not wedge Enter/implicit submit forever.
+      blur: function () { composing = false; endedAt = -Infinity; },
+      justEnded: justEnded,
+      confirming: function () { return composing || justEnded(); },
+      suppressEnter: function (e) {
+        return !!(e && (e.isComposing || e.keyCode === 229)) || composing || justEnded();
+      },
+      // `explicit` = the submit came from a real tap/activation of the
+      // submit button (tracked by the caller; see above). Without it,
+      // fall back to the legacy submitter test.
+      suppressSubmit: function (e, explicit) {
+        var implicit = explicit != null ? !explicit : !(e && e.submitter);
+        return implicit && (composing || justEnded());
+      }
+    };
+  }
+
+  function syncStopControl() {
+    var runtime = window.MaoV21Chat;
+    var generating = !!(runtime && typeof runtime.isGenerating === 'function' &&
+      runtime.isGenerating());
+    var btn = document.querySelector('#p-chat .send-pair .send');
+    if (!btn) return generating;
+    var draft=document.getElementById('messageInput')?.value.trim();
+    if(generating && draft && runtime.canQueueRoleText?.(runtime.current?.()?.id,draft))generating=false;
+    if (generating) {
+      btn.textContent = 'STOP';
+      btn.setAttribute('aria-label', '停止生成');
+      btn.title = '停止生成';
+    } else {
+      btn.textContent = 'SEND';
+      btn.setAttribute('aria-label', '发送文字');
+      btn.title = '';
+    }
+    return generating;
   }
 
   function installDesktopReturn() {
@@ -432,6 +688,10 @@
       location.href = '../../index.html';
     });
   }
+
+  // The list's return button can already be painted while deferred modules
+  // still hold DOMContentLoaded. This navigation needs no mounted controls.
+  if(isR34)installDesktopReturn();
 
   function gapOverlay(title, message, actionsHTML) {
     if (typeof window.showOverlay !== 'function') {
@@ -1024,12 +1284,21 @@
       }
     }, { passive: false });
 
-    var backgroundRead = 0;
+    var backgroundRead = 0, backgroundOwner, backgroundAccount;
     async function applySettingsBackground() {
+      var account = window.__MAO_ACCOUNT_SCOPE__?.accountId;
       var page = document.getElementById('p-chat');
       var active = runtime && runtime.current();
       var revision = ++backgroundRead;
-      if (!page || !active || page.style.backgroundImage) return;
+      if (!page || !active) return;
+      if (backgroundOwner != null && (backgroundOwner !== active.id || backgroundAccount !== account)) {
+        page.style.backgroundImage = '';
+        page.classList.remove('r3-wallpaper-active');
+        delete page.dataset.r4ChatBgApplied;
+      }
+      backgroundOwner = active.id;
+      backgroundAccount = account;
+      if (page.style.backgroundImage) return;
       try {
         var own = readJSON('beauty_chat_' + active.id, null);
         var common = readJSON('beauty_chat_global_v1', null);
@@ -1037,9 +1306,11 @@
         var beauty = own?.vars?.chatBg ? own.vars : !legacy && common?.vars?.chatBg ? common.vars : null;
         var image = beauty ? beauty.chatBg : legacy;
         if (image === 'idb-image:beauty_chat_bg_global' || image === 'idb-image:beauty_chat_bg_' + active.id || image === 'idb-image:beauty_chat_bg_role_' + active.id) {
+          await window.__maoWallpaperReady;
+          if (account !== window.__MAO_ACCOUNT_SCOPE__?.accountId || revision !== backgroundRead) return;
           image = await window.MAOMAOWallpaperStore.getByKey(image.slice(10));
         }
-        if (revision !== backgroundRead || runtime.current() !== active || page.style.backgroundImage) return;
+        if (account !== window.__MAO_ACCOUNT_SCOPE__?.accountId || revision !== backgroundRead || runtime.current() !== active || page.style.backgroundImage) return;
         if (!/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(image)) return;
         page.classList.add('r3-wallpaper-active');
         var dim = beauty ? Math.max(0, Math.min(.85, Number(beauty.chatBgDim) || 0)) : 0;
@@ -1059,7 +1330,6 @@
       }
       if(window.MaoBeautyCSS&&runtime)window.MaoBeautyCSS.install(runtime);
       if(window.MaoChatInterfaceSkin&&runtime)window.MaoChatInterfaceSkin.install(runtime);
-      applySettingsBackground();
     }
     if (document.readyState === 'complete') applySettingsClients();
     else window.addEventListener('load',applySettingsClients,{once:true});
@@ -1221,6 +1491,7 @@
         if (!text) return null;
         return {
           mid: textNode ? textNode.getAttribute('data-quote-mid') || null : null,
+          bubbleId: textNode ? textNode.getAttribute('data-quote-bubble-id') || null : null,
           authorName: textNode ? textNode.getAttribute('data-quote-author') || '' : '',
           fromRole: textNode ? textNode.getAttribute('data-quote-role') || '' : '',
           text: text
@@ -1274,6 +1545,7 @@
         WORLD_BOOK_POLICY: '世界书读取策略未就绪，已停止本轮请求。',
         CONTEXT_BUDGET: '上下文超过当前模型预算，请减少挂载内容或历史条数后重试。',
         EMPTY_REPLY: '模型没有返回有效文本，本轮回复未写入。',
+        IDENTITY_DRIFT: '角色回复偏离人设，已拦截且未保存。可以重试这条。',
         TRANSLATION_SAVE_FAILED: '译文未能保存，请重试。',
         HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。'
       };
@@ -1397,6 +1669,8 @@
       }
       var input = document.getElementById('messageInput');
       var text = input ? input.value.trim() : '';
+      if (runtime && runtime.isBusy?.() && runtime.stopGeneration &&
+          !runtime.canQueueRoleText?.(activeConversationId(),text) && runtime.stopGeneration()) return;
       if (!text) return;
       if (!runtime || typeof runtime.sendText !== 'function') {
         reportChatError('RUNTIME_UNAVAILABLE');
@@ -1554,10 +1828,21 @@
       if (Number(action) === 6 && message && message.mid && runtime) {
         return recallFormalViewMessage(message);
       }
+      if (action === 11 && message && message.mid && runtime) {
+        if (typeof window.confirmAction !== 'function') return;
+        window.confirmAction('重玩这条回复？', '将基于当前上下文重新生成，新回复成功后才替换旧回复。', function () {
+          if (window.__maoReplayLast) window.__maoReplayLast(message.mid);
+        });
+        return;
+      }
       if (action === 3 && message && message.mid && runtime) {
         if (typeof window.confirmAction !== 'function') return;
-        window.confirmAction('从当前列表隐藏这条消息？', '原始聊天记录仍会保留，不会物理删除。', async function () {
-          var result = await runtime.hideMessage(message.mid);
+        var legacySegment = Number(message.legacyBubbleCount) > 1;
+        window.confirmAction(legacySegment ? '从当前列表隐藏这个气泡？' : '从当前列表隐藏这条消息？',
+          legacySegment ? '只隐藏所选气泡，原始聊天记录仍会保留，不会物理删除。' : '原始聊天记录仍会保留，不会物理删除。', async function () {
+          var result = legacySegment && typeof runtime.hideBubble === 'function'
+            ? await runtime.hideBubble(message.mid, message.bubbleIndex, message.legacyBubbleCount, message.text)
+            : await runtime.hideMessage(message.mid);
           if (!result || result.ok === false) {
             reportChatError(result && result.code || 'MESSAGE_HIDE_FAILED');
             return;
@@ -1617,12 +1902,33 @@
       var indices = Array.prototype.slice.call(
         document.querySelectorAll('#chatStream [data-archive-message][data-selected="true"]')
       ).map(function (node) { return Number(node.dataset.archiveMessage); });
-      var mids = indices.map(activeViewMessage).filter(Boolean).map(function (m) { return m.mid; });
-      if (!mids.length) return;
+      var selected = indices.map(activeViewMessage).filter(function (m) { return m && m.mid; })
+        .map(function (m) { return { mid: m.mid, bubbleIndex: m.bubbleIndex,
+          legacyBubbleCount: m.legacyBubbleCount || 1, text: m.text }; });
+      if (!selected.length) return;
       if (typeof window.confirmAction !== 'function') return;
       window.confirmAction('隐藏所选消息？', '原始聊天记录仍会保留，不会批量物理删除。', async function () {
-        for (var i = 0; i < mids.length; i += 1) {
-          var result = await runtime.hideMessage(mids[i]);
+        var groups = Object.create(null);
+        selected.forEach(function (item) {
+          var key = String(item.mid);
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(item);
+        });
+        var operations = [];
+        Object.keys(groups).forEach(function (key) {
+          var items = groups[key];
+          var count = Number(items[0].legacyBubbleCount) || 1;
+          if (count > 1 && items.length < count && typeof runtime.hideBubble === 'function') {
+            items.sort(function (a, b) { return b.bubbleIndex - a.bubbleIndex; })
+              .forEach(function (item) { operations.push(item); });
+          } else operations.push({ mid: items[0].mid, whole: true });
+        });
+        for (var i = 0; i < operations.length; i += 1) {
+          var operation = operations[i];
+          var result = operation.whole
+            ? await runtime.hideMessage(operation.mid)
+            : await runtime.hideBubble(operation.mid, operation.bubbleIndex,
+                operation.legacyBubbleCount, operation.text);
           if (!result || result.ok === false) {
             reportChatError(result && result.code || 'MESSAGE_HIDE_FAILED');
             break;
@@ -1729,7 +2035,10 @@
             (message.translation !== previous || message.translationLanguage !== language || (hidden && !message.translationHidden)) &&
             runtime && runtime.saveTranslation) {
           try {
-            var saved = await runtime.saveTranslation(message.mid, message.translation, message.translationLanguage);
+            var saved = Number(message.legacyBubbleCount) > 1 && typeof runtime.saveBubbleTranslation === 'function'
+              ? await runtime.saveBubbleTranslation(message.mid, message.bubbleIndex,
+                  message.legacyBubbleCount, message.translation, message.translationLanguage, message.text)
+              : await runtime.saveTranslation(message.mid, message.translation, message.translationLanguage);
             if (!saved || !saved.ok) throw new Error('TRANSLATION_SAVE_FAILED');
           } catch (_) {
             runtime.refresh();
@@ -2953,7 +3262,7 @@
 
   function install() {
     installKeyboardAdapter();
-    installDesktopReturn();
+    if(!isR34)installDesktopReturn();
     if (isR34) installR34();
     if (isR21) installR21();
   }

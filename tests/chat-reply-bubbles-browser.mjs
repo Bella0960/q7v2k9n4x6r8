@@ -55,7 +55,7 @@ function startServer() {
         'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': 'no-store'
       });
-      if (/^\/chat\/chat\/chat-(detail|settings)\.html$/.test(urlPath)) {
+      if (/^\/chat\/chat\/chat-(detail|settings)\.html$/.test(urlPath) || urlPath === '/chat/v21/r21.html') {
         const accountTags = `<meta name="mao-account-id" content="${TEST_ACCOUNT.id}">` +
           `<meta name="mao-account-role" content="${TEST_ACCOUNT.role}">` +
           '<script src="/shared/js/mao-account-scope.js"></script>';
@@ -103,13 +103,14 @@ async function setSeed(page, entries) {
 
 function getBubbleRows(page) {
   return page.evaluate(() => {
-    return Array.from(document.querySelectorAll('#chat-messages .msg-row')).map((row) => {
-      const bubble = row.querySelector('.msg-bubble');
+    return Array.from(document.querySelectorAll('#chatStream .msg[data-archive-message]')).map((row) => {
+      const bubble = row.querySelector('.msg-body');
       return {
         bubbleId: row.dataset.bubbleId || '',
         mid: row.dataset.mid || '',
         bubbleIndex: row.dataset.bubbleIndex || '',
-        text: bubble ? bubble.textContent.trim() : ''
+        // innerText keeps <br> line breaks that textContent drops (single mode).
+        text: bubble ? bubble.innerText.trim() : ''
       };
     });
   });
@@ -117,27 +118,49 @@ function getBubbleRows(page) {
 
 async function waitForRows(page, expected) {
   await page.waitForFunction((count) => {
-    return document.querySelectorAll('#chat-messages .msg-row').length >= count;
+    return document.querySelectorAll('#chatStream .msg[data-archive-message]').length >= count;
   }, expected, { timeout: 8000, polling: 60 });
   // 等一次布局落定，避免刚 append 就取 rect。
   await page.waitForTimeout(120);
 }
 
 async function longPress(page, bubbleId) {
-  const row = page.locator(`#chat-messages .msg-row[data-bubble-id="${bubbleId}"]`).first();
+  const row = page.locator(`#chatStream .msg[data-bubble-id="${bubbleId}"]`).first();
   await row.scrollIntoViewIfNeeded();
   await page.waitForTimeout(260);
-  const box = await row.locator('.msg-bubble').boundingBox();
+  const box = await row.locator('.msg-body').boundingBox();
   assert.ok(box, '气泡应有可见尺寸：' + bubbleId);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.locator('#msgSheetOverlay.active').waitFor({ timeout: 4000 });
+  await page.locator('#overlay.active #r12Menu').waitFor({ timeout: 4000 });
   await page.mouse.up();
   await page.waitForTimeout(120);
 }
 
 async function clickMenuAction(page, act) {
-  await page.locator(`#msgSheetList .msg-sheet-item[data-act="${act}"]`).click();
+  const labels = { quote: '引用', edit: '编辑', delete: '删除', translate: '翻译', rewrite: '重玩' };
+  await page.locator('#r12Menu .add-option').filter({ hasText: labels[act] }).first().click();
+  if (act === 'delete' || act === 'rewrite') {
+    // R21 confirms destructive / replay actions before running them.
+    await page.locator('#confirmAction').click();
+  }
+}
+
+async function gotoChat(page, origin) {
+  await page.goto(origin + '/chat/v21/r21.html?id=bubA&type=role', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(
+    () => window.MaoV21Chat && window.MaoV21Chat.current && window.MaoV21Chat.current() &&
+      window.MaoV21Chat.current().id === 'bubA' && document.getElementById('messageInput'),
+    null, { timeout: 10000 });
+}
+
+async function closeErrorOverlay(page) {
+  const later = page.locator('#overlay.active button').filter({ hasText: '稍后' });
+  if (await later.count()) {
+    await later.first().click();
+    await page.locator('#overlay.active').waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(150);
+  }
 }
 
 async function readHistory(page, key) {
@@ -147,10 +170,11 @@ async function readHistory(page, key) {
 // 用 MutationObserver 记录行数变化序列：比轮询更可靠地捕获“逐条上屏”的中间态。
 async function startRowWatch(page) {
   await page.evaluate(() => {
-    const box = document.getElementById('chat-messages');
-    window.__bubbleRowCounts = [box.querySelectorAll('.msg-row').length];
+    const box = document.getElementById('chatStream');
+    const rowCount = () => box.querySelectorAll('.msg[data-archive-message]').length;
+    window.__bubbleRowCounts = [rowCount()];
     window.__bubbleRowObserver = new MutationObserver(() => {
-      const count = box.querySelectorAll('.msg-row').length;
+      const count = rowCount();
       const list = window.__bubbleRowCounts;
       if (list[list.length - 1] !== count) list.push(count);
     });
@@ -167,10 +191,10 @@ async function stopRowWatch(page) {
 
 // 发送一条用户消息，并在回复落库 / 逐条上屏期间记录 DOM 行数变化。
 async function sendAndObserve(page, historyKey, text, expectedBubbles) {
-  const before = await page.evaluate(() => document.querySelectorAll('#chat-messages .msg-row').length);
+  const before = await page.evaluate(() => document.querySelectorAll('#chatStream .msg[data-archive-message]').length);
   await startRowWatch(page);
-  await page.fill('#chat-input', text);
-  await page.press('#chat-input', 'Enter');
+  await page.fill('#messageInput', text);
+  await page.press('#messageInput', 'Enter');
 
   const deadline = Date.now() + 25000;
   let finalRows = -1;
@@ -179,7 +203,7 @@ async function sendAndObserve(page, historyKey, text, expectedBubbles) {
     const snap = await page.evaluate((key) => {
       const history = JSON.parse(localStorage.getItem(key) || '[]');
       return {
-        rows: document.querySelectorAll('#chat-messages .msg-row').length,
+        rows: document.querySelectorAll('#chatStream .msg[data-archive-message]').length,
         reply: history.filter((m) => m && m.role === 'assistant' && m.turnId).length
       };
     }, historyKey);
@@ -259,9 +283,14 @@ async function main() {
     }
     // AI 翻译走非流式调用（stream:false），回 JSON；其余对话走 SSE。
     let wantsStream = true;
+    let isTranslation = false;
     try {
       const payload = JSON.parse(req.postData() || '{}');
       wantsStream = payload.stream !== false;
+      // R21 manual translation streams like chat; recognise it by its
+      // translation-engine system prompt instead of stream:false.
+      isTranslation = Array.isArray(payload.messages) && payload.messages.some(
+        (m) => m && m.role === 'system' && String(m.content || '').includes('翻译引擎'));
     } catch (err) {}
     if (!wantsStream) {
       return route.fulfill({
@@ -287,21 +316,30 @@ async function main() {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-store'
       },
-      body: sseFor(mockReplyText)
+      body: sseFor(isTranslation ? mockTranslation : mockReplyText)
     });
   });
 
   try {
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA');
+    await gotoChat(page, origin);
     await setSeed(page, { chat_history_bubA: '[]' });
-    await page.reload();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.MaoV21Chat && window.MaoV21Chat.current() &&
+      window.MaoV21Chat.current().id === 'bubA', null, { timeout: 10000 });
     mockReplyText = '哈哈你好呀！虽然我是一个人工智能，没办法跟你一起开黑打游戏，但我可以给你推荐文字游戏。';
-    await page.evaluate(() => window.sendMsg({ text: '今晚一起玩吗？' }));
+    await page.fill('#messageInput', '今晚一起玩吗？');
+    await page.press('#messageInput', 'Enter');
+    await page.waitForFunction(() => {
+      const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
+      return history.some(m => m && m.role === 'user' && m.sendFailedReason);
+    }, null, { timeout: 15000 });
     assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key =>
       key.startsWith('chat_stream_checkpoint_bubA:'))), false);
-    await page.reload();
-    await page.waitForFunction(()=>typeof window.ensureChatHistoryReady==='function');
-    await page.evaluate(() => ensureChatHistoryReady());
+    await closeErrorOverlay(page);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.MaoV21Chat && window.MaoV21Chat.current() &&
+      window.MaoV21Chat.current().id === 'bubA', null, { timeout: 10000 });
+    await waitForRows(page, 1);
     assert.deepEqual((await readHistory(page, 'chat_history_bubA')).map(m => m.text), ['今晚一起玩吗？']);
     results.push('被拒收的人设偏移回复刷新后不从检查点恢复');
 
@@ -312,12 +350,18 @@ async function main() {
     ]) {
       const key = 'chat_history_bubA';
       const oldReply = { role: 'assistant', text: '上一轮回复', time: 1, mid: 'old_reply' };
-      await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+      await gotoChat(page, origin);
       await setSeed(page, { [key]: JSON.stringify([oldReply]) });
       await page.reload({ waitUntil: 'domcontentloaded' });
+      await waitForRows(page, 1);
       mockReplyText = reply;
       mockStatus = status;
-      await page.evaluate(() => window.sendMsg({ text: '只保存一条用户消息' }));
+      await page.fill('#messageInput', '只保存一条用户消息');
+      await page.press('#messageInput', 'Enter');
+      await page.waitForFunction(([k, r]) => {
+        const history = JSON.parse(localStorage.getItem(k) || '[]');
+        return history.some(m => m && m.role === 'user' && m.sendFailedReason === r);
+      }, [key, reason], { timeout: 15000 });
       const failed = await readHistory(page, key);
       const [userMessage] = failed.filter(message => message.role === 'user');
       assert.equal(userMessage.sendFailedReason, reason);
@@ -328,6 +372,7 @@ async function main() {
       const retry = page.locator('.msg-send-failed');
       const reasonLabel = reason === 'api-error' ? '请求失败' : '未收到有效回复';
       assert.equal(await retry.getAttribute('aria-label'), reasonLabel + '，消息已保存，点击重试');
+      await closeErrorOverlay(page);
       await retry.click();
       await page.waitForFunction(storageKey =>
         JSON.parse(localStorage.getItem(storageKey)).some(message => message.role === 'assistant' && /^重试成功[。！!]?$/.test(message.text)),
@@ -346,11 +391,16 @@ async function main() {
     ]);
     await setSeed(page, { [regenKey]: regenSeed });
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForRows(page, 2);
     mockReplyText = '[心声:没说出口的内容]';
     const regenResponse = page.waitForResponse(response => response.url() === MOCK_BASE + '/chat/completions');
-    await page.evaluate(() => window.regenerateReply('', 'kept_reply'));
+    await longPress(page, 'kept_reply');
+    await clickMenuAction(page, 'rewrite');
     await regenResponse;
-    await page.getByText('重新生成未成功，原回复已保留', { exact: true }).waitFor();
+    // R21 surfaces the failure in the error overlay; the exact-history
+    // assertion below is the preserved safety check.
+    await page.locator('#overlay.active').waitFor({ timeout: 10000 });
+    await closeErrorOverlay(page);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), regenKey), regenSeed);
     results.push('重生成只返回非正文标记时，旧回复与用户消息原样保留');
 
@@ -437,7 +487,7 @@ async function main() {
         api_settings: API_SETTINGS,
         chat_history_bubA: JSON.stringify([{ role: 'user', text: '开始', time: 1000, mid: 'm_u1' }])
       });
-      await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+      await gotoChat(page, origin);
       await waitForRows(page, 1);
       mockReplyText = item.reply;
 
@@ -464,7 +514,7 @@ async function main() {
       assert.deepEqual(turnRows.map((row) => row.text), item.expected);
 
       // 刷新恢复：身份与文本不变。
-      await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+      await gotoChat(page, origin);
       await waitForRows(page, 1 + 1 + item.expected.length);
       const rowsAfterReload = await getBubbleRows(page);
       const turnRowsAfter = rowsAfterReload.filter((row) => turn.some((m) => row.bubbleId === m.mid));
@@ -483,33 +533,31 @@ async function main() {
       api_settings: API_SETTINGS,
       chat_history_bubA: JSON.stringify([{role:'user',text:'开始',time:1000,mid:'m_star_user'}])
     });
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA',{waitUntil:'domcontentloaded'});
+    await gotoChat(page, origin);
     await waitForRows(page,1);
-    const status=page.locator('#chat-status-sub');
-    const gen=page.locator('#chat-gen-btn');
-    const titleBefore=await page.locator('#chat-title').textContent();
-    assert.equal(await status.getAttribute('data-presence'),'online');
+    const status=page.locator('.chat-head .status');
+    const gen=page.locator('.send-pair .gen');
+    const titleBefore=await page.locator('#chatName').textContent();
     assert.equal(await status.textContent(),'ARCHIVE / CHAT');
     mockReplyText='今天阳光很好！\n\n我刚刚买了一杯咖啡。\n\n等会儿准备去书店。';
     await gen.click();
-    const typing = await page.waitForFunction(()=>{
-      const status=document.getElementById('chat-status-sub');
-      const gen=document.getElementById('chat-gen-btn');
-      if(status.dataset.presence!=='typing'||gen.getAttribute('aria-busy')!=='true') return false;
-      return {text:status.textContent,title:document.getElementById('chat-title').textContent,
-        disabled:gen.disabled,placeholderCount:document.querySelectorAll('#chat-messages .loading-dots').length,
-        border:getComputedStyle(document.getElementById('plus-action-btn')).borderLeftWidth};
-    });
-    assert.deepEqual(await typing.jsonValue(),{text:'正在输入：'+titleBefore,title:titleBefore,disabled:true,placeholderCount:0,border:'0px'});
-    await page.waitForFunction(()=>document.querySelectorAll('#chat-messages .msg-row').length===2);
-    assert.equal(await status.getAttribute('data-presence'),'typing');
-    await page.waitForFunction(()=>document.getElementById('chat-status-sub').dataset.presence==='online' && !document.getElementById('chat-gen-btn').disabled,null,{timeout:25000});
+    const typing = await page.waitForFunction((title)=>{
+      const el=document.querySelector('.status-typing');
+      if(!el || !/正在输入/.test(el.textContent)) return false;
+      return {typing:true,title:document.getElementById('chatName').textContent,
+        placeholderCount:document.querySelectorAll('#chatStream .loading-dots').length};
+    }, titleBefore, {timeout:10000});
+    assert.deepEqual(await typing.jsonValue(),{typing:true,title:titleBefore,placeholderCount:0});
+    await page.waitForFunction(()=>document.querySelectorAll('#chatStream .msg[data-archive-message]').length===2,null,{timeout:15000});
+    assert.ok(await page.locator('.status-typing').count(), '逐条上屏期间应保持正在输入状态');
+    await page.waitForFunction(()=>document.querySelectorAll('#chatStream .msg[data-archive-message]').length===4 &&
+      !document.querySelector('.status-typing'),null,{timeout:25000});
     assert.equal(await gen.isEnabled(),true);
     assert.equal(await status.textContent(),'ARCHIVE / CHAT');
     const starHistory=await readHistory(page,'chat_history_bubA');
     assert.equal(starHistory.filter(m=>m.role==='user').length,1);
     assert.deepEqual(starHistory.filter(m=>m.role==='assistant').map(m=>m.text),['今天阳光很好！','我刚刚买了一杯咖啡。','等会儿准备去书店。']);
-    results.push('GEN 触发即时输入状态，角色名不变化，完整回复逐条显示，结束恢复绿点');
+    results.push('GEN 触发即时输入状态，角色名不变化，完整回复逐条显示，结束输入状态消失');
 
     // ================= 2b. 浏览器真实链路：用户发送持久化失败 =================
     // 故障注入仅针对当前角色聊天记录，不改其他本地设置，不调用正式 AI。
@@ -519,7 +567,7 @@ async function main() {
         api_settings: API_SETTINGS,
         chat_history_bubA: JSON.stringify([{ role: 'user', text: '旧消息必须保留', time: 1, mid: 'old_safe' }])
       });
-      await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+      await gotoChat(page, origin);
       await waitForRows(page, 1);
       const before = await page.evaluate(() => localStorage.getItem('chat_history_bubA'));
 
@@ -539,14 +587,14 @@ async function main() {
 
       const unsavedText = '模拟写入失败，不允许发送';
       try {
-        await page.locator('#chat-input').fill(unsavedText);
-        await page.locator('#chat-input').press('Enter');
+        await page.locator('#messageInput').fill(unsavedText);
+        await page.locator('#messageInput').press('Enter');
         await page.waitForTimeout(700);
         const observed = await page.evaluate(() => ({
           writeAttempts: window.__chatWriteAttemptCount,
           stored: localStorage.getItem('chat_history_bubA'),
-          input: document.getElementById('chat-input').value,
-          visible: Array.from(document.querySelectorAll('#chat-messages .msg-row'))
+          input: document.getElementById('messageInput').value,
+          visible: Array.from(document.querySelectorAll('#chatStream .msg[data-archive-message] .msg-body'))
             .map(row => row.innerText || '').join('\n')
         }));
         assert.ok(observed.writeAttempts > 0, failure + ': actual chat save path must be intercepted');
@@ -556,6 +604,7 @@ async function main() {
           failure + ': a failed send must not appear as successfully delivered');
         results.push(failure + '：真实浏览器发送被拒，旧记录不变，输入和引用安全保留');
       } finally {
+        await closeErrorOverlay(page);
         await page.evaluate(() => {
           if (window.__restoreChatWrite) window.__restoreChatWrite();
           delete window.__restoreChatWrite;
@@ -575,7 +624,7 @@ async function main() {
       api_settings: API_SETTINGS,
       chat_history_bubA: legacyHistory
     });
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+    await gotoChat(page, origin);
     await waitForRows(page, 4);
     mockReplyText = '收到。';
 
@@ -598,11 +647,11 @@ async function main() {
     // 3a. 引用第二个气泡：只带该气泡文本，不串到兄弟气泡。
     await longPress(page, 'm_legacy#1');
     await clickMenuAction(page, 'quote');
-    const quoteText = await page.textContent('#quoteBarText');
+    const quoteText = await page.textContent('#quoteDraft');
     assert.match(quoteText, /旧气泡二/);
     assert.doesNotMatch(quoteText, /旧气泡一|旧气泡三/);
-    await page.fill('#chat-input', '收到引用');
-    await page.press('#chat-input', 'Enter');
+    await page.fill('#messageInput', '收到引用');
+    await page.press('#messageInput', 'Enter');
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
@@ -620,21 +669,21 @@ async function main() {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
       () => {
-        const el = document.querySelector('.msg-quoted-text');
+        const el = document.querySelector('.quoted-message');
         return !!el && el.textContent.indexOf('旧气泡二') !== -1;
       },
       { timeout: 8000 }
     );
-    assert.doesNotMatch(await page.evaluate(() => document.querySelector('.msg-quoted-text').textContent), /旧气泡一|旧气泡三/);
+    assert.doesNotMatch(await page.evaluate(() => document.querySelector('.quoted-message').textContent), /旧气泡一|旧气泡三/);
     results.push('引用内容刷新后仍正确显示');
 
     // 3b. 编辑第三个气泡：兄弟气泡不变，老记录仍是同一条消息。
     await longPress(page, 'm_legacy#2');
     await clickMenuAction(page, 'edit');
-    await page.locator('#editOverlay').waitFor({ state: 'visible', timeout: 4000 });
-    assert.equal(await page.inputValue('#editInput'), '旧气泡三');
-    await page.fill('#editInput', '旧气泡三·已编辑');
-    await page.locator('#editConfirm').click();
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    assert.equal(await page.inputValue('#r12EditText'), '旧气泡三');
+    await page.fill('#r12EditText', '旧气泡三·已编辑');
+    await page.locator('#r12Commit').click();
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
@@ -664,22 +713,33 @@ async function main() {
     );
     results.push('编辑结果刷新后保持');
 
-    // 3c. 删除第二个气泡：兄弟气泡保留，刷新后仍保留。
+    // 3c. 删除第二个气泡：与整条删除同语义——段级隐藏、原文保留、
+    // 可恢复；兄弟气泡保留且索引不变，刷新后仍保持。
     await longPress(page, 'm_legacy#1');
     await clickMenuAction(page, 'delete');
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
         const msg = history.find((m) => m && m.mid === 'm_legacy');
-        return !!msg && msg.text === '旧气泡一\n\n旧气泡三·已编辑';
+        return !!msg && Array.isArray(msg.hiddenSegments) && msg.hiddenSegments.includes(1);
       },
       { timeout: 5000 }
     );
+    const deletedMsg = (await readHistory(page, 'chat_history_bubA')).find((m) => m && m.mid === 'm_legacy');
+    assert.equal(deletedMsg.text, '旧气泡一\n\n旧气泡二\n\n旧气泡三·已编辑',
+      '段删除不得物理改写存储文本，原文必须完整保留');
+    assert.deepEqual(deletedMsg.hiddenSegments, [1], '段删除只写 hiddenSegments 标记');
+    assert.equal(deletedMsg.hiddenInV21, undefined, '部分段隐藏不触发整条隐藏');
     const rowsAfterDelete = await getBubbleRows(page);
     assert.deepEqual(
       rowsAfterDelete.filter((row) => row.bubbleId.indexOf('m_legacy') === 0).map((row) => row.text),
       ['旧气泡一', '旧气泡三·已编辑'],
       '删除后兄弟气泡保留'
+    );
+    assert.deepEqual(
+      rowsAfterDelete.filter((row) => row.bubbleId.indexOf('m_legacy') === 0).map((row) => row.bubbleId),
+      ['m_legacy#0', 'm_legacy#2'],
+      '隐藏段不移位兄弟气泡身份'
     );
 
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -689,7 +749,35 @@ async function main() {
       ['旧气泡一', '旧气泡三·已编辑'],
       '删除结果刷新后保持，兄弟气泡未被误删'
     );
-    results.push('多气泡下删除单个气泡：兄弟气泡保留，刷新后仍保留');
+
+    // 可恢复：清除 hiddenSegments 标记后该段原文完整回来。
+    await page.evaluate(() => {
+      const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
+      const msg = history.find((m) => m && m.mid === 'm_legacy');
+      delete msg.hiddenSegments;
+      delete msg.hiddenSegmentsAt;
+      localStorage.setItem('chat_history_bubA', JSON.stringify(history));
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(400);
+    assert.deepEqual(
+      (await getBubbleRows(page)).filter((row) => row.bubbleId.indexOf('m_legacy') === 0).map((row) => row.text),
+      ['旧气泡一', '旧气泡二', '旧气泡三·已编辑'],
+      '清除隐藏标记后段原文可恢复'
+    );
+    // 恢复验证后再次隐藏第二段，回到后续翻译场景的预期状态。
+    await longPress(page, 'm_legacy#1');
+    await clickMenuAction(page, 'delete');
+    await page.waitForFunction(
+      () => {
+        const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
+        const msg = history.find((m) => m && m.mid === 'm_legacy');
+        return !!msg && Array.isArray(msg.hiddenSegments) && msg.hiddenSegments.includes(1) &&
+          msg.text === '旧气泡一\n\n旧气泡二\n\n旧气泡三·已编辑';
+      },
+      { timeout: 5000 }
+    );
+    results.push('多气泡下删除单个气泡：段级隐藏保留原文、可恢复，兄弟气泡与索引不变');
 
     // 3d. 翻译第一个气泡：译文只写回目标段，兄弟气泡不受影响。
     mockTranslation = '旧气泡一译文';
@@ -706,34 +794,50 @@ async function main() {
     const translatedHistory = await readHistory(page, 'chat_history_bubA');
     const translatedMsg = translatedHistory.filter((m) => m && m.mid === 'm_legacy');
     assert.equal(translatedMsg.length, 1, '翻译不应拆分老记录');
-    assert.equal(translatedMsg[0].text, '旧气泡一\n[中译:旧气泡一译文]\n\n旧气泡三·已编辑');
+    // 隐藏的第二段原文仍在存储文本中（段删除是隐藏不是物理删除）。
+    assert.equal(translatedMsg[0].text, '旧气泡一\n[中译:旧气泡一译文]\n\n旧气泡二\n\n旧气泡三·已编辑');
+    assert.deepEqual(translatedMsg[0].hiddenSegments, [1], '翻译不清除段隐藏标记');
     const legacyTextAfterTranslate = await page.evaluate(() => {
-      return Array.from(document.querySelectorAll('#chat-messages .msg-row'))
+      return Array.from(document.querySelectorAll('#chatStream .msg[data-archive-message]'))
         .filter((row) => (row.dataset.bubbleId || '').indexOf('m_legacy') === 0)
-        .map((row) => {
-          const clone = row.querySelector('.msg-bubble').cloneNode(true);
-          const strip = clone.querySelector('.msg-translation');
-          if (strip) strip.remove();
-          return clone.textContent.trim();
-        });
+        .map((row) => row.querySelector('.msg-body').textContent.trim());
     });
     assert.deepEqual(legacyTextAfterTranslate, ['旧气泡一', '旧气泡三·已编辑'], '翻译后正文与气泡数量不变');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForRows(page, 4);
     const legacyTranslationText = await page.evaluate(() => {
-      const row = document.querySelector('#chat-messages .msg-row[data-bubble-id="m_legacy#0"]');
-      const el = row && row.querySelector('.msg-translation');
+      const row = document.querySelector('#chatStream .msg[data-bubble-id="m_legacy#0"]');
+      const el = row && row.querySelector('.message-translation');
       return el ? el.textContent.trim() : '';
     });
     assert.equal(legacyTranslationText, '旧气泡一译文', '刷新后译文仍只挂在目标气泡下');
     results.push('多气泡下翻译单个气泡：老记录译文只写回目标段，兄弟气泡不变');
 
+    // 3d-2. 编辑已翻译的段：旧译文标记必须清除，不得与新原文并存。
+    await longPress(page, 'm_legacy#0');
+    await clickMenuAction(page, 'edit');
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    assert.equal(await page.inputValue('#r12EditText'), '旧气泡一');
+    await page.fill('#r12EditText', '旧气泡一·已编辑');
+    await page.locator('#r12Commit').click();
+    await page.waitForFunction(
+      () => {
+        const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
+        const msg = history.find((m) => m && m.mid === 'm_legacy');
+        return !!msg && msg.text.indexOf('旧气泡一·已编辑') !== -1;
+      },
+      { timeout: 5000 }
+    );
+    const editedTranslatedMsg = (await readHistory(page, 'chat_history_bubA')).find((m) => m && m.mid === 'm_legacy');
+    assert.equal(editedTranslatedMsg.text, '旧气泡一·已编辑\n\n旧气泡二\n\n旧气泡三·已编辑',
+      '段编辑清除该段旧译文标记，隐藏段原文仍保留');
+    assert.deepEqual(editedTranslatedMsg.hiddenSegments, [1], '段编辑不清除段隐藏标记');
+    results.push('多气泡下编辑已翻译段：旧译文清除，不与新原文并存');
+
     // 3e. 重生成：老记录没有 turnId，只替换被点击的那条消息，不误删其他消息。
     mockReplyText = '重写后一。\n\n重写后二。';
     await longPress(page, 'm_legacy#0');
     await clickMenuAction(page, 'rewrite');
-    await page.locator('#regenOverlay').waitFor({ state: 'visible', timeout: 4000 });
-    await page.locator('#regenConfirm').click();
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
@@ -765,20 +869,20 @@ async function main() {
         { role: 'assistant', name: '测试角色A', text: eightText, time: 4000, mid: 'm8' }
       ])
     });
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+    await gotoChat(page, origin);
     await waitForRows(page, 9);
     const eightIds = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('#chat-messages .msg-row[data-bubble-id^="m8#"]')).map((row) => row.dataset.bubbleId)
+      Array.from(document.querySelectorAll('#chatStream .msg[data-bubble-id^="m8#"]')).map((row) => row.dataset.bubbleId)
     );
     assert.deepEqual(eightIds, EIGHT.map((_, i) => 'm8#' + i), '8 段历史应渲染为 8 个独立气泡');
 
     // 3f-1 编辑第 7 条：其余 7 条保持原样，不合并、不截断。
     await longPress(page, 'm8#6');
     await clickMenuAction(page, 'edit');
-    await page.locator('#editOverlay').waitFor({ state: 'visible', timeout: 4000 });
-    assert.equal(await page.inputValue('#editInput'), '七');
-    await page.fill('#editInput', '七·改');
-    await page.locator('#editConfirm').click();
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    assert.equal(await page.inputValue('#r12EditText'), '七');
+    await page.fill('#r12EditText', '七·改');
+    await page.locator('#r12Commit').click();
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
@@ -815,34 +919,38 @@ async function main() {
     assert.match(translatedParts[7], /八\n\[中译:八译文\]/, '译文只写回第 8 条');
     results.push('历史 8 条：翻译第 8 条后仍保留 8 条，译文不扩散');
 
-    // 3f-3 删除第 6 条：剩 7 条，不合并、不截断。
+    // 3f-3 删除第 6 条：段级隐藏，存储原文仍 8 条、可恢复；可见剩 7 条，
+    // 不合并、不截断、兄弟索引不移位。
     await longPress(page, 'm8#5');
     await clickMenuAction(page, 'delete');
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
         const msg = history.find((m) => m && m.mid === 'm8');
-        return !!msg && msg.text.indexOf('六') === -1;
+        return !!msg && Array.isArray(msg.hiddenSegments) && msg.hiddenSegments.includes(5);
       },
       { timeout: 8000 }
     );
     const eightAfterDelete = (await readHistory(page, 'chat_history_bubA')).filter((m) => m && m.mid === 'm8');
     assert.equal(eightAfterDelete.length, 1, '删除单个气泡不应拆分老记录');
-    const deletedParts = eightAfterDelete[0].text.split('\n\n');
-    assert.equal(deletedParts.length, 7, '删除后剩 7 条，未合并');
-    assert.deepEqual(deletedParts.slice(0, 5), ['一', '二', '三', '四', '五']);
-    assert.equal(deletedParts[5], '七·改');
-    assert.match(deletedParts[6], /八\n\[中译:八译文\]/);
+    assert.deepEqual(eightAfterDelete[0].hiddenSegments, [5]);
+    const storedParts = eightAfterDelete[0].text.split('\n\n');
+    assert.equal(storedParts.length, 8, '段删除保留存储原文 8 条');
+    assert.deepEqual(storedParts.slice(0, 7), ['一', '二', '三', '四', '五', '六', '七·改'],
+      '被删段原文仍在存储中，可恢复');
+    assert.match(storedParts[7], /八\n\[中译:八译文\]/);
     const rowsAfterDelete8 = await getBubbleRows(page);
-    assert.equal(rowsAfterDelete8.filter((row) => row.bubbleId.indexOf('m8') === 0).length, 7);
-    results.push('历史 8 条：删除第 6 条后剩 7 条，其余气泡不合并不截断');
+    assert.deepEqual(
+      rowsAfterDelete8.filter((row) => row.bubbleId.indexOf('m8') === 0).map((row) => row.bubbleId),
+      ['m8#0', 'm8#1', 'm8#2', 'm8#3', 'm8#4', 'm8#6', 'm8#7'],
+      '可见剩 7 条且兄弟身份不移位'
+    );
+    results.push('历史 8 条：删除第 6 条为段级隐藏，原文保留可恢复，可见 7 条不合并不截断');
 
     // 3f-4 重生成：老角色 8 段回复仍落 8 条，更早的用户消息保留。
     mockReplyText = EIGHT.map((s) => s + '。').join('\n\n');
     await longPress(page, 'm8#0');
     await clickMenuAction(page, 'rewrite');
-    await page.locator('#regenOverlay').waitFor({ state: 'visible', timeout: 4000 });
-    await page.locator('#regenConfirm').click();
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
@@ -874,7 +982,7 @@ async function main() {
       api_settings: API_SETTINGS,
       chat_history_bubA: splitHistory
     });
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+    await gotoChat(page, origin);
     await waitForRows(page, 6);
     mockReplyText = '重写一。\n\n重写二。';
 
@@ -885,10 +993,10 @@ async function main() {
     // 4a. 编辑第二个气泡。
     await longPress(page, 'm_n2');
     await clickMenuAction(page, 'edit');
-    await page.locator('#editOverlay').waitFor({ state: 'visible', timeout: 4000 });
-    assert.equal(await page.inputValue('#editInput'), '新气泡二');
-    await page.fill('#editInput', '新气泡二·已编辑');
-    await page.locator('#editConfirm').click();
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    assert.equal(await page.inputValue('#r12EditText'), '新气泡二');
+    await page.fill('#r12EditText', '新气泡二·已编辑');
+    await page.locator('#r12Commit').click();
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
@@ -910,14 +1018,17 @@ async function main() {
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
-        return !history.some((m) => m && m.mid === 'm_n3');
+        const msg = history.find((m) => m && m.mid === 'm_n3');
+        return !!msg && msg.hiddenInV21 === true &&
+          !document.querySelector('#chatStream .msg[data-bubble-id="m_n3"]');
       },
       { timeout: 5000 }
     );
     const afterDeleteHistory = await readHistory(page, 'chat_history_bubA');
-    assert.equal(afterDeleteHistory.length, 5);
+    // R21 delete hides the message (raw record kept for recovery); the
+    // visible history must lose exactly that bubble.
     assert.deepEqual(
-      afterDeleteHistory.map((m) => m.text),
+      afterDeleteHistory.filter((m) => !m.hiddenInV21).map((m) => m.text),
       ['开始', '新气泡一', '新气泡二·已编辑', '再问', '第二轮回复']
     );
     results.push('新记录删除单个气泡只移除该气泡，其他气泡与其他轮次保留');
@@ -943,16 +1054,15 @@ async function main() {
       { timeout: 8000 }
     );
     const afterTranslateHistory = await readHistory(page, 'chat_history_bubA');
-    assert.equal(afterTranslateHistory.length, 5, '翻译不应新增或合并消息');
     assert.deepEqual(
-      afterTranslateHistory.map((m) => m.text),
+      afterTranslateHistory.filter((m) => !m.hiddenInV21).map((m) => m.text),
       ['开始', '新气泡一', '新气泡二·已编辑', '再问', '第二轮回复']
     );
     assert.equal(afterTranslateHistory.find((m) => m.mid === 'm_n2').translation, '新气泡二译文');
     assert.equal(afterTranslateHistory.find((m) => m.mid === 'm_n1').translation, undefined, '兄弟气泡不应被写入译文');
     const freshTranslationText = await page.evaluate(() => {
-      const row = document.querySelector('#chat-messages .msg-row[data-bubble-id="m_n2"]');
-      const el = row && row.querySelector('.msg-translation');
+      const row = document.querySelector('#chatStream .msg[data-bubble-id="m_n2"]');
+      const el = row && row.querySelector('.message-translation');
       return el ? el.textContent.trim() : '';
     });
     assert.equal(freshTranslationText, '新气泡二译文', '译文应挂在目标气泡下');
@@ -961,7 +1071,7 @@ async function main() {
     // 4e. 引用第二个气泡：引用栏只带该气泡文本，不串到兄弟气泡。
     await longPress(page, 'm_n2');
     await clickMenuAction(page, 'quote');
-    const freshQuoteText = await page.textContent('#quoteBarText');
+    const freshQuoteText = await page.textContent('#quoteDraft');
     assert.match(freshQuoteText, /新气泡二·已编辑/);
     assert.doesNotMatch(freshQuoteText, /新气泡一|新气泡三/);
     results.push('多气泡下引用：新记录只取目标气泡文本，兄弟气泡不串号');
@@ -969,9 +1079,7 @@ async function main() {
     // 4c. 重生成：走真实菜单 -> 改写 -> 确认重玩，整轮 turn-new 被替换，其他轮次不动。
     await longPress(page, 'm_n1');
     await clickMenuAction(page, 'rewrite');
-    await page.locator('#regenOverlay').waitFor({ state: 'visible', timeout: 4000 });
-    await page.fill('#regenInput', '换个说法');
-    await page.locator('#regenConfirm').click();
+    // R21 replay has no instruction input; whole-turn replacement is asserted below.
     await page.waitForFunction(
       () => {
         const history = JSON.parse(localStorage.getItem('chat_history_bubA') || '[]');
@@ -983,7 +1091,7 @@ async function main() {
     );
     // 落库先于逐条上屏完成，等新气泡真正上屏后再断言 DOM。
     await page.waitForFunction(
-      () => Array.from(document.querySelectorAll('#chat-messages .msg-row .msg-bubble')).some((el) => el.textContent.trim() === '重写二。'),
+      () => Array.from(document.querySelectorAll('#chatStream .msg .msg-body')).some((el) => el.textContent.trim() === '重写二。'),
       { timeout: 10000 }
     );
     const regenHistory = await readHistory(page, 'chat_history_bubA');
@@ -1052,12 +1160,12 @@ async function main() {
       assert.ok(settingsLayout.cardRight <= settingsLayout.vw + 1, width + 'px 设置卡片不应横向溢出');
       assert.ok(Math.max(...settingsLayout.options.map((r) => r.right)) <= settingsLayout.vw + 1, width + 'px 选项不应横向溢出');
 
-      await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+      await gotoChat(page, origin);
       await waitForRows(page, 4);
       const chatLayout = await page.evaluate(() => {
-        const box = document.getElementById('chat-messages');
+        const box = document.getElementById('chatStream');
         const vw = document.documentElement.clientWidth;
-        const bubbles = Array.from(box.querySelectorAll('.msg-row .msg-bubble'));
+        const bubbles = Array.from(box.querySelectorAll('.msg[data-archive-message] .msg-body'));
         const bad = bubbles.filter((el) => {
           const r = el.getBoundingClientRect();
           return r.width > 0 && (r.right > vw + 1 || r.left < -1);

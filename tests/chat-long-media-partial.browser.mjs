@@ -133,6 +133,12 @@ try{
     rt.mediaDataUrl=function(...args){if(rt.current()?.id==='A'){window.__lateMediaReads++;return gate.then(()=>original.apply(rt,args));}return original.apply(rt,args);};
     rt.open({id:'A',type:'role',name:'性能角色'});
     const s=window.__MAO_V21_R21_STATE__;s.contact='性能角色';s.contactType='role';rt.refresh();
+    // Visibility-based loading may not have started before the switch.
+    // Put a real image inside overscan so both engines exercise the race.
+    const pics=document.querySelectorAll('#chatStream .paperpic');
+    if(!pics.length)throw Error('missing source image');
+    pics[pics.length-1].scrollIntoView({block:'center',behavior:'instant'});
+    rt.hydrateLoadedChatMedia();
     rt.open({id:'B',type:'role',name:'转发测试角色'});s.contact='转发测试角色';s.contactType='role';rt.refresh();
   });
   assert.ok(await page.evaluate(()=>window.__lateMediaReads>0));

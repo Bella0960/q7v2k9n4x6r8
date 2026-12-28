@@ -319,7 +319,7 @@ function createLocalStorage(initial) {
 const EXTRACT_VARS = [
     'BACKUP_APP', 'BACKUP_SCHEMA', 'FONT_BLOB_MAX_BYTES', 'FONT_STORE_MAX_BYTES',
     'EXPORT_WARN_CHARS', 'EXCLUDE_KEYS', 'SECRET_KEYS', 'PRESERVE_ON_MISSING_KEYS',
-    'CORE_HINTS', 'IDB_TARGETS', 'RP_DB_NAME', 'RP_DB_VERSION', 'RP_STORE_NAME', 'RP_ROLE_PRE'
+    'CORE_HINTS', 'IDB_TARGETS', 'NOT_BACKED_UP_DBS', 'RP_DB_NAME', 'RP_DB_VERSION', 'RP_STORE_NAME', 'RP_ROLE_PRE'
 ];
 
 const EXTRACT_FUNCTIONS = [
@@ -334,8 +334,11 @@ const EXTRACT_FUNCTIONS = [
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
     'rpOpen', 'rpWriteSnapshot', 'rpReadSnapshot', 'rpDeleteRole',
     'prepareIndexedDBRestorePoint', 'restoreIndexedDBWithRollback',
+    'isRescueOnlyBackup', 'coverageFromScan', 'unknownCoverage', 'finalBackupComplete', 'hasExportableContent',
     'validateBackup', 'toast', 'musicBackupPendingClear','musicBackupBlockedMessage','musicBackupContainsInternal','musicBackupExclusive','doExport','doExportLocked',
     'musicBackupBlobEncoded', 'backupMissingMusicImages', 'backupMissingMusicBytes',
+    'canonicalJson', 'sha256Hex', 'manifestChecksumCore', 'checksumSections',
+    'buildChecksums', 'checksumsWellFormed', 'verifyBackupChecksums',
     'handleImportFile'
 ];
 
@@ -363,13 +366,16 @@ function buildSandbox(opts) {
         setTimeout(fn, delay, ...args) { const timer = setTimeout(fn, delay, ...args); timer.unref(); return timer; },
         clearTimeout,
         Uint8Array: globalThis.Uint8Array,
-        ArrayBuffer: globalThis.ArrayBuffer, crypto: webcrypto,
+        ArrayBuffer: globalThis.ArrayBuffer, crypto: webcrypto, TextEncoder,
         atob: s => Buffer.from(s, 'base64').toString('binary'),
         indexedDB: env.indexedDB,
         localStorage,
         document: doc,
         window: {
             indexedDB: env.indexedDB,
+            MAOMAOStorageDiagnostic: { scanCurrentPage: async () => ({
+                blindSingle: 0, blindIndexedDB: 0, idbEnumeration: 'scanned', conflicts: []
+            }) },
             __MAO_ACCOUNT_SCOPE__: opts.accountId
                 ? { accountId: opts.accountId, ready: true }
                 : undefined

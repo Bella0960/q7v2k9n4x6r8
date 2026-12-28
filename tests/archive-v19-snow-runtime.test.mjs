@@ -11,7 +11,11 @@ function fixture({meltSettled=false,withTarget=false}={}){
  const canvas={dataset:{},style:{},width:300,height:150,setAttribute(){},getContext(){return {
   setTransform(){},clearRect(){drawing=[];},beginPath(){},
   arc(_x,_y,_r,arcStart){arcs=arcStart===Math.PI;},
-  fill(){drawing.push({settled:arcs,alpha:Number(this.fillStyle.split(',').at(-1).slice(0,-1))});}
+  fill(){
+   assert.equal(this.fillStyle,'#fff');
+   assert.ok(this.globalAlpha>=0&&this.globalAlpha<=1);
+   drawing.push({settled:arcs,alpha:this.globalAlpha});
+  }
  };}};
  const area={dataset:{},isConnected:true,addEventListener(){},querySelectorAll:()=>withTarget?[target]:[],
  getBoundingClientRect:()=>({left:0,top:0,right:390,bottom:600})};
