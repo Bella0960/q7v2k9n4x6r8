@@ -892,7 +892,11 @@
       return null;
     }
     function saveMomentsSafe(list) {
-      if (_storage) { _storage.saveMoments(list); return true; }
+      if (_storage) {
+        if (_storage.saveMoments(list)) return true;
+        alert('保存失败：本地存储空间不足或数据异常，请清理后重试');
+        return false;
+      }
       try {
         localStorage.setItem(MOMENTS_KEY, JSON.stringify(list));
         return true;

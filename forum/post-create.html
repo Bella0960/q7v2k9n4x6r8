@@ -591,10 +591,24 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             var list = _storage ? _storage.getMoments() : (function(){ try { return JSON.parse(localStorage.getItem('moments') || '[]'); } catch (e) { return []; } })();
             list.unshift(post);
             try {
-                if (_storage) { _storage.saveMoments(list); }
+                if (_storage) {
+                    if (!_storage.saveMoments(list)) throw new Error('moments save failed');
+                }
                 else { localStorage.setItem('moments', JSON.stringify(list)); }
             } catch (err) {
-                alert('存储空间不足，请压缩图片');
+                // saveMoments also refuses when existing moments data is
+                // corrupt/unreadable (preserved, not overwritten) — do not
+                // misdirect the user to compress images in that case.
+                var momentsRaw = null;
+                try { momentsRaw = localStorage.getItem('moments'); } catch (e) {}
+                var momentsCorrupt = false;
+                if (momentsRaw != null) {
+                    try { momentsCorrupt = !Array.isArray(JSON.parse(momentsRaw)); }
+                    catch (e) { momentsCorrupt = true; }
+                }
+                alert(momentsCorrupt
+                  ? '发表失败：已有动态数据异常，已保留原数据未覆盖，请先备份后处理'
+                  : '发表失败：存储空间不足，请压缩图片或清理空间后重试');
                 return;
             }
 
@@ -677,7 +691,12 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                     };
                     target.commentList.push(entry);
                     target.comments.push(entry);
-                    try { if (_storage) { _storage.saveMoments(list); } else { localStorage.setItem('moments', JSON.stringify(list)); } } catch (e) {}
+                    var commentSaved = false;
+                    try {
+                        commentSaved = _storage ? _storage.saveMoments(list)
+                          : (localStorage.setItem('moments', JSON.stringify(list)), true);
+                    } catch (e) { commentSaved = false; }
+                    if (!commentSaved) { showToast('AI 评论未能保存：本地存储写入失败'); return; }
 
                     pushNotification({
                         type: 'mention_reply',

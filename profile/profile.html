@@ -589,11 +589,15 @@ body.r91-v11-profile .profile-content{position:relative!important;inset:auto!imp
                 }
                 profile.cover = dataUrl;
                 try {
-                    if (_storage) { _storage.saveMyProfile(profile); }
-                    else { localStorage.setItem('myProfile', JSON.stringify(profile)); }
+                    var coverSaved = _storage ? _storage.saveMyProfile(profile)
+                        : (localStorage.setItem('myProfile', JSON.stringify(profile)), true);
+                    if (!coverSaved) {
+                        alert('封面保存失败：存储空间不足或原资料异常，未保存');
+                        return;
+                    }
                     renderProfile();
                 } catch (err) {
-                    alert('存储空间不足，请压缩图片');
+                    alert('封面保存失败：存储空间不足或原资料异常，未保存');
                 }
             });
             e.target.value = '';

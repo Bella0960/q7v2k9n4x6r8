@@ -729,8 +729,19 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
         }
 
         function saveMoments(list) {
-            if (_storage) { _storage.saveMoments(list); return; }
-            localStorage.setItem(MOMENTS_KEY, JSON.stringify(list));
+            var ok;
+            if (_storage) ok = _storage.saveMoments(list);
+            else {
+                try {
+                    var serialized = JSON.stringify(list);
+                    localStorage.setItem(MOMENTS_KEY, serialized);
+                    ok = localStorage.getItem(MOMENTS_KEY) === serialized;
+                } catch (e) { ok = false; }
+            }
+            if (!ok && typeof showToast === 'function') {
+                showToast('保存失败：本地存储空间不足或数据异常');
+            }
+            return ok;
         }
 
         function escapeHtml(str) {
