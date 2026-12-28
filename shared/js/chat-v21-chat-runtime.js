@@ -1219,11 +1219,16 @@
     }
     if(!remainingVisibleMedia.size)return;
     var part=range&&stream?visibleMediaViews(stream,views,range):(range?views.slice(range.start,range.end):views);
-    if(range && stream && part.length){
+    if(range && stream){
       // A forwarded image may also occur just outside overscan. Reuse the
       // same scoped conversion for its loaded rows, without asking IndexedDB
       // for any additional asset. Keep unrelated offscreen media lazy.
       var ids=new Set();
+      // On prepend, the original may already have left the viewport.
+      if(includeStickers && chatMediaPool && mediaPoolActive(chatMediaPool)){
+        chatMediaPool.cache.forEach(function(_,id){ids.add(id);});
+        chatMediaPool.waiting.forEach(function(_,id){ids.add(id);});
+      }
       part.forEach(function(view){
         if(view.type==='image' && view.photoAssetId && !view.photo)ids.add(view.photoAssetId);
       });

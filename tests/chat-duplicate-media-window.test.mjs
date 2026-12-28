@@ -14,7 +14,7 @@ test('only the visible image and loaded duplicates join a single scoped media ba
     }))};
   const global={document:{getElementById:()=>stream},chatLoadedRange:()=>({list:views,start:1,end:4}),
     __MAO_V21_R21_STATE__:{page:'chat',messages:{owner:views}}};
-  const probe={global,current:{name:'owner'},resolveStickers(){},resolveChatMedia(list,part){
+  const probe={global,chatMediaPool:null,current:{name:'owner'},resolveStickers(){},resolveChatMedia(list,part){
     assert.equal(list,views);
     batch=Array.from(part,v=>views.indexOf(v));
   }};
@@ -24,6 +24,13 @@ test('only the visible image and loaded duplicates join a single scoped media ba
   const windowEnd=js.indexOf('  NS.hydrateLoadedChatMedia=',windowStart);
   vm.runInNewContext(js.slice(start,end)+js.slice(windowStart,windowEnd)+'\nhydrateChatMediaWindow(true);',probe);
   assert.deepEqual(batch,[3,2]);
+  probe.chatMediaPool={cache:new Map([['other','data:fixture']]),waiting:new Map()};
+  probe.mediaPoolActive=()=>false;
+  vm.runInNewContext('hydrateChatMediaWindow(true);',probe);
+  assert.deepEqual(batch,[3,2]);
+  probe.mediaPoolActive=()=>true;
+  vm.runInNewContext('hydrateChatMediaWindow(true);',probe);
+  assert.deepEqual(batch,[3,1,2]);
   global.document.hidden=true;
   batch=null;
   vm.runInNewContext('hydrateChatMediaWindow(true);',probe);
