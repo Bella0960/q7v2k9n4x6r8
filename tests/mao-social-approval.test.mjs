@@ -501,7 +501,7 @@ test('current fixed QA release retains full regression including social acceptan
   assert.equal(pkg.scripts.build, 'vite build');
   assert.match(release, /\['npm', \['run', 'test:account:ui-candidate'\]\]/);
   assert.match(release, /\['npm', \['run', 'build'\]\]/);
-  assert.match(release, /\['node', \['--test', '--test-concurrency=2'\]\]/);
+  assert.match(release, /\['node', \['--test', '--test-concurrency=3'\]\]/);
   for (const file of ['mao-social-approval.test.mjs','mao-social-e2ee.test.mjs','social-authority-proxy.test.mjs']) {
     assert.ok(fs.existsSync(path.join(root,'tests',file)), file+' must be discovered by the full Node gate');
   }

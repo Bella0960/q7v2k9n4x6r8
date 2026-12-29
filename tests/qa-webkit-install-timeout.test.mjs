@@ -15,7 +15,7 @@ test('only provisioning gate is changed; mandatory actual WebKit tests and full 
  assert.match(gates[37],/qa-install-webkit\.mjs/);
  assert.match(gates[38],/admin-cloud-ios-webkit\.mjs/);
  assert.match(gates[39],/ADMIN_BROWSER='webkit'/);
- assert.match(gates[48],/--test-concurrency=2/);
+ assert.match(gates[48],/--test-concurrency=3/);
  assert.match(helper,/\[cli,'install','--with-deps','webkit'\]/);
  assert.match(helper,/if\(!success\)throw new Error/);
 });

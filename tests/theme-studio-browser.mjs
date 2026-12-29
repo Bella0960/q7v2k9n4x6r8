@@ -1,40 +1,35 @@
 // THEME-STUDIO-001 real Chromium mobile smoke. Synthetic local HTTP origin; no private data/API.
-import { chromium } from 'playwright';
-import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
-import { resolve, sep, extname } from 'node:path';
+import { chromium, webkit } from 'playwright';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-
-const root = resolve(process.cwd(), 'dist');
-const mime = { '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
-  '.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8',
-  '.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp' };
-const server = createServer(async (req,res)=>{
-  try {
-    const url = new URL(req.url,'http://localhost');
-    const safe = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-    const file = resolve(root, safe || 'index.html');
-    if (!file.startsWith(root+sep)) { res.writeHead(403); res.end(); return; }
-    if (!(await stat(file)).isFile()) { res.writeHead(404); res.end(); return; }
-    res.setHeader('Content-Type',mime[extname(file)] || 'application/octet-stream');
-    res.end(await readFile(file));
-  } catch {res.writeHead(404);res.end();}
-});
-server.listen(0,'127.0.0.1');await once(server,'listening');
-const url='http://127.0.0.1:'+server.address().port+'/theme-studio/theme-studio.html';
+import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
+const server=await startPwaBuiltServer();
+const origin=server.origin;
+const url=origin+'/theme-studio/workbench.html?area=chat';
+const account='MAO-TESTSTUDIO001';
 let browser;
 try{
-  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
+  const engine=process.env.STUDIO_PROBE_ENGINE||'chromium';
+  assert.ok(['chromium','webkit'].includes(engine));browser=await ({chromium,webkit})[engine].launch({headless:true});
   for(const width of [375,390,430]){
-    const page=await browser.newPage({viewport:{width,height:812},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+    const page=await browser.newPage({viewport:{width,height:812},isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
+    page.setDefaultTimeout(9000);
+    await page.route('**/*',async route=>{
+      const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();
+      if(u.pathname==='/api/accounts/me')return route.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});
+      if(u.pathname.startsWith('/api/'))return route.fulfill({status:404,json:{ok:false}});
+      if(route.request().resourceType()!=='document')return route.continue();
+      const response=await route.fetch();
+      return route.fulfill({response,body:(await response.text()).replace(/<head\b[^>]*>/i,head=>head+'<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>')});
+    });
     await page.goto(url,{waitUntil:'domcontentloaded'});
-    await page.waitForSelector('#editorFields input');
-    await page.evaluate(()=>localStorage.clear());
+    await page.locator('[data-workbench-panel="chat-list"]:visible').first().click();
+    await page.waitForURL(u=>u.pathname.endsWith('/theme-studio/theme-studio.html')&&u.searchParams.get('workbench')==='1');
+    await page.locator('#editorFields input').first().waitFor({state:'attached'});
+    assert.equal(await page.evaluate(()=>window.__MAO_ACCOUNT_SCOPE__?.ready),true);
     await page.reload({waitUntil:'domcontentloaded'});
-    await page.waitForSelector('#editorFields input');
+    await page.locator('#editorFields input').first().waitFor({state:'attached'});
     const dims=await page.evaluate(()=>{
       const app=document.querySelector('.studio'),stage=document.querySelector('.preview-surface');
       return {body:document.documentElement.scrollWidth,app:app.getBoundingClientRect().width,preview:stage.getBoundingClientRect().height};
@@ -44,10 +39,12 @@ try{
     assert.equal(await page.locator('#mockList').isVisible(),true);
     await page.locator('[data-tab="detail"]').click();
     assert.equal(await page.locator('#mockDetail').isVisible(),true);
-    await page.locator('#edit-headerBg').fill('#ffffff');
+    const hdr=page.locator('#edit-headerBg'),section=hdr.locator('xpath=ancestor::details[1]');
+    if(!await hdr.isVisible())await section.locator('summary').first().click();
+    await hdr.fill('#ffffff');
     await page.locator('#applyButton').click();
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('maomao_theme_studio_v1')));
-    assert.equal(saved.enabled.detail,true);
+    assert.equal(saved.enabled.detail,true);assert.equal(saved.detail.headerBg.toUpperCase(),'#FFFFFF');
     await page.locator('#disableButton').click();
     const disabled=await page.evaluate(()=>JSON.parse(localStorage.getItem('maomao_theme_studio_v1')));
     assert.equal(disabled.enabled.detail,false);
@@ -70,6 +67,7 @@ try{
       return canvas.toDataURL('image/png');
     });
     const buffer=Buffer.from(imageData.slice(imageData.indexOf(',')+1),'base64');
+    if(!await page.locator('#imageSlots button').first().isVisible()) await page.locator('[data-section-target="@images"],[data-direct-edit="@images"]').first().click();
     await page.locator('#imageSlots .image-slot').first().locator('button').first().click();
     await page.locator('#imageFile').setInputFiles({name:'synthetic-qa.png',mimeType:'image/png',buffer});
     await page.waitForFunction(()=>
@@ -82,37 +80,18 @@ try{
     assert.equal(savedImage.enabled.list,true);
     assert.match(savedImage.list.coverImage,/^as_[A-Z2-7]{32}$/);
     assert.ok(!JSON.stringify(savedImage).includes('data:image'));
-    // Exercise native opt-in selectors against a harmless same-origin DOM fixture.
-    await page.addStyleTag({url:'/shared/css/theme-studio-runtime.css'});
-    await page.evaluate(()=>{
-      history.replaceState(null,'','/chat/chat/chat.html');
-      const shell=document.createElement('div');shell.className='phone-mockup';
-      shell.innerHTML='<div class="cover-gradient-banner" id="coverBox"></div>'+
-        '<div class="white-profile-stage"><div class="floating-music-card">'+
-        '<span class="m-title">music</span></div><div id="chatListContainer">'+
-        '<div class="chat-slim-card"><span class="chat-avatar"></span>'+
-        '<div class="chat-meta"><span class="chat-name">A</span><span class="chat-last-msg">B</span></div>'+
-        '</div></div></div>';
-      document.body.appendChild(shell);
-      window.MAOMAOThemeStudio.apply();
-    });
-    await page.waitForFunction(()=>
-      document.querySelector('.phone-mockup')?.getAttribute('data-ts-list-cover')==='1',
-      {timeout:15000});
-    const applied=await page.evaluate(()=>{
-      const shell=document.querySelector('.phone-mockup');
-      return {enabled:shell.getAttribute('data-ts-list'),
-        cover:getComputedStyle(shell.querySelector('#coverBox')).backgroundImage,
-        avatar:shell.style.getPropertyValue('--ts-list-avatar-size')};
-    });
-    assert.equal(applied.enabled,'1');
-    assert.match(applied.cover,/blob:/);
-    assert.equal(applied.avatar,'32px');
+    // The archived .phone-mockup path intentionally opts out now. Verify the
+    // actual account-scoped R34 home adapter rather than constructing fake DOM.
+    await page.goto(origin+'/chat/v21/home.html',{waitUntil:'domcontentloaded'});
+    await page.locator('#p-home.active #homeCover').waitFor();
+    await page.waitForFunction(()=>document.documentElement.getAttribute('data-mao-live-studio-list')==='1'&&document.documentElement.getAttribute('data-ts-list-cover')==='1'&&getComputedStyle(document.querySelector('#p-home #homeCover')).backgroundImage.includes('blob:'));
+    const applied=await page.evaluate(()=>({avatar:document.documentElement.style.getPropertyValue('--mao-studio-list-avatar-size'),expected:window.MAOMAOThemeStudio.read().list.avatarSize+'px'}));
+    assert.equal(applied.avatar,'32px');assert.equal(applied.avatar,applied.expected);
     assert.equal(errors.length,0,'page JS errors at '+width+': '+errors.join('; '));
     await page.close();
     console.log('THEME_STUDIO_MOBILE_PASS '+width);
   }
 }finally{
   if(browser)await browser.close();
-  server.close();await once(server,'close');
+  await server.close();
 }

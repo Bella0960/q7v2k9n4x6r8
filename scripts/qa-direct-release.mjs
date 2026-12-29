@@ -108,9 +108,10 @@ const TESTS = [
   ['node', ['tests/chat-light-surfaces-browser.mjs']],
   // A full Node suite catches regressions outside the narrower account/chat scripts.
   // Keep complete Node discovery and every assertion. On the same 4-core runner,
-  // the two-worker comparison of 2026-12-29 passed all 3857 identical tests:
-  // 2349.60s serial vs 1421.94s parallel, with no failures or skips.
-  ['node', ['--test', '--test-concurrency=2']],
+  // 2026-12-30 exact-baseline comparison: 2 workers 1423.82s, 3 workers 983.00s,
+  // all 3865 identical tests passed, zero failures/cancellations/skips. Four workers failed.
+  // The first real release must still pass the full, unchanged test inventory.
+  ['node', ['--test', '--test-concurrency=3']],
   ['npm', ['run', 'gate:encounter']],
   ['npm', ['run', 'test:fanwai:browser:build']]
 ];
@@ -128,7 +129,7 @@ function run(command, args, quiet = false) {
   // Only the release process may select scope. Child tests use independent fixtures.
   delete env.QA_TRUSTED_SCOPE;
   delete env.QA_REQUIRE_FULL;
-  if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=2') {
+  if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=3') {
     args=[...args,'--test-reporter=./scripts/qa-timings.mjs'];
   }
   const result = spawnSync(command, args, {
