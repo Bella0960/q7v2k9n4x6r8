@@ -24,8 +24,10 @@ export function draftWorld(data,index){
   const title=text(data.title,100),genre=text(data.genre,100),scene=text(data.scene,100);
   const opening=text(data.opening,1000),rules=parseLines(data.rules,47);
   const quest=optional(data.quest,1000),hint=optional(data.hint,1000);
+  const event=optional(data.plannedEvent,1000),eventTick=Number(data.eventTick);
+  if(event&&(!Number.isSafeInteger(eventTick)||eventTick<1||eventTick>10000))fail('原定事件回合须为 1–10000');
   return {id:'world-'+index,title,genre,modes:['quick-travel'],locations:['scene'],entryLocation:'scene',
-    rules:[...new Set(['初始场景：'+scene,'开篇：'+opening,...rules])],originalEnding:optional(data.originalEnding,2000),scheduled:[],
+    rules:[...new Set(['初始场景：'+scene,'开篇：'+opening,...rules])],originalEnding:optional(data.originalEnding,2000),scheduled:event?[{id:'planned-event',at:eventTick,text:event,unlessFlag:'prevent-planned-event'}]:[],
     objectives:quest?[{id:'mission',text:quest,publicHint:hint}]:[],player:{name:text(data.playerName,100),cover:text(data.cover,1000),privateKnowledge:optional(data.privateKnowledge,4000)}};
 }
 export function castProposal(data){
@@ -113,7 +115,11 @@ export class StudioController{
   #playing(){this.#check();return this.#runtime??fail('未打开剧本')}
   view(){return this.#playing().view()}
   history(opts){return this.#playing().history(opts)}
+  memories(opts){return this.#playing().memories(opts)}
   chat(args){return this.#op(()=>this.#playing().chat(args))}
+  autonomous(args){return this.#op(()=>this.#playing().autonomous(args))}
+  remember(args){return this.#op(()=>this.#playing().remember(args))}
+  preventEvent(id,evidence){return this.#op(()=>this.#playing().preventEvent(id,evidence))}
   confirm(objectiveId,evidence){return this.#op(()=>this.#playing().confirmObjective(objectiveId,{evidence:evidence?.trim()||undefined}))}
   travel(){return this.#op(()=>this.#playing().travel())}
   leave(){this.#check();if(this.#busy)fail('正在处理');this.#runtime=null}
