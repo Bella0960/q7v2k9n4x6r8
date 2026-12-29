@@ -30,7 +30,8 @@ try{
       await ctx.route('https://provider.example/v1/chat/completions',async route=>{
         if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST','access-control-allow-headers':'authorization, content-type'}});return}
         paid++;const body=route.request().postDataJSON(),isCast=body.messages[0].content.includes('选角编导');
-        const payload=isCast?{name:'顾言',identity:'世子',personality:['守诺'],values:['责任'],speech:'简短',nativeHistory:['王府长大'],goals:['保护家人'],location:'scene'}:{dialogue:'你好。',narration:'抬眼。',relationshipDelta:1,memories:[],suggestedObjectiveIds:body.messages[1].content.includes('救援')?['task1']:[]};
+        const isAutonomous=!isCast&&JSON.parse(body.messages[1].content).trigger==='character-action';
+        const payload=isCast?{name:'顾言',identity:'世子',personality:['守诺'],values:['责任'],speech:'简短',nativeHistory:['王府长大'],goals:['保护家人'],location:'scene'}:{dialogue:'你好。',narration:'抬眼。',relationshipDelta:isAutonomous?0:1,memories:[],suggestedObjectiveIds:!isAutonomous&&body.messages[1].content.includes('救援')?['task1']:[]};
         await route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:JSON.stringify({choices:[{message:{content:JSON.stringify(payload)}}],usage:{total_tokens:20}})});
       });
       const p=await ctx.newPage();await p.goto(url);assert.equal(await p.locator('#activate').isDisabled(),true);
@@ -47,14 +48,17 @@ try{
         await w.locator('[data-field=roleId]').selectOption(role);
         return w;
       }
-      const w1=await fillWorld(1,'古代','a');await w1.getByText('任务设定（可选）').click();await w1.locator('[data-field=quest]').fill('救人');await w1.locator('[data-field=hint]').fill('救援');
+      const w1=await fillWorld(1,'古代','a');await w1.getByText('世界规则与原定命运').click();await w1.locator('[data-field=plannedEvent]').fill('原定文书失火');await w1.locator('[data-field=eventTick]').fill('3');await w1.getByText('任务设定（可选）').click();await w1.locator('[data-field=quest]').fill('救人');await w1.locator('[data-field=hint]').fill('救援');
       await w1.getByRole('button',{name:'AI 身份转译'}).click();await w1.locator('.cast-editor').waitFor({state:'visible'});await w1.getByRole('button',{name:'确认此世界选角'}).click();await w1.getByText('已确认',{exact:true}).waitFor();
       await p.locator('#addWorld').click();const w2=await fillWorld(2,'科幻','b');await w2.getByRole('button',{name:'手动设定'}).click();
       for(const [field,value] of Object.entries({name:'陆衡',identity:'舰长',personality:'理性',speech:'冷静'}))await w2.locator('[data-field='+field+']').fill(value);
       await w2.getByRole('button',{name:'确认此世界选角'}).click();await w2.getByText('已确认',{exact:true}).waitFor();
       await p.locator('#startStory').click();await p.locator('#play').waitFor({state:'visible'});
       const send=async input=>{await p.locator('#utterance').fill(input);await p.locator('#send').click();await p.getByText(input,{exact:true}).waitFor();await p.getByText('已保存本轮剧情。',{exact:true}).waitFor()};
-      await send('第一轮');await p.locator('#missionPanel summary').click();await p.getByRole('button',{name:'确认任务完成'}).click();await p.locator('#travel').waitFor({state:'visible'});await p.locator('#travel').click();await p.getByText('世界2',{exact:true}).waitFor();await send('第二世界');
+      await send('第一轮');
+      await p.locator('#memoryPanel summary').click();await p.locator('#memoryAudience').selectOption('actor');await p.locator('#memoryText').fill('相约再见');await p.locator('#pinMemory').click();await p.getByText('关键记忆已固定。',{exact:true}).waitFor();await p.getByText('相约再见',{exact:true}).waitFor();await p.locator('#memoryPanel summary').click();
+      await p.locator('#missionPanel summary').click();await p.locator('#causalEvents input').fill('已妥善收好文书');await p.getByRole('button',{name:'确认改变原定事件'}).click();await p.getByText('因果状态已保存。',{exact:true}).waitFor();
+      await p.locator('#autonomous').click();await p.getByText('角色自主行动已保存。',{exact:true}).waitFor();await p.getByRole('button',{name:'确认任务完成'}).click();await p.locator('#travel').waitFor({state:'visible'});await p.locator('#travel').click();await p.getByText('世界2',{exact:true}).waitFor();await send('第二世界');
       for(const width of [360,375,390,430,600]){
         await p.setViewportSize({width,height:818});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
@@ -66,7 +70,7 @@ try{
       await p.locator('#backupFile').setInputFiles({name:'story.json',mimeType:'application/json',buffer:raw});
       await p.getByText('已恢复为新副本，原剧本未覆盖。',{exact:true}).waitFor();
       assert.equal(await p.getByRole('button',{name:'继续阅读'}).count(),2);
-      assert.equal(paid,3);console.log(name+': candidate UI / casting / two worlds / reload / mobile widths passed');await ctx.close();
+      assert.equal(paid,4);console.log(name+': candidate UI / casting / two worlds / reload / mobile widths passed');await ctx.close();
     }finally{await browser.close()}
   }
 }finally{await new Promise(r=>server.close(r))}
