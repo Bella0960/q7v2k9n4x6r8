@@ -50,6 +50,8 @@ try{
       }
       const w1=await fillWorld(1,'古代','a');await w1.getByText('世界规则与原定命运').click();await w1.locator('[data-field=plannedEvent]').fill('原定文书失火');await w1.locator('[data-field=eventTick]').fill('3');await w1.getByText('任务设定（可选）').click();await w1.locator('[data-field=quest]').fill('救人');await w1.locator('[data-field=hint]').fill('救援');
       await w1.getByRole('button',{name:'AI 身份转译'}).click();await w1.locator('.cast-editor').waitFor({state:'visible'});await w1.getByRole('button',{name:'确认此世界选角'}).click();await w1.getByText('已确认',{exact:true}).waitFor();
+      await w1.getByRole('button',{name:'普通人',exact:true}).click();
+      assert.equal(await w1.locator('[data-field=cover]').inputValue(),'普通人');
       await w1.locator('[data-action=addActor]').click();
       const second=w1.locator('.casting').nth(1);
       await second.locator('[data-field=roleId]').selectOption('b');
@@ -69,11 +71,15 @@ try{
       await p.locator('#missionPanel summary').click();await p.locator('#causalEvents input').fill('已妥善收好文书');await p.getByRole('button',{name:'确认改变原定事件'}).click();await p.getByText('因果状态已保存。',{exact:true}).waitFor();
       await p.locator('#autonomous').click();await p.getByText('角色自主行动已保存。',{exact:true}).waitFor();await p.locator('#partner').selectOption('actor-2');await p.locator('#visibility').selectOption('private');await send('私下询问');
       await p.locator('#modeLabel').click();await p.locator('#switchMode').click();
+      await p.locator('#editPlayer > summary').click();
+      await p.locator('#livePlayer').getByRole('button',{name:'世家小姐',exact:true}).click();
+      await p.locator('#savePlayer').click();await p.getByText('身份已保存，仅当前时间线生效。',{exact:true}).waitFor();
+      assert.match(await p.locator('#playerInfo').textContent(),/世家小姐/);
       await p.locator('#sceneNote').fill('夜雨停了');await p.locator('#directChapter').click();await p.getByText('夜雨停了',{exact:true}).waitFor();
       await p.locator('#branchHere').click();await p.getByText('已进入新时间线，原线已保留。',{exact:true}).waitFor();
       await p.locator('#modeLabel').click();await p.locator('#timeline').selectOption('root');await p.locator('#selectLine').click();
       await p.getByText('已切换时间线。',{exact:true}).waitFor();await p.locator('#missionPanel summary').click();
-      await p.getByRole('button',{name:'确认任务完成'}).click();await p.locator('#travel').waitFor({state:'visible'});await p.locator('#travel').click();await p.getByText('世界2',{exact:true}).waitFor();await send('第二世界');
+      await p.getByRole('button',{name:'确认任务完成'}).click();await p.locator('#travel').waitFor({state:'visible'});await p.locator('#travel').click();await p.getByText('世界2',{exact:true}).waitFor();await send('第二世界');assert.doesNotMatch(await p.locator('#playerInfo').textContent(),/世家小姐/);
       for(const width of [360,375,390,430,600]){
         await p.setViewportSize({width,height:818});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
