@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>第二序章</title>
+<link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+<div class="folio">
+<header class="masthead"><a href="../index.html" class="desktop">返回桌面</a><span>第二序章</span><button id="leave" hidden>退出剧本</button></header>
+<main>
+<section id="gate" class="page">
+  <div class="opening"><h1>第二序章</h1><p>独立开发候选，存档尚未纳入系统备份。需要已认证的小手机账号才能进入。</p></div>
+  <button id="activate" class="primary" disabled>开启候选体验</button>
+  <p id="gateMessage" role="status">当前未开放正式入口。</p>
+</section>
+<div id="studio" hidden>
+<nav id="navigation" aria-label="第二序章导航"><button data-tab="library" aria-current="page">剧本档案</button><button data-tab="compose">创作</button><button data-tab="connection">独立 API</button></nav>
+<section id="library" class="page pane">
+  <div class="opening"><h1>另一段人生<span class="period">.</span></h1><p>继续尚未结束的故事，或开始新的剧本。</p></div>
+  <div class="sectionline"><h2>我的剧本</h2><button id="newStory">[ + 新建 ]</button></div>
+  <div id="campaigns"></div>
+</section>
+<section id="connection" class="page pane" hidden>
+  <div class="opening"><h1>独立连接</h1><p>本模块使用自己的接口，不自动调用日常聊天 API。密钥只保留在当前页面，重新进入时需再次填写。</p></div>
+  <form id="profileForm">
+    <label>完整接口地址<input id="endpoint" type="url" placeholder="https://…/v1/chat/completions" required autocomplete="off"></label>
+    <label>模型<input id="model" required maxlength="200" autocomplete="off"></label>
+    <label>API Key<input id="key" type="password" required maxlength="4096" autocomplete="new-password"></label>
+    <div class="pair"><label>上下文字符数<input id="context" type="number" min="1000" max="100000" value="15000" required></label><label>单次输出上限<input id="output" type="number" min="1" max="32000" value="1500" required></label></div>
+    <label>本剧本预算（token）<input id="budget" type="number" min="1" max="1000000000" value="100000" required></label>
+    <button class="primary" type="submit">确认配置</button>
+  </form>
+  <p id="connectionState"></p>
+</section>
+<section id="compose" class="page pane" hidden>
+  <div class="opening"><h1>编写故事</h1><p>按顺序安排不同世界。每个世界独立选角、身份与记忆。</p></div>
+  <label>剧本名<input id="campaignTitle" maxlength="100" placeholder="为这个故事命名"></label>
+  <div id="worlds"></div>
+  <button id="addWorld" class="text-action">[ + 添加下一个世界 ]</button>
+  <p id="castingCost"></p>
+  <div class="actions"><button id="discardDraft">结束草稿</button><button id="startStory" class="primary">进入第一世界</button></div>
+</section>
+<section id="play" class="play pane" hidden>
+  <div class="scenehead"><p id="sceneGenre" class="meta"></p><h1 id="sceneTitle"></h1><p id="sceneActor"></p>
+    <div class="scene-tools"><button id="older" hidden>更早剧情</button><button id="newer" hidden>较新剧情</button><details id="missionPanel"><summary>任务与进度</summary><div id="playerInfo" class="mission"></div><div id="missions"></div><button id="travel" hidden class="primary">进入下一世界</button><p id="worldProgress"></p></details></div>
+  </div>
+  <div id="transcript" class="transcript" role="log" aria-label="剧情记录"></div>
+  <form id="chatForm" class="composer">
+    <label class="sr" for="utterance">你的动作或对白</label>
+    <div class="composer-line"><textarea id="utterance" rows="2" maxlength="6000" placeholder="写下你的动作或对白…" required></textarea><button id="send" type="submit">[ SEND ]</button></div>
+    <p id="chatStatus" role="status" aria-live="polite"></p><div class="composer-meta"><span id="usage"></span><button id="cancelReply" type="button" hidden>停止生成</button></div>
+  </form>
+</section>
+</div>
+</main>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</div>
+<template id="worldTemplate">
+  <article class="world">
+    <div class="sectionline world-head"><h2 class="worldHeading"></h2><button type="button" data-action="remove">移除此世界</button></div>
+    <label>世界名称<input data-field="title" maxlength="100" placeholder="世界名"></label>
+    <div class="pair"><label>题材<input data-field="genre" maxlength="100" placeholder="古代、现代、科幻…"></label><label>初始场景<input data-field="scene" maxlength="100" placeholder="初次相遇的地点"></label></div>
+    <label>故事开篇<textarea data-field="opening" rows="3" maxlength="1000" placeholder="故事开始时发生了什么？"></textarea></label>
+    <details><summary>世界规则与原定命运</summary>
+      <label>规则（每行一条）<textarea data-field="rules" rows="3"></textarea></label>
+      <label>原定结局（仅编导可见）<textarea data-field="originalEnding" rows="2" maxlength="2000"></textarea></label>
+    </details>
+    <div class="pair"><label>你的名字<input data-field="playerName" maxlength="100"></label><label>你的公开身份<input data-field="cover" maxlength="1000" placeholder="外来者…"></label></div>
+    <label>你独自知道的事<textarea data-field="privateKnowledge" rows="2" maxlength="4000"></textarea></label>
+    <details><summary>任务设定（可选）</summary><label>你的任务<textarea data-field="quest" rows="2" maxlength="1000"></textarea></label><label>可公开给角色的提示<input data-field="hint" maxlength="1000" placeholder="留空则角色不知道任务"></label></details>
+    <div class="sectionline"><h3>角色选角</h3><span class="cast-status" aria-live="polite">待确认</span></div>
+    <label>已有角色<select data-field="roleId"></select></label>
+    <label>期望身份<input data-field="desiredIdentity" maxlength="1000" placeholder="例如 世子、侦探、医生"></label>
+    <label>记忆方式<select data-field="policy">
+      <option value="relationship-reset">保留人格 · 重置关系</option><option value="isolated">隔离原世界记忆</option><option value="world-native">当前世界原生记忆</option><option value="inherit">继承我指定的记忆</option>
+    </select></label>
+    <label class="memory-field" hidden>授权继承的记忆（每行一条）<textarea data-field="memories" rows="3"></textarea></label>
+    <div class="actions"><button type="button" data-action="manual">手动设定</button><button type="button" data-action="suggest" class="primary">AI 身份转译</button></div>
+    <div class="cast-editor" hidden>
+      <label>角色在此世界的名字<input data-field="name" maxlength="100"></label>
+      <label>身份<input data-field="identity" maxlength="1000"></label>
+      <label>人格底色（每行一条）<textarea data-field="personality" rows="3"></textarea></label>
+      <label>价值观（每行一条）<textarea data-field="values" rows="2"></textarea></label>
+      <label>讲话方式<input data-field="speech" maxlength="900"></label>
+      <label>原生经历（每行一条）<textarea data-field="nativeHistory" rows="3"></textarea></label>
+      <label>在此世界的目标（每行一条）<textarea data-field="goals" rows="2"></textarea></label>
+      <button type="button" data-action="approve" class="primary">确认此世界选角</button>
+    </div>
+  </article>
+</template>
+<script type="module" src="./studio.js"></script>
+</body>
+</html>
