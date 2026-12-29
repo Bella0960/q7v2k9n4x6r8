@@ -134,6 +134,7 @@ export class DurableQuickTravel {
   }
   chat(args){return this.#operation(()=>this.#runtime.chat(args))}
   autonomous(args){return this.#operation(()=>this.#runtime.autonomous(args))}
+  chooseRoute(route){return this.#operation(()=>this.#runtime.chooseRoute(route))}
   branch(){return this.#operation(()=>this.#runtime.branch())}
   selectTimeline(timeline){return this.#operation(()=>this.#runtime.selectTimeline(timeline))}
   setMode(mode){return this.#operation(()=>this.#runtime.setMode(mode))}
