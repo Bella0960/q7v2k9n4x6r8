@@ -116,9 +116,10 @@ export function classifyPresentationChanges(changes) {
   for (const { status, path, before, after } of changes) {
     if (status !== 'M' || typeof path !== 'string' || typeof before !== 'string' ||
         typeof after !== 'string' || !/^[a-zA-Z0-9/_-]+\.(css|html)$/.test(path)) return full;
+    if (/(?:^|[/_.-])(?:shared|global|common|runtime|fonts?|auth|account|storage|worker|router|wallet|payment|admin)(?:[/_.-]|$)/i.test(path)) return full;
     const module = path.split('/')[0];
     const moduleTests = MODULE_TESTS[module];
-    if (!moduleTests) return full;
+    if (!Array.isArray(moduleTests)) return full;
     if (path.endsWith('.html') ? !htmlCompatible(before, after) : !cssCompatible(before, after)) return full;
     modules.add(module);
     for (const file of moduleTests) selectedTests.add(file);
@@ -143,5 +144,22 @@ export function getReleasePlan(base, head) {
     const before = git('show',base+':'+path), after = git('show',head+':'+path);
     return {status,path,before,after};
   });
+  return classifyImpact(changes);
+}
+
+// Limit the functional lane to reviewed arithmetic inside one pure formatter.
+// Any other edit (including callers, persistence, markup or scripts) escalates.
+export function classifyImpact(changes) {
+  if (changes?.length === 1) {
+    const {status,path,before,after} = changes[0];
+    if (status === 'M' && path === 'music/music.html' && typeof before === 'string' &&
+        typeof after === 'string' && before !== after) {
+      const rounding = /(  function musicFormatDuration\(value\) \{\n    var sec = Number\(value\);\n    if \(!Number.isFinite\(sec\) \|\| sec <= 0\) return '--:--';\n    sec = Math\.)(floor|round|ceil)(\(sec\);)/g;
+      if ([before,after].every(s => [...s.matchAll(rounding)].length === 1) &&
+          before.replace(rounding,'$1$3') === after.replace(rounding,'$1$3')) {
+        return {mode:'module', tests:[...MODULE_TESTS.music,'music-duration-lifecycle.browser.mjs']};
+      }
+    }
+  }
   return classifyPresentationChanges(changes);
 }

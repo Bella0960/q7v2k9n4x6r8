@@ -802,19 +802,29 @@ async function main() {
   if (adaptive && (qaOnly || !deploy)) {
     baselineSource = await readCurrentQaSource();
     releasePlan = getReleasePlan(baselineSource, run('git',['rev-parse','HEAD'],true));
+    if (deploy) assert.notEqual(baselineSource, run('git',['rev-parse','HEAD'],true),
+      'Candidate already deployed; refusing a duplicate release');
+    if (process.env.QA_REQUIRE_FULL === '1' ||
+        (releasePlan.mode === 'module' && process.env.QA_TRUSTED_SCOPE !== '1')) {
+      releasePlan = {mode:'standard',tests:[]};
+    }
     // Fail before spending time on tests if the existing QA target is not healthy.
     if (qaOnly) await cloudflarePreflight();
   }
   console.log('Validating original MAOMAO QA candidate; production is never targeted.');
   console.log('QA_TEST_PLAN:' + releasePlan.mode);
-  const selected = releasePlan.mode === 'presentation'
+  const selected = releasePlan.mode === 'presentation' || releasePlan.mode === 'module'
     ? [
         ['npm',['ci','--no-audit','--no-fund']],
-        ['node',['--test','tests/qa-release-plan.test.mjs']],
+        ['node',['--test','tests/qa-release-plan.test.mjs','tests/account-cutover-guard.test.mjs',
+          'tests/storage-quota-reliability.test.mjs','tests/sw-navigation-cache-lifecycle.test.mjs',
+          ...(releasePlan.mode === 'module' ? ['tests/music-duration-display.test.mjs','tests/music-data-integrity.test.mjs'] : [])]],
         ['npm',['run','build']],
         ['npm',['run','test:pwa:navigation']],
         ['npx',['playwright','install','--with-deps','chromium']],
-        ...releasePlan.tests.map(file => ['node',['tests/'+file]])
+        ...releasePlan.tests.map(file => ['node',['tests/'+file]]),
+        ...['desktop-app-navigation.browser.mjs','desktop-icon-geometry.browser.mjs']
+          .filter(file => !releasePlan.tests.includes(file)).map(file => ['node',['tests/'+file]])
       ] : TESTS;
   // The fixed QA verify runner requests a full diagnostic sweep without
   // deployment credentials. Never collect/continue on a deploy path.
