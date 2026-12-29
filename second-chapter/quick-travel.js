@@ -114,10 +114,10 @@ function parseReply(raw,requestId,actorId,objectives){
 
 export class QuickTravel {
   #engine; #spec; #account; #campaign; #api; #budget; #transport; #scope; #journal=[]; #commands=[]; #busy=false; #next=1;
-  constructor({accountId,campaignId,spec,profile,transport,isCurrentAccount}){
+  constructor({accountId,campaignId,spec,profile,transport,isCurrentAccount,budgetCheckpoint}){
     this.#account=id(accountId);this.#campaign=id(campaignId);this.#spec=validateSpec(spec);
     this.#engine=new StoryEngine(accountId,campaignId,this.#spec.worlds);
-    this.#api=apiProfile(profile);this.#budget=new Budget(this.#api.tokenLimit);
+    this.#api=apiProfile(profile);this.#budget=budgetCheckpoint?Budget.restore(budgetCheckpoint,this.#api.tokenLimit):new Budget(this.#api.tokenLimit);
     if(typeof transport!=='function'||typeof isCurrentAccount!=='function')fail('missing authorized adapter');
     this.#transport=transport;this.#scope=isCurrentAccount;this.#check();
   }
@@ -130,10 +130,11 @@ export class QuickTravel {
   view(){
     this.#check();
     const s=this.#engine.state(),w=this.#world(),next=this.#spec.worlds.indexOf(w)+1;
-    return {title:this.#spec.title,worldId:w.id,worldTitle:w.title,genre:w.genre,player:copy(w.player),
+    return {title:this.#spec.title,worldId:w.id,worldTitle:w.title,genre:w.genre,player:copy(w.player),originalEnding:w.originalEnding,
       roles:s.roles.map(r=>({id:r.id,sourceId:r.sourceId,name:r.name,identity:r.identity,policy:r.policy,location:r.location})),
       objectives:copy(s.objectives),relationships:copy(s.relationships),nextWorld:this.#spec.worlds[next]?.title??null,
-      canTravel:!!this.#spec.worlds[next]&&s.objectives.every(o=>o.done),ending:s.ending,
+      canTravel:!!this.#spec.worlds[next]&&s.objectives.every(o=>o.done),ending:s.ending,location:s.location,
+      historyCount:this.#journal.filter(x=>x.timeline===this.#active()&&x.type==='chat').length,
       budget:{used:this.#budget.used,remaining:this.#budget.remaining}};
   }
   history({offset=0,limit=50}={}){
