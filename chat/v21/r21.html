@@ -749,7 +749,7 @@ historyStream.addEventListener('wheel',function(e){if(e.deltaY<0&&this.scrollTop
 window.canAppendChatRows=function(){return selectedMessages===null&&historyWindow?.owner===historyOwner()&&historyWindow.list===state.messages[state.contact]};
 function sendMsg(e){e?.preventDefault();let input=$('#messageInput'),text=input.value.trim();if(!text)return;appendChatMessage({text,meta:'刚刚 / 样机'});input.value='';}
 function openPacket(i){const contact=state.contact,list=state.messages[contact],m=list[i];if(!m||m.opened||m.opening||m.from==='me')return;m.opening=true;const c=$$('#chatStream .msg').find(x=>x.querySelector(`[onclick="openPacket(${i})"]`));if(c){let a=c.querySelector('.amount');a.style.opacity=0;a.style.transform='translateY(5px)'}setTimeout(()=>{m.opened=true;delete m.opening;if(state.contact===contact&&state.page==='chat')renderChat();setTimeout(()=>{const pos=list.indexOf(m);if(pos<0)return;list.splice(pos+1,0,{type:'sys',text:'[ 你已领取 '+contact+' 的模拟红包 ]'});if(state.contact===contact&&state.page==='chat')renderChat()},200)},300)}
-function messageMenu(i){const m=state.messages[state.contact]?.[i];if(!m||['date','sys','typing'].includes(m.type))return;const items=['复制','引用','编辑','删除','转发','改写','撤回','多选',(typeof window.__MAO_V21_IS_FAVORITE__==='function'?window.__MAO_V21_IS_FAVORITE__(m):r12FavoriteIndex(m)>=0)?'取消收藏':'收藏','心声','翻译','重玩','翻译粤语'];showOverlay(`<div id="r12Menu"><div class="sysheader"><span>MESSAGE</span><span>ACTIONS</span></div>${items.map((s,j)=>({s,j})).filter(({j})=>r12Allowed(m,j)).map(({s,j})=>`<button class="add-option" onclick="messageAction(${i},${j})">${s}<span class="mono idx">${String(j+1).padStart(2,'0')}</span></button>`).join('')}</div>${closeBtn}`)}
+function messageMenu(i){const m=state.messages[state.contact]?.[i];if(!m||['date','sys','typing'].includes(m.type))return;const items=['复制','引用','编辑','删除','转发','改写','撤回','多选',(typeof window.__MAO_V21_IS_FAVORITE__==='function'?window.__MAO_V21_IS_FAVORITE__(m):r12FavoriteIndex(m)>=0)?'取消收藏':'收藏','心声','翻译','重玩'];showOverlay(`<div id="r12Menu"><div class="sysheader"><span>MESSAGE</span><span>ACTIONS</span></div>${items.map((s,j)=>({s,j})).filter(({j})=>r12Allowed(m,j)).map(({s,j})=>`<button class="add-option" onclick="messageAction(${i},${j})">${s}<span class="mono idx">${String(j+1).padStart(2,'0')}</span></button>`).join('')}</div>${closeBtn}`)}
 function messageAction(i,a){let m=state.messages[state.contact][i];if(!m)return;if(a===10){closeOverlay();return translateChatMessage(i)}if(a===1){closeOverlay();return setChatQuote(m)}if(a>=4)return extraMessageAction(i,a);if(a<3&&!m.text)return toast('此消息类型不支持文字操作');closeOverlay();if(a===0){navigator.clipboard?.writeText(m.text).catch(()=>{});toast('已复制 / 样机')}if(a===2){showOverlay(`<div class="sysheader"><span>EDIT</span><span>MESSAGE</span></div><textarea id="editMessage">${esc(m.text)}</textarea><div class="actions"><button onclick="closeOverlay()">CANCEL</button><button onclick="saveMessage(${i})">SAVE</button></div>`)}if(a===3)confirmAction('删除这条消息？','仅影响本次样机。',()=>{state.messages[state.contact].splice(i,1);renderChat()})}
 function saveMessage(i){const m=state.messages[state.contact][i];m.text=$('#editMessage').value;delete m.translation;delete m.sampleTranslation;delete m.translationHidden;closeOverlay();renderChat()}
 let matrixZh=false;
@@ -1313,7 +1313,7 @@ const roleSet=()=>roleStickers[state.contact]??=new Set();
 const head=(a,b)=>`<div class="sysheader"><span>${a}</span><span>${b}</span></div>`;
 const actions=(label,fn)=>`<div class="actions"><button onclick="closeOverlay()">[ CANCEL ]</button><button onclick="${fn}">[ ${label} ]</button></div>`;
 const hint=(s)=>`<p class="sub b1-hint">${esc(s)}</p>`;
-const languages=[['中文','ZH'],['English','EN'],['日本語','JA'],['한국어','KO'],['Français','FR'],['Español','ES'],['Deutsch','DE'],['粤语','YUE']];
+const languages=[['中文','ZH'],['English','EN'],['日本語','JA'],['한국어','KO'],['Français','FR'],['Español','ES'],['Deutsch','DE']];
 let translationTarget='ZH',translationAdapter=null,translationRequest=null;
 // General translation adapter. No role prompt, memory, worldbook or AI rewrite context is sent.
 window.V19TranslationBridge=Object.freeze({setAdapter(fn){if(fn!==null&&typeof fn!=='function')throw TypeError('Expected translation adapter');translationAdapter=fn}});
@@ -1950,7 +1950,7 @@ syncMembers();
 </style>
 <script>
 function r12Text(m){if(!m)return '';return m.type==='voice'?(m.transcript||''):(!m.type||m.type==='text')?(m.text||''):''}
-function r12Allowed(m,a){if(!m||['date','sys','typing'].includes(m.type))return false;if([0,2,5,10,12].includes(a))return !!r12Text(m).trim();if(a===6)return m.from==='me';if(a===9)return m.from==='them'&&(!!r12Text(m).trim()||typeof m.innerVoice==='string'&&!!m.innerVoice.trim());if(a===11)return m.from==='them'&&!!m.mid&&!!r12Text(m).trim();return true}
+function r12Allowed(m,a){if(!m||['date','sys','typing'].includes(m.type))return false;if([0,2,5,10].includes(a))return !!r12Text(m).trim();if(a===6)return m.from==='me';if(a===9)return m.from==='them'&&(!!r12Text(m).trim()||typeof m.innerVoice==='string'&&!!m.innerVoice.trim());if(a===11)return m.from==='them'&&!!m.mid&&!!r12Text(m).trim();return true}
 (()=>{
  const old=messageAction;let adapter=null;
  const head=(a,b)=>`<div class="sysheader b2-head"><span>${a}</span><span>${b}</span></div>`;

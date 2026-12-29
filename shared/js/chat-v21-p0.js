@@ -3350,11 +3350,10 @@
       if (!message || !message.translation) return;
       setTranslationHiddenFormal(index, !message.translationHidden);
     };
-    function translateFormal(index, requestedTarget) {
+    function translateFormal(index) {
       var message = currentViewMessage(index);
       if (!message || !message.text) { auditUnavailable('翻译', '这条消息没有可翻译的文字。'); return; }
-      if (requestedTarget === 'YUE' && Number(message.legacyBubbleCount) > 1) { copiedToast('旧版合并消息暂不支持指定粤语译文，原译文保留'); return; }
-      if (message.translation && (!requestedTarget || message.translationLanguage === requestedTarget)) {
+      if (message.translation) {
         setTranslationHiddenFormal(index, !message.translationHidden);
         copiedToast(message.translationHidden ? '已展开译文' : '已收起译文');
         return;
@@ -3363,8 +3362,8 @@
       // Manual translation keeps the old two-way behaviour: foreign text is
       // translated to Chinese, Chinese text to English. Automatic translation
       // (below) stays foreign -> Chinese only.
-      var translateTarget = requestedTarget || 'ZH';
-      if (!requestedTarget && typeof runtime.needsChineseTranslation === 'function' && !runtime.needsChineseTranslation(message.text, 'ZH')) {
+      var translateTarget = 'ZH';
+      if (typeof runtime.needsChineseTranslation === 'function' && !runtime.needsChineseTranslation(message.text, 'ZH')) {
         if (typeof runtime.isChineseText === 'function' && runtime.isChineseText(message.text)) {
           translateTarget = 'EN';
         } else {
@@ -3377,15 +3376,9 @@
       var activeAtStart = activeConversation();
       var cidAtStart = activeAtStart ? String(activeAtStart.id) : '';
       var accountAtStart = r5AccountScope();
-      var scopeAtStart = window.__MAO_ACCOUNT_SCOPE__;
-      var textAtStart = message.text, oldTranslation = message.translation, oldLanguage = message.translationLanguage;
-      function translationRouteCurrent() {
-        var owner = activeConversation();
-        return owner && String(owner.id) === cidAtStart && owner.type === activeAtStart.type && r5AccountScope() === accountAtStart && window.__MAO_ACCOUNT_SCOPE__ === scopeAtStart;
-      }
-      runtime.translateText(textAtStart, translateTarget).then(function (result) {
+      runtime.translateText(message.text, translateTarget).then(function (result) {
         if (result && result.skipped && result.code === 'SAME_LANGUAGE') {
-          copiedToast(translateTarget === 'YUE' ? '原文已是粤语，无需翻译' : '原文已是中文，无需翻译');
+          copiedToast('原文已是中文，无需翻译');
           return;
         }
         if (!result || result.ok === false || !result.text) {
@@ -3393,13 +3386,15 @@
           else auditUnavailable('翻译服务', '翻译失败，原文未修改，请稍后重试。');
           return;
         }
-        if (!activeAtStart || !translationRouteCurrent()) return;
-        if (result.text.trim() === String(textAtStart).trim()) { copiedToast('原文无需转换，原译文保留'); return; }
+        var activeNow = activeConversation();
+        if (!activeNow || String(activeNow.id) !== cidAtStart || r5AccountScope() !== accountAtStart) {
+          return;
+        }
         if (message.mid && typeof runtime.saveTranslation === 'function') {
           var save = Number(message.legacyBubbleCount) > 1 && typeof runtime.saveBubbleTranslation === 'function'
             ? runtime.saveBubbleTranslation(message.mid, message.bubbleIndex,
-                message.legacyBubbleCount, result.text, translateTarget, textAtStart, {routeGuard:translationRouteCurrent})
-            : runtime.saveExplicitTranslation(message.mid, result.text, translateTarget, textAtStart, oldTranslation, oldLanguage, {routeGuard:translationRouteCurrent});
+                message.legacyBubbleCount, result.text, translateTarget, message.text)
+            : runtime.saveTranslation(message.mid, result.text, translateTarget);
           return save.then(function (saved) {
             if (!saved || saved.ok === false) { auditUnavailable('翻译服务', '译文未能保存，原文未修改。'); return; }
             // saveTranslation already refreshed the committed message.
@@ -3619,9 +3614,9 @@
         copyMessageText(m && m.text);
         return;
       }
-      if (action === 10 || action === 12) {
+      if (action === 10) {
         if (typeof closeOverlay === 'function') closeOverlay();
-        translateFormal(index, action === 12 ? 'YUE' : undefined);
+        translateFormal(index);
         return;
       }
       return prevMessageAction ? prevMessageAction.apply(this, arguments) : undefined;
