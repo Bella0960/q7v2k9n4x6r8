@@ -134,6 +134,10 @@ export class DurableQuickTravel {
   }
   chat(args){return this.#operation(()=>this.#runtime.chat(args))}
   autonomous(args){return this.#operation(()=>this.#runtime.autonomous(args))}
+  branch(){return this.#operation(()=>this.#runtime.branch())}
+  selectTimeline(timeline){return this.#operation(()=>this.#runtime.selectTimeline(timeline))}
+  setMode(mode){return this.#operation(()=>this.#runtime.setMode(mode))}
+  direct(args){return this.#operation(()=>this.#runtime.direct(args))}
   remember(args){return this.#operation(()=>this.#runtime.remember(args))}
   preventEvent(id,evidence){return this.#operation(()=>this.#runtime.preventEvent(id,evidence))}
   move(location){return this.#operation(()=>this.#runtime.move(location))}
