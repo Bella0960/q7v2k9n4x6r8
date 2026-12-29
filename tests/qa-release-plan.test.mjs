@@ -204,3 +204,21 @@ test('release plan reads the real Git diff and requires the deployed baseline an
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /Candidate must include the currently deployed QA source/);
 });
+
+test('only reviewed music arithmetic gets module scope and every other edit escalates', async () => {
+  const {classifyImpact} = await import('../scripts/qa-release-plan.mjs');
+  const {readFileSync} = await import('node:fs');
+  const html = readFileSync(new URL('../music/music.html',import.meta.url),'utf8');
+  const edit = change(html,html.replace(/sec = Math\.(floor|round|ceil)\(sec\);/,
+    (_,method) => 'sec = Math.'+(method === 'round' ? 'floor' : 'round')+'(sec);'),'music/music.html');
+  const result = classifyImpact([edit]);
+  assert.equal(result.mode,'module');
+  assert.ok(result.tests.includes('music-duration-lifecycle.browser.mjs'));
+  assert.equal(classifyImpact([{...edit,after:edit.after+'<script>localStorage.clear()</script>'}]).mode,'standard');
+  for (const path of ['music/shared.css','chat/global.css','music/fonts.css','music/auth.html',
+    'music/storage.html','scripts/qa-release-plan.mjs','unknown/x.html','package-lock.json','sw.js']) {
+    const risk = change('<p>A</p>','<p>B</p>',path);
+    assert.equal(classifyImpact([risk]).mode,'standard',path);
+    assert.equal(classifyImpact([edit,risk]).mode,'standard',path);
+  }
+});
