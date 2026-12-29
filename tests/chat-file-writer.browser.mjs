@@ -13,11 +13,7 @@ try {
     ...devices[apple ? 'iPhone 13' : 'Pixel 7'], viewport:{width:390,height:844},
     acceptDownloads:true, reducedMotion:'reduce', serviceWorkers:'block'
   });
-  await ctx.route('**/*', r => {
-    const u = new URL(r.request().url());
-    if (u.origin !== server.origin || u.pathname.startsWith('/api/')) return r.abort();
-    return r.continue();
-  });
+ await ctx.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==server.origin)return r.abort();if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}});if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});if(!u.pathname.endsWith('.html'))return r.continue();const res=await r.fetch({maxRetries:2}),html=await res.text();return r.fulfill({response:res,body:html.replace(/<head\b[^>]*>/i,h=>h+'<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"></script>')});});
   await ctx.addInitScript(() => {
     if (localStorage.getItem('ai_custom_characters')) return;
     const role = {id:'file-role',name:'文件角色'};
@@ -36,6 +32,7 @@ try {
     await p.goto(server.origin+'/chat/v21/r21.html?chat='+id+'&type='+type);
     await p.waitForFunction(id => window.MaoV21Chat?.current()?.id === id, id);
     await p.locator('#p-chat.active').waitFor();
+    await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready);
   }
   async function create(name, text) {
     await p.locator('#plusBtn').tap();
@@ -86,9 +83,12 @@ try {
       await p.evaluate(()=>go('files'));
       await p.locator('#p-files.active').waitFor();
       const row=p.locator('#p-files .file-row').filter({hasText:name+'.txt'});
+      await row.waitFor();
       assert.equal(await row.count(),1);
+      assert.equal(await row.locator('.file-meta span').last().innerText(),expected);
       await row.tap();
       await overlay.waitFor();
+      assert.equal(await overlay.locator('p.sub').innerText(),expected);
       const [download]=await Promise.all([p.waitForEvent('download'),overlay.locator('.chat-file-download').tap()]);
       assert.deepEqual(await readFile(await download.path()),Buffer.from(text));
       await p.keyboard.press('Escape');
