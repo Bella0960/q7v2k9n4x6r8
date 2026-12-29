@@ -47,12 +47,20 @@
 </section>
 <section id="play" class="play pane" hidden>
   <div class="scenehead"><p id="sceneGenre" class="meta"></p><h1 id="sceneTitle"></h1><p id="sceneActor"></p>
-    <div class="scene-tools"><button id="older" hidden>更早剧情</button><button id="newer" hidden>较新剧情</button><details id="missionPanel"><summary>任务与进度</summary><div id="playerInfo" class="mission"></div><div id="missions"></div><button id="travel" hidden class="primary">进入下一世界</button><p id="worldProgress"></p></details></div>
+    <div class="scene-tools"><button id="older" hidden>更早剧情</button><button id="newer" hidden>较新剧情</button><details id="missionPanel"><summary>任务与进度</summary><div id="playerInfo" class="mission"></div><div id="missions"></div><div id="causalEvents"></div><button id="travel" hidden class="primary">进入下一世界</button><p id="worldProgress"></p></details></div>
   </div>
+  <details id="memoryPanel" class="memory-panel"><summary>关键记忆</summary>
+    <label>固定记忆<textarea id="memoryText" rows="2" maxlength="1000" placeholder="发生过的关键事实、承诺或伏笔"></textarea></label>
+    <label>记忆归属<select id="memoryAudience"></select></label>
+    <label>类型<select id="memoryKind"><option value="fact">事实</option><option value="promise">承诺</option><option value="clue">伏笔</option><option value="relationship">关系</option><option value="consequence">后果</option></select></label>
+    <button id="pinMemory" type="button">[ 固定这条记忆 ]</button>
+    <div id="memoryList"></div><div class="actions"><button id="memoryNewer">较新记忆</button><button id="memoryOlder">更早记忆</button></div>
+  </details>
   <div id="transcript" class="transcript" role="log" aria-label="剧情记录"></div>
   <form id="chatForm" class="composer">
     <label class="sr" for="utterance">你的动作或对白</label>
     <div class="composer-line"><textarea id="utterance" rows="2" maxlength="6000" placeholder="写下你的动作或对白…" required></textarea><button id="send" type="submit">[ SEND ]</button></div>
+    <button id="autonomous" type="button" hidden>[ 角色自行推进 ]</button>
     <p id="chatStatus" role="status" aria-live="polite"></p><div class="composer-meta"><span id="usage"></span><button id="cancelReply" type="button" hidden>停止生成</button></div>
   </form>
 </section>
@@ -69,6 +77,8 @@
     <details><summary>世界规则与原定命运</summary>
       <label>规则（每行一条）<textarea data-field="rules" rows="3"></textarea></label>
       <label>原定结局（仅编导可见）<textarea data-field="originalEnding" rows="2" maxlength="2000"></textarea></label>
+      <label>原定事件（可选，在发生前可确认改变）<textarea data-field="plannedEvent" rows="2" maxlength="1000"></textarea></label>
+      <label>触发回合<input type="number" data-field="eventTick" min="1" max="10000" value="5"></label>
     </details>
     <div class="pair"><label>你的名字<input data-field="playerName" maxlength="100"></label><label>你的公开身份<input data-field="cover" maxlength="1000" placeholder="外来者…"></label></div>
     <label>你独自知道的事<textarea data-field="privateKnowledge" rows="2" maxlength="4000"></textarea></label>
