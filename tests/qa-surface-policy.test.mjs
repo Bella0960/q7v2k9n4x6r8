@@ -58,3 +58,35 @@ test('controller flags cannot change the scope of nested fixture processes',asyn
   const result=spawnSync(process.execPath,['-e',script],{env:{...process.env,QA_TRUSTED_SCOPE:'1',QA_REQUIRE_FULL:'1'}});
   assert.equal(result.status,0,result.stderr.toString());
 });
+
+test('exact switch copy accepts only the paired local labels, not other CSS content or code',()=>{
+  for(const path of ['chat/chat/chat-settings.html','chat/chat/group-play.html']){
+    const actual=read(path);
+    const selectors=path.endsWith('/group-play.html')?
+      ['body.r91-v11-group .group-home-track:after','body.r91-v11-group [aria-checked="true"] .group-home-track:after']:
+      ['body.r91-v11-settings .ios-switch .toggle-track:after','body.r91-v11-settings .ios-switch:has(input:checked) .toggle-track:after'];
+    const older=selectors.reduce((s,p,i)=>s.replace(p+"{content:'[ "+(i?'开':'关')+" ]'",p+"{content:'[ "+(i?'ON':'OFF')+" ]'"),actual);
+    const newer=selectors.reduce((s,p,i)=>s.replace(p+"{content:'[ "+(i?'ON':'OFF')+" ]'",p+"{content:'[ "+(i?'开':'关')+" ]'"),older);
+    assert.notEqual(older,newer);
+    assert.equal(scopedEntries([edit(path,older,newer)]).mode,'presentation');
+    assert.ok(scopedEntries([edit(path,older,newer)]).tests.includes('qa-chat-switch-copy.browser.test.mjs'));
+    for(const other of [newer.replace(selectors[0],selectors[0]+':hover'),newer.replace("[ 关 ]","[ 开 ]"),newer+'<script>/*app*/</script>'])
+      assert.equal(scopedEntries([edit(path,older,other)]).mode,'standard');
+  }
+});
+
+test('one inert companion guide record selects the existing guide regression; any unmatched source stays full',()=>{
+  const path='tutorial/tutorial.js', before=read(path), anchor='var GUIDE_UPDATES = [\n';
+  const entry="    {\n      date: '2026-12-30', pr: 710001, taskId: 'COPY-PROOF-1230',\n      guideIds: ['chat-settings'], title: '群聊 · 设置提示', status: 'qa-pending',\n      highlights: ['在群聊设置查看接话上限。']\n    },\n";
+  const make=b=>edit(path,before,before.replace(anchor,anchor+b));
+  const copy=edit('chat/chat/group-play.html','<span>说明</span>','<span>最多三轮</span>');
+  const plan=scopedEntries([copy,make(entry)]);
+  assert.equal(plan.mode,'presentation');
+  assert.ok(plan.tests.includes('group-settings-home.browser.test.mjs'));
+  assert.ok(plan.tests.includes('tutorial-page-contract.test.mjs'));
+  for(const block of [entry+entry,entry.replace('qa-pending','published'),entry.replace('chat-settings','not-a-real-guide'),entry.replace('710001','695'),entry.replace('COPY-PROOF-1230','VOICE-QA-RELIABILITY-1230'),entry.replace('2026-12-30','2026-02-30'),entry.replace('群聊 · 设置提示','<em>设置</em>'),entry.replace('guideIds:', 'extra: 1, guideIds:'),entry.replace('接话上限','接话\\n上限')])
+    assert.equal(scopedEntries([copy,make(block)]).mode,'standard',block);
+  assert.equal(scopedEntries([make(entry)]).mode,'standard');
+  assert.equal(scopedEntries([copy,{...make(entry),after:make(entry).after+';void 0;'}]).mode,'standard');
+  assert.equal(scopedEntries([copy,make(entry),edit('sw.js','0','1')]).mode,'standard');
+});

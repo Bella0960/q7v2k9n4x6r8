@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 696, taskId: 'CHAT-SWITCH-LABELS-1230',
+      guideIds: ['chat-settings'], title: '对话设置 · 开关显示', status: 'qa-pending',
+      highlights: ['进入对话设置或群聊设置，常用开关显示开或关，点一下即可切换。']
+    },
+    {
       date: '2026-12-30', pr: 695, taskId: 'VOICE-QA-RELIABILITY-1230',
       guideIds: ['chat-history-recovery'], title: '聊天 · 语音消息保存', status: 'qa-pending',
       highlights: ['打开聊天底部加号的语音入口，设置时长并输入文字，确认后等待发送完成。保存失败时保留原时长和文字，可以再次点击发送。']
