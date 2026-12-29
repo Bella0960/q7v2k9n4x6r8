@@ -123,48 +123,62 @@ export class QuickTravel {
   }
   #check(){if(this.#scope(this.#account)!==true)fail('account changed')}
   #snapshot(){return this.#engine.snapshot()}
-  #rev(){return this.#snapshot().revision}
-  #world(){return this.#spec.worlds.find(w=>w.id===this.#engine.state().world.id)}
-  #active(){return this.#snapshot().active}
+  #rev(){return this.#engine.revision}
+  #world(){return this.#spec.worlds.find(w=>w.id===this.#engine.worldId)}
+  #active(){return this.#engine.activeTimeline}
   #idle(){this.#check();if(this.#busy)fail('request in progress');if(this.#commands.length>=10000||this.#next>20000)fail('save capacity reached')}
   view(){
     this.#check();
     const s=this.#engine.state(),w=this.#world(),next=this.#spec.worlds.indexOf(w)+1;
     return {title:this.#spec.title,worldId:w.id,worldTitle:w.title,genre:w.genre,player:copy(w.player),originalEnding:w.originalEnding,
       roles:s.roles.map(r=>({id:r.id,sourceId:r.sourceId,name:r.name,identity:r.identity,policy:r.policy,location:r.location})),
-      objectives:copy(s.objectives),relationships:copy(s.relationships),nextWorld:this.#spec.worlds[next]?.title??null,
+      objectives:copy(s.objectives),scheduled:s.world.scheduled.map(e=>({id:e.id,at:e.at,text:e.text,
+        status:e.unlessFlag&&s.flags.includes(e.unlessFlag)?'prevented':s.fired.includes(e.id)?'occurred':'pending',
+        canPrevent:!!e.unlessFlag&&!s.fired.includes(e.id)&&!s.flags.includes(e.unlessFlag)&&s.ending===null})),relationships:copy(s.relationships),nextWorld:this.#spec.worlds[next]?.title??null,
       canTravel:!!this.#spec.worlds[next]&&s.objectives.every(o=>o.done),ending:s.ending,location:s.location,
-      historyCount:this.#journal.filter(x=>x.timeline===this.#active()&&x.type==='chat').length,
+      autonomous:(()=>{const c=this.#autonomousCandidate();return c?{actorId:c.actorId,name:c.name}:null})(),tick:s.tick,historyCount:this.#journal.filter(x=>x.timeline===this.#active()&&x.type==='chat').length,
       budget:{used:this.#budget.used,remaining:this.#budget.remaining}};
   }
   history({offset=0,limit=50}={}){
     this.#check();if(!int(offset,0,1000000)||!int(limit,1,100))fail('invalid page');
     return copy(this.#journal.filter(x=>x.timeline===this.#active()&&x.type==='chat').slice(offset,offset+limit));
   }
-  #messages(actorId,input){
+  #autonomousCandidate(){
+    const s=this.#engine.state();if(s.ending!==null)return null;
+    const cast=s.roles.filter(r=>r.status==='active'&&r.location===s.location&&r.goals.length);
+    if(!cast.length)return null;
+    const role=cast[s.tick%cast.length];
+    return {actorId:role.id,name:role.name,goal:role.goals[s.tick%role.goals.length]};
+  }
+  #messages(actorId,input,autonomous=false){
     const w=this.#world(), state=this.#engine.state();
     const actor=state.roles.find(r=>r.id===actorId)??fail('unknown actor');
     if(actor.location!==state.location)fail('actor is not in current scene');
     // Only local cast and player's public identity. No objective text (may be a secret mission).
     const recent=this.#journal.filter(x=>x.type==='chat'&&x.timeline===this.#active()&&x.actorId===actorId).slice(-6)
-      .map(x=>({input:x.input,dialogue:x.dialogue,narration:x.narration}));
+      .map(x=>({input:x.autonomous?null:x.input,trigger:x.autonomous?'character-action':'player',dialogue:x.dialogue,narration:x.narration}));
     const limits=this.#api.contextChars;
     const context=this.#engine.context({actorId,query:input,maxChars:Math.max(100,Math.floor(limits*0.7))});
-    const data={context,player:{name:w.player.name,cover:w.player.cover,location:state.location},
+    const data={context,trigger:autonomous?'character-action':'player',player:{name:w.player.name,cover:w.player.cover,location:state.location},
       relationship:state.relationships.find(r=>r.actor===actorId)?.value??0,
-      openObjectives:state.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)})).map(o=>({alias:o.alias,hint:w.objectives.find(x=>x.id===o.id)?.publicHint??''})).filter(o=>o.hint),recent,input};
-    const messages=()=>[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify(data)}];
+      openObjectives:state.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)})).map(o=>({alias:o.alias,hint:w.objectives.find(x=>x.id===o.id)?.publicHint??''})).filter(o=>o.hint),recent,input:autonomous?null:input,...(autonomous?{actorGoal:input}:{})};
+    const messages=()=>[{role:'system',content:SYSTEM+(autonomous?' 本轮没有玩家的新动作或对白。按 actorGoal 主动推进角色自己的目标，允许暂不达成；只叙述角色可见行为，不替玩家行动，不改变关系数值或确认任务，relationshipDelta 为0，suggestedObjectiveIds 为空。':'')},{role:'user',content:JSON.stringify(data)}];
     const size=()=>messages().reduce((n,m)=>n+m.content.length,0);
     while(size()>limits&&recent.length)recent.shift();
     while(size()>limits&&context.events.length)context.events.pop();
     if(size()>limits)fail('context budget too small');
     return messages();
   }
-  async chat({actorId,input,signal}){
+  chat({actorId,input,signal}){return this.#generate({actorId,input,signal,autonomous:false})}
+  autonomous({signal}={}){
+    this.#idle();const candidate=this.#autonomousCandidate();if(!candidate)fail('no autonomous candidate');
+    return this.#generate({actorId:candidate.actorId,input:candidate.goal,signal,autonomous:true});
+  }
+  async #generate({actorId,input,signal,autonomous}){
     this.#idle();id(actorId);txt(input,6000);
     if(signal?.aborted)fail('cancelled');
     const s=this.#engine.state();if(s.ending!==null)fail('world ended');
-    const messages=this.#messages(actorId,input),revision=this.#rev(),timeline=this.#active();
+    const messages=this.#messages(actorId,input,autonomous),revision=this.#rev(),timeline=this.#active();
     const requestId='q'+this.#next++;
     // UTF-8 bytes plus framing margin is a conservative estimate, not a provider token guarantee.
     const ceiling=new TextEncoder().encode(JSON.stringify(messages)).length+256+this.#api.maxOutputTokens;
@@ -175,19 +189,45 @@ export class QuickTravel {
       this.#check();if(signal?.aborted)fail('cancelled');
       if(this.#rev()!==revision||this.#active()!==timeline)fail('stale response');
       const result=parseReply(reply?.text,requestId,actorId,s.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)})).filter(o=>this.#world().objectives.find(x=>x.id===o.id)?.publicHint));
-      return this.#applyChat({actorId,input,seq:Number(requestId.slice(1)),result},timeline,revision);
+      if(autonomous&&(result.delta!==0||result.suggestions.length))fail('autonomous action cannot confirm relationship or objectives');
+      return this.#applyChat({actorId,input,seq:Number(requestId.slice(1)),result,autonomous},timeline,revision);
     }finally{this.#budget.settle(requestId,actual);this.#busy=false}
   }
-  #applyChat({actorId,input,seq,result},timeline,revision){
+  #applyChat({actorId,input,seq,result,autonomous=false},timeline,revision){
     const requestId='q'+seq;
-    const turn={id:requestId,input,narrative:[result.narration,result.dialogue].filter(Boolean).join('\n'),
+    const turn={id:requestId,input:autonomous?'角色自主行动':input,narrative:[result.narration,result.dialogue].filter(Boolean).join('\n'),
       effects:result.delta?[{type:'relationship',actor:actorId,delta:result.delta}]:[],memories:result.memories};
     this.#engine.advance(turn,revision);
-    const entry={type:'chat',timeline,actorId,input,dialogue:result.dialogue,narration:result.narration,
+    const entry={type:'chat',timeline,actorId,input:autonomous?'':input,...(autonomous?{autonomous:true}:{}),dialogue:result.dialogue,narration:result.narration,
       suggestions:result.suggestions,turnId:requestId};
     this.#journal.push(entry);
-    this.#commands.push({type:'chat',seq,actorId,input,result:copy(result)});
+    this.#commands.push({type:autonomous?'autonomous':'chat',seq,actorId,input,result:copy(result)});
     return copy(entry);
+  }
+  remember({actorId,text,kind='fact'}){
+    this.#idle();txt(text,1000);allowed(kind,memoryKinds);
+    const state=this.#engine.state();
+    if(actorId!=='player'&&!state.roles.some(r=>r.id===actorId&&r.location===state.location))fail('actor is not in current scene');
+    const seq=this.#next++;
+    this.#engine.pinMemory({id:'pin-'+seq,text,kind,importance:5,tags:[],audience:actorId==='player'?['player']:[actorId,'player']},this.#rev());
+    this.#commands.push({type:'remember',seq,actorId,text,kind});
+  }
+  memories({offset=0,limit=30}={}){
+    this.#check();if(!int(offset,0,1000000)||!int(limit,1,100))fail('invalid page');
+    const s=this.#engine.state(),unresolved=new Set(s.unresolved);
+    return copy(s.events.filter(m=>m.audience.length===0||m.audience.includes('player')).slice().reverse().slice(offset,offset+limit)
+      .map(m=>({id:m.id,text:m.text,kind:m.kind,importance:m.importance,audience:m.audience,at:m.at,pinned:m.id.startsWith('pin-'),unresolved:unresolved.has(m.id)})));
+  }
+  preventEvent(eventId,evidence){
+    this.#idle();id(eventId);txt(evidence,1000);
+    const s=this.#engine.state(),event=s.world.scheduled.find(e=>e.id===eventId);
+    if(!event?.unlessFlag||s.fired.includes(eventId)||s.flags.includes(event.unlessFlag))fail('event cannot be changed');
+    const seq=this.#next++;
+    this.#engine.advance({id:'a'+seq,input:'确认改变原定事件',narrative:evidence,
+      effects:[{type:'flag',id:event.unlessFlag}],
+      memories:[{id:'change-'+seq,kind:'consequence',text:evidence,importance:5,tags:[],audience:['player']}]},this.#rev());
+    this.#commands.push({type:'prevent',seq,eventId,evidence});
+    return this.view();
   }
   // Player actions are explicit and validated. Model proposals are not automatic quest completion.
   move(location){
@@ -227,11 +267,14 @@ export class QuickTravel {
       if(c.type==='move')q.move(c.location);
       else if(c.type==='objective')q.confirmObjective(c.objectiveId,{evidence:c.evidence??undefined});
       else if(c.type==='travel')q.travel();
-      else if(c.type==='chat'){
+      else if(c.type==='prevent')q.preventEvent(c.eventId,c.evidence);
+      else if(c.type==='remember')q.remember({actorId:c.actorId,text:c.text,kind:c.kind});
+      else if(c.type==='chat'||c.type==='autonomous'){
         id(c.actorId);txt(c.input,6000);
         if(!charged.has('q'+c.seq))fail('unbilled committed turn');
         // Replay only locally authorized cast, same scene, and public objective proposals.
-        const state=q.#engine.state();
+        const state=q.#engine.state(),autonomous=c.type==='autonomous';
+        if(autonomous){const candidate=q.#autonomousCandidate();if(!candidate||candidate.actorId!==c.actorId||candidate.goal!==c.input)fail('invalid saved autonomous action')}
         if(state.ending!==null||!state.roles.some(r=>r.id===c.actorId&&r.location===state.location))fail('invalid saved actor');
         const saved=obj(c.result);
         const objectives=state.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)}))
@@ -239,7 +282,8 @@ export class QuickTravel {
         const aliases=arr(saved.suggestions,20).map(v=>objectives.find(o=>o.id===v)?.alias??fail('invalid saved objective'));
         const result=parseReply(JSON.stringify({dialogue:saved.dialogue,narration:saved.narration,
           relationshipDelta:saved.delta,memories:saved.memories,suggestedObjectiveIds:aliases}),'q'+c.seq,c.actorId,objectives);
-        q.#next++;q.#applyChat({actorId:c.actorId,input:c.input,seq:c.seq,result},q.#active(),q.#rev());
+        if(autonomous&&(result.delta!==0||result.suggestions.length))fail('invalid saved autonomous effects');
+        q.#next++;q.#applyChat({actorId:c.actorId,input:c.input,seq:c.seq,result,autonomous},q.#active(),q.#rev());
       }else fail('unknown saved command');
     }
     q.#next=checkpoint.next;q.#check();return q;
