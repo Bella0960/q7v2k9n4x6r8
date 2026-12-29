@@ -682,6 +682,60 @@
     return generating;
   }
 
+  /* 游戏/厨房“跟TA聊聊”带入本局话题：消费 pending 草稿填入输入框，
+     不覆盖用户未发送草稿（已有内容时把话题接在后面），消费后清除。 */
+  function installGameTopicDraft() {
+    if (!isR21) return;
+    var roleId = params.get('id');
+    if (!roleId || (!params.get('game') && !params.get('cooking'))) return;
+    var done = false;
+    function topicText() {
+      try {
+        if (params.get('game')) {
+          var game = JSON.parse(localStorage.getItem('maomao_game_pending_' + roleId) || 'null');
+          if (game && typeof game.draft === 'string' && game.draft.trim()) return game.draft.trim();
+        }
+        if (params.get('cooking') === '1') {
+          var dish = JSON.parse(localStorage.getItem('maomao_cooking_pending_' + roleId) || 'null');
+          if (dish && dish.dishName) {
+            return '刚刚那道「' + dish.dishName + '」' +
+              (dish.flavor ? '是' + dish.flavor + '的，' : '') + '我们聊聊味道吧。';
+          }
+        }
+      } catch (error) {}
+      return '';
+    }
+    function consume() {
+      if (done) return true;
+      var input = document.getElementById('messageInput');
+      if (!input) return false;
+      var current = window.MaoV21Chat && window.MaoV21Chat.current &&
+        window.MaoV21Chat.current();
+      if (current && String(current.id) !== String(roleId)) return false;
+      var topic = topicText();
+      done = true;
+      try {
+        localStorage.removeItem('maomao_game_pending_' + roleId);
+        localStorage.removeItem('maomao_cooking_pending_' + roleId);
+      } catch (error) {}
+      var url = new URL(location.href);
+      url.searchParams.delete('game');
+      url.searchParams.delete('cooking');
+      history.replaceState(history.state, '', url.href);
+      if (!topic) return true;
+      if (!input.value.trim()) input.value = topic;
+      else if (input.value.indexOf(topic) < 0) input.value = input.value.replace(/\s+$/, '') + ' ' + topic;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+    window.addEventListener('mao:conversation-open', consume);
+    var tries = 0;
+    var timer = setInterval(function () {
+      if (consume() || ++tries > 40) clearInterval(timer);
+    }, 250);
+  }
+  installGameTopicDraft();
+
   function installDesktopReturn() {
     window.addEventListener('mao:return-to-desktop', function (event) {
       event.preventDefault();

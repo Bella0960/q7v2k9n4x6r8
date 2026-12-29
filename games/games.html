@@ -760,8 +760,14 @@ function roleLine(context,fallback){
 // 游戏结束后加"跟TA聊聊"按钮
 function addChatAfterGame(result,gameType){
   // 找到游戏里的按钮区域
-  var btnRow=document.querySelector('.board-foot');
-  if(!btnRow)return;
+  var btnRow=document.querySelector('#gameContent .board-foot')||
+    document.querySelector('#gameContent .btn-row');
+  if(!btnRow){
+    var panel=document.querySelector('#gameContent .board-panel');
+    if(!panel)return;
+    btnRow=document.createElement('div');btnRow.className='btn-row';
+    panel.appendChild(btnRow);
+  }
   // 如果已经有按钮了就不重复加
   if(btnRow.querySelector('.chat-after-game'))return;
   var btn=document.createElement('button');
@@ -769,10 +775,12 @@ function addChatAfterGame(result,gameType){
   btn.textContent='跟TA聊聊 →';
   btn.style.marginLeft='8px';
   btn.onclick=function(){
+    var gameNames={tic:'井字棋',code:'密码游戏',word:'默契猜词',memory:'记忆翻牌',quiz:'脑洞快问'};
+    var gameName=gameNames[gameType]||'小游戏';
     var drafts={
-      win:['刚刚下棋我赢啦！你是不是故意让着我的？','哈哈刚刚那局我赢了！要不要再来一把赢回来？','你刚才那步走错了哦，还好我眼尖看到了。'],
-      lose:['哎呀刚刚下棋我输了……你也太厉害了吧。','不行不行，再来一局！我就不信我赢不了你。','你刚才那步是怎么想到的？我完全没看出来。'],
-      draw:['刚刚居然平局了，我们俩水平也差不多嘛。','棋逢对手！再来一局分个胜负吧。','哎，谁也没赢，要不要再来一把？']
+      win:['刚刚'+gameName+'我赢啦！你是不是故意让着我的？','哈哈刚刚那局'+gameName+'我赢了！要不要再来一把赢回来？'],
+      lose:['哎呀刚刚'+gameName+'我输了……你也太厉害了吧。','不行不行，'+gameName+'再来一局！我就不信我赢不了你。'],
+      draw:['刚刚'+gameName+'居然平局了，我们俩水平也差不多嘛。',gameName+'棋逢对手！再来一局分个胜负吧。']
     };
     var pool=drafts[result]||drafts.draw;
     var draft=pool[Math.floor(Math.random()*pool.length)];
@@ -858,7 +866,7 @@ var WORDS=[
  {word:'手表',aliases:['手表'],hints:['它戴在手腕上。','它可以告诉你现在几点了。','很多人出门会戴它。']},
  {word:'树叶',aliases:['树叶','叶子'],hints:['它长在树上。','春天是绿色的，秋天会变黄。','风吹过的时候它会掉下来。']}
 ];
-function startWord(){
+function startWord(){reactionSequence++;
   setRoundLabel();var item=WORDS[Math.floor(Math.random()*WORDS.length)];
   gameState={item:item,hintIndex:1,guesses:0,ended:false};
   var dots='<div class="hint-progress">'+item.hints.map(function(_,i){return '<span class="hint-dot '+(i===0?'seen':'')+'" data-hint-dot="'+i+'"></span>';}).join('')+'</div>';
@@ -1046,7 +1054,7 @@ function detectivePersona(r){
 function toggleDetectiveRole(id){var ids=detectiveTeamRoot().map(String),key=String(id);if(ids.indexOf(key)>=0)ids=ids.filter(function(x){return x!==key;});else ids.push(key);if(!ids.length)ids=[String(activeRole&&activeRole.id||roleList[0].id)];var teamSaved=saveJSON('maomao_detective_team_v1',ids,true);startCase();
  if(!teamSaved)showToast('调查队没能存到本机，刷新后会回到原来的队伍');}
 function setDetectiveVersionBadge(visible){}
-function startCase(){
+function startCase(){reactionSequence++;
  document.body.classList.remove('detective-case-mode','case-modal-open');document.body.removeAttribute('data-case-theme');setDetectiveVersionBadge(true);
  loadGeneratedDetectiveCases();setRoundLabel();var progress=healCaseProgress(caseProgress()),team=detectiveTeam();
  saveCaseProgress(progress);var solved=progress.completed.slice();
@@ -1308,7 +1316,7 @@ function chooseSuspect(i){
 }
 var WIN_LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 var DIFFICULTY='normal';
-function startTic(){
+function startTic(){reactionSequence++;
   setRoundLabel();gameState={board:['','','','','','','','',''],ended:false,turn:'x',wins:0};
   byId('gameContent').innerHTML='<div class="tic-controls"><span class="field-label" style="margin:0">难度</span><div class="difficulty"><button class="diff-btn '+(DIFFICULTY==='easy'?'active':'')+'" data-diff="easy">简单</button><button class="diff-btn '+(DIFFICULTY==='normal'?'active':'')+'" data-diff="normal">普通</button><button class="diff-btn '+(DIFFICULTY==='hard'?'active':'')+'" data-diff="hard">困难</button></div></div><div class="board-panel"><div class="panel-kicker">YOUR MOVE / X</div><div class="prompt-title">三子连线</div><div class="prompt-copy">你执 X，'+esc(roleName(activeRole))+' 执 O。先连成一条直线的人获胜。</div><div class="tic-board" id="ticBoard">'+gameState.board.map(function(_,i){return '<button class="tic-cell" data-cell="'+i+'" aria-label="第 '+(i+1)+' 格"></button>';}).join('')+'</div><div class="board-foot"><span id="ticStatus">轮到你落子。</span><span id="ticScore">你 X　·　TA O</span></div><div class="btn-row"><button class="secondary-btn" id="resetBoard">重新开始</button></div></div>';
   byId('gameContent').querySelectorAll('[data-diff]').forEach(function(b){b.addEventListener('click',function(){DIFFICULTY=b.getAttribute('data-diff');startTic();});});
@@ -1324,7 +1332,7 @@ function shuffleCopy(list){
   for(var i=out.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var tmp=out[i];out[i]=out[j];out[j]=tmp;}
   return out;
 }
-function startMemory(){
+function startMemory(){reactionSequence++;
   setRoundLabel();
   var deck=shuffleCopy(MEMORY_SYMBOLS.concat(MEMORY_SYMBOLS));
   gameState={session:++gameSession,deck:deck,matched:[],open:[],turn:'human',scores:{human:0,ai:0},aiSeen:{},busy:false,ended:false};
@@ -1494,9 +1502,9 @@ function createSecret(len){
   var digits=shuffleCopy(['0','1','2','3','4','5','6','7','8','9']);
   return digits.slice(0,len).join('');
 }
-function startCode(){
+function startCode(){reactionSequence++;
   setRoundLabel();
-  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3');
+  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3');if([3,4,5].indexOf(codeLen)<0)codeLen=3;
   var maxAttempts=codeLen+4;
   gameState={session:++gameSession,secret:createSecret(codeLen),attempts:0,maxAttempts:maxAttempts,ended:false,history:[],codeLen:codeLen};
   byId('gameContent').innerHTML=
@@ -1521,12 +1529,13 @@ function startCode(){
 function submitCodeGuess(){
   if(gameState.ended)return;
   var input=byId('codeInput').value.trim();
-  if(!/^\d{3}$/.test(input)){byId('codeFeedback').textContent='请输入恰好三位数字。';return;}
-  if(new Set(input.split('')).size!==3){byId('codeFeedback').textContent='三个数字不能重复，换一个组合试试。';return;}
+  var codeLen=gameState.codeLen||3;
+  if(!new RegExp('^\\d{'+codeLen+'}$').test(input)){byId('codeFeedback').textContent='请输入恰好'+codeLen+'位数字。';return;}
+  if(new Set(input.split('')).size!==codeLen){byId('codeFeedback').textContent=codeLen+'个数字不能重复，换一个组合试试。';return;}
   gameState.attempts++;
   var exact=0,common=0;
-  for(var i=0;i<3;i++)if(input[i]===gameState.secret[i])exact++;
-  for(var j=0;j<3;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
+  for(var i=0;i<codeLen;i++)if(input[i]===gameState.secret[i])exact++;
+  for(var j=0;j<codeLen;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
   var misplaced=common-exact;
   gameState.history.unshift({guess:input,exact:exact,misplaced:misplaced});
   byId('codeRemaining').textContent=gameState.maxAttempts-gameState.attempts;
@@ -1535,7 +1544,7 @@ function submitCodeGuess(){
     return '<div class="code-attempt"><span><strong>'+esc(h.guess.split('').join(' '))+'</strong><span style="display:block;font-size:9px;color:#929292;margin-top:4px">尝试 '+String(gameState.attempts-i).padStart(2,'0')+'</span></span><span>位置正确 '+h.exact+' · 数字正确 '+h.misplaced+'</span></div>';
   }).join('');
   byId('codeInput').value='';
-  if(exact===3){
+  if(exact===codeLen){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>密码破解成功。</strong> 答案是 '+esc(gameState.secret)+'，用了 '+gameState.attempts+' 次。';
     saveStat('code','win');byId('submitCode').disabled=true;
     var codeWinTaunts=gameState.attempts<=3?[
@@ -1548,7 +1557,7 @@ function submitCodeGuess(){
       '可以啊，最后还是被你破解了。'
     ];
     var codeWinTaunt=codeWinTaunts[Math.floor(Math.random()*codeWinTaunts.length)];
-    roleLine('玩家破解了三位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
+    roleLine('玩家破解了'+codeLen+'位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
     addChatAfterGame('win','code');
   }else if(gameState.attempts>=gameState.maxAttempts){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>机会用完了。</strong> 正确密码是 '+esc(gameState.secret)+'。';
@@ -1609,7 +1618,7 @@ var QUIZ_BANK=[
  {q:'下列哪个气体是我们呼吸需要的？',options:['二氧化碳','氧气','氮气','氢气'],answer:1,why:'我们呼吸需要吸入氧气，呼出二氧化碳。'},
  {q:'跑步的时候，我们身体哪个部位会跳得很快？',options:['手','头','心脏','脚'],answer:2,why:'运动时心脏跳动会加快，给身体输送更多氧气。'}
 ];
-function startQuiz(){
+function startQuiz(){reactionSequence++;
   setRoundLabel();
   gameState={session:++gameSession,questions:shuffleCopy(QUIZ_BANK).slice(0,5),index:0,score:0,answered:false,ended:false};
   renderQuizQuestion();

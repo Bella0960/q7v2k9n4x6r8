@@ -186,6 +186,50 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  /* 调查进度按角色+案件落盘：重进不重置线索/证词/对话，跨角色不串档 */
+  function immersiveStateSlot(all, create) {
+    var key = detectiveProgressKey();
+    var progress = all[key] && typeof all[key] === 'object' ? all[key] : null;
+    if (!progress) { if (!create) return null; progress = all[key] = {}; }
+    if (!progress.caseStates || typeof progress.caseStates !== 'object') {
+      if (!create) return null; progress.caseStates = {};
+    }
+    var title = c() && c().title;
+    if (!title) return null;
+    var slot = progress.caseStates[title] && typeof progress.caseStates[title] === 'object'
+      ? progress.caseStates[title] : null;
+    if (!slot) { if (!create) return null; slot = progress.caseStates[title] = {}; }
+    return slot;
+  }
+  function saveImmersiveState() {
+    try {
+      var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
+      var slot = immersiveStateSlot(all, true);
+      if (!slot) return;
+      slot.immersive = {
+        step: IMM.step, revealed: IMM.revealed, interviewed: IMM.interviewed,
+        asked: IMM.asked, dialogue: (IMM.dialogue || []).slice(-60),
+        accusation: IMM.accusation, accused: !!IMM.accused
+      };
+      localStorage.setItem('maomao_detective_progress_v1', JSON.stringify(all));
+    } catch (e) {}
+  }
+  function restoreImmersiveState() {
+    try {
+      var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
+      var slot = immersiveStateSlot(all, false);
+      var saved = slot && slot.immersive;
+      if (!saved || saved.accused) return;
+      var plain = function (v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+      IMM.revealed = plain(saved.revealed);
+      IMM.interviewed = plain(saved.interviewed);
+      IMM.asked = plain(saved.asked);
+      IMM.dialogue = Array.isArray(saved.dialogue) ? saved.dialogue.slice(-60) : [];
+      IMM.accusation = Number.isInteger(saved.accusation) ? saved.accusation : -1;
+      IMM.step = Number.isInteger(saved.step) ? Math.max(0, Math.min(STEPS.length - 2, saved.step)) : 0;
+    } catch (e) {}
+  }
+
   /* ---------- 入口：从档案室打开沉浸式 ---------- */
   function openImmersive(idx) {
     try {
@@ -203,6 +247,7 @@
       IMM.corkOpen = false;
       clearSceneAutoTimer();
       IMM.sceneAdvanced = false;
+      restoreImmersiveState();
       document.body.classList.add('detective-case-mode');
       // 隐藏旧游戏外壳元素（标题/搭档行/底部按钮/角色台词）
       ['detectiveVersionBadge','roleQuote','gameHeadingWrap','partnerLineWrap'].forEach(function(id){
@@ -320,6 +365,7 @@
   }
 
   function render() {
+    saveImmersiveState();
     var root = document.createElement('div');
     root.id = 'immRoot';
     // A viewport-fixed scroll owner keeps the case full-screen even when
