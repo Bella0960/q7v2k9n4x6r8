@@ -1,0 +1,170 @@
+import {createMAORoleAdapter} from './mao-role-adapter.js';
+import {IndexedCampaignStore} from './persistence.js';
+import {StudioController,draftWorld,castProposal} from './studio-controller.js';
+const $=id=>document.getElementById(id);
+const all=(el,selector)=>[...el.querySelectorAll(selector)];
+const e=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el};
+const button=(label,fn)=>{const x=e('button',label);x.type='button';x.addEventListener('click',fn);return x};
+let controller,store,activeTab='library',busy=false,requestController,visibleFrom=0;
+const approvals=new WeakMap();
+const message=(text='')=>{$('status').textContent=activeTab==='play'?'':text;$('chatStatus').textContent=activeTab==='play'?text:''};
+const readFields=el=>Object.fromEntries(all(el,'[data-field]').map(x=>[x.dataset.field,x.value]));
+function errorText(error){
+  const raw=String(error?.message??'操作失败');
+  const known={'account changed':'账号已失效，请重新进入。','save conflict; reopen campaign':'剧本已在其他窗口更新，请重新打开。','save state uncertain; reopen campaign':'存档状态未确认，请退出并重新打开。','previous request pending; reopen after recovery window':'上一次生成尚未确认，请等待恢复窗口后重新打开。','saved API profile mismatch':'请填写此存档原来使用的接口与模型。','budget exhausted':'剧本额度不足，未发送请求。','context budget too small':'上下文预算过小，未发送请求。','cancelled':'已停止生成。','API request cancelled or timed out':'生成已停止或超时，已按实际或预留额度结算。','API network error':'连接失败，请检查接口地址与网络。','invalid model JSON':'模型返回格式错误，未写入剧情。'};
+  if(known[raw])return known[raw];
+  // Only render locally generated error messages or HTTP numeric status; never remote response bodies.
+  if(/^API HTTP \d{3}$/.test(raw))return raw+'，未写入剧情。';
+  if(/[\u4e00-\u9fa5]/.test(raw)&&raw.length<=120)return raw;
+  return '操作未完成。请检查当前配置、存档状态或重新进入。';
+}
+function lock(on){
+  busy=on;
+  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer'])$(id).disabled=on;
+  for(const n of all($('studio'),'nav button, #profileForm button, [data-action], input, select, textarea, #campaigns button, #missions button'))n.disabled=on;
+  // Stop remains available while the paid request is pending.
+  $('cancelReply').disabled=false;
+}
+async function run(fn,progress=''){
+  if(busy)return;lock(true);message(progress);
+  try{await fn()}catch(err){message(errorText(err))}finally{lock(false);if(!$('gate').hidden)gate();showCost()}
+}
+async function loadPhoneStorage(){
+  if(globalThis.PhoneStorage?.result?.getCharacters)return;
+  await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=new URL('../shared/js/phone/phone_storage.js',document.baseURI).href;
+    script.onload=resolve;script.onerror=()=>reject(Error('角色仓库未加载'));document.head.append(script);
+  });
+}
+function showCost(){
+  try{const c=controller?.connection();$('castingCost').textContent=c?'当前草稿选角费用 '+c.used+' token（创建后计入剧本）':''}catch{$('castingCost').textContent=''}
+}
+function tab(name){
+  activeTab=name;
+  for(const n of all($('studio'),'.pane'))n.hidden=n.id!==name;
+  $('navigation').hidden=name==='play';$('leave').hidden=name!=='play';
+  for(const b of all($('navigation'),'button')){if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
+  if(name!=='play')window.scrollTo({top:0,behavior:'auto'});
+}
+async function listCampaigns(){
+  const rows=await controller.listCampaigns(),box=$('campaigns');box.replaceChildren();
+  if(!rows.length){box.append(e('p','还没有剧本。','meta'));return}
+  for(const r of rows){
+    const item=e('article',null,'story-row'),info=e('div');info.append(e('h3',r.title),e('p',r.pending?'有待确认的生成记录':'已保存'));
+    item.append(info,button('继续阅读',()=>run(async()=>{await controller.open(r.campaignId);visibleFrom=0;tab('play');renderPlay(true);message('')},'正在恢复存档…')));
+    box.append(item);
+  }
+}
+function renumber(){all($('worlds'),'.world').forEach((w,i)=>{w.querySelector('.worldHeading').textContent='第 '+String(i+1).padStart(2,'0')+' 世界';w.querySelector('[data-action="remove"]').hidden=$('worlds').children.length===1})}
+function invalidate(w){approvals.delete(w);w.querySelector('.cast-status').textContent='待确认'}
+function field(w,name){return w.querySelector('[data-field="'+name+'"]')}
+function worldAt(w){return draftWorld(readFields(w),all($('worlds'),'.world').indexOf(w)+1)}
+function fillProposal(w,proposal){
+  for(const key of ['name','identity','personality','values','speech','nativeHistory','goals'])field(w,key).value=Array.isArray(proposal[key])?proposal[key].join('\n'):proposal[key]??'';
+  w.querySelector('.cast-editor').hidden=false;invalidate(w);
+}
+function addWorld(){
+  if($('worlds').children.length>=20){message('当前候选最多编排20个世界。');return}
+  const w=$('worldTemplate').content.firstElementChild.cloneNode(true),select=field(w,'roleId');
+  select.append(new Option('选择角色',''));
+  for(const role of controller.listRoles())select.append(new Option(role.name,role.id));
+  w.addEventListener('input',()=>invalidate(w));
+  w.addEventListener('change',ev=>{
+    invalidate(w);w.querySelector('.memory-field').hidden=field(w,'policy').value!=='inherit';
+    if(ev.target.dataset.field==='roleId'){
+      for(const key of ['name','identity','personality','values','speech','nativeHistory','goals'])field(w,key).value='';
+      w.querySelector('.cast-editor').hidden=true;
+    }
+  });
+  w.addEventListener('click',ev=>{
+    const action=ev.target.closest('[data-action]')?.dataset.action;if(!action||busy)return;
+    if(action==='remove'){
+      if($('worlds').children.length<=1)return;w.remove();renumber();all($('worlds'),'.world').forEach(invalidate);return
+    }
+    if(action==='manual'){w.querySelector('.cast-editor').hidden=false;invalidate(w);return}
+    if(action==='suggest')run(async()=>{
+      const data=readFields(w),world=worldAt(w);
+      const proposed=await controller.suggest({world,roleId:data.roleId,policy:data.policy,desiredIdentity:data.desiredIdentity});
+      fillProposal(w,proposed);message('转译候选已返回，请核对人格与身份再确认。');
+    },'正在进行身份转译…');
+    if(action==='approve')run(async()=>{
+      const data=readFields(w),world=worldAt(w);
+      const cast=controller.approve({world,roleId:data.roleId,policy:data.policy,proposal:castProposal(data),memories:data.policy==='inherit'?data.memories:''});
+      approvals.set(w,{...world,roles:[cast]});w.querySelector('.cast-status').textContent='已确认';message('此世界选角已确认。');
+    })
+  });
+  $('worlds').append(w);renumber();
+}
+function renderPlay(reset=false){
+  const v=controller.view();$('sceneGenre').textContent=v.genre;$('sceneTitle').textContent=v.worldTitle;
+  $('sceneActor').textContent=v.roles.map(r=>r.name+' · '+r.identity).join(' / ');
+  if(reset)visibleFrom=Math.max(0,v.historyCount-24);
+  visibleFrom=Math.min(visibleFrom,Math.max(0,v.historyCount-1));
+  $('older').hidden=visibleFrom===0;$('newer').hidden=visibleFrom+24>=v.historyCount;
+  const history=controller.history({offset:visibleFrom,limit:24}),box=$('transcript');box.replaceChildren();
+  if(!history.length)box.append(e('p','故事尚未开始。写下你的第一个动作或对白。','meta'));
+  for(const turn of history){
+    const node=e('article',null,'turn');
+    node.append(e('p',turn.input,'user-line'));
+    if(turn.narration)node.append(e('p',turn.narration,'narration'));
+    if(turn.dialogue)node.append(e('p',turn.dialogue,'dialogue'));
+    box.append(node);
+  }
+  $('usage').textContent='已使用 '+v.budget.used+' / 剩余 '+v.budget.remaining+' token';
+  $('playerInfo').replaceChildren(e('p',v.player.name+' · '+v.player.cover),e('p',v.player.privateKnowledge?'仅你知道：'+v.player.privateKnowledge:'','meta'),e('p',v.originalEnding?'原定命运：'+v.originalEnding:'','meta'));
+  $('missions').replaceChildren();
+  for(const objective of v.objectives){
+    const line=e('div',null,'mission');line.append(e('p',objective.text),e('p',objective.done?'已完成':'待确认','meta'));
+    if(!objective.done){
+      const l=e('label','完成依据（秘密任务必填）'),input=e('input');input.maxLength=1000;input.placeholder='记录你确认任务完成的依据';l.append(input);line.append(l);
+      line.append(button('确认任务完成',()=>run(async()=>{await controller.confirm(objective.id,input.value);renderPlay();message('任务进度已保存。')})));
+    }
+    $('missions').append(line);
+  }
+  if(reset&&history.length)requestAnimationFrame(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'auto'}));
+  $('travel').hidden=!v.canTravel;$('worldProgress').textContent=v.nextWorld?(v.canTravel?'下一世界：'+v.nextWorld:'完成当前任务后进入下一世界'):'已到最后一个世界，可继续当前剧情。';
+}
+function chooseTab(name){return run(async()=>{if(name==='library')await listCampaigns();if(name==='compose'&&!$('worlds').children.length)addWorld();tab(name)})}
+const candidate=new URLSearchParams(location.search).get('candidate')==='1';
+function gate(){
+  const ready=globalThis.__MAO_ACCOUNT_SCOPE__?.ready===true;
+  $('activate').disabled=!(candidate&&ready);
+  $('gateMessage').textContent=!candidate?'正式入口仍未开放。':!ready?'当前页面没有有效的账号作用域，无法读取角色或存档。':'此候选仅使用独立存档，尚不可随系统备份导出。';
+}
+gate();
+$('activate').addEventListener('click',()=>run(async()=>{
+  if(!candidate||globalThis.__MAO_ACCOUNT_SCOPE__?.ready!==true)throw Error('当前页面没有有效账号作用域');
+  await loadPhoneStorage();const roles=createMAORoleAdapter();
+  store=await IndexedCampaignStore.open({indexedDB,isCurrentAccount:roles.isCurrentAccount,accountId:roles.accountId});
+  controller=new StudioController({roles,store});await listCampaigns();
+  $('gate').hidden=true;$('studio').hidden=false;tab('library');message('');
+},'正在打开独立存档…'));
+for(const b of all($('navigation'),'[data-tab]'))b.addEventListener('click',()=>chooseTab(b.dataset.tab));
+$('newStory').addEventListener('click',()=>chooseTab('compose'));
+$('addWorld').addEventListener('click',()=>run(async()=>addWorld()));
+$('profileForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
+  const c=await controller.connect({endpoint:$('endpoint').value,model:$('model').value,key:$('key').value,
+    contextChars:$('context').value,maxOutputTokens:$('output').value,tokenLimit:$('budget').value});
+  $('key').value='';$('connectionState').textContent='当前模型：'+c.model+'。配置已验证格式，尚未发送请求。';message('独立配置已设置。');
+})});
+$('discardDraft').addEventListener('click',()=>run(async()=>{
+  if(!window.confirm('结束草稿？已产生的选角费用不会退回。'))return;
+  controller.discardDraft();$('worlds').replaceChildren();$('campaignTitle').value='';addWorld();message('草稿已结束。');
+}));
+$('startStory').addEventListener('click',()=>run(async()=>{
+  const worlds=all($('worlds'),'.world').map(w=>approvals.get(w));if(!worlds.length||worlds.some(w=>!w))throw Error('请先确认每个世界的选角');
+  await controller.create({title:$('campaignTitle').value,worlds,campaignId:'sc-'+crypto.randomUUID()});
+  $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
+},'正在创建剧本…'));
+$('leave').addEventListener('click',()=>run(async()=>{controller.leave();await listCampaigns();tab('library');message('已退出剧本。')}));
+$('chatForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
+  const input=$('utterance').value;if(!input.trim())return;
+  const actorId=controller.view().roles[0]?.id;if(!actorId)throw Error('当前世界没有角色');
+  requestController=new AbortController();$('cancelReply').hidden=false;
+  try{await controller.chat({actorId,input,signal:requestController.signal});$('utterance').value='';renderPlay(true);message('已保存本轮剧情。')}
+  finally{requestController=null;$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
+},'角色正在回应…')});
+$('cancelReply').addEventListener('click',()=>requestController?.abort());
+$('older').addEventListener('click',()=>{if(!busy){visibleFrom=Math.max(0,visibleFrom-24);renderPlay()}});
+$('newer').addEventListener('click',()=>{if(!busy){visibleFrom=Math.min(visibleFrom+24,Math.max(0,controller.view().historyCount-24));renderPlay()}});
+$('travel').addEventListener('click',()=>run(async()=>{await controller.travel();visibleFrom=0;renderPlay(true);window.scrollTo({top:0});message('已开启下一世界。')}));
