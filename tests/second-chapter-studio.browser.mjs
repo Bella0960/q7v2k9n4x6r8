@@ -24,7 +24,7 @@ try{
       const ctx=await browser.newContext({viewport:{width:390,height:844}});
       await ctx.addInitScript(()=>{
         window.__MAO_ACCOUNT_SCOPE__=Object.freeze({accountId:'MAO-AAAAAAAAAAAA',ready:true,role:'super_admin'});
-        window.PhoneStorage={result:{getCharacters:()=>({ok:true,value:[{id:'a',name:'顾言',persona:'守诺',tone:'简短'},{id:'b',name:'陆衡',persona:'理性',tone:'冷静'}]})}};
+        window.PhoneStorage={result:{getCharacters:()=>({ok:true,value:[{id:'a',name:'顾言',persona:'守诺',tone:'简短'},{id:'b',name:'陆衡',persona:'理性',tone:'冷静'}]}),getApiProfiles:()=>({ok:true,value:[{id:'story',name:'剧本专用',baseUrl:'https://provider.example/v1',model:'test',apiKey:'fixture-secret'}]})}};
       });
       let paid=0;
       await ctx.route('https://provider.example/v1/chat/completions',async route=>{
@@ -36,7 +36,7 @@ try{
       const p=await ctx.newPage();await p.goto(url);assert.equal(await p.locator('#activate').isDisabled(),true);
       async function connect(){
         await p.locator('#activate').click();await p.locator('#studio').waitFor({state:'visible'});await p.getByRole('button',{name:'独立 API',exact:true}).click();
-        await p.locator('#endpoint').fill('https://provider.example/v1/chat/completions');await p.locator('#model').fill('test');await p.locator('#key').fill('fixture-secret');await p.locator('#profileForm button[type=submit]').click();
+        await p.locator('#savedProfile').selectOption('story');await p.locator('#connectSaved').click();
         await p.getByText('独立配置已设置。',{exact:true}).waitFor();assert.equal(await p.locator('#key').inputValue(),'');
       }
       await p.goto(url+'?candidate=1');await connect();
@@ -59,6 +59,13 @@ try{
         await p.setViewportSize({width,height:818});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
       await p.locator('#leave').click();await p.reload();await connect();await p.getByRole('button',{name:'剧本档案',exact:true}).click();await p.getByRole('button',{name:'继续阅读'}).click();await p.getByText('第二世界',{exact:true}).waitFor();
+      await p.locator('#leave').click();await p.getByRole('button',{name:'剧本档案',exact:true}).click();
+      const downloaded=p.waitForEvent('download');await p.getByRole('button',{name:'备份',exact:true}).click();
+      const file=await downloaded;const raw=await readFile(await file.path());
+      assert.equal(raw.includes('fixture-secret'),false);
+      await p.locator('#backupFile').setInputFiles({name:'story.json',mimeType:'application/json',buffer:raw});
+      await p.getByText('已恢复为新副本，原剧本未覆盖。',{exact:true}).waitFor();
+      assert.equal(await p.getByRole('button',{name:'继续阅读'}).count(),2);
       assert.equal(paid,3);console.log(name+': candidate UI / casting / two worlds / reload / mobile widths passed');await ctx.close();
     }finally{await browser.close()}
   }
