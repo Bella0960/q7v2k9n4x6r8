@@ -5434,7 +5434,9 @@
         if(parsedRoleSticker.stickers.length)humanPlan=null;
         if (!fullText && !(parsedRoleSticker.stickers || []).length && !humanPlan&&!actionSelections.length) throw Error(stickerOnly?'CHAT_STICKER_UNAVAILABLE':'EMPTY_REPLY');
       }
-      var turnId = streamCheckpoint ? streamCheckpoint.turnId : 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      // Single-chat streaming reuses the recovery identity; other modes retain their normal turn ID.
+      if (streamCheckpoint) turnId = streamCheckpoint.turnId;
       var replyMeta = {
         naturalSplit: true,
         time: Date.now(),
