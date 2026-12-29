@@ -49,6 +49,13 @@ try {
   async function verify(name, text, expected, id) {
     const stored = await p.evaluate(({name,id})=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').find(m=>m.file?.name===name+'.txt')?.file,{name,id});
     assert.equal(stored?.size, Buffer.byteLength(text,'utf8'), 'authoritative stored size must match actual downloaded UTF-8 bytes');
+    if(stored.assetId){
+      const asset = await p.evaluate(async id=>{
+        const url=await window.MaoV21Chat.mediaDataUrl(id);
+        return Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+      },stored.assetId);
+      assert.deepEqual(Buffer.from(asset),Buffer.from(text),'actual persisted media asset must preserve UTF-8 file bytes');
+    }
     const ticket = tickets.filter({hasText:name});
     const label = await ticket.locator('.ticket-foot span').first().innerText();
     await ticket.tap();
@@ -78,6 +85,25 @@ try {
     await verify(name,text,expected,id);
     assert.equal(await tickets.count(), 1);
     if(type==='group') {
+      // Seed the real old writer path in the already-open conversation:
+      // percent data URL passed to repository, UTF-16 size, original text preserved.
+      const oldText='旧文档🙂', oldName='已有旧文件';
+      const old = await p.evaluate(async ({oldText,oldName})=>{
+        const url='data:text/plain;charset=utf-8,'+encodeURIComponent(oldText);
+        const rt=window.MaoV21Chat;
+        const prepared=await rt.prepareOutgoingMedia(url,'text/plain');
+        const file={name:oldName+'.txt',size:oldText.length,kind:'TXT',url,created:true,text:oldText};
+        if(prepared?.ok)file.assetId=prepared.assetId;
+        const saved=await rt.appendOutgoing({type:'file',...(prepared?.ok?{mid:prepared.mid}:{}),file});
+        return {ok:saved?.ok!==false,assetId:file.assetId||''};
+      },{oldText,oldName});
+      assert.equal(old.ok,true);
+      if(old.assetId){
+        const raw=await p.evaluate(async id=>Array.from(new Uint8Array(await (await fetch(await window.MaoV21Chat.mediaDataUrl(id))).arrayBuffer())),old.assetId);
+        const truncated=Buffer.from(Array.from({length:oldText.length},(_,i)=>oldText.charCodeAt(i)&255));
+        assert.ok(Buffer.from(raw).equals(truncated)||Buffer.from(raw).equals(Buffer.from(oldText)));
+        console.log('OLD_ASSET_PROOF '+(Buffer.from(raw).equals(truncated)?'truncated':'preserved'));
+      }
       await p.evaluate(()=>go('groupSettings'));
       await p.locator('#p-groupSettings.active').waitFor();
       await p.evaluate(()=>go('files'));
@@ -90,7 +116,21 @@ try {
       await overlay.waitFor();
       assert.equal(await overlay.locator('p.sub').innerText(),expected);
       const [download]=await Promise.all([p.waitForEvent('download'),overlay.locator('.chat-file-download').tap()]);
+      assert.equal(download.suggestedFilename(),name+'.txt');
       assert.deepEqual(await readFile(await download.path()),Buffer.from(text));
+      await p.keyboard.press('Escape');
+      await overlay.waitFor({state:'hidden'});
+      const oldRow=p.locator('#p-files .file-row').filter({hasText:oldName+'.txt'});
+      await oldRow.waitFor();
+      assert.equal(await oldRow.locator('.file-meta span').last().innerText(),Buffer.byteLength(oldText)+' B');
+      await oldRow.tap();
+      await overlay.waitFor();
+      assert.equal(await overlay.locator('p.sub').innerText(),Buffer.byteLength(oldText)+' B');
+      const [oldDownload]=await Promise.all([p.waitForEvent('download'),overlay.locator('.chat-file-download').tap()]);
+      assert.equal(oldDownload.suggestedFilename(),oldName+'.txt');
+      assert.deepEqual(await readFile(await oldDownload.path()),Buffer.from(oldText));
+      const oldRecord=await p.evaluate(({oldName,id})=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').find(m=>m.file?.name===oldName+'.txt')?.file,{oldName,id});
+      assert.equal(oldRecord.text,oldText);assert.equal(oldRecord.size,oldText.length);assert.equal(oldRecord.assetId||'',old.assetId);
       await p.keyboard.press('Escape');
       await overlay.waitFor({state:'hidden'});
     }
