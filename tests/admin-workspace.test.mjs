@@ -79,7 +79,7 @@ test('design stays neutral, responsive and free of fake service health indicator
   assert.doesNotMatch(html, /MAO/);
   assert.match(html, /不代表所有云端服务的健康状态/);
   assert.ok(html.includes('admin-workspace.css?v=20261126-v2'));
-  assert.ok(html.includes('admin-center.js?v=20261126-admin-overview1'));
+  assert.ok(html.includes('admin-center.js?v=20261229-risk-overview1'));
 });
 
 // MAOMAO interface preference: only functional back-navigation arrows may appear.
@@ -99,4 +99,44 @@ test('management dashboard uses no decorative arrow glyphs or arrow icon slots',
   assert.match(html, /data-overview-target="audit"/);
   assert.match(html, /href="\.\/cloud\.html"/);
   assert.match(js, /openAccountFromInvite\(account\.id\)/);
+});
+
+test('read-only risk overview reuses verified counts and never auto-restricts', () => {
+  for (const id of ['riskPendingCount','riskRestrictedCount','riskInvitePendingCount','riskAuditState','riskSummaryText']) {
+    assert.match(html, new RegExp('\\bid="' + id + '"'), 'Missing risk control ' + id);
+  }
+  assert.match(html, /异常不等于违规，不会自动封号/);
+  const start = js.indexOf('  function renderRiskOverview() {');
+  const end = js.indexOf('  function overviewEmpty(text) {', start);
+  assert.ok(start > 0 && end > start, 'risk overview implementation');
+  const risk = js.slice(start, end);
+  assert.match(risk, /validOverviewSummary\(accountSummary, \['pending', 'restricted'\]\)/);
+  assert.match(risk, /validOverviewSummary\(inviteSummary, \['pending'\]\)/);
+  assert.match(risk, /账号目录尚未完成核验，风险计数暂不显示/);
+  assert.doesNotMatch(risk, /api\(|fetch\(|localStorage|innerHTML|\bPOST\b/);
+  assert.match(js, /renderRiskOverview\(\);\n  \}/);
+});
+
+test('manual disposition requires an auditable reason before submitting', () => {
+  assert.match(html, /处置备注（必填，仅管理员可见，随审计留痕）/);
+  assert.match(html, /id="adminConfirmReasonHint"[^>]*hidden/);
+  assert.match(html, /人工处置流程/);
+  assert.match(html, /处置顺序：先在风险概览确认待复核数量/);
+  const start = js.indexOf("$('adminConfirmSubmit').addEventListener('click'");
+  const end = js.indexOf("$('copyDetailId').addEventListener('click'", start);
+  const submit = js.slice(start, end);
+  assert.match(submit, /if \(confirmation\.requiresReason && !reason\) \{/);
+  assert.match(submit, /\$\('adminConfirmReasonHint'\)\.hidden = false;/);
+  assert.ok(submit.indexOf('requiresReason && !reason') < submit.indexOf('await run('),
+    'empty reason must block before any request runs');
+});
+
+test('server rejects manual disposition without an auditable reason', () => {
+  const worker = readFileSync(new URL('../worker/lib/account-auth.js', import.meta.url), 'utf8');
+  const start = worker.indexOf('async function accountAction(request, accountId) {');
+  const end = worker.indexOf('async function revokeInvite(', start);
+  const fn = worker.slice(start, end);
+  assert.match(fn, /DISPOSITION_REASON_REQUIRED/);
+  assert.ok(fn.indexOf('DISPOSITION_REASON_REQUIRED') < fn.indexOf('store.setMaoAccountState'),
+    'reason check must run before any state change');
 });

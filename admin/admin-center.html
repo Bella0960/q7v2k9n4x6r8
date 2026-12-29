@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./admin-center.css?v=20261117-ui1">
   <link rel="stylesheet" href="./admin-center-editorial.css?v=20261123-v1">
   <link rel="stylesheet" href="./admin-workspace.css?v=20261126-v2">
-  <script src="./admin-center.js?v=20261126-admin-overview1" defer></script>
+  <script src="./admin-center.js?v=20261229-risk-overview1" defer></script>
 </head>
 <body>
   <main class="admin-shell">
@@ -91,6 +91,19 @@
         <div><span>操作审计</span><strong id="overviewAuditStatus" data-state="idle">待校验</strong></div>
       </div>
       <p class="overview-disclaimer">仅显示当前账号下实际读取到的管理状态，不代表所有云端服务的健康状态。</p>
+
+      <div class="overview-section-head overview-risk-head"><div><h3>风险概览</h3></div></div>
+      <div class="overview-connection" aria-label="只读风险概览">
+        <div><span>待授权账号</span><strong id="riskPendingCount">—</strong></div>
+        <div><span>受限账号</span><strong id="riskRestrictedCount">—</strong></div>
+        <div><span>待使用邀请码</span><strong id="riskInvitePendingCount">—</strong></div>
+        <div><span>操作审计</span><strong id="riskAuditState">待校验</strong></div>
+      </div>
+      <p class="overview-disclaimer" id="riskSummaryText">风险概览只读汇总已核验计数。异常不等于违规，不会自动封号；处置前请先核对账号详情与审计记录，再人工确认并填写备注。</p>
+      <div class="overview-shortcuts">
+        <button type="button" data-overview-target="users"><strong>人工复核账号</strong><small>打开账号列表逐个核对</small></button>
+        <button type="button" data-overview-target="audit"><strong>核对审计记录</strong><small>处置前先看操作历史</small></button>
+      </div>
 
       <div class="overview-section-head overview-tools-head"><div><h3>快捷管理</h3></div></div>
       <div class="overview-shortcuts">
@@ -180,6 +193,10 @@
           <p>账号状态、邀请码与对应审计事件必须在同一事务中提交。请求失败或发生并发冲突时，不得显示假成功；页面必须重新核对服务器状态后再提供操作入口。</p>
         </details>
         <details class="policy-item">
+          <summary><span>人工处置流程</span><small>强制规则</small></summary>
+          <p>风险概览只提供只读计数，异常不等于违规，系统不会自动封号。处置顺序：先在风险概览确认待复核数量，再打开账号详情核对状态与审计记录，确认对象无误后才在确认弹窗中填写处置备注并提交；备注必填并随审计留痕。处置后重新同步，核对状态已按预期变化。</p>
+        </details>
+        <details class="policy-item">
           <summary><span>审计记录与敏感信息</span><small>只读保护</small></summary>
           <p>审计历史在普通管理界面只允许查询，不提供编辑或删除入口。记录保留操作人、目标账号、时间、状态变化及必要元数据；邀请码明文、密码摘要和会话令牌不得进入审计展示。</p>
         </details>
@@ -223,8 +240,9 @@
       <h2 id="adminConfirmTitle">请确认操作</h2>
       <p id="adminConfirmDescription"></p>
       <div class="admin-confirm-reason" id="adminConfirmReasonField" hidden>
-        <label for="adminConfirmReason">管理员备注（仅管理员可见）</label>
-        <textarea id="adminConfirmReason" rows="3" maxlength="500" placeholder="可填写本次操作的备注"></textarea>
+        <label for="adminConfirmReason">处置备注（必填，仅管理员可见，随审计留痕）</label>
+        <textarea id="adminConfirmReason" rows="3" maxlength="500" placeholder="请填写本次处置的原因与核对依据"></textarea>
+        <p id="adminConfirmReasonHint" class="overview-disclaimer" role="alert" hidden>处置备注必填：请先填写核对依据，再确认操作。</p>
       </div>
       <div class="admin-confirm-actions">
         <button type="button" id="adminConfirmCancel">取消</button>

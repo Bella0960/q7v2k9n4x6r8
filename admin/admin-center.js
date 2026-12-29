@@ -153,6 +153,7 @@
     $('adminConfirmSubmit').classList.toggle('danger', Boolean(options.danger));
     $('adminConfirmReasonField').hidden = !options.requiresReason;
     $('adminConfirmReason').value = '';
+    $('adminConfirmReasonHint').hidden = true;
     dialog.showModal();
     $('adminConfirmCancel').focus();
     return true;
@@ -346,6 +347,29 @@
       accountPageError ? 'error' : accountsVerified ? 'ok' : 'idle');
     setOverviewConnection('overviewInvitesStatus',
       invitePageError ? 'error' : invitesVerified ? 'ok' : 'idle');
+    renderRiskOverview();
+  }
+
+
+  // Read-only risk overview: counts only, derived from the same verified
+  // summaries as the overview. An anomaly is not a violation; nothing here
+  // triggers an automatic restriction or exposes account-level detail.
+  function renderRiskOverview() {
+    const accountsVerified = !accountPageError &&
+      validOverviewSummary(accountSummary, ['pending', 'restricted']);
+    const invitesVerified = !invitePageError &&
+      validOverviewSummary(inviteSummary, ['pending']);
+    $('riskPendingCount').textContent = accountsVerified ? String(accountSummary.pending) : '—';
+    $('riskRestrictedCount').textContent = accountsVerified ? String(accountSummary.restricted) : '—';
+    $('riskInvitePendingCount').textContent = invitesVerified ? String(inviteSummary.pending) : '—';
+    $('riskAuditState').textContent = ({ ok: '读取正常', error: '暂不可读' })[overviewAuditState] || '待校验';
+    const reviewCount = accountsVerified
+      ? accountSummary.pending + accountSummary.restricted : null;
+    $('riskSummaryText').textContent = reviewCount === null
+      ? '账号目录尚未完成核验，风险计数暂不显示。异常不等于违规，不会自动封号。'
+      : reviewCount > 0
+        ? '当前有 ' + reviewCount + ' 个账号处于待授权或受限状态，等待人工复核。异常不等于违规，不会自动封号；处置前请先核对账号详情与审计记录，再人工确认并填写备注。'
+        : '当前没有待授权或受限账号。异常不等于违规，不会自动封号；处置前请先核对账号详情与审计记录，再人工确认并填写备注。';
   }
 
   function overviewEmpty(text) {
@@ -464,6 +488,7 @@
       overviewAuditState = 'error';
     }
     setOverviewConnection('overviewAuditStatus', overviewAuditState);
+    renderRiskOverview();
     const successCount = results.filter(result => result.status === 'fulfilled').length;
     $('overviewSync').textContent = successCount === 0 ? '同步未完成 · 请检查连接'
       : '最近同步 ' + new Date().toLocaleTimeString('zh-CN', {
@@ -1190,6 +1215,13 @@
     const reason = confirmation.requiresReason
       ? String($('adminConfirmReason').value || '').trim()
       : '';
+    if (confirmation.requiresReason && !reason) {
+      // Manual disposition must leave an auditable note; keep the dialog
+      // open and submit nothing until the administrator records the basis.
+      $('adminConfirmReasonHint').hidden = false;
+      $('adminConfirmReason').focus();
+      return;
+    }
     let completed = false;
     await run(async () => {
       await confirmation.onConfirm(reason);
