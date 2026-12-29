@@ -32,8 +32,12 @@ for (const engine of ['chromium','webkit']) test(engine+' automatic foreign and 
     },normal);
     assert.ok(idx>=0);
     await page.evaluate(i=>window.messageMenu(i),idx);
-    assert.equal(await page.locator('#r12Menu').getByRole('button',{name:/翻译粤语/}).count(),0);
-    assert.equal(await page.locator('#r12Menu').getByRole('button',{name:/^翻译/}).count(),1);
+    // The menu is attached before its entrance transition makes controls
+    // accessible. Wait for the original translation entry; keep exact count.
+    const menu=page.locator('#r12Menu');
+    await menu.getByRole('button',{name:/^翻译/}).waitFor({state:'visible'});
+    assert.equal(await menu.getByRole('button',{name:/翻译粤语/}).count(),0);
+    assert.equal(await menu.getByRole('button',{name:/^翻译/}).count(),1);
     await page.evaluate(()=>window.closeOverlay());
     await page.reload();await page.locator('#p-chat.active').waitFor();
     await page.waitForTimeout(900);assert.equal(requests.length,7);
