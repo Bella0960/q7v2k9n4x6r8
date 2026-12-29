@@ -6,6 +6,9 @@ import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 const forbidden=/\bQA\b|QA部署|门禁|发布回执|最终回执|正式核验|部署|构建产物|候选版本|候选提交|提交哈希|测试用例|原子写入|失败回滚|Vite|Chromium|\b[0-9a-f]{40}\b/i;
 async function tap(p,locator){
  await locator.waitFor({state:'visible'});
+ // Longer announcement histories may put a real, visible header below the viewport.
+ // Scroll as a reader would, then keep the physical hit-test and touchscreen tap.
+ await locator.scrollIntoViewIfNeeded();
  const handle=await locator.elementHandle();const point=await p.waitForFunction(e=>{
    const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
    const hit=document.elementFromPoint(x,y);
