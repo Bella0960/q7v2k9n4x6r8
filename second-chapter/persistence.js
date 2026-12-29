@@ -111,6 +111,7 @@ export class DurableQuickTravel {
   }
   view(){this.#check();return this.#runtime.view()}
   history(options){this.#check();return this.#runtime.history(options)}
+  memories(options){this.#check();return this.#runtime.memories(options)}
   async #save(pending){
     try{this.#check();const row=await this.#store.write(this.#account,this.#campaign,this.#revision,this.#runtime.checkpoint(),pending);
       this.#check();this.#revision=row.revision}
@@ -132,6 +133,9 @@ export class DurableQuickTravel {
     }finally{this.#busy=false}
   }
   chat(args){return this.#operation(()=>this.#runtime.chat(args))}
+  autonomous(args){return this.#operation(()=>this.#runtime.autonomous(args))}
+  remember(args){return this.#operation(()=>this.#runtime.remember(args))}
+  preventEvent(id,evidence){return this.#operation(()=>this.#runtime.preventEvent(id,evidence))}
   move(location){return this.#operation(()=>this.#runtime.move(location))}
   confirmObjective(objectiveId,options){return this.#operation(()=>this.#runtime.confirmObjective(objectiveId,options))}
   travel(){return this.#operation(()=>this.#runtime.travel())}
