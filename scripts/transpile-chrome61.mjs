@@ -261,11 +261,41 @@ function addFlexGapFallbacks(root, stats) {
   });
 }
 
+
+/** Scale authored text sizes on the build's existing parsed CSS tree. No
+ * runtime stylesheet scanning, element measurement, shell zoom or DOM observer.
+ * Relative em/% inherit naturally; rem is already scaled by full-mode loaders.
+ * Leave local reader/theme variables and inline user styles authoritative. */
+function scaleTextDecl(decl, label) {
+  if (/^(?:admin\/|design\/|account\/(?:index|bootstrap)\.html|shared\/vendor\/)/.test(label)) return;
+  if (decl.prop!=='font-size' && decl.prop!=='font') return;
+  const selector = decl.parent?.selector || '';
+  if (/(?:^|,)\s*(?:html|:root)\s*(?:,|$)/i.test(selector)) return; // root unit and shell geometry
+  if (/::(?:before|after)|(?:^|[ ,>])(?:svg|use|path)(?:[ ,.#[:>]|$)/i.test(selector)) return;
+  if (/(?:^|[. -])(?:icon|glyph|symbol)(?:[a-z-]*)\s*$/i.test(selector)) return;
+  if (decl.parent?.type==='atrule') return;
+  const size=/^(\d*\.?\d+)(px|rem)$/i;
+  const wrap=(v,unit)=>'calc('+v+' * var('+(unit==='rem'?'--mao-rem-text-scale':'--mao-ui-text-scale')+',1))';
+  if(decl.prop==='font-size'){
+    const m=size.exec(decl.value.trim());
+    if(m && Number(m[1])>0) decl.value=wrap(m[0],m[2].toLowerCase());
+    else if (/^(?:min|max|clamp|calc)\(/i.test(decl.value) && !/\bvar\(|\d\s*(?:%|(?:r?em|ex|ch)\b)/i.test(decl.value)) {
+      // Responsive headings keep their authored min/ideal/max proportions.
+      decl.value=wrap(decl.value,'px');
+    }
+  } else {
+    // Only replace the size; weights, slash line-height, and quoted families
+    // must not change. Do not touch system/environment shorthands.
+    const m=/^((?:(?:normal|italic|oblique|small-caps|bold|bolder|lighter|[1-9]00|condensed|expanded)\s+)*)(\d*\.?\d+)(px|rem)(?=\/|\s)/i.exec(decl.value);
+    if(m && Number(m[2])>0) decl.value=decl.value.slice(0,m.index)+m[1]+wrap(m[2]+m[3],m[3].toLowerCase())+decl.value.slice(m.index+m[0].length);
+  }
+}
+
 function transformInlineStyle(value, stats, label = '') {
-  if (!/(?:^|;)\s*(?:inset|gap|row-gap|column-gap)\s*:/i.test(String(value || ''))) return value;
+  if (!/(?:^|;)\s*(?:inset|gap|row-gap|column-gap|font-size|font)\s*:/i.test(String(value || ''))) return value;
   try {
     const root = postcss.parse('a{' + value + '}');
-    root.walkDecls(decl => applyDeclFallbacks(decl, stats));
+    root.walkDecls(decl => { applyDeclFallbacks(decl, stats); scaleTextDecl(decl,label); });
     const rule = root.first;
     return (rule ? rule.nodes : []).map(node => node.toString()).join(';');
   } catch (error) {
@@ -320,7 +350,7 @@ function transformCss(code, stats, label = '') {
       stats.cssSelectorsExpanded += 1;
     }
   });
-  root.walkDecls(decl => applyDeclFallbacks(decl, stats));
+  root.walkDecls(decl => { applyDeclFallbacks(decl, stats); scaleTextDecl(decl,label); });
   addFlexGapFallbacks(root, stats);
   return root.toString();
 }

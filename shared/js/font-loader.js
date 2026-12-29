@@ -77,10 +77,14 @@
         if (size !== null) {
             root.style.setProperty('--base-font-size', size + 'px');
             root.style.setProperty('--global-font-scale', String(Math.round(size / 14 * 1000) / 1000));
+            root.style.setProperty('--mao-ui-text-scale', String(size / 14));
+            if(fontOnly)root.style.setProperty('--mao-rem-text-scale', String(size / 14));
             root.setAttribute('data-mao-font-size', String(size));
         } else {
             root.style.removeProperty('--base-font-size');
             root.style.removeProperty('--global-font-scale');
+            root.style.removeProperty('--mao-ui-text-scale');
+            root.style.removeProperty('--mao-rem-text-scale');
             root.removeAttribute('data-mao-font-size');
         }
     }
