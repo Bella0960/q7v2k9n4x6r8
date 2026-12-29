@@ -1,5 +1,6 @@
-// 游戏大厅遗留缺陷回归：密码4/5位判定、自制剧本第二幕跳转、
-// 井字棋重开迟到台词、跟TA聊聊带本局话题进聊天输入框。
+// 游戏大厅遗留缺陷回归（去重后）：井字棋重开迟到台词、侦探社重进不重置。
+// 密码位数与自制剧本跳转归另一独立候选，不在本批；
+// 跟TA聊聊草稿归属见 games-remediation.browser.mjs。
 // Run: ENGINE=chromium|webkit node tests/games-legacy-fixes.browser.mjs
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
@@ -27,30 +28,7 @@ try {
     await page.goto(server.origin + '/games/games.html');
     assert.equal(await page.locator('.game-row').count(), 8, 'lobby entries');
 
-    // 密码 4 位 / 5 位完整提交并获胜
-    await page.locator('[data-game="code"]').tap();
-    for (const [len, secret] of [[4, '0123'], [5, '01234']]) {
-      await page.locator('[data-code-len="' + len + '"]').tap();
-      await page.locator('#codeInput').fill(secret);
-      await page.locator('#submitCode').tap();
-      const feedback = await page.locator('#codeFeedback').innerText();
-      assert.match(feedback, /破解成功/, len + '位密码应可完整提交获胜: ' + feedback);
-      // 跟TA聊聊草稿带本局游戏名
-      const draft = await page.evaluate(() => {
-        document.querySelector('.chat-after-game')?.click();
-        return null;
-      });
-      await page.waitForURL('**/chat/v21/r21.html**');
-      await page.waitForFunction(() =>
-        document.getElementById('messageInput')?.value.includes('密码游戏'), null, { timeout: 15000 });
-      assert.equal(await page.evaluate(() =>
-        localStorage.getItem('maomao_game_pending_game-role')), null, 'pending consumed');
-      await page.goto(server.origin + '/games/games.html');
-      await page.locator('[data-game="code"]').tap();
-    }
-
     // 井字棋：迟到 AI 台词不得覆盖重开后的新局台词
-    await page.locator('#backLobby').tap();
     await page.locator('[data-game="tic"]').tap();
     await page.evaluate(() => {
       window.PhoneStorage = { getApiConfig: () => ({ apiKey: 'fixture' }) };
@@ -76,26 +54,6 @@ try {
     await page.waitForFunction(() =>
       document.body.innerText.includes('1 / 7 已确认'), null, { timeout: 10000 });
 
-    // 自制剧本：第一幕选项可跳第二幕，保存后 next 指向第二幕
-    const story = await ctx.newPage();
-    story.on('dialog', d => d.accept());
-    await story.goto(server.origin + '/games/story-create.html');
-    const targets = await story.evaluate(() =>
-      [...document.querySelectorAll('#choices1 .chNext option')].map(o => o.value));
-    assert.deepEqual(targets, ['1', '2'], 'scene1 choice must offer scene2');
-    await story.locator('#f_title').fill('测试剧本');
-    await story.evaluate(() => {
-      document.querySelector('#choices1 .chText').value = '走进第二幕';
-      document.querySelector('#choices1 .chNext').value = '2';
-    });
-    await story.evaluate(() => saveBook());
-    await story.waitForURL('**/games/story.html');
-    const saved = await story.evaluate(() => {
-      const all = JSON.parse(localStorage.getItem('maomao_story_custom') || '{}');
-      const book = Object.values(all).find(b => b.meta.title === '测试剧本');
-      return book?.scenes?.myScene1?.choices?.[0]?.next;
-    });
-    assert.equal(saved, 'myScene2', 'choice must jump to scene 2');
     await ctx.close();
     console.log('Games legacy fixes pass:', width);
   }

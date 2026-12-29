@@ -22,7 +22,7 @@ function slice(from, to) {
 const writeBlock = slice('function showToast(text){', 'function characterTraits(){');
 const statsBlock = slice('function statsRoot(){', 'function showToast(text){');
 const roleBlock = slice('function selectRole(id){', 'function renderPartner(){');
-const progressBlock = slice('function saveCaseProgress(', 'function loadGeneratedDetectiveCases(');
+const progressBlock = slice('function mergeCaseProgress(', 'function loadGeneratedDetectiveCases(');
 
 function makeStore(seed = {}) {
   const raw = { ...seed };

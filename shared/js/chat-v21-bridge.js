@@ -687,23 +687,38 @@
   function installGameTopicDraft() {
     if (!isR21) return;
     var roleId = params.get('id');
-    if (!roleId || (!params.get('game') && !params.get('cooking'))) return;
+    var gameParam = params.get('game');
+    var cookingParam = params.get('cooking') === '1';
+    if (!roleId || (!gameParam && !cookingParam)) return;
     var done = false;
-    function topicText() {
+    function pendingTopic() {
+      // 返回 {text, kind} 或 {invalid:true, kind}（可清理的过期草稿）或 null（不属于本次进入，保留）
       try {
-        if (params.get('game')) {
+        if (gameParam) {
           var game = JSON.parse(localStorage.getItem('maomao_game_pending_' + roleId) || 'null');
-          if (game && typeof game.draft === 'string' && game.draft.trim()) return game.draft.trim();
+          if (!game || typeof game.draft !== 'string' || !game.draft.trim()) return null;
+          if (game.roleId && String(game.roleId) !== String(roleId)) return null;
+          if (game.gameType && String(game.gameType) !== String(gameParam)) return null;
+          var nonce = params.get('gameNonce');
+          if (game.nonce && String(game.nonce) !== String(nonce || '')) return null;
+          if (!game.nonce && nonce) return null;
+          var expires = Date.parse(game.expiresAt || '');
+          if (!isFinite(expires)) {
+            var created = Date.parse(game.createdAt || '');
+            expires = isFinite(created) ? created + 30 * 60000 : 0;
+          }
+          if (!expires || expires < Date.now()) return { invalid: true, kind: 'game' };
+          return { text: game.draft.trim(), kind: 'game' };
         }
-        if (params.get('cooking') === '1') {
+        if (cookingParam) {
           var dish = JSON.parse(localStorage.getItem('maomao_cooking_pending_' + roleId) || 'null');
           if (dish && dish.dishName) {
-            return '刚刚那道「' + dish.dishName + '」' +
-              (dish.flavor ? '是' + dish.flavor + '的，' : '') + '我们聊聊味道吧。';
+            return { text: '刚刚那道「' + dish.dishName + '」' +
+              (dish.flavor ? '是' + dish.flavor + '的，' : '') + '我们聊聊味道吧。', kind: 'cooking' };
           }
         }
       } catch (error) {}
-      return '';
+      return null;
     }
     function consume() {
       if (done) return true;
@@ -711,20 +726,23 @@
       if (!input) return false;
       var current = window.MaoV21Chat && window.MaoV21Chat.current &&
         window.MaoV21Chat.current();
-      if (current && String(current.id) !== String(roleId)) return false;
-      var topic = topicText();
+      // 当前会话未确认是草稿主人前绝不填入：输入框与未发送草稿都属于当前会话。
+      if (!current || String(current.id) !== String(roleId)) return false;
+      var topic = pendingTopic();
       done = true;
-      try {
-        localStorage.removeItem('maomao_game_pending_' + roleId);
-        localStorage.removeItem('maomao_cooking_pending_' + roleId);
-      } catch (error) {}
       var url = new URL(location.href);
-      url.searchParams.delete('game');
-      url.searchParams.delete('cooking');
-      history.replaceState(history.state, '', url.href);
-      if (!topic) return true;
-      if (!input.value.trim()) input.value = topic;
-      else if (input.value.indexOf(topic) < 0) input.value = input.value.replace(/\s+$/, '') + ' ' + topic;
+      if (topic && topic.kind === 'game') {
+        try { localStorage.removeItem('maomao_game_pending_' + roleId); } catch (error) {}
+        url.searchParams.delete('game');
+        url.searchParams.delete('gameNonce');
+      } else if (topic && topic.kind === 'cooking') {
+        try { localStorage.removeItem('maomao_cooking_pending_' + roleId); } catch (error) {}
+        url.searchParams.delete('cooking');
+      }
+      if (topic) history.replaceState(history.state, '', url.href);
+      if (!topic || topic.invalid || !topic.text) return true;
+      if (!input.value.trim()) input.value = topic.text;
+      else if (input.value.indexOf(topic.text) < 0) input.value = input.value.replace(/\s+$/, '') + ' ' + topic.text;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     }

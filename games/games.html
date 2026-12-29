@@ -748,12 +748,13 @@ function characterTraits(){
 }
 function roleLine(context,fallback){
   var reactionId=++reactionSequence;
+  var ownerRoleId=String(activeRole&&activeRole.id||''),ownerGame=activeGame;
   byId('roleQuote').textContent=fallback;
   var cfg=window.PhoneStorage&&window.PhoneStorage.getApiConfig?window.PhoneStorage.getApiConfig():{};
   if(!cfg||!String(cfg.apiKey||'').trim()||!window.PhoneAPI||typeof window.PhoneAPI.complete!=='function')return;
   var system='你正在 MAOMAO 小手机中和用户玩小游戏。请严格扮演下面的角色，但不要声称真实存在。'+characterTraits()+'\n针对游戏场景，用简体中文回复一句自然、有角色个性的短台词，最多35个汉字。不要解释规则，不要用AI客服腔，不要输出引号。';
   window.PhoneAPI.complete({system:system,user:context,temperature:0.85,timeoutMs:9000}).then(function(text){
-    if(typeof text==='string'&&text.trim()&&activeGame&&reactionId===reactionSequence){byId('roleQuote').textContent=text.trim().replace(/^["“”' ]+|["“”' ]+$/g,'').slice(0,90);}
+    if(typeof text==='string'&&text.trim()&&activeGame&&activeGame===ownerGame&&String(activeRole&&activeRole.id||'')===ownerRoleId&&reactionId===reactionSequence){byId('roleQuote').textContent=text.trim().replace(/^["“”' ]+|["“”' ]+$/g,'').slice(0,90);}
   }).catch(function(){});
 }
 
@@ -770,11 +771,13 @@ function addChatAfterGame(result,gameType){
   }
   // 如果已经有按钮了就不重复加
   if(btnRow.querySelector('.chat-after-game'))return;
+  var ownerRoleId=String(activeRole&&activeRole.id||'');
   var btn=document.createElement('button');
   btn.className='chat-after-game secondary-btn';
   btn.textContent='跟TA聊聊 →';
   btn.style.marginLeft='8px';
   btn.onclick=function(){
+    if(btn.disabled)return;btn.disabled=true;
     var gameNames={tic:'井字棋',code:'密码游戏',word:'默契猜词',memory:'记忆翻牌',quiz:'脑洞快问'};
     var gameName=gameNames[gameType]||'小游戏';
     var drafts={
@@ -787,19 +790,23 @@ function addChatAfterGame(result,gameType){
     // 存 pending 消息
     var pendingSaved=false;
     try{
-      var key='maomao_game_pending_'+String(activeRole.id);
+      var key='maomao_game_pending_'+ownerRoleId;
+      var nonce=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
       pendingSaved=saveJSON(key,{
         gameType:gameType,
         gameResult:result,
         draft:draft,
-        createdAt:new Date().toISOString()
+        roleId:ownerRoleId,
+        nonce:nonce,
+        createdAt:new Date().toISOString(),
+        expiresAt:new Date(Date.now()+30*60000).toISOString()
       },true);
     }catch(e){pendingSaved=false}
-    var chatBase='../chat/chat/chat-detail.html?id='+encodeURIComponent(activeRole.id);
-    var chatUrl=chatBase+'&game='+gameType;
+    var chatBase='../chat/chat/chat-detail.html?id='+encodeURIComponent(ownerRoleId);
+    var chatUrl=chatBase+'&game='+encodeURIComponent(gameType)+'&gameNonce='+encodeURIComponent(nonce);
     if(!pendingSaved){
       /* 写不进去就必须清掉上一次的旧草稿，否则聊天页会拿旧话题冒充这一局。 */
-      try{localStorage.removeItem('maomao_game_pending_'+String(activeRole.id))}catch(err){}
+      try{localStorage.removeItem('maomao_game_pending_'+ownerRoleId)}catch(err){}
       showToast('战场小结没能存到本机，这次就不带话题进聊天了');
       setTimeout(function(){location.href=chatBase},1100);
       return;
@@ -948,19 +955,8 @@ function healCaseProgress(progress){
   var n=progress.notes[c&&c.title];
   if(n&&n.result==='solved'&&progress.completed.indexOf(idx)<0)progress.completed.push(idx);
  });
- // 沉浸式流程写入的全局 immCasesDone 可能与按角色存档错位（见 immersive-v21.js 的 key 漂移），这里做一次合并。
- try{
-  var legacyDone=JSON.parse(localStorage.getItem('immCasesDone')||'[]');
-  if(Array.isArray(legacyDone)){
-   var today=new Date().toISOString().slice(0,10);
-   legacyDone.forEach(function(v){
-    var n=Number(v);
-    if(!isFinite(n)||n<0||Math.floor(n)!==n||!CASES[n])return;
-    if(progress.completed.indexOf(n)<0)progress.completed.push(n);
-    if(!progress.notes[CASES[n].title])progress.notes[CASES[n].title]={result:'solved',day:today,legacy:true};
-   });
-  }
- }catch(e){}
+ // 全局 immCasesDone 不再合并进任一角色档案：它没有角色归属，合并会串档。
+ // 旧记录只由 immersive 的一次性迁移归入迁移当刻的角色，随后清除全局标记。
  var seen={},clean=[];
  progress.completed.forEach(function(v){
   var n=Number(v);
@@ -1012,16 +1008,11 @@ function isCaseSolved(i){return caseSolvedIndexes().indexOf(Number(i))>=0;}
 function readSolvedIndexesFromStorage(){
  // 供主 IIFE 之外的脚本使用：不依赖内部函数，直接从 localStorage 还原已结案列表。
  var key=activeRoleKey();
- try{key=localStorage.getItem('maomao_game_role')||key;}catch(e){}
  var done=[];
  try{
   var all=JSON.parse(localStorage.getItem('maomao_detective_progress_v1')||'{}')||{};
   var p=all[key]&&typeof all[key]==='object'?all[key]:{};
   if(Array.isArray(p.completed))done=p.completed;
- }catch(e){}
- try{
-  var legacy=JSON.parse(localStorage.getItem('immCasesDone')||'[]');
-  if(Array.isArray(legacy))legacy.forEach(function(v){var n=Number(v);if(isFinite(n)&&done.indexOf(n)<0)done.push(n);});
  }catch(e){}
  var out=[];done.forEach(function(v){var n=Number(v);if(isFinite(n)&&n>=0&&Math.floor(n)===n&&out.indexOf(n)<0)out.push(n);});
  return out;
@@ -1029,10 +1020,48 @@ function readSolvedIndexesFromStorage(){
 function caseProgress(){var all=caseProgressRoot(),key=activeRoleKey();if(!all[key])all[key]={completed:[],attempts:{},notes:{},campaign:{trust:{},flags:[],threads:[],choices:[]}};if(!all[key].campaign)all[key].campaign={trust:{},flags:[],threads:[],choices:[]};if(!all[key].campaign.trust)all[key].campaign.trust={};if(!Array.isArray(all[key].campaign.flags))all[key].campaign.flags=[];if(!Array.isArray(all[key].campaign.threads))all[key].campaign.threads=[];if(!Array.isArray(all[key].campaign.choices))all[key].campaign.choices=[];return all[key];}
 function saveCampaignChoice(caseTitle,choice,result){var p=caseProgress(),c=p.campaign;c.choices.push({caseTitle:caseTitle,choice:choice,result:result,at:new Date().toISOString()});var flag='choice:'+caseTitle+':'+choice;if(c.flags.indexOf(flag)<0)c.flags.push(flag);c.threads.push({caseTitle:caseTitle,summary:result,choice:choice});saveCaseProgress(p);}
 function campaignBrief(){var c=caseProgress().campaign,trust=Object.keys(c.trust||{}).map(function(k){return k+'：'+c.trust[k];}).join('；');return '过往选择：'+(c.choices.slice(-8).map(function(x){return x.caseTitle+'：选择 '+x.choice+'；结果 '+x.result;}).join('；')||'暂无')+'。持续伏笔：'+(c.threads.slice(-8).map(function(x){return x.caseTitle+'留下：'+x.summary;}).join('；')||'暂无')+'。调查队信任记录：'+(trust||'尚未形成')+'。';}
-function saveCaseProgress(progress){
- var all=caseProgressRoot();all[activeRoleKey()]=progress||caseProgress();
+function mergeCaseProgress(stored,incoming){
+ if(!stored||typeof stored!=='object')return incoming;
+ if(!incoming||typeof incoming!=='object')return stored;
+ var out=Object.assign({},stored,incoming);
+ var union=function(a,b){var seen={},r=[];(Array.isArray(a)?a:[]).concat(Array.isArray(b)?b:[]).forEach(function(v){var k=JSON.stringify(v);if(!seen[k]){seen[k]=1;r.push(v);}});return r;};
+ out.completed=union(stored.completed,incoming.completed);
+ out.attempts=Object.assign({},stored.attempts||{});
+ Object.keys(incoming.attempts||{}).forEach(function(k){out.attempts[k]=Math.max(Number(out.attempts[k]||0),Number(incoming.attempts[k]||0));});
+ out.notes=Object.assign({},stored.notes||{});
+ Object.keys(incoming.notes||{}).forEach(function(k){
+  var prev=out.notes[k]&&typeof out.notes[k]==='object'?out.notes[k]:{};
+  var next=Object.assign({},prev,incoming.notes[k]);
+  next.actions=union(prev.actions,next.actions);
+  if(!next.actions.length)delete next.actions;
+  out.notes[k]=next;
+ });
+ out.caseStates=Object.assign({},stored.caseStates||{});
+ Object.keys(incoming.caseStates||{}).forEach(function(k){
+  var prev=out.caseStates[k]&&typeof out.caseStates[k]==='object'?out.caseStates[k]:{};
+  var next=Object.assign({},prev,incoming.caseStates[k]);
+  next.revealed=Object.assign({},prev.revealed||{},next.revealed||{});
+  next.interviewed=Object.assign({},prev.interviewed||{},next.interviewed||{});
+  next.actions=union(prev.actions,next.actions);
+  next.crossExaminations=union(prev.crossExaminations,next.crossExaminations);
+  out.caseStates[k]=next;
+ });
+ var sc=stored.campaign||{},ic=incoming.campaign||{};
+ out.campaign=Object.assign({},sc,ic);
+ out.campaign.trust=Object.assign({},sc.trust||{},ic.trust||{});
+ out.campaign.flags=union(sc.flags,ic.flags);
+ out.campaign.threads=union(sc.threads,ic.threads);
+ out.campaign.choices=union(sc.choices,ic.choices);
+ out.updatedAt=new Date().toISOString();
+ return out;
+}
+function saveCaseProgress(progress,ownerKey){
+ var key=String(ownerKey||activeRoleKey());
+ var all=caseProgressRoot();
+ all[key]=mergeCaseProgress(all[key],progress||caseProgress());
  return saveJSON('maomao_detective_progress_v1',all);
 }
+function detectiveOwner(){return {roleKey:activeRoleKey(),title:String(gameState&&gameState.item?gameState.item.title:''),state:gameState};}
 var detectiveGeneratedCasesLoaded=false;
 function loadGeneratedDetectiveCases(){if(detectiveGeneratedCasesLoaded)return;detectiveGeneratedCasesLoaded=true;try{var saved=JSON.parse(localStorage.getItem('maomao_detective_generated_cases_v1')||'[]');if(Array.isArray(saved))saved.forEach(function(c){if(c&&c.title&&Array.isArray(c.evidence)&&Array.isArray(c.suspects)&&!CASES.some(function(x){return x.title===c.title;}))CASES.push(c);});}catch(e){}}
 function detectiveTeamRoot(){try{return JSON.parse(localStorage.getItem('maomao_detective_team_v1')||'[]');}catch(e){return [];}}
@@ -1065,9 +1094,12 @@ function startCase(){reactionSequence++;
  var gen=byId('generateDetectiveCase');if(gen)gen.addEventListener('click',generateDetectiveCase);
  byId('roleQuote').textContent='案件不急着下结论。先把每一份记录看清楚，再决定谁的说法站不住脚。';
 }
+var detectiveCaseGenerating=false;
 function generateDetectiveCase(){
+ if(detectiveCaseGenerating)return;
  var cfg=window.PhoneStorage&&window.PhoneStorage.getApiConfig?window.PhoneStorage.getApiConfig():{};
  if(!cfg||!String(cfg.apiKey||'').trim()||!window.PhoneAPI||typeof window.PhoneAPI.complete!=='function'){showToast('请先在小手机设置中配置可用的 AI API。');return;}
+ detectiveCaseGenerating=true;var ownerRoleKey=activeRoleKey();
  var button=byId('generateDetectiveCase');if(button){button.disabled=true;button.textContent='正在构思…';}
  var team=detectiveTeam(),history=CASES.slice(-5).map(function(c){return c.title;}).join('、');
  var system='你是悬疑推理游戏编剧。创作适合青少年的非血腥推理案件，必须有可验证线索、逻辑闭环，不能靠猜测或超自然力量定案。只返回严格 JSON，不要 Markdown。结构：{"title":"标题","intro":"案情","evidence":[{"title":"证据名称","detail":"可核验线索"}],"suspects":[{"name":"人物","job":"身份"},{"name":"人物","job":"身份"},{"name":"人物","job":"身份"}],"answer":0,"explain":"逐条解释线索如何支持结论并排除其他人","chapter":"本案留下的主线伏笔"}。至少4条证据，恰好3名嫌疑人，answer是0到2整数。';
@@ -1079,10 +1111,13 @@ function generateDetectiveCase(){
   var saved;
   try{saved=JSON.parse(localStorage.getItem('maomao_detective_generated_cases_v1')||'[]');if(!Array.isArray(saved))throw new Error('Invalid case archive');}
   catch(storageError){showToast('案件已生成，但本机旧档案无法读取，已保护原数据；请先检查存储');return;}
+  if(saved.some(function(x){return x&&x.title===c.title;})||CASES.some(function(x){return x&&x.title===c.title;})){showToast('这宗案件已经在档案里了');return;}
   saved.push(c);
   var caseSaved=saveJSON('maomao_detective_generated_cases_v1',saved,true);CASES.push(c);
-  showToast(caseSaved?'新案件已加入案件档案':('新案件已生成，但本机存储空间不足，没能存下，刷新后会消失'));startCase();
- }).catch(function(){showToast('生成失败，请检查 API 配置或稍后重试。');}).finally(function(){var b=byId('generateDetectiveCase');if(b){b.disabled=false;b.textContent='生成新案';}});
+  showToast(caseSaved?'新案件已加入案件档案':('新案件已生成，但本机存储空间不足，没能存下，刷新后会消失'));
+  // 迟到完成只落盘，不把已离开侦探/已换角色的用户拽回档案室。
+  if(activeGame==='detective'&&activeRoleKey()===ownerRoleKey&&byId('caseArchiveList'))startCase();
+ }).catch(function(){showToast('生成失败，请检查 API 配置或稍后重试。');}).finally(function(){detectiveCaseGenerating=false;var b=byId('generateDetectiveCase');if(b){b.disabled=false;b.textContent='生成新案';}});
 }
 function installFloatingInvestigationTools(){
  var root=byId('gameContent');if(!root||root.querySelector('#floatingToolLauncher'))return;
@@ -1115,7 +1150,7 @@ function showCaseEvidenceDetail(c,index){
  close.addEventListener('click',done);overlay.addEventListener('click',function(e){if(e.target===overlay)done();});document.addEventListener('keydown',onKey);close.focus();
 }
 
-function openCase(index){document.body.classList.add("detective-case-mode");setDetectiveVersionBadge(true);
+function openCase(index){reactionSequence++;document.body.classList.add("detective-case-mode");setDetectiveVersionBadge(true);
  byId('gameContent').classList.add('detective-chat-mode');
  var progress=healCaseProgress(caseProgress());if(index>0&&progress.completed.indexOf(index-1)<0){showToast('先完成上一宗案件。');return;}
  var c=CASES[index];if(!c)return;
@@ -1164,12 +1199,16 @@ function openCase(index){document.body.classList.add("detective-case-mode");setD
   var supporting=((supportMap[caseIndex]||{})[suspectIndex]||[]).indexOf(selectedEvidenceIndex)>=0;
   var ev=c.evidence[selectedEvidenceIndex],question=byId('caseModalQuestion').value.trim();
   if(mode==='ask'&&!question){byId('caseModalFeedback').innerHTML='<div class="case-cross-result"><strong>先提出一个具体问题</strong><p>可以点选上方问题，也可以自己写。围绕时间、地点、行为或可核对的记录追问，会比泛泛地问“为什么”更有用。</p></div>';byId('caseModalQuestion').focus();return;}
+  var interrogationOwner=detectiveOwner(),interrogationState=gameState,interrogationModal=modal;
   function saveInterrogationRecord(reply,resultCode){
-   gameState.crossExaminations=gameState.crossExaminations||[];
-   gameState.crossExaminations.push({suspect:suspectIndex,evidence:selectedEvidenceIndex,mode:mode,question:question,reply:reply||'',result:resultCode,at:new Date().toISOString()});
-   persistDetectiveCaseState();
+   var progress=caseProgressFor(interrogationOwner.roleKey);
+   var st=detectiveCaseState(progress,interrogationOwner.title);
+   st.crossExaminations.push({suspect:suspectIndex,evidence:selectedEvidenceIndex,mode:mode,question:question,reply:reply||'',result:resultCode,at:new Date().toISOString()});
+   st.crossExaminations=st.crossExaminations.slice(-40);
+   saveCaseProgress(progress,interrogationOwner.roleKey);
   }
   function showResult(title,body,status){
+   if(!interrogationModal.isConnected||gameState!==interrogationState)return;
    byId('caseModalFeedback').innerHTML='<div class="case-cross-result"><strong>'+esc(title)+'</strong><p>'+esc(body)+'</p><p class="case-result-note">调查判断 · '+esc(status)+' · 不直接等同于定案</p></div>';
   }
   if(mode==='ask'){
@@ -1186,12 +1225,12 @@ function openCase(index){document.body.classList.add("detective-case-mode");setD
      var evidenceNote=supporting?'当前线索与此人的说法有核对价值，但仍需要另一条独立材料验证。':'当前线索还不能直接验证这个问题；可以继续查找具体时间、地点或行为记录。';
      showResult('对方回应 · '+suspect.name,'你问：“'+question+'” '+suspect.name+' 回答：“'+reply+'” 调查提示：'+evidenceNote,supporting?'有核对价值':'证据仍不足');
      saveInterrogationRecord(reply,supporting?'relevant':'insufficient');
-     detectivePulse('追问已记录：'+suspect.name,String(reply).slice(0,130));
+     if(gameState===interrogationState)detectivePulse('追问已记录：'+suspect.name,String(reply).slice(0,130));
     }).catch(function(){
      var fallback='当前剧情引擎没有成功返回新回答。这条追问已保留，你可以稍后重试；先不要把未得到回答的内容视为事实。';
      showResult('这次没有取得新口供',fallback,'等待重新询问');
      saveInterrogationRecord('', 'request_failed');
-    }).finally(function(){submitButton.disabled=false;submitButton.textContent=modal.dataset.mode==='ask'?'提交追问':'提交对质';});
+    }).finally(function(){if(submitButton.isConnected){submitButton.disabled=false;submitButton.textContent=modal.dataset.mode==='ask'?'提交追问':'提交对质';}});
     return;
    }
    var noApi='当前没有可用的 AI API，暂时无法生成这名人物的新回答。你问的是：“'+question+'” 已记录所选线索「'+ev.title+'」，可以先依据已知材料核对，或在配置 API 后再继续追问。';
@@ -1214,24 +1253,47 @@ function openCase(index){document.body.classList.add("detective-case-mode");setD
  byId('caseTimeline').addEventListener('click',function(){var lines=c.evidence.map(function(ev,i){return '<div class="timeline-row"><span>证据 0'+(i+1)+'</span><strong>'+esc(ev.title)+'</strong><p>'+esc(gameState.revealed[i]?ev.detail:'尚未查看，时间线信息不完整。')+'</p></div>';}).join('');byId('timelinePanel').innerHTML='<div class="case-timeline"><div class="panel-kicker">EVIDENCE TIMELINE / WORKING NOTES</div>'+lines+'</div>';});
  Object.keys(gameState.revealed).forEach(function(k){var b=byId('evidenceList').querySelector('[data-evidence="'+k+'"]');if(b){byId('evidenceDetail'+k).textContent='已查看 · 点击重新阅读';b.classList.add('revealed');var m=b.querySelector('.evidence-mark');if(m)m.textContent='✓';}});Object.keys(gameState.interviewed).forEach(function(k){var b=byId('interviewList').querySelector('[data-interview="'+k+'"]');if(b){byId('interviewText'+k).textContent='已询问 · 点击查看完整证词';b.classList.add('revealed');var m=b.querySelector('.interview-mark');if(m)m.textContent='✓';var f=document.createElement('span');f.className='interview-followups';f.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:9px';f.innerHTML='<button type="button" class="secondary-btn" data-follow="ask" style="min-height:30px;padding:0 9px;font-size:10px">深入追问</button><button type="button" class="secondary-btn" data-follow="cross" style="min-height:30px;padding:0 9px;font-size:10px">拿证据对质</button>';b.querySelector('span:nth-child(2)').appendChild(f);f.querySelector('[data-follow="ask"]').addEventListener('click',function(e){e.stopPropagation();openInterrogation(Number(k),'ask');});f.querySelector('[data-follow="cross"]').addEventListener('click',function(e){e.stopPropagation();openInterrogation(Number(k),'cross');});}});updateCaseProgress();syncSceneEvidence();
  byId('teamDiscussionButton').addEventListener('click',function(){generateTeamDiscussion(c,investigators);});
- byId('gameContent').querySelectorAll('[data-investigation-tool]').forEach(function(b){b.addEventListener('click',function(){var kind=b.getAttribute('data-investigation-tool'),input=byId('investigationInput'),note=byId('detectiveToolNote');var prompts={timeline:'请把目前已公开的证据与证词按时间顺序排列，标出时间空白与尚未证实的推测。',testimony:'请逐条对照已公开的嫌疑人证词，只指出与已公开证据存在的明确矛盾；没有证据支持的地方标为待核实。',scene:'请根据已查看的现场证据，提出三个可以实际执行的现场复查方向，不要创造新证物。',note:'请帮我整理当前已公开的证据、已询问的人物和下一步待查事项，分成简短调查笔记。'};if(kind==='note'){var st=detectiveCaseState(),existing=st.fieldNotes||'';var value=window.prompt('调查笔记（会保存在本机本角色进度中）：',existing);if(value!==null){st.fieldNotes=value.slice(0,2000);saveCaseProgress(caseProgress());if(note)note.textContent='笔记已保存 · '+st.fieldNotes.length+' 字';}return;}if(input){input.value=prompts[kind]||'';input.focus();if(note)note.textContent='已准备调查指令，点击下方“提交调查”即可让调查队分析。';}});});
+ byId('gameContent').querySelectorAll('[data-investigation-tool]').forEach(function(b){b.addEventListener('click',function(){var kind=b.getAttribute('data-investigation-tool'),input=byId('investigationInput'),note=byId('detectiveToolNote');var prompts={timeline:'请把目前已公开的证据与证词按时间顺序排列，标出时间空白与尚未证实的推测。',testimony:'请逐条对照已公开的嫌疑人证词，只指出与已公开证据存在的明确矛盾；没有证据支持的地方标为待核实。',scene:'请根据已查看的现场证据，提出三个可以实际执行的现场复查方向，不要创造新证物。',note:'请帮我整理当前已公开的证据、已询问的人物和下一步待查事项，分成简短调查笔记。'};if(kind==='note'){var noteProgress=caseProgress(),st=detectiveCaseState(noteProgress),existing=st.fieldNotes||'';var value=window.prompt('调查笔记（会保存在本机本角色进度中）：',existing);if(value!==null){st.fieldNotes=value.slice(0,2000);saveCaseProgress(noteProgress);if(note)note.textContent='笔记已保存 · '+st.fieldNotes.length+' 字';}return;}if(input){input.value=prompts[kind]||'';input.focus();if(note)note.textContent='已准备调查指令，点击下方“提交调查”即可让调查队分析。';}});});
  byId('investigationSubmit').addEventListener('click',submitFreeformInvestigation);
  byId('investigationInput').addEventListener('keydown',function(e){if(e.key==='Enter')submitFreeformInvestigation();});
  roleLine('侦探小队调查案件“'+c.title+'”。案情：'+c.intro+'。队员：'+investigators.map(function(r){return roleName(r)+'，性格：'+String(r.personality||r.description||'').slice(0,80);}).join('；')+'。请以队员不同个性给出一句讨论。','先不急着判断。我们把现场和每个人的说法都收进档案，再交叉核对。');
 }
-function detectiveCaseState(){
- var root=caseProgress(),all=root.caseStates||(root.caseStates={}),key=String(gameState&&gameState.item?gameState.item.title:'');
+function caseProgressFor(ownerKey){
+ var all=caseProgressRoot(),key=String(ownerKey||activeRoleKey());
+ if(!all[key]||typeof all[key]!=='object')all[key]={completed:[],attempts:{},notes:{},campaign:{trust:{},flags:[],threads:[],choices:[]}};
+ var p=all[key];
+ if(!Array.isArray(p.completed))p.completed=[];
+ if(!p.attempts||typeof p.attempts!=='object')p.attempts={};
+ if(!p.notes||typeof p.notes!=='object')p.notes={};
+ if(!p.campaign||typeof p.campaign!=='object')p.campaign={trust:{},flags:[],threads:[],choices:[]};
+ if(!p.campaign.trust)p.campaign.trust={};
+ ['flags','threads','choices'].forEach(function(k){if(!Array.isArray(p.campaign[k]))p.campaign[k]=[];});
+ return p;
+}
+function detectiveCaseState(progress,title){
+ var root=progress||caseProgress(),all=root.caseStates||(root.caseStates={}),key=String(title||(gameState&&gameState.item?gameState.item.title:''));
  if(!all[key])all[key]={actions:[],followups:{},pressure:0,verifiedLeads:[],suspectTrust:{},revealed:{},interviewed:{}};
- var st=all[key];if(!Array.isArray(st.actions))st.actions=[];if(!st.followups)st.followups={};if(!Array.isArray(st.verifiedLeads))st.verifiedLeads=[];if(!st.suspectTrust)st.suspectTrust={};if(!st.revealed)st.revealed={};if(!st.interviewed)st.interviewed={};
+ var st=all[key];if(!Array.isArray(st.actions))st.actions=[];if(!st.followups)st.followups={};if(!Array.isArray(st.verifiedLeads))st.verifiedLeads=[];if(!st.suspectTrust)st.suspectTrust={};if(!st.revealed)st.revealed={};if(!st.interviewed)st.interviewed={};if(!Array.isArray(st.crossExaminations))st.crossExaminations=[];
  return st;
 }
-function persistDetectiveCaseState(){var st=detectiveCaseState();st.revealed=Object.assign({},gameState.revealed||{});st.interviewed=Object.assign({},gameState.interviewed||{});saveCaseProgress(caseProgress());}
-function saveDetectiveAction(question,answer,kind){
- var st=detectiveCaseState(),c=gameState.item,record={question:question,answer:answer,kind:kind||'调查',at:new Date().toISOString(),revealed:Object.keys(gameState.revealed||{}).map(Number),interviewed:Object.keys(gameState.interviewed||{}).map(Number)};
+function persistDetectiveCaseState(owner){
+ owner=owner||detectiveOwner();
+ var progress=caseProgressFor(owner.roleKey),st=detectiveCaseState(progress,owner.title);
+ var src=owner.state||gameState;
+ st.revealed=Object.assign({},st.revealed||{},src.revealed||{});
+ st.interviewed=Object.assign({},st.interviewed||{},src.interviewed||{});
+ return saveCaseProgress(progress,owner.roleKey);
+}
+function saveDetectiveAction(question,answer,kind,owner){
+ owner=owner||detectiveOwner();
+ var progress=caseProgressFor(owner.roleKey),st=detectiveCaseState(progress,owner.title);
+ var src=owner.state||gameState;
+ var record={question:question,answer:answer,kind:kind||'调查',at:new Date().toISOString(),revealed:Object.keys(src.revealed||{}).map(Number),interviewed:Object.keys(src.interviewed||{}).map(Number)};
  st.actions.push(record);st.actions=st.actions.slice(-40);
- var progress=caseProgress();progress.notes[c.title]=progress.notes[c.title]||{result:'investigating',actions:[]};
- if(!progress.notes[c.title].actions)progress.notes[c.title].actions=[];
- progress.notes[c.title].actions.push(record);saveCaseProgress(progress);
+ progress.notes[owner.title]=progress.notes[owner.title]||{result:'investigating',actions:[]};
+ if(!progress.notes[owner.title].actions)progress.notes[owner.title].actions=[];
+ progress.notes[owner.title].actions.push(record);
+ return saveCaseProgress(progress,owner.roleKey);
 }
 function detectiveActionKind(q){
  if(/对质|对证|拿.*证据.*问|证据.*质问/.test(q))return '证据对质';
@@ -1244,11 +1306,11 @@ function queueDetectiveFollowup(index,mode){
  if(!gameState||gameState.ended)return;
  var c=gameState.item,p=c.suspects[index];if(!p)return;
  if(!gameState.interviewed[index]){showToast('先听完此人的初次证词，再进行追问。');return;}
- var st=detectiveCaseState(),count=Number(st.followups[index]||0);
+ var followProgress=caseProgress(),st=detectiveCaseState(followProgress),count=Number(st.followups[index]||0);
  if(mode==='cross'&&!Object.keys(gameState.revealed||{}).length){showToast('至少先查看一条证据，才有依据对质。');return;}
  st.followups[index]=count+1;
  if(mode==='cross')st.pressure=Math.min(10,Number(st.pressure||0)+1);
- saveCaseProgress(caseProgress());
+ saveCaseProgress(followProgress);
  var input=byId('investigationInput');if(!input)return;
  input.value=(mode==='cross'?'请用已公开证据对质':'深入追问')+'嫌疑人「'+p.name+'」：'+(mode==='cross'?'请指出证词与已公开证据是否存在明确冲突；如果没有足够依据，必须承认暂时无法对质。':'围绕其刚才的证词追问一个具体细节，不能凭空编造新事实。')+'（第 '+(count+1)+' 次）';
  input.focus();showToast(mode==='cross'?'已准备证据对质问题':'已准备深入追问问题');
@@ -1268,11 +1330,15 @@ function submitFreeformInvestigation(){
  var apiReady=cfg&&String(cfg.apiKey||'').trim()&&window.PhoneAPI&&typeof window.PhoneAPI.complete==='function';
  var evidence=c.evidence.map(function(e,i){return (gameState.revealed[i]?'[已查看] ':'[未查看] ')+e.title+': '+(gameState.revealed[i]?e.detail:'内容尚未公开');}).join('\n');
  var interviews=c.suspects.map(function(p,i){return p.name+'（'+p.job+'）：'+(gameState.interviewed[i]?(CASE_INTERVIEWS[gameState.caseIndex]||[])[i]&&((CASE_INTERVIEWS[gameState.caseIndex]||[])[i].text)||'已询问，证词已记录':'尚未询问');}).join('\n');
+ var investigationOwner=detectiveOwner(),investigationState=gameState;
  function showAnswer(text,who){
-  answer.querySelector('p').textContent=text;
-  if(who)answer.querySelector('strong').textContent=who;
-  detectivePulse('调查队回应了你的行动',String(text).replace(/\s+/g,' ').slice(0,150));
-  saveDetectiveAction(question,text,detectiveActionKind(question));
+  var stillCurrent=gameState===investigationState&&answer.isConnected;
+  if(stillCurrent){
+   answer.querySelector('p').textContent=text;
+   if(who)answer.querySelector('strong').textContent=who;
+   detectivePulse('调查队回应了你的行动',String(text).replace(/\s+/g,' ').slice(0,150));
+  }
+  saveDetectiveAction(question,text,detectiveActionKind(question),investigationOwner);
  }
  if(!apiReady){
   var opened=Object.keys(gameState.revealed).map(Number),hint=opened.length?c.evidence[opened[opened.length-1]].detail:'目前公开证据还不够，先选择一条现场证据展开。';
@@ -1285,16 +1351,17 @@ function submitFreeformInvestigation(){
  byId('investigationSubmit').disabled=true;
  window.PhoneAPI.complete({system:system,user:user,temperature:0.75,timeoutMs:40000}).then(function(raw){
   var text=String(raw||'').trim();if(!text)throw new Error('empty response');showAnswer(text,'调查队 · 动态回应');
- }).catch(function(){showAnswer('这次没有连上剧情引擎，调查记录已保留。你可以换个问法重试，也可以先查看证据或询问人物。','调查引擎暂时不可用');}).finally(function(){var b=byId('investigationSubmit');if(b)b.disabled=false;});
+ }).catch(function(){showAnswer('这次没有连上剧情引擎，调查记录已保留。你可以换个问法重试，也可以先查看证据或询问人物。','调查引擎暂时不可用');}).finally(function(){var b=byId('investigationSubmit');if(b&&gameState===investigationState)b.disabled=false;});
 }
 function generateTeamDiscussion(c,team){
- var panel=byId('teamDiscussionPanel');if(!panel)return;panel.innerHTML='<p class="team-discussion-loading">正在整理每位队员的调查意见……</p>';
+ var panel=byId('teamDiscussionPanel');if(!panel)return;
+ var discussionState=gameState,discussionRoleKey=activeRoleKey();panel.innerHTML='<p class="team-discussion-loading">正在整理每位队员的调查意见……</p>';
  var cfg=window.PhoneStorage&&window.PhoneStorage.getApiConfig?window.PhoneStorage.getApiConfig():{};
  if(!cfg||!String(cfg.apiKey||'').trim()||!window.PhoneAPI||typeof window.PhoneAPI.complete!=='function'){
   panel.innerHTML=team.map(function(r,i){var trait=String(r.personality||r.description||r.bio||'').toLowerCase(),line=trait.indexOf('冷')>=0?'先核对时间和记录，不要急着相信口头证词。':trait.indexOf('活泼')>=0||trait.indexOf('开朗')>=0?'我觉得有个细节不太对，我们再把线索翻一遍！':trait.indexOf('聪明')>=0||trait.indexOf('理性')>=0?'把每条证据放到同一条时间线上，矛盾就会显出来。':'我们先检查现场，再听完每个人的说法。';return '<div class="team-discussion-line"><span class="team-discussion-index">0'+(i+1)+'</span><div><strong>'+esc(roleName(r))+'</strong><p>'+esc(line)+'</p></div></div>';}).join('')+'<p class="team-discussion-note">配置 AI API 后，可生成更贴合角色人设的专属讨论。</p>';return;}
  var system='你是受约束的多角色推理引擎。只依据提供的案情与已公开材料发言，不准泄露凶手、结案解释或未公开证据。角色只能根据人设和当前已知材料推理，不得伪造秘密、经历、证物或证词；证据不足时表达不确定。只输出 JSON 数组，每项包含 name 和 line 两个字符串。每人一句，简体中文，每句不超过45字。';
  var user='案件：'+c.title+'。案情：'+c.intro+'。调查队角色：'+team.map(function(r){return {name:roleName(r),bio:String(r.description||r.bio||r.background||''),personality:String(r.personality||r.character||r.profile||''),speech:String(r.speechStyle||r.speech||'')};}).map(function(x){return x.name+'；简介 '+x.bio+'；性格 '+x.personality+'；说话方式 '+x.speech;}).join('\n')+'。当前已公开证据：'+c.evidence.map(function(e,i){return gameState&&gameState.item===c&&gameState.revealed[i]?'['+(i+1)+'] '+e.title+'：'+e.detail:'';}).filter(Boolean).join('；')+'。已公开证词：'+c.suspects.map(function(p,i){return gameState&&gameState.item===c&&gameState.interviewed[i]?p.name+'：'+((CASE_INTERVIEWS[c.caseIndex]||[])[i]||{}).text:'';}).filter(Boolean).join('；')+'。不得泄露结案答案或未公开证据。请严格按队员顺序每人给一句独立的调查意见。';
- window.PhoneAPI.complete({system:system,user:user,temperature:0.8,timeoutMs:30000}).then(function(raw){var txt=String(raw||'').trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'');var a=txt.indexOf('['),z=txt.lastIndexOf(']');if(a>=0&&z>a)txt=txt.slice(a,z+1);var arr=JSON.parse(txt);if(!Array.isArray(arr)||!arr.length)throw new Error('invalid discussion');panel.innerHTML=team.map(function(r,i){var item=arr.find(function(x){return x&&x.name===roleName(r);})||arr[i]||{};return '<div class="team-discussion-line"><span class="team-discussion-index">0'+(i+1)+'</span><div><strong>'+esc(roleName(r))+'</strong><p>'+esc(String(item.line||'我想再检查一下现有线索。').slice(0,120))+'</p></div></div>';}).join('');}).catch(function(){panel.innerHTML='<p class="team-discussion-note">这次没能生成角色讨论，请检查 API 配置后重试。</p>';});
+ window.PhoneAPI.complete({system:system,user:user,temperature:0.8,timeoutMs:30000}).then(function(raw){if(!panel.isConnected||gameState!==discussionState||activeRoleKey()!==discussionRoleKey)return;var txt=String(raw||'').trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'');var a=txt.indexOf('['),z=txt.lastIndexOf(']');if(a>=0&&z>a)txt=txt.slice(a,z+1);var arr=JSON.parse(txt);if(!Array.isArray(arr)||!arr.length)throw new Error('invalid discussion');panel.innerHTML=team.map(function(r,i){var item=arr.find(function(x){return x&&x.name===roleName(r);})||arr[i]||{};return '<div class="team-discussion-line"><span class="team-discussion-index">0'+(i+1)+'</span><div><strong>'+esc(roleName(r))+'</strong><p>'+esc(String(item.line||'我想再检查一下现有线索。').slice(0,120))+'</p></div></div>';}).join('');}).catch(function(){if(panel.isConnected&&gameState===discussionState&&activeRoleKey()===discussionRoleKey)panel.innerHTML='<p class="team-discussion-note">这次没能生成角色讨论，请检查 API 配置后重试。</p>';});
 }
 function detectivePulse(title,detail){var feed=byId('detectiveLiveFeed'),status=byId('detectiveLiveStatus');if(!feed)return;if(status)status.textContent=title;var item=document.createElement('div');item.className='livefeed-item livefeed-enter';var time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});var t=document.createElement('span');t.className='livefeed-time';t.textContent=time;var p=document.createElement('p');p.textContent=detail||'调查队正在整理信息。';item.appendChild(t);item.appendChild(p);feed.insertBefore(item,feed.firstChild);while(feed.children.length>4)feed.removeChild(feed.lastChild);}
 function detectiveEvidenceReaction(e,i){var reactions=['沈砚把记录重新排了一遍：先记下能确认的部分，别急着下结论。','林见秋凑近看了看：这条线索值得继续查，先别忽略它的细节。','周予安提醒：线索本身不会说谎，但我们对它的解释仍可能出错。'];return reactions[i%reactions.length]+'【'+e.title+'】已加入公开调查材料。';}
@@ -1504,7 +1571,7 @@ function createSecret(len){
 }
 function startCode(){reactionSequence++;
   setRoundLabel();
-  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3');if([3,4,5].indexOf(codeLen)<0)codeLen=3;
+  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3');
   var maxAttempts=codeLen+4;
   gameState={session:++gameSession,secret:createSecret(codeLen),attempts:0,maxAttempts:maxAttempts,ended:false,history:[],codeLen:codeLen};
   byId('gameContent').innerHTML=
@@ -1529,13 +1596,12 @@ function startCode(){reactionSequence++;
 function submitCodeGuess(){
   if(gameState.ended)return;
   var input=byId('codeInput').value.trim();
-  var codeLen=gameState.codeLen||3;
-  if(!new RegExp('^\\d{'+codeLen+'}$').test(input)){byId('codeFeedback').textContent='请输入恰好'+codeLen+'位数字。';return;}
-  if(new Set(input.split('')).size!==codeLen){byId('codeFeedback').textContent=codeLen+'个数字不能重复，换一个组合试试。';return;}
+  if(!/^\d{3}$/.test(input)){byId('codeFeedback').textContent='请输入恰好三位数字。';return;}
+  if(new Set(input.split('')).size!==3){byId('codeFeedback').textContent='三个数字不能重复，换一个组合试试。';return;}
   gameState.attempts++;
   var exact=0,common=0;
-  for(var i=0;i<codeLen;i++)if(input[i]===gameState.secret[i])exact++;
-  for(var j=0;j<codeLen;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
+  for(var i=0;i<3;i++)if(input[i]===gameState.secret[i])exact++;
+  for(var j=0;j<3;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
   var misplaced=common-exact;
   gameState.history.unshift({guess:input,exact:exact,misplaced:misplaced});
   byId('codeRemaining').textContent=gameState.maxAttempts-gameState.attempts;
@@ -1544,7 +1610,7 @@ function submitCodeGuess(){
     return '<div class="code-attempt"><span><strong>'+esc(h.guess.split('').join(' '))+'</strong><span style="display:block;font-size:9px;color:#929292;margin-top:4px">尝试 '+String(gameState.attempts-i).padStart(2,'0')+'</span></span><span>位置正确 '+h.exact+' · 数字正确 '+h.misplaced+'</span></div>';
   }).join('');
   byId('codeInput').value='';
-  if(exact===codeLen){
+  if(exact===3){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>密码破解成功。</strong> 答案是 '+esc(gameState.secret)+'，用了 '+gameState.attempts+' 次。';
     saveStat('code','win');byId('submitCode').disabled=true;
     var codeWinTaunts=gameState.attempts<=3?[
@@ -1557,7 +1623,7 @@ function submitCodeGuess(){
       '可以啊，最后还是被你破解了。'
     ];
     var codeWinTaunt=codeWinTaunts[Math.floor(Math.random()*codeWinTaunts.length)];
-    roleLine('玩家破解了'+codeLen+'位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
+    roleLine('玩家破解了三位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
     addChatAfterGame('win','code');
   }else if(gameState.attempts>=gameState.maxAttempts){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>机会用完了。</strong> 正确密码是 '+esc(gameState.secret)+'。';
