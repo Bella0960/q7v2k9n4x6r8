@@ -26,7 +26,7 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-29', pr: 677, taskId: 'MAO-MOBILE-QA-TIMERS-1229',
-      guideIds: ['app-chat', 'app-settings'],
+      guideIds: ['desktop', 'chat-settings'],
       title: '聊天与设置 · 进入与切换速度', status: 'qa-pending',
       highlights: ['减少聊天和设置未显示页面的布局开销，保留原有界面、输入和返回操作。']
     },
