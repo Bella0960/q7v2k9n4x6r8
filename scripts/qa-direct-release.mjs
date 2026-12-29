@@ -830,6 +830,7 @@ async function main() {
         ['npm',['run','build']],
         ['npm',['run','test:pwa:navigation']],
         ['npx',['playwright','install','--with-deps','chromium']],
+        ...(releasePlan.tests.includes('chat-file-legacy-label.browser.test.mjs') ? [['node',['scripts/qa-install-webkit.mjs']]] : []),
         ...releasePlan.tests.map(file => ['node',['tests/'+file]]),
         ...['desktop-app-navigation.browser.mjs','desktop-icon-geometry.browser.mjs']
           .filter(file => !releasePlan.tests.includes(file)).map(file => ['node',['tests/'+file]])
