@@ -26,14 +26,24 @@ try {
   assert.equal(await page.locator('.screen[data-integrated-page="02"]').evaluate(el => el.inert), false);
 
   await page.goto(server.origin + '/index.html');
-  const beautyTile = page.locator('[data-href="beauty/beauty.html"]');
-  assert.equal(await beautyTile.count(), 1, 'desktop has one standalone chat beauty app entry');
+  const beautyTile = page.locator('[data-href="theme-studio/workbench.html"]');
+  assert.equal(await beautyTile.count(), 1, 'desktop has one beauty workbench entry');
   await beautyTile.click();
-  await page.waitForURL(/\/beauty\/beauty\.html$/);
+  await page.waitForURL('**/theme-studio/workbench.html');
+  assert.equal(await page.locator('h1').innerText(),'美化工作台');
+  await page.locator('[data-area="chat"]').tap();
+  await page.locator('[data-workbench-panel="bubble"]').tap();
+  await page.waitForURL('**/theme-studio/theme-studio.html?**');
+  await page.getByText('高级气泡参数',{exact:true}).tap();
+  await page.waitForURL('**/beauty/beauty.html?**');
   await page.waitForFunction(() => !!document.getElementById('btnRight'));
   console.log('PASS desktop-beauty-entry');
 
   await page.locator('.back-btn').click();
+  await page.waitForURL("**/theme-studio/workbench.html");
+  await page.locator(".nav a").first().tap();
+  await page.locator("#workbenchCover").waitFor();
+  await page.locator(".nav a").first().tap();
   await page.waitForURL(/\/index\.html$/);
   console.log('PASS beauty-back-to-desktop');
 
@@ -43,7 +53,8 @@ try {
   console.log('PASS beauty-direct-back-to-desktop');
 
   await page.goto(server.origin + '/theme-store/theme-store.html');
-  await page.locator('[data-action="market-route"][data-id="appearance"]').first().click();
+  await page.locator('#categoryNav [data-category="categories"]').tap();
+  await page.locator('[data-sf="category"][data-id="appearance"]').tap();
   await page.waitForFunction(() => document.querySelector('[data-v9-page="05"]')?.shadowRoot?.querySelector('.subpage.active'));
   await page.goBack();
   await page.waitForFunction(() => location.pathname.endsWith('/theme-store/theme-store.html'));

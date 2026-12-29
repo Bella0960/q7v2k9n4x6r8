@@ -125,6 +125,12 @@ function gateTelemetry(number, total, status, elapsedMs) {
 function run(command, args, quiet = false) {
   const env = {...process.env};
   delete env.SEALED_QA_GATE_FD;
+  // Only the release process may select scope. Child tests use independent fixtures.
+  delete env.QA_TRUSTED_SCOPE;
+  delete env.QA_REQUIRE_FULL;
+  if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=2') {
+    args=[...args,'--test-reporter=./scripts/qa-timings.mjs'];
+  }
   const result = spawnSync(command, args, {
     cwd: process.cwd(),
     env,
@@ -805,7 +811,7 @@ async function main() {
     if (deploy) assert.notEqual(baselineSource, run('git',['rev-parse','HEAD'],true),
       'Candidate already deployed; refusing a duplicate release');
     if (process.env.QA_REQUIRE_FULL === '1' ||
-        (releasePlan.mode === 'module' && process.env.QA_TRUSTED_SCOPE !== '1')) {
+        process.env.QA_TRUSTED_SCOPE !== '1') {
       releasePlan = {mode:'standard',tests:[]};
     }
     // Fail before spending time on tests if the existing QA target is not healthy.
@@ -817,8 +823,9 @@ async function main() {
     ? [
         ['npm',['ci','--no-audit','--no-fund']],
         ['node',['--test','tests/qa-release-plan.test.mjs','tests/account-cutover-guard.test.mjs',
-          'tests/storage-quota-reliability.test.mjs','tests/sw-navigation-cache-lifecycle.test.mjs',
-          ...(releasePlan.mode === 'module' ? ['tests/music-duration-display.test.mjs','tests/music-data-integrity.test.mjs'] : [])]],
+          'tests/storage-quota-reliability.test.mjs','tests/qa-surface-policy.test.mjs',
+          ...(releasePlan.tests.includes('qa-local-search.browser.mjs') ? ['tests/group-social-settings-contract.test.mjs','tests/chat-light-surfaces.test.mjs','tests/chat-search-index-parity.test.mjs'] : []),
+          ...(releasePlan.tests.includes('music-storage.browser.mjs') ? ['tests/music-duration-display.test.mjs','tests/music-data-integrity.test.mjs'] : [])]],
         ['npm',['run','build']],
         ['npm',['run','test:pwa:navigation']],
         ['npx',['playwright','install','--with-deps','chromium']],
