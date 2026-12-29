@@ -102,22 +102,33 @@ function addWorld(){
   if($('worlds').children.length>=20){message('当前候选最多编排20个世界。');return}
   const w=$('worldTemplate').content.firstElementChild.cloneNode(true);
   mountPlayer(w.querySelector('.player-sheet'));
+  const familySelect=w.querySelector('.relative');
+  field(w,'family').addEventListener('input',()=>{
+    const names=[...new Set(field(w,'family').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+    familySelect.replaceChildren(...names.map(x=>new Option(x,x)));
+    w.querySelector('.family-cast').hidden=!names.length;
+  });
   let serial=0;
   function setup(card){
     card.dataset.actor=serial++?'actor-'+serial:'actor';
-    const select=field(card,'roleId');select.append(new Option('选择角色',''));
+    const select=field(card,'roleId');select.append(new Option('选择角色',''),new Option('新建剧本人物（仅本世界）','@original'));
     for(const role of controller.listRoles())select.append(new Option(role.name,role.id));
     card.querySelector('[data-action=removeActor]').hidden=serial===1;
   }
   setup(w.querySelector('.casting'));
-  w.addEventListener('input',ev=>{if(!ev.target.closest('.player-sheet,.opportunity'))invalidate(ev.target.closest('.casting')??w)});
+  w.addEventListener('input',ev=>{if(!ev.target.closest('.player-sheet,.opportunity,.family-cast'))invalidate(ev.target.closest('.casting')??w)});
   w.addEventListener('change',ev=>{
-    if(ev.target.closest('.player-sheet,.opportunity'))return;
+    if(ev.target.closest('.player-sheet,.opportunity,.family-cast'))return;
     const card=ev.target.closest('.casting');invalidate(card??w);if(!card)return;
     card.querySelector('.memory-field').hidden=!['inherit','sealed'].includes(field(card,'policy').value);
     if(ev.target.dataset.field==='roleId'){
-      for(const key of ['name','identity','personality','values','speech','nativeHistory','goals','memories'])field(card,key).value='';
-      card.querySelector('.cast-editor').hidden=true;
+      for(const key of ['name','identity','personality','values','speech','nativeHistory','goals','memories','relation','secret','motive','sponsor','desiredIdentity'])field(card,key).value='';
+      const original=ev.target.value==='@original';
+      field(card,'stance').value='neutral';field(card,'policy').value='relationship-reset';card.querySelector('.memory-field').hidden=true;
+      card.querySelector('.cast-editor').hidden=!original;
+      card.querySelector('[data-action=suggest]').hidden=original;
+      card.querySelector('[data-action=manual]').hidden=original;
+      field(card,'desiredIdentity').closest('label').hidden=original;
     }
   });
   w.addEventListener('click',ev=>{
@@ -131,10 +142,23 @@ function addWorld(){
       for(const [key,value] of Object.entries(example))field(w,key).value=value;
       message('已填入赴宴条件。可在家世与随身资源中填写你拥有的条件。');return;
     }
-    if(action==='addActor'){
+    if(action==='addActor'||action==='addRelative'){
       if(all(w,'.casting').length>=50){message('本世界最多 50 名角色。');return}
       const next=$('worldTemplate').content.querySelector('.casting').cloneNode(true);
-      setup(next);w.insertBefore(next,w.querySelector('[data-action=addActor]'));return;
+      const first=w.querySelector('.casting');
+      const reuse=action==='addRelative'&&!field(first,'roleId').value&&first.querySelector('.cast-editor').hidden;
+      const target=reuse?first:next;
+      if(!reuse){setup(next);w.insertBefore(next,w.querySelector('[data-action=addActor]'))}
+      if(action==='addRelative'){
+        const person=familySelect.value;
+        const select=field(target,'roleId');select.value='@original';select.dispatchEvent(new Event('change',{bubbles:true}));
+        field(target,'name').value=person;field(target,'relation').value=person;
+        if(field(w,'needFamily').value.trim()===person)field(target,'sponsor').value=person;
+        target.querySelector('.bond-editor').open=true;
+        field(target,'identity').focus();
+        message('已填入亲友资料，请补充身份、人格和讲话方式，再确认选角。');
+      }
+      return;
     }
     const card=ev.target.closest('.casting');if(!card)return;
     if(action==='removeActor'){if(all(w,'.casting').length>1)card.remove();return}
@@ -146,7 +170,8 @@ function addWorld(){
     },'正在进行身份转译…');
     if(action==='approve')run(async()=>{
       const data=readFields(card),world=worldAt(w);
-      const cast=controller.approve({world,actorId:card.dataset.actor,roleId:data.roleId,policy:data.policy,proposal:castProposal(data),memories:['inherit','sealed'].includes(data.policy)?data.memories:''});
+      const {relation,stance,motive,secret,sponsor}=data;
+      const cast=controller.approve({world,actorId:card.dataset.actor,original:data.roleId==='@original',bond:{relation,stance,motive,secret,sponsor},roleId:data.roleId,policy:data.policy,proposal:castProposal(data),memories:['inherit','sealed'].includes(data.policy)?data.memories:''});
       if(all(w,'.casting').some(c=>c!==card&&approvals.get(c)?.source.id===cast.source.id))throw Error('此角色已在当前世界出演。');
       approvals.set(card,cast);card.querySelector('.cast-status').textContent='已确认';message('角色已确认。');
     })
@@ -180,7 +205,7 @@ function renderPossessions(v){
   if(!g)return;
   box.append(e('p',g.done?'已达成':'可达成的结果','meta'),e('p',g.result));
   for(const route of g.routes){
-    const b=button(route.label+(route.available?'':'（条件不足）'),()=>run(async()=>{
+    const b=button(route.label+(route.available?'':'（'+(route.reason||'条件不足')+'）'),()=>run(async()=>{
       if($('editPlayer').open)throw Error('请先保存或关闭身份编辑，再选择途径。');
       if(!window.confirm(route.label+'？这会推进一回合，本线只能选择一次。'))return;
       await controller.chooseRoute(route.id);renderPlay(true);message('选择已保存。');
@@ -190,7 +215,7 @@ function renderPossessions(v){
 }
 function renderPlay(reset=false){
   const v=controller.view();renderPossessions(v);$('sceneGenre').textContent=v.genre;$('sceneTitle').textContent=v.worldTitle;
-  $('sceneActor').textContent=v.roles.map(r=>r.name+' · '+r.identity).join(' / ');
+  $('sceneActor').textContent=v.roles.map(r=>[r.name,r.identity,r.relation].filter(Boolean).join(' · ')).join(' / ');
   const present=v.roles.filter(r=>r.location===v.location),sel=$('partner'),previous=sel.value;
   sel.replaceChildren(...present.map(r=>new Option(r.name+' · '+r.identity,r.id)));
   if(present.some(r=>r.id===previous))sel.value=previous;
@@ -201,6 +226,13 @@ function renderPlay(reset=false){
   if(!director)$('editPlayer').open=false;
   $('direction').hidden=!director;$('modeLabel').textContent=director?'编导 · 场景与记忆':'入局 · 切换视角';
   $('switchMode').textContent=director?'回到入局模式':'进入编导模式';
+  $('bondNotes').replaceChildren();
+  for(const r of v.roles.filter(r=>r.bond)){
+    const b=r.bond,n=e('div',null,'mission');
+    n.append(e('p',[r.name,b.relation,'信任 '+r.trust].filter(Boolean).join(' · ')));
+    for(const note of [b.motive,b.secret])if(note)n.append(e('p',note,'meta'));
+    $('bondNotes').append(n);
+  }
   $('unsealList').replaceChildren();
   for(const r of v.roles.filter(r=>r.canUnseal)){
     $('unsealList').append(button('解封 '+r.name+' 的记忆',()=>run(async()=>{
@@ -221,6 +253,7 @@ function renderPlay(reset=false){
     if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else if(!turn.director&&!turn.opportunity)node.append(e('p',turn.input,'user-line'));
     if(turn.narration)node.append(e('p',turn.narration,'narration'));
     if(turn.dialogue)node.append(e('p',turn.dialogue,'dialogue'));
+    if(turn.introduction)node.append(e('p',turn.introduction==='accept'?'已答应引荐 · 在家世与行囊中查看条件':'暂时拒绝引荐','meta'));
     box.append(node);
   }
   $('usage').textContent='已使用 '+v.budget.used+' / 剩余 '+v.budget.remaining+' token';
@@ -308,7 +341,7 @@ $('startStory').addEventListener('click',()=>run(async()=>{
   $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
 },'正在创建剧本…'));
 function clearScene(){
-  $('possessions').open=false;$('inventory').replaceChildren();$('routes').replaceChildren();
+  $('bondNotes').replaceChildren();$('possessions').open=false;$('inventory').replaceChildren();$('routes').replaceChildren();
   $('editPlayer').open=false;
   for(const n of all($('livePlayer'),'[data-field]'))n.value='';
   for(const n of all($('livePlayer'),'details'))n.open=false;
