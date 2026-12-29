@@ -1,3 +1,4 @@
+import {readOpportunity} from './origins.js';
 import {playerFromFields} from './player.js';
 // UI-facing application controller; account, storage and fetch are injected. No global secrets.
 import { Budget, apiProfile } from './engine.js';
@@ -27,7 +28,7 @@ export function draftWorld(data,index){
   const quest=optional(data.quest,1000),hint=optional(data.hint,1000);
   const event=optional(data.plannedEvent,1000),eventTick=Number(data.eventTick);
   if(event&&(!Number.isSafeInteger(eventTick)||eventTick<1||eventTick>10000))fail('原定事件回合须为 1–10000');
-  return {id:'world-'+index,title,genre,modes:['quick-travel'],locations:['scene'],entryLocation:'scene',
+  return {opportunity:readOpportunity(data),id:'world-'+index,title,genre,modes:['quick-travel'],locations:['scene'],entryLocation:'scene',
     rules:[...new Set(['初始场景：'+scene,'开篇：'+opening,...rules])],originalEnding:optional(data.originalEnding,2000),scheduled:event?[{id:'planned-event',at:eventTick,text:event,unlessFlag:'prevent-planned-event'}]:[],
     objectives:quest?[{id:'mission',text:quest,publicHint:hint}]:[],player:playerFromFields(data)};
 }
@@ -119,6 +120,7 @@ export class StudioController{
   memories(opts){return this.#playing().memories(opts)}
   chat(args){return this.#op(()=>this.#playing().chat(args))}
   autonomous(args){return this.#op(()=>this.#playing().autonomous(args))}
+  chooseRoute(route){return this.#op(()=>this.#playing().chooseRoute(route))}
   branch(){return this.#op(()=>this.#playing().branch())}
   selectTimeline(timeline){return this.#op(()=>this.#playing().selectTimeline(timeline))}
   setMode(mode){return this.#op(()=>this.#playing().setMode(mode))}
