@@ -39,8 +39,14 @@ try {
     ...(process.env.MAOMAO_CHROMIUM_PATH
       ? { executablePath: process.env.MAOMAO_CHROMIUM_PATH } : {}),
     args: ['--no-sandbox'] });
+  // Bound active contexts to two. Each case retains independent storage and routing.
+  const cases = [];
   for (const width of [375, 390, 430, 1280]) {
     for (const theme of ['default', 'imessage', 'wechat', 'qq', 'silver-butterfly', 'atmosphere']) {
+      cases.push({width, theme});
+    }
+  }
+  async function checkSurface({width, theme}) {
       const context = await browser.newContext({
         viewport: { width, height: 844 },
         isMobile: width <= 430, hasTouch: width <= 430,
@@ -290,7 +296,11 @@ try {
       } finally {
         await context.close();
       }
-    }
+  }
+  for (let i = 0; i < cases.length; i += 2) {
+    const results = await Promise.allSettled(cases.slice(i, i + 2).map(checkSurface));
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
   }
 } finally {
   if (browser) await browser.close();

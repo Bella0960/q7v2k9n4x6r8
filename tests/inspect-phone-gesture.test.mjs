@@ -104,8 +104,15 @@ async function installClickCounter(page) {
   });
 }
 
+async function openLock(page) {
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.locator('#lock:not(.hide)').waitFor({state:'visible'});
+  await page.evaluate(async () => { await document.fonts.ready; });
+}
+
+let browser;
 async function freshPage(viewport = { width: 390, height: 844 }) {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
+  browser ??= await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctx = await browser.newContext({
     viewport,
     isMobile: viewport.width <= 480,
@@ -130,7 +137,7 @@ async function freshPage(viewport = { width: 390, height: 844 }) {
   }, ROLE_SEED);
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
-  return { browser, page, cdp };
+  return { ctx, page, cdp };
 }
 
 /**
@@ -192,8 +199,8 @@ async function main() {
   // ---- Test 1: 窄屏无白边（HTML/CSS 层，9 条断言）----
   console.log('\n--- Test 1: 390x844 窄屏无白边 / 无溢出 / touch-action 收窄 ---');
   {
-    const { browser, page } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     const l = await page.evaluate(() => {
       const d = document.querySelector('.device');
       const r = d.getBoundingClientRect();
@@ -218,14 +225,14 @@ async function main() {
     assert(l.lockTA === 'none', `.lock touch-action=none: ${l.lockTA}`);
     assert(l.deviceTA !== 'none', `.device touch-action 已收窄（不是 none）: ${l.deviceTA}`);
     assert(l.bg === 'rgb(255, 255, 255)', `body 白底: ${l.bg}`);
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 2: 首次上滑解锁（大位移 dy=-350，纯 CDP touch）----
   console.log('\n--- Test 2: 首次 touch 上滑解锁（dy=-350）---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     await touchSwipe(cdp, 195, 700, 195, 350);
@@ -234,15 +241,15 @@ async function main() {
     const r = await snapshot(page, 'dy=-350');
     assert(r.lockHidden === true, '首次 touch 上滑后锁屏隐藏');
     assert(r.phoneShown === true, '桌面内容已显示');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 3: 原地轻点 dy=0 → 允许解锁 ----
   // 位移守卫容差 ≤8px 应放行 tap click。用 Playwright mouse.click() 保证 click 事件真的生成。
   console.log('\n--- Test 3: dy=0 原地轻点 → 允许解锁（守卫 ≤8px 放行）---');
   {
-    const { browser, page } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     await page.locator('#lock').click();
@@ -250,7 +257,7 @@ async function main() {
 
     const r = await snapshot(page, 'dy=0 tap');
     assert(r.lockHidden === true, '原地轻点后锁屏隐藏（tap 通过守卫）');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 4: dy=-10 CDP touch → 锁屏保持可见 ----
@@ -258,8 +265,8 @@ async function main() {
   // 同时 |dy|=10 < SWIPE_UP_THRESHOLD_PX=36，滑动通道也不触发。
   console.log('\n--- Test 4: dy=-10 → 锁屏保持可见（守卫 8px 拦截）---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     // (195, 700) → (195, 690): dy = -10
@@ -268,14 +275,14 @@ async function main() {
 
     const r = await snapshot(page, 'dy=-10');
     assert(r.lockHidden === false, 'dy=-10 锁屏保持可见（守卫 8px 拦截 click，滑动通道也未达 -36）');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 5: dy=-15 CDP touch → 锁屏保持可见 ----
   console.log('\n--- Test 5: dy=-15 → 锁屏保持可见 ---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     // (195, 700) → (195, 685): dy = -15
@@ -284,14 +291,14 @@ async function main() {
 
     const r = await snapshot(page, 'dy=-15');
     assert(r.lockHidden === false, 'dy=-15 锁屏保持可见');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 6: dy=-25 CDP touch → 锁屏保持可见 ----
   console.log('\n--- Test 6: dy=-25 → 锁屏保持可见 ---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     // (195, 700) → (195, 675): dy = -25
@@ -300,14 +307,14 @@ async function main() {
 
     const r = await snapshot(page, 'dy=-25');
     assert(r.lockHidden === false, 'dy=-25 锁屏保持可见');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 7: dy=-36 CDP touch → 锁屏保持可见（严格 < -36 才触发，边界不触发）----
   console.log('\n--- Test 7: dy=-36 → 锁屏保持可见（边界 -36 不触发 shouldUnlock）---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     // (195, 700) → (195, 664): dy = -36
@@ -316,14 +323,14 @@ async function main() {
 
     const r = await snapshot(page, 'dy=-36');
     assert(r.lockHidden === false, 'dy=-36 锁屏保持可见（边界不触发）');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 8: dy=-37 CDP touch → 解锁成功 ----
   console.log('\n--- Test 8: dy=-37 → 解锁，锁屏隐藏 ---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     // (195, 700) → (195, 663): dy = -37
@@ -333,14 +340,14 @@ async function main() {
     const r = await snapshot(page, 'dy=-37');
     assert(r.lockHidden === true, 'dy=-37 解锁，锁屏隐藏（刚过阈值）');
     assert(r.phoneShown === true, '桌面内容已显示');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 9: 横向滑动 dx=300 dy=0 → 锁屏保持可见 ----
   console.log('\n--- Test 9: 横向滑动 dx=300 dy=0 → 锁屏保持可见 ---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     await touchSwipe(cdp, 50, 400, 350, 400);
@@ -348,14 +355,14 @@ async function main() {
 
     const r = await snapshot(page, 'dx=300 横向');
     assert(r.lockHidden === false, '横向 dx=300 dy=0 锁屏保持可见');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 10: touchCancel 后锁屏可见 + 后续完整上滑解锁 ----
   console.log('\n--- Test 10: CDP touchCancel 后锁屏可见，后续上滑解锁 ---');
   {
-    const { browser, page, cdp } = await freshPage({ width: 390, height: 844 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page, cdp } = await freshPage({ width: 390, height: 844 });
+    await openLock(page);
     await installClickCounter(page);
 
     // 取消阶段：touchStart → touchCancel（空 touchPoints），不发 touchEnd
@@ -372,14 +379,14 @@ async function main() {
     const afterSwipe = await snapshot(page, 'cancel 后上滑');
     assert(afterSwipe.lockHidden === true, 'touchCancel 后完整上滑解锁成功（状态已复位）');
     assert(afterSwipe.phoneShown === true, '桌面内容已显示');
-    await browser.close();
+    await ctx.close();
   }
 
   // ---- Test 11: 桌面 1280x900 外壳保留 ----
   console.log('\n--- Test 11: 桌面 1280x900 外壳保留 ---');
   {
-    const { browser, page } = await freshPage({ width: 1280, height: 900 });
-    await page.goto(URL, { waitUntil: 'networkidle' });
+    const { ctx, page } = await freshPage({ width: 1280, height: 900 });
+    await openLock(page);
     const l = await page.evaluate(() => {
       const r = document.querySelector('.device').getBoundingClientRect();
       const s = getComputedStyle(document.querySelector('.device'));
@@ -392,7 +399,7 @@ async function main() {
     assert(l.border && l.border !== '0px', `桌面有 border: ${l.border}`);
     assert(l.br && l.br !== '0px', `桌面有 border-radius: ${l.br}`);
     assert(l.centered, '桌面外壳居中');
-    await browser.close();
+    await ctx.close();
   }
 
   // The structured response stands in for the user's configured model.
@@ -402,7 +409,7 @@ async function main() {
   }
 
   async function checkProfile(width, activeKey) {
-    const { browser, page } = await freshPage({ width, height: 844 });
+    const { ctx, page } = await freshPage({ width, height: 844 });
     const requests = [];
     const posts = [];
     page.on('request', req => { if (req.method() === 'POST') posts.push(req.url()); });
@@ -579,7 +586,7 @@ async function main() {
       await explicitGenerate('pw-test', false);
       assert(posts.length===2 && requests.length === 2 && requests[0].includes('水彩展') && requests[1].includes('预算会议'), '两个角色各生成一次，重开复用本地缓存并且再次显式生成命中缓存');
     } finally {
-      await browser.close();
+      await ctx.close();
     }
   }
 
@@ -595,6 +602,7 @@ main().catch(err => {
   console.error('FATAL:', err?.message || err);
   process.exitCode = 1;
 }).finally(async () => {
+  await browser?.close();
   if (localTestServer) {
     await new Promise((resolveClose) => localTestServer.close(resolveClose));
   }
