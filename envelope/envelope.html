@@ -1348,9 +1348,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     // The unfolded first row may be taller than the cover on long letters.
     stage.style.setProperty('--top-fold-offset',top.offsetHeight+'px');
   }
+  /* 不只靠 backface-visibility：WebKit 展开后会把背面镜像透出（重叠），按角度切换正反面 */
+  function syncTopPanelFaces(angle){
+    var showBack=Math.cos(angle*Math.PI/180)<0;
+    var back=document.querySelector('#panelTop .panel-back');
+    var front=document.querySelector('#panelTop .panel-content');
+    if(back) back.style.visibility=showBack?'visible':'hidden';
+    if(front) front.style.visibility=showBack?'hidden':'visible';
+  }
   function resetPaperFold(){
     $('letterStage').classList.remove('unfolded');
     $('panelTop').style.transform='rotateX(-180deg)';
+    syncTopPanelFaces(-180);
     $('panelBottom').style.transform='rotateX(180deg)';
     $('panelMid').style.transform='';
     $('shadeTop').style.opacity='0';
@@ -1419,6 +1428,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
         var eased=1-Math.pow(1-progress,4);
         var angle=startAngle+(endAngle-startAngle)*eased;
         element.style.transform='rotateX('+angle+'deg)';
+        if(element.id==='panelTop') syncTopPanelFaces(angle);
         if(onUpdate) onUpdate(angle);
         if(progress<1) requestAnimationFrame(step);
         else resolve();

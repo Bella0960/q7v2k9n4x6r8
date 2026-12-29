@@ -57,6 +57,9 @@ try {
     assert.ok(m.texts[2].includes('最后一段，晚安。'), 'last paragraph stays in bottom fold');
     assert.ok(m.mid.top >= m.top.bottom - 1 && m.bottom.top >= m.mid.bottom - 1, 'panels must not overlap');
     assert.ok(m.stageH > height * 0.9, 'long letter is not clipped');
+    assert.equal(await page.evaluate(() =>
+      getComputedStyle(document.querySelector('#panelTop .panel-back')).visibility), 'hidden',
+      'unfolded top panel must not show its mirrored back (WebKit overlap)');
     await page.close();
     console.log('Envelope short-letter pass:', width);
   }
