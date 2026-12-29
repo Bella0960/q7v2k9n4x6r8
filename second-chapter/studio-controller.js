@@ -1,3 +1,4 @@
+import {playerFromFields} from './player.js';
 // UI-facing application controller; account, storage and fetch are injected. No global secrets.
 import { Budget, apiProfile } from './engine.js';
 import { suggestCasting, approveCasting } from './quick-travel.js';
@@ -28,7 +29,7 @@ export function draftWorld(data,index){
   if(event&&(!Number.isSafeInteger(eventTick)||eventTick<1||eventTick>10000))fail('原定事件回合须为 1–10000');
   return {id:'world-'+index,title,genre,modes:['quick-travel'],locations:['scene'],entryLocation:'scene',
     rules:[...new Set(['初始场景：'+scene,'开篇：'+opening,...rules])],originalEnding:optional(data.originalEnding,2000),scheduled:event?[{id:'planned-event',at:eventTick,text:event,unlessFlag:'prevent-planned-event'}]:[],
-    objectives:quest?[{id:'mission',text:quest,publicHint:hint}]:[],player:{name:text(data.playerName,100),cover:text(data.cover,1000),privateKnowledge:optional(data.privateKnowledge,4000)}};
+    objectives:quest?[{id:'mission',text:quest,publicHint:hint}]:[],player:playerFromFields(data)};
 }
 export function castProposal(data){
   return {name:text(data.name,100),identity:text(data.identity),personality:parseLines(data.personality,39),
