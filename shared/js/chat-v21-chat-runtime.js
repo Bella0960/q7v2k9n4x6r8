@@ -891,6 +891,7 @@
     var checkpointId = 'stream:' + Date.now() + ':' + Math.random().toString(36).slice(2);
     var checkpoint = {
       id: String(conversation.id), accountId: accountId, mid: checkpointId,
+      turnId: 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
       time: Date.now(), anchor: anchor || null, name: speakerName || conversation.name,
       key: 'chat_stream_checkpoint_' + encodeURIComponent(String(conversation.id)) + ':' + checkpointId,
       rejected: false
@@ -910,7 +911,7 @@
     try {
       global.localStorage.setItem(checkpoint.key, JSON.stringify({
         message: {
-          mid: checkpoint.mid, turnId: checkpoint.mid, role: 'assistant', type: 'text',
+          mid: checkpoint.mid, turnId: checkpoint.turnId, role: 'assistant', type: 'text',
           text: partial, time: checkpoint.time, name: checkpoint.name
         },
         anchor: checkpoint.anchor,
@@ -918,6 +919,15 @@
         recoverable: false
       }));
     } catch (_) { /* 检查点失败不阻塞生成；正式落库仍走原子写 */ }
+  }
+  // A durable turn and its recovery preview must have the same identity.
+  // Retire the preview immediately after the atomic history write, before the
+  // staggered multi-bubble paint can yield to a reload or tab close.
+  function commitStreamCheckpoint(checkpoint) {
+    if (!checkpoint) return;
+    checkpoint.rejected = true;
+    if (activeStreamCheckpoints[checkpoint.id] === checkpoint) delete activeStreamCheckpoints[checkpoint.id];
+    try { global.localStorage.removeItem(checkpoint.key); } catch (_) {}
   }
   function finishStreamCheckpoint(checkpoint, keepRecoverable) {
     if (!checkpoint || checkpoint.pageHidden) return;
@@ -2193,7 +2203,7 @@
     if (!text || /^\[[^\]]+\]$/.test(text)) return '';
     if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return '';
     if (/唔|冇|喺|嘅|咗|啲|佢|哋|嘢|嗰|啱|咁|嚟|攞|畀|攰|乜嘢|唔該|多謝晒|係咪|點解|點樣|我諗|你諗/u.test(text)) return '粤语';
-    if (/啷[个個]|巴适得板|巴適得板|莫得(?:法|事|空|时间|時間)|啥子情况|啥子情況/u.test(text)) return '川渝方言';
+    if (/啷[个個]|巴适得板|巴適得板|莫得(?:法|(?:急|啥|什么|什麼|要紧|要緊)?事|空|时间|時間|关系|關係|办法|辦法|问题|問題)|啥子情况|啥子情況/u.test(text)) return '川渝方言';
     if (/嘎哈(?:呢|呀|啊)?|干哈呢|贼拉(?:好|冷|热|漂亮|开心)|賊拉(?:好|冷|熱|漂亮|開心)/u.test(text)) return '东北方言';
     if (/侬(?:好|晓得|曉得|哪能|勿要)|儂(?:好|曉得|哪能|勿要)|阿拉(?:勿|弗|屋里)|哪能回事体/u.test(text)) return '上海话';
     if (/食[飽饱]未|欲按怎|汝欲|佗位|阮兜|阮厝/u.test(text)) return '闽南语';
@@ -5168,12 +5178,14 @@
         };
         var fragment = {mid:uid('mid_'),role:'assistant',type:'text',text:partial,time:Date.now(),
           name:speakerName,senderId:speaker.id};
+        if (streamCheckpoint) fragment.turnId = streamCheckpoint.turnId;
         if (global.ChatHistoryAtomic?.appendManyIf) {
           var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[]);
           if (!saved?.ok) throw Error('HISTORY_WRITE_FAILED');
         } else if (acceptsPartial(loadRaw(generationCid))) {
           await appendMessages(generationCid,[fragment]);
         } else throw Error('GENERATION_STOPPED');
+        commitStreamCheckpoint(streamCheckpoint);
         return null;
       }
       if(batch && !batchLive()){clearPaint(conversation,false);throw Error('BATCH_CHANGED');}
@@ -5423,6 +5435,8 @@
         if (!fullText && !(parsedRoleSticker.stickers || []).length && !humanPlan&&!actionSelections.length) throw Error(stickerOnly?'CHAT_STICKER_UNAVAILABLE':'EMPTY_REPLY');
       }
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      // Single-chat streaming reuses the recovery identity; other modes retain their normal turn ID.
+      if (streamCheckpoint) turnId = streamCheckpoint.turnId;
       var replyMeta = {
         naturalSplit: true,
         time: Date.now(),
@@ -5795,6 +5809,7 @@
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies, true);
       }
+      commitStreamCheckpoint(streamCheckpoint);
       if(coupleIntent){try{if(await couplePolicy.finish(couplePlan,coupleIntent))renderedChatTail=null}catch(_){}}
       // The chat response is durable first. A role interaction is optional;
       // an unavailable/stale post never prevents delivery of ordinary chat.
