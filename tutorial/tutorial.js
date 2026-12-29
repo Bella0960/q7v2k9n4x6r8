@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 697, taskId: 'GROUP-AUTOTALK-COPY-1230',
+      guideIds: ['chat-settings'], title: '群聊 · 自动接话次数', status: 'qa-pending',
+      highlights: ['在群聊设置的互动选项里可以设置追加回复次数。点名也有上限，算上第一次，每轮最多回复三次。']
+    },
+    {
       date: '2026-12-30', pr: 696, taskId: 'CHAT-SWITCH-LABELS-1230',
       guideIds: ['chat-settings'], title: '对话设置 · 开关显示', status: 'qa-pending',
       highlights: ['进入对话设置或群聊设置，常用开关显示开或关，点一下即可切换。']
