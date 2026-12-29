@@ -16,6 +16,7 @@
   //          status:'published', title:'...', highlights:['...']}.
   var OFFICIAL_RELEASE_NOTES = [];
   var PUBLISHED_BETA_NOTES = [
+    {date: '2026-12-30 02:07', title: '内测更新 · 聊天翻译', text: '角色连续发送多条外语或方言时，逐条自动翻译，普通话不重复翻译。修复刷新聊天时重复恢复整段消息的问题，已完成的译文保留。'},
     {date: '2026-12-29 19:11', title: '内测更新 · 群相册', text: '修复群相册显示演示图片的问题，现在可以查看当前群聊实际发送的图片和文件。选择图片可发送到当前群聊，不会混入其他群的记录。补充群相册使用教程。'},
     {date: '2026-12-29 16:50', title: '内测更新 · 日记与聊天封面', text: '日记首页日期跟随手机当天日期，旧日记不受影响。聊天首页封面可以直接选择相册图片，取消更换会保留原图。优化聊天与桌面切换及长列表加载，保留原界面设计。同步更新使用教程。'},
     {date: '2026-12-29 14:45', title: '内测更新 · 字体管理', text: '字体管理支持同时上传并保存多款字体，点击名称随时切换。恢复初始字体不会清空字体库，点击×可以单独删除不需要的字体。字号调整保存后全局生效，阅读页独立字号不受影响。同步补充了字体管理使用教程。'},
@@ -28,6 +29,8 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {date: '2026-12-30', pr: 695, taskId: 'VOICE-QA-RELIABILITY-1230', guideIds: ['composer-menu'], title: '聊天 · 语音消息保存', status: 'qa-pending', highlights: ['打开聊天底部加号的语音入口，设置时长并输入文字，确认后等待发送完成。保存失败时保留原时长和文字，可以再次点击发送。']},
+    {date: '2026-12-30', pr: 694, taskId: 'TRANSLATION-RECOVERY-1230', guideIds: ['cantonese-translation-1229'], title: '聊天 · 多条方言与刷新恢复', status: 'published', highlights: ['角色连续发送多条外语或方言时，逐条识别并翻译，原文保留；刷新后已完成的译文仍显示，不再重复恢复或重复翻译。']},
     {date: '2026-12-29', pr: 690, taskId: 'ENVELOPE-FOOTPRINT-GAMES-1229', guideIds: ['other-apps'], title: '信封阅读、足迹与游戏体验', status: 'qa-pending', highlights: ['信封支持展开和逐页阅读，角色足迹支持查看详情及保存头图。侦探社调查进度和未提交问题可在当前账号与角色下恢复；从游戏结束页点跟TA聊聊会把本局话题带入聊天输入框，不自动发送。']},
     {date: '2026-12-29', pr: 689, taskId: 'ENVELOPE-FOOTPRINT-1229', guideIds: ['other-apps'], title: '信封阅读与角色足迹', status: 'qa-pending', highlights: ['点信封打开信纸，长信轻触纸面两侧或左右滑动逐页阅读。角色足迹可点击记录查看详情，点顶部图片选择本机照片，保存失败时保留原图。']},
     {date: '2026-12-29', pr: 687, taskId: 'CANTONESE-TRANSLATION-1229', guideIds: ['cantonese-translation-1229'], title: '聊天 · 方言自动翻译', status: 'qa-pending', highlights: ['角色发外语或识别到明确方言口语（例如粤语、川渝话）时，聊天在原文下方自动显示普通话译文。原文始终保留，长按菜单与原来一样。原本的普通话和普通话混品牌词不会自动翻译；无法判断的方言保留原文。翻译使用你已配置的模型。']},
@@ -681,6 +684,7 @@
         '打开一个聊天会话，找到屏幕底部输入栏左侧的「＋」，点一下展开功能面板。',
         '面板当前包含：表情包、奔赴、重玩、位置、纪念日、旁白动作、直播间、音乐、语音通话、视频通话、发红包、转账、图片、语音、名片、送礼物。',
         '群聊中还会出现群投票、群接龙、群通话等群聊专用入口；单聊里不会显示群聊专用工具。',
+        '从「＋」打开「语音」，选择时长并输入文字。点击发送后等待消息保存；如果提示保存失败，输入和时长会保留，可再次点击发送。',
         '选中某个入口后按弹层提示完成操作；不确定某个入口用途时，先退出面板，不要用清空记录等设置项代替。'
       ],
       test:'依次打开「＋」面板，确认单聊和群聊可见项目不同；不发送任何消息也能正常关闭面板。',
