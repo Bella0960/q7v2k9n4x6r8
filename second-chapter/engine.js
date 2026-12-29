@@ -240,6 +240,20 @@ export class Budget {
     this.#used+=actual===null?this.#pending.get(requestId):actual;
     this.#pending.delete(requestId);this.#closed.add(requestId);
   }
+  checkpoint(){return {limit:this.#limit,used:this.#used,closed:[...this.#closed],pending:[...this.#pending]}}
+  static restore(data,limit,{recoverPending=false}={}){
+    record(data);if(data.limit!==limit||!integer(data.used,0,Number.MAX_SAFE_INTEGER))fail('invalid budget checkpoint');
+    const b=new Budget(limit),closed=unique(list(data.closed,20000).map(requireId));
+    const pending=list(data.pending,100).map(pair=>{
+      if(!Array.isArray(pair)||pair.length!==2||!integer(pair[1],1,limit))fail('invalid reservation checkpoint');
+      return [requireId(pair[0]),pair[1]];
+    });
+    unique([...closed,...pending.map(p=>p[0])]);
+    if(pending.length&&!recoverPending)fail('pending request');
+    b.#used=data.used+pending.reduce((n,p)=>n+p[1],0);
+    if(!Number.isSafeInteger(b.#used))fail('invalid usage total');
+    b.#closed=new Set([...closed,...pending.map(p=>p[0])]);return b;
+  }
   get remaining(){return Math.max(0,this.#limit-this.#used-[...this.#pending.values()].reduce((a,b)=>a+b,0))}
   get used(){return this.#used}
 }
