@@ -127,7 +127,23 @@ async function openPage(browser, origin, viewport, touch) {
     const el = document.getElementById('clgTime');
     return !!el && /^\d{2}:\d{2}$/.test(el.textContent || '');
   }, null, { timeout: 15000 });
-  await delay(800);
+  // Wait for the real hit target to settle, within the old startup budget.
+  // Keep every press duration and post-release observation window unchanged.
+  const sample = await page.evaluateHandle(() => ({}));
+  try {
+    await page.waitForFunction(previous => {
+      const clock = document.getElementById('clgTime');
+      const before = previous.rect;
+      const rect = previous.rect = clock?.getBoundingClientRect();
+      return !!before && !!rect && document.fonts.status === 'loaded' &&
+        rect.width > 0 && rect.height > 0 &&
+        rect.x === before.x && rect.y === before.y &&
+        rect.width === before.width && rect.height === before.height &&
+        clock.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }, sample, { timeout: 800 });
+  } finally {
+    await sample.dispose();
+  }
   return { context, page, consoleErrors };
 }
 

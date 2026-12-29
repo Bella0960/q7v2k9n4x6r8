@@ -5,6 +5,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { runChatMatrix } from './helpers/chat-light-matrix.mjs';
 
 const PORT = Number(process.env.CHAT_UI_QA_PORT || 34279);
 const base = process.env.BASE_URL || 'http://127.0.0.1:' + PORT + '/';
@@ -39,13 +40,7 @@ try {
     ...(process.env.MAOMAO_CHROMIUM_PATH
       ? { executablePath: process.env.MAOMAO_CHROMIUM_PATH } : {}),
     args: ['--no-sandbox'] });
-  for (const width of [375, 390, 430, 1280]) {
-    for (const theme of ['default', 'imessage', 'wechat', 'qq', 'silver-butterfly', 'atmosphere']) {
-      const context = await browser.newContext({
-        viewport: { width, height: 844 },
-        isMobile: width <= 430, hasTouch: width <= 430,
-        serviceWorkers: 'block'
-      });
+  await runChatMatrix(browser, async (context, width, theme) => {
       // Never call any production/QA AI, account, push or wallet endpoint.
       await context.route('**/*', route =>
         route.request().url().startsWith(parsedBase.origin + '/')
@@ -287,11 +282,8 @@ try {
         const code = /timeout/i.test(message) ? 'timeout' : /Executable doesn't exist|browserType\.launch|Failed to launch|shared libraries/i.test(message) ? 'browser-environment' : 'assertion';
         console.log('SEALED_BROWSER_FAILURE:' + sealedPhase + ':' + code);
         throw error;
-      } finally {
-        await context.close();
       }
-    }
-  }
+  });
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode === null) server.kill('SIGTERM');
