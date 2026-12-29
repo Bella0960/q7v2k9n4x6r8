@@ -50,6 +50,9 @@ try{
       }
       const w1=await fillWorld(1,'古代','a');await w1.getByText('世界规则与原定命运').click();await w1.locator('[data-field=plannedEvent]').fill('原定文书失火');await w1.locator('[data-field=eventTick]').fill('3');await w1.getByText('任务设定（可选）').click();await w1.locator('[data-field=quest]').fill('救人');await w1.locator('[data-field=hint]').fill('救援');
       await w1.getByRole('button',{name:'AI 身份转译'}).click();await w1.locator('.cast-editor').waitFor({state:'visible'});await w1.getByRole('button',{name:'确认此世界选角'}).click();await w1.getByText('已确认',{exact:true}).waitFor();
+      await w1.getByText('家世与随身资源',{exact:true}).click();
+      await w1.locator('[data-field=funds]').fill('15');await w1.locator('[data-field=unit]').fill('两');
+      await w1.locator('.opportunity summary').click();await w1.locator('[data-action=banquet]').click();
       await w1.getByRole('button',{name:'普通人',exact:true}).click();
       assert.equal(await w1.locator('[data-field=cover]').inputValue(),'普通人');
       await w1.locator('[data-action=addActor]').click();
@@ -69,6 +72,11 @@ try{
       await p.locator('#visibility').selectOption('scene');await send('第一轮');
       await p.locator('#memoryPanel summary').click();await p.locator('#memoryAudience').selectOption('actor');await p.locator('#memoryText').fill('相约再见');await p.locator('#pinMemory').click();await p.getByText('关键记忆已固定。',{exact:true}).waitFor();await p.getByText('相约再见',{exact:true}).waitFor();await p.locator('#memoryPanel summary').click();
       await p.locator('#missionPanel summary').click();await p.locator('#causalEvents input').fill('已妥善收好文书');await p.getByRole('button',{name:'确认改变原定事件'}).click();await p.getByText('因果状态已保存。',{exact:true}).waitFor();
+      await p.locator('#possessions summary').click();
+      assert.ok(await p.locator('#routes button').first().isDisabled());
+      p.once('dialog',dialog=>dialog.accept());await p.getByRole('button',{name:'支付 10 两',exact:true}).click();
+      await p.getByText('选择已保存。',{exact:true}).waitFor();
+      assert.equal(await p.locator('#inventory p').first().textContent(),'5 两');
       await p.locator('#autonomous').click();await p.getByText('角色自主行动已保存。',{exact:true}).waitFor();await p.locator('#partner').selectOption('actor-2');await p.locator('#visibility').selectOption('private');await send('私下询问');
       await p.locator('#modeLabel').click();await p.locator('#switchMode').click();
       await p.locator('#editPlayer > summary').click();
