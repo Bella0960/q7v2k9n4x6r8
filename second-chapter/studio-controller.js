@@ -95,8 +95,8 @@ export class StudioController{
     return suggestCasting({accountId:this.#roles.accountId,role,world,actorId:'actor',policy,desiredIdentity,profile,budget:this.#budget,
       transport:this.#transport,isCurrentAccount:this.#roles.isCurrentAccount,requestId:'cast-'+(++this.#seq),signal});
   })}
-  approve({world,roleId,policy,proposal,memories=''}){this.#check();if(this.#busy)fail('正在处理');
-    return approveCasting(this.#roles.get(roleId),world,{actorId:'actor',policy,proposal,
+  approve({world,roleId,policy,proposal,actorId='actor',memories=''}){this.#check();if(this.#busy)fail('正在处理');
+    return approveCasting(this.#roles.get(roleId),world,{actorId,policy,proposal,
       approvedMemories:parseLines(memories,100).map(text=>({text,tags:[]}))});
   }
   async create({title,worlds,campaignId}){return this.#op(async()=>{
@@ -118,6 +118,10 @@ export class StudioController{
   memories(opts){return this.#playing().memories(opts)}
   chat(args){return this.#op(()=>this.#playing().chat(args))}
   autonomous(args){return this.#op(()=>this.#playing().autonomous(args))}
+  branch(){return this.#op(()=>this.#playing().branch())}
+  selectTimeline(timeline){return this.#op(()=>this.#playing().selectTimeline(timeline))}
+  setMode(mode){return this.#op(()=>this.#playing().setMode(mode))}
+  direct(args){return this.#op(()=>this.#playing().direct(args))}
   remember(args){return this.#op(()=>this.#playing().remember(args))}
   preventEvent(id,evidence){return this.#op(()=>this.#playing().preventEvent(id,evidence))}
   confirm(objectiveId,evidence){return this.#op(()=>this.#playing().confirmObjective(objectiveId,{evidence:evidence?.trim()||undefined}))}
