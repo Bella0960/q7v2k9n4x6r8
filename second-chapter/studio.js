@@ -87,7 +87,8 @@ mountPlayer($('livePlayer'));
 function loadPlayer(){
   const p=controller.view().player;
   for(const input of all($('livePlayer'),'[data-field]')){
-    const key=input.dataset.field;input.value=key==='playerName'?p.name:p[key]??'';
+    const key=input.dataset.field,value=key==='playerName'?p.name:p[key]??p.origins?.[key]??'';
+    input.value=Array.isArray(value)?value.join('\n'):value;
   }
 }
 $('editPlayer').addEventListener('toggle',()=>{if($('editPlayer').open&&activeTab==='play')loadPlayer()});
@@ -109,9 +110,9 @@ function addWorld(){
     card.querySelector('[data-action=removeActor]').hidden=serial===1;
   }
   setup(w.querySelector('.casting'));
-  w.addEventListener('input',ev=>{if(!ev.target.closest('.player-sheet'))invalidate(ev.target.closest('.casting')??w)});
+  w.addEventListener('input',ev=>{if(!ev.target.closest('.player-sheet,.opportunity'))invalidate(ev.target.closest('.casting')??w)});
   w.addEventListener('change',ev=>{
-    if(ev.target.closest('.player-sheet'))return;
+    if(ev.target.closest('.player-sheet,.opportunity'))return;
     const card=ev.target.closest('.casting');invalidate(card??w);if(!card)return;
     card.querySelector('.memory-field').hidden=!['inherit','sealed'].includes(field(card,'policy').value);
     if(ev.target.dataset.field==='roleId'){
@@ -123,6 +124,12 @@ function addWorld(){
     const action=ev.target.closest('[data-action]')?.dataset.action;if(!action||busy)return;
     if(action==='remove'){
       if($('worlds').children.length<=1)return;w.remove();renumber();all($('worlds'),'.world').forEach(invalidate);return
+    }
+    if(action==='banquet'){
+      const example={outcome:'管事掀开珠帘，放你进了宴厅。',needStanding:'贵宾',needFamily:'姑母沈夫人',needItem:'家宴请帖',price:'10'};
+      if(Object.keys(example).some(k=>field(w,k).value)&&!window.confirm('替换当前剧情条件？'))return;
+      for(const [key,value] of Object.entries(example))field(w,key).value=value;
+      message('已填入赴宴条件。可在家世与随身资源中填写你拥有的条件。');return;
     }
     if(action==='addActor'){
       if(all(w,'.casting').length>=50){message('本世界最多 50 名角色。');return}
@@ -161,8 +168,28 @@ function renderMemories(reset=false){
   if(!rows.length)list.append(e('p','还没有关键记忆。','meta'));
   $('memoryNewer').hidden=memoryOffset===0;$('memoryOlder').hidden=rows.length<=10;
 }
+function renderPossessions(v){
+  const o=v.player.origins,g=v.opportunity,box=$('routes');
+  $('possessions').hidden=!o&&!g;
+  $('inventory').replaceChildren();box.replaceChildren();
+  if(o){
+    for(const line of [o.standing,o.family.join('、'),o.funds+' '+o.unit,o.items.join('、')||'暂无随身物品']){
+      if(line)$('inventory').append(e('p',line));
+    }
+  }
+  if(!g)return;
+  box.append(e('p',g.done?'已达成':'可达成的结果','meta'),e('p',g.result));
+  for(const route of g.routes){
+    const b=button(route.label+(route.available?'':'（条件不足）'),()=>run(async()=>{
+      if($('editPlayer').open)throw Error('请先保存或关闭身份编辑，再选择途径。');
+      if(!window.confirm(route.label+'？这会推进一回合，本线只能选择一次。'))return;
+      await controller.chooseRoute(route.id);renderPlay(true);message('选择已保存。');
+    }));
+    b.disabled=!route.available;box.append(b);
+  }
+}
 function renderPlay(reset=false){
-  const v=controller.view();$('sceneGenre').textContent=v.genre;$('sceneTitle').textContent=v.worldTitle;
+  const v=controller.view();renderPossessions(v);$('sceneGenre').textContent=v.genre;$('sceneTitle').textContent=v.worldTitle;
   $('sceneActor').textContent=v.roles.map(r=>r.name+' · '+r.identity).join(' / ');
   const present=v.roles.filter(r=>r.location===v.location),sel=$('partner'),previous=sel.value;
   sel.replaceChildren(...present.map(r=>new Option(r.name+' · '+r.identity,r.id)));
@@ -188,9 +215,10 @@ function renderPlay(reset=false){
   if(!history.length)box.append(e('p','故事尚未开始。写下你的第一个动作或对白。','meta'));
   for(const turn of history){
     const node=e('article',null,'turn');
-    if(turn.director)node.append(e('p','编导 · 第 '+turn.chapter+' 章','meta'));
+    if(turn.opportunity)node.append(e('p','剧情变化','meta'));
+    else if(turn.director)node.append(e('p','编导 · 第 '+turn.chapter+' 章','meta'));
     else if(v.roles.length>1)node.append(e('p',v.roles.find(r=>r.id===turn.actorId)?.name+' · '+(turn.witnesses?'在场公开':'私下交流'),'meta'));
-    if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else if(!turn.director)node.append(e('p',turn.input,'user-line'));
+    if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else if(!turn.director&&!turn.opportunity)node.append(e('p',turn.input,'user-line'));
     if(turn.narration)node.append(e('p',turn.narration,'narration'));
     if(turn.dialogue)node.append(e('p',turn.dialogue,'dialogue'));
     box.append(node);
@@ -280,6 +308,7 @@ $('startStory').addEventListener('click',()=>run(async()=>{
   $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
 },'正在创建剧本…'));
 function clearScene(){
+  $('possessions').open=false;$('inventory').replaceChildren();$('routes').replaceChildren();
   $('editPlayer').open=false;
   for(const n of all($('livePlayer'),'[data-field]'))n.value='';
   for(const n of all($('livePlayer'),'details'))n.open=false;
