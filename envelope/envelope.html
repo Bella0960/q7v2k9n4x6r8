@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#F7F6F2">
 <title>信封 · 私人信件</title>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css?v=20261031-envelope1">
+<link rel="stylesheet" href="envelope-final.css?v=20261229-final1">
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js?v=20261026-statusbar2"></script>
 <script src="../shared/js/phone/phone_storage.js?v=20261031-envelope1"></script>
@@ -1284,25 +1285,55 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   function splitLetterIntoPanels(content){
     var value=String(content||'').trim();
     if(!value) return ['','',''];
-    if(value.length<3) return [value,'',''];
-    function boundaryAt(target,min,max){
-      var best=-1,bestDistance=Infinity;
-      var from=Math.max(min,target-90),to=Math.min(max,target+90);
-      for(var i=from;i<=to;i++){
-        if(/\s/.test(value.charAt(i))){
-          var distance=Math.abs(i-target);
-          if(distance<bestDistance){best=i;bestDistance=distance;}
-        }
+    /* 阅读完整性优先：短信不拆；长信只在段落/句末/分句/空格边界分折，
+       无可用边界时整段保留，绝不在句中硬切、不拆字/表情、不丢空行。 */
+    if(value.length<=180) return [value,'',''];
+    var len=value.length;
+    /* 候选切点：切在边界之后，penalty 越小越优先（段落<句末<分句<空格） */
+    var cuts=[];
+    for(var i=0;i<len;i++){
+      var ch=value.charAt(i);
+      if(ch==='\n'){
+        var j=i;
+        while(j<len&&value.charAt(j)==='\n') j++;
+        cuts.push({at:j,penalty:(j-i>=2?0:12)});
+        i=j-1;
+      }else if(/[。！？…]/.test(ch)||/[.!?]/.test(ch)){
+        var k=i+1;
+        while(k<len&&/[”’」』）)]/.test(value.charAt(k))) k++;
+        cuts.push({at:k,penalty:8});
+        i=k-1;
+      }else if(/[，、；：,;:]/.test(ch)){
+        cuts.push({at:i+1,penalty:22});
+      }else if(ch===' '||ch==='\t'){
+        cuts.push({at:i+1,penalty:38});
       }
-      return best>min ? best : Math.min(max,Math.max(min,target));
     }
-    var first=boundaryAt(Math.round(value.length/3),1,value.length-2);
-    var second=boundaryAt(Math.round(value.length*2/3),first+1,value.length-1);
-    return [
-      value.slice(0,first).trim(),
-      value.slice(first,second).trim(),
-      value.slice(second).trim()
+    cuts=cuts.filter(function(c){return c.at>=24&&c.at<=len-24;});
+    if(cuts.length<2) return [value,'',''];
+    var best=null,bestScore=Infinity;
+    for(var a=0;a<cuts.length;a++){
+      if(cuts[a].at<len*0.14||cuts[a].at>len*0.58) continue;
+      for(var b=a+1;b<cuts.length;b++){
+        if(cuts[b].at<len*0.42||cuts[b].at>len*0.88) continue;
+        if(cuts[b].at-cuts[a].at<24) continue;
+        var score=Math.abs(cuts[a].at-len/3)+Math.abs(cuts[b].at-len*2/3)
+          +cuts[a].penalty+cuts[b].penalty;
+        if(score<bestScore){bestScore=score;best=[cuts[a].at,cuts[b].at];}
+      }
+    }
+    if(!best) return [value,'',''];
+    var panels=[
+      value.slice(0,best[0]).trim(),
+      value.slice(best[0],best[1]).trim(),
+      value.slice(best[1]).trim()
     ];
+    /* 任一折为空或一折占绝大部分，说明没有合格边界，整段保留不硬拆 */
+    if(panels.some(function(part){return !part;})) return [value,'',''];
+    if(Math.max(panels[0].length,panels[1].length,panels[2].length)>len*0.72){
+      return [value,'',''];
+    }
+    return panels;
   }
   function paperElementHeight(element){
     var style=window.getComputedStyle(element);
@@ -1325,9 +1356,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     // The unfolded first row may be taller than the cover on long letters.
     stage.style.setProperty('--top-fold-offset',top.offsetHeight+'px');
   }
+  /* 不只靠 backface-visibility：WebKit 展开后会把背面镜像透出（重叠），按角度切换正反面 */
+  function syncTopPanelFaces(angle){
+    var showBack=Math.cos(angle*Math.PI/180)<0;
+    var back=document.querySelector('#panelTop .panel-back');
+    var front=document.querySelector('#panelTop .panel-content');
+    if(back) back.style.visibility=showBack?'visible':'hidden';
+    if(front) front.style.visibility=showBack?'hidden':'visible';
+  }
   function resetPaperFold(){
     $('letterStage').classList.remove('unfolded');
     $('panelTop').style.transform='rotateX(-180deg)';
+    syncTopPanelFaces(-180);
     $('panelBottom').style.transform='rotateX(180deg)';
     $('panelMid').style.transform='';
     $('shadeTop').style.opacity='0';
@@ -1396,6 +1436,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
         var eased=1-Math.pow(1-progress,4);
         var angle=startAngle+(endAngle-startAngle)*eased;
         element.style.transform='rotateX('+angle+'deg)';
+        if(element.id==='panelTop') syncTopPanelFaces(angle);
         if(onUpdate) onUpdate(angle);
         if(progress<1) requestAnimationFrame(step);
         else resolve();
@@ -1768,5 +1809,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 })();
 </script>
 <script src="../shared/js/statusbar-control.js?v=20261031-envelope1"></script>
+<script src="envelope-final.js?v=20261229-final1"></script>
 </body>
 </html>
