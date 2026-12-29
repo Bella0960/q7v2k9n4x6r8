@@ -59,7 +59,7 @@ try {
     await page.goto(server.origin + '/chat/v21/r21.html?chat=A&name=%E6%9E%97%E6%B7%B1&type=role', { waitUntil: 'domcontentloaded' });
     await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
     await page.waitForFunction(() => { const h = JSON.parse(localStorage.getItem('chat_history_A') || '[]'); return h.find(m => m.mid === 'en1' && /早上好/.test(m.translation || '')); }, null, { timeout: 8000 });
-    await page.waitForTimeout(250);
+    await page.locator('#chatStream .r13-trans-box').first().waitFor({ state: 'visible', timeout: 5000 });
     // P0-09：外语自动中文译文，原文在上译文在下；中文消息不产生译文
     assert.equal(requests.length, 1, '只应为外语消息发起一次自动翻译');
     assert.ok(requests[0].messages[0].content.includes('翻译引擎'));
@@ -79,7 +79,7 @@ try {
     await page.waitForFunction(() => { const h = JSON.parse(localStorage.getItem('chat_history_A') || '[]'); return h.find(m => m.mid === 'en1' && m.translationHidden === true); }, null, { timeout: 5000 });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
-    await page.waitForTimeout(400);
+    await page.locator('#chatStream .r13-trans-box').first().waitFor({ state: 'visible', timeout: 5000 });
     assert.equal((await page.locator('#chatStream .r13-trans-box').first().innerText()).trim(), '[ 译文 ]');
     await page.locator('#chatStream .r13-trans-box .message-translation').first().click();
     await page.waitForFunction(() => /早上好，我很好。/.test(document.querySelector('#chatStream .r13-trans-box')?.innerText || ''), null, { timeout: 5000 });
@@ -118,7 +118,7 @@ try {
 
     // P0-07：通讯录正式联系人、点击翻译、分组创建/编辑/删除与刷新恢复
     await page.evaluate(() => window.go('contacts'));
-    await page.waitForTimeout(350);
+    await page.locator('#p-contacts [data-v21-contact]').first().waitFor({ state: 'visible', timeout: 5000 });
     const contactRows = page.locator('#p-contacts [data-v21-contact]');
     assert.equal(await contactRows.count(), 2);
     assert.match(await page.locator('#p-contacts').innerText(), /林深/);
@@ -130,7 +130,7 @@ try {
     const folderHead = page.locator('#p-contacts .contact-directory .folder-head').first();
     const fb = await folderHead.boundingBox();
     await page.mouse.click(fb.x + fb.width - 12, fb.y + fb.height / 2);
-    await page.waitForTimeout(350);
+    await page.locator('#p-contacts .setting-row').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#p-contacts .setting-row').last().click();
     await page.locator('#p-contactGroups.active').waitFor({ timeout: 5000 });
     await page.waitForTimeout(250);
@@ -148,11 +148,11 @@ try {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
     await page.evaluate(() => window.go('contactGroups'));
-    await page.waitForTimeout(400);
+    await page.locator('#contactGroupList .folder').first().waitFor({ state: 'visible', timeout: 5000 });
     let folder = page.locator('#contactGroupList .folder').first();
     assert.match(await folder.innerText(), /同事/);
     await folder.locator('.folder-head').click({ position: { x: 300, y: 20 } }).catch(async () => { await folder.locator('.folder-head').click(); });
-    await page.waitForTimeout(250);
+    await page.locator('#contactGroupList .folder [data-v21-edit-group]').first().waitFor({ state: 'visible', timeout: 5000 });
     await folder.locator('[data-v21-edit-group]').click();
     await page.locator('#groupNameEdit').fill('老同事');
     await page.locator('#overlay [data-group-person="B"]').click();
