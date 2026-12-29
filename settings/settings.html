@@ -60,6 +60,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 .profile-cover-mini span{font:11px var(--serif);color:var(--body)}
 .profile-cover-mini button{font:8px var(--mono);color:var(--muted);letter-spacing:1px}
 .profile-cover-mini .cover-thumb{width:52px;height:27px;background:#ECECEE center/cover no-repeat;flex-shrink:0}
+/* Legacy panels remain in the document. The live settings editors use separate shadow roots. */
+.subpage[id^="sub-"][inert]:not(.active){content-visibility:hidden}
 .subpage{position:absolute;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--paper);transform:translateX(105%);opacity:.98;transition:transform .42s cubic-bezier(.2,.7,.3,1),opacity .3s;pointer-events:none}
 .subpage.active{transform:translateX(0);opacity:1;pointer-events:auto}
 .subpage-head{flex:0 0 auto;display:grid;grid-template-columns:54px 1fr 54px;align-items:center;padding:calc(22px + env(safe-area-inset-top)) 25px 15px;border-bottom:1px solid var(--line)}
