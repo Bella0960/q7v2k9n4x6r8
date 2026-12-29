@@ -60,6 +60,10 @@
 
   /* ---------- 读取原逻辑已打开的信（不另读存储，账号隔离不变） ---------- */
   function extractData() {
+    /* 优先原文：旧三折面板在段内句末切分，拼面板会把一段假拆成两段；
+       原文由原逻辑打开信件时写入 detailView.dataset，账号隔离不变。 */
+    var original = ('letterContent' in detailView.dataset)
+      ? detailView.dataset.letterContent : null;
     var parts = ['paperTopText', 'paperMidText', 'paperBottomText']
       .map(function (id) { var el = $(id); return el ? el.textContent : ''; })
       .filter(function (t) { return t && t.trim(); });
@@ -73,7 +77,7 @@
       recipient: ($('detailRecipient') || {}).textContent || '—',
       number: ($('paperNumber') || {}).textContent || 'No. 001',
       date: ($('paperDate') || {}).textContent || '',
-      content: parts.join('\n\n'),
+      content: original !== null ? original : parts.join('\n\n'),
       images: images,
       color: env ? (env.style.getPropertyValue('--env') || '#F0EADF') : '#F0EADF'
     };
