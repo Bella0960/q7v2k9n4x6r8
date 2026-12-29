@@ -16,7 +16,7 @@ try {
       const peer={id:'switch-peer',name:'测试角色'};
       localStorage.setItem('myProfile',JSON.stringify({nickname:'本人'}));
       localStorage.setItem('ai_custom_characters',JSON.stringify([peer]));
-      localStorage.setItem('phone_groups',JSON.stringify([{id:'switch-group',name:'测试群',ownerId:'__user',members:[peer]}]));
+      localStorage.setItem('phone_groups',JSON.stringify([{id:'g-switch-group',name:'测试群',ownerId:'__user',members:[peer]}]));
     });
     const label=el=>getComputedStyle(el,'::after').content.replace(/^["']|["']$/g,'');
     const expand=async loc=>loc.evaluate(el=>{for(let n=el;n;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true;});
@@ -28,7 +28,9 @@ try {
     await page.reload(); await expand(pin);
     assert.equal(await page.locator('#pinToggle').isChecked(),true);assert.equal(await track.evaluate(label),'[ 开 ]');
     await pin.locator('.action-title').click(); assert.equal(await track.evaluate(label),'[ 关 ]');
-    await page.goto(server.origin+'/chat/chat/group-play.html?id=switch-group');
+    await page.goto(server.origin+'/chat/chat/group-play.html?id=g-switch-group');
+    assert.equal(new URL(page.url()).searchParams.get('id'),'g-switch-group');
+    assert.equal(await page.locator('.group-home-name').innerText(),'测试群');
     const expandGroup=page.locator('[data-group-action="expand"]');
     if(await expandGroup.getAttribute('aria-expanded')==='false')await expandGroup.click();
     const group=page.getByRole('switch',{name:'保存到通讯录'}), gt=group.locator('.group-home-track');
