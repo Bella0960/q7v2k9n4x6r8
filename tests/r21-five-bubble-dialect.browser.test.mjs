@@ -39,6 +39,31 @@ for (const engine of ['chromium','webkit']) test(engine+' five consecutive bubbl
     assert.deepEqual(afterReload,beforeReload,'reload must keep original turns without duplicate recovered paragraphs');
     assert.equal(requests.length,11);
     assert.equal(await page.locator('#chatStream .r13-trans-box').count(),9);
+    // Simulate a crash between a committed history write and checkpoint cleanup.
+    // The persisted turn identity, not text similarity, must prevent recovery.
+    await page.evaluate(()=>{
+      const rows=JSON.parse(localStorage.chat_history_A);
+      const anchor=rows.filter(m=>m.role==='user').at(-1);
+      const turnId=rows.filter(m=>m.role==='assistant').at(-1).turnId;
+      localStorage.setItem('chat_stream_checkpoint_A:synthetic-stale',JSON.stringify({message:{mid:'synthetic-stale',turnId,role:'assistant',type:'text',text:'你嘎哈呢？\\n\\n侬哪能晓得？',time:Date.now()},anchor,recoverable:true}));
+    });
+    await page.reload();
+    await page.locator('#p-chat.active').waitFor();
+    await page.waitForFunction(()=>!localStorage.getItem('chat_stream_checkpoint_A:synthetic-stale'));
+    await page.waitForTimeout(900);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.chat_history_A).filter(m=>m.role==='assistant').map(m=>({mid:m.mid,text:m.text,translation:m.translation||null}))),beforeReload);
+    assert.equal(requests.length,11);
     console.log('RELOAD_OK '+engine+' 9');
+    // A real interrupted, not-yet-committed ordinary Mandarin reply still
+    // recovers once; the duplicate guard must not disable recovery entirely.
+    await page.evaluate(()=>{
+      const anchor=JSON.parse(localStorage.chat_history_A).at(-1);
+      localStorage.setItem('chat_stream_checkpoint_A:synthetic-new',JSON.stringify({message:{mid:'synthetic-new',turnId:'turn_synthetic_new',role:'assistant',type:'text',text:'这是一条尚未保存的普通话回复。',time:Date.now()},anchor,recoverable:true}));
+    });
+    await page.reload();
+    await page.locator('#p-chat.active').waitFor();
+    await page.waitForFunction(()=>!localStorage.getItem('chat_stream_checkpoint_A:synthetic-new')&&JSON.parse(localStorage.chat_history_A).filter(m=>m.mid==='synthetic-new').length===1);
+    assert.equal(requests.length,11);
+    console.log('RECOVERY_OK '+engine);
   });
 });
