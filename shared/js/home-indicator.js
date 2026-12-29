@@ -62,8 +62,18 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
+  function arrivedFromDesktop() {
+    try {
+      var marked = sessionStorage.getItem('mao:from-desktop') === window.location.pathname &&
+        /\/index\.html$/.test(new URL(document.referrer).pathname);
+      if (marked) sessionStorage.removeItem('mao:from-desktop');
+      return marked && window.history.length > 1;
+    } catch (error) { return false; }
+  }
+
   function returnToHome() {
     if (!document.body.classList.contains('maomao-home')) {
+      if (arrivedFromDesktop()) { window.history.back(); return; }
       window.location.href = HOME_URL || 'index.html';
       return;
     }
@@ -195,6 +205,18 @@
       });
     }
     window.addEventListener('pageshow', applyPreference);
+    if (!document.body.classList.contains('maomao-home')) {
+      document.addEventListener('click', function (event) {
+        var link = event.target && event.target.closest && event.target.closest('a[href]');
+        if (!link) return;
+        var target;
+        try { target = new URL(link.href); } catch (error) { return; }
+        if (target.origin !== window.location.origin || !/\/index\.html$/.test(target.pathname)) return;
+        if (!arrivedFromDesktop()) return;
+        event.preventDefault();
+        window.history.back();
+      }, true);
+    }
     window.addEventListener('storage', function (event) {
       if (!event.key || event.key === PREF_KEY) applyPreference();
     });

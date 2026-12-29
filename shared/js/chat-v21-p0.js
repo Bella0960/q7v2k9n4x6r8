@@ -4310,6 +4310,11 @@
         if (data) {
           el.style.backgroundImage = 'url("' + data + '")';
           el.dataset.r4BgApplied = '1';
+        } else if (key===archiveCoverKey('favorites') || key===archiveCoverKey('blocked')) {
+          // 收藏/黑名单封面未自定义时不用演示图，只留 .photo 的 CSS 灰 #dedede。
+          el.style.backgroundImage = '';
+          el.classList.remove('snow','forest','ridge');
+          delete el.dataset.r4BgApplied;
         } else {
           el.style.backgroundImage = el.__r4Orig.bg;
           el.className = el.__r4Orig.cls;
