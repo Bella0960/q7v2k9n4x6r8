@@ -1407,6 +1407,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     $('paperTopText').textContent=parts[0] || '';
     $('paperMidText').textContent=parts[1] || '';
     $('paperBottomText').textContent=parts[2] || '';
+    /* 定版阅读层读原文（含真实段落分隔）；三折面板切点落在段内时拼面板会假分段 */
+    $('detailView').dataset.letterContent=letter.content || '';
     $('paperSender').textContent=sender;
     $('paperRecipient').textContent=recipient.toUpperCase();
     $('detailRecipient').textContent=recipient;
