@@ -3120,7 +3120,7 @@
       ['fontPreviewCn','fontPreviewEn','specimenGlyph'].forEach(function(id){var el=root.getElementById(id);if(el)el.style.removeProperty('font-family');});
       var cn=root.getElementById('fontPreviewCn');if(cn)cn.style.removeProperty('font-weight');
       var weight=root.getElementById('fontWeight');if(weight){weight.value=weight.defaultValue;weight.dispatchEvent(new Event('input',{bubbles:true}));if(cn&&!getItem('custom_font_weight'))cn.style.removeProperty('font-weight');}
-      paintSavedFont(root,null);paintFontChoices(root);paintFontWeight(root);hydrateSavedFont(root);buttons();
+      paintSavedFont(root,null);paintFontChoices(root);paintFontWeight(root);hydrateSavedFont(root);buttons();fontLists.get(root)?.();
     }
     function applySelection(values,extras){
       var entries=keys.map(function(k,i){return [k,values[i]];});
@@ -3149,9 +3149,134 @@
         catch(_){db.close();activate(false);}
       }).catch(function(){activate(false);});
     });
+    installFontList(root,panel,upload,row,refresh,keys,previous);
     panel.addEventListener('click',function(e){if(e.target.closest('[data-save-close]'))buttons();});
     buttons();
   }
+
+  // The existing account-scoped preset database is the source of truth. List
+  // keys first: after a legacy file's first visit, listing it needs no bytes.
+  // Labels are a rebuildable cache only; no font binary enters localStorage.
+  var fontLists = new WeakMap(), fontLabelPrefix = 'mao_font_list_label_v1_';
+  function presetRequest(method, id) {
+    return fontDbOpen().then(function(db) {
+      return new Promise(function(resolve,reject) {
+        var tx,req,result;
+        try {
+          tx=db.transaction('presets','readonly');
+          var store=tx.objectStore('presets');
+          req=id===undefined ? store[method]() : store[method](id);
+          req.onsuccess=function(){result=req.result;};
+          tx.oncomplete=function(){db.close();resolve(result);};
+          tx.onerror=tx.onabort=function(){db.close();reject(new Error('FONT_READ_FAILED'));};
+        } catch(e){db.close();reject(e);}
+      });
+    });
+  }
+  function installFontList(root,panel,upload,resetRow,refresh,selectionKeys,previous) {
+    var list=document.createElement('div'),owner=global.__MAO_ACCOUNT_SCOPE__,epoch=0,busy=false;
+    list.id='uploadedFontLibrary';list.setAttribute('aria-label','已上传的字体');
+    var summary=root.getElementById('fontFileName'),add=root.getElementById('fontUploadButton');
+    if(summary)summary.style.cssText+=';min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    if(add)add.style.flexShrink='0';
+    resetRow.parentNode.insertBefore(list,resetRow);
+    function current(){return owner===global.__MAO_ACCOUNT_SCOPE__&&owner?.ready!==false&&list.isConnected;}
+    function visible(){return current()&&panel.classList.contains('active');}
+    function redraw(){
+      var ticket=++epoch;
+      if(!visible())return;
+      list.dataset.state='loading';list.setAttribute('aria-busy','true');
+      presetRequest('getAllKeys').then(async function(ids){
+        var rows=[];
+        for(var id of ids){
+          if(ticket!==epoch||!visible())return;
+          if(typeof id!=='string'||!id)continue;
+          var info=getJSON(fontLabelPrefix+id,null);
+          if(!info||typeof info.name!=='string'||!Number.isFinite(info.created)){
+            var rec=await presetRequest('get',id);
+            if(ticket!==epoch||!visible())return;
+            if(!rec||rec.type!=='file')continue;
+            info={name:String(rec.fileName||rec.name||'上传字体'),created:Number(rec.createdAt)||0};
+            setJSON(fontLabelPrefix+id,info);
+          }
+          rows.push({id:id,name:info.name,created:info.created});
+        }
+        if(ticket!==epoch||!visible())return;
+        rows.sort(function(a,b){return b.created-a.created||a.name.localeCompare(b.name);});
+        var fragment=document.createDocumentFragment(),selected=getItem('active_font_preset_id');
+        rows.forEach(function(item){
+          var row=document.createElement('div'),pick=document.createElement('button'),close=document.createElement('button');
+          row.className='icon-actions';row.dataset.uploadedFont=item.id;
+          row.style.padding='0';
+          pick.type=close.type='button';pick.dataset.fontSelect=item.id;
+          var name=document.createElement('span');name.textContent=item.name;name.style.cssText='min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';pick.appendChild(name);
+          pick.setAttribute('aria-pressed',String(item.id===selected));pick.title=item.name;
+          pick.style.cssText='display:flex;align-items:center;gap:.5em;flex:1;min-width:0;min-height:44px;text-align:left;font-family:inherit;font-size:calc(12px * var(--mao-ui-text-scale,1));letter-spacing:inherit;color:'+(item.id===selected?'var(--wine)':'var(--ink)');
+          if(item.id===selected){var mark=document.createElement('small');mark.textContent='使用中';mark.style.cssText='flex:none;white-space:nowrap;font-size:.8em';pick.appendChild(mark);}
+          close.dataset.fontDelete=item.id;close.textContent='×';close.setAttribute('aria-label','删除字体：'+item.name);
+          close.style.cssText='flex:none;min-width:44px;min-height:44px;text-align:center;font-size:16px;color:var(--muted)';
+          row.append(pick,close);fragment.appendChild(row);
+        });
+        if(summary&&!selected)summary.textContent=rows.length?'已存 '+rows.length+' 个字体':'尚未上传';
+        list.replaceChildren(fragment);list.dataset.state='ready';list.setAttribute('aria-busy','false');
+      }).catch(function(){if(ticket===epoch&&visible()){list.dataset.state='error';list.setAttribute('aria-busy','false');toast(root,'字体列表暂时无法读取，已存字体未改动');}});
+    }
+    function removeFile(id){
+      var rt=global.MAOMAOFontRuntime,pending='mao_font_remove_pending_v1';
+      return fontDbOpen().then(function(db){return new Promise(function(resolve,reject){
+        var tx,record,ownsIntent=false;
+        function stop(){db.close();reject(new Error('FONT_DELETE_FAILED'));}
+        try{
+          tx=db.transaction('presets','readwrite');var store=tx.objectStore('presets'), found=store.get(id);
+          found.onsuccess=function(){
+            record=found.result;
+            if(!current()||!record||record.type!=='file'||!rt?.completeRemoval||getItem(pending)||!setItem(pending,id)){tx.abort();return;}
+            ownsIntent=true;try{store.delete(id);}catch(_){tx.abort();}
+          };
+          tx.onabort=function(){
+            if(ownsIntent&&current()&&getItem(pending)===id)removeItem(pending);
+            stop(); // Active ID, fallback and last selection have not been touched.
+          };
+          tx.onerror=function(){/* onabort handles failure */};
+          tx.oncomplete=function(){
+            // If the original document/account has gone away, its intent lives
+            // ONLY in its scoped storage. Its next document checks IDB first;
+            // never clear another account's selection from a late callback.
+            if(!current()){db.close();resolve();return;}
+            if(rt.completeRemoval(id)){
+              db.close();removeItem(fontLabelPrefix+id);rt.removeCached(id);refresh();resolve();return;
+            }
+            // IDB committed but selection storage failed: put the original
+            // intact record back on this same scoped DB, without overwriting.
+            try{
+              var restore=db.transaction('presets','readwrite');restore.objectStore('presets').add(record);
+              restore.oncomplete=function(){if(current()&&getItem(pending)===id)removeItem(pending);stop();};
+              restore.onabort=stop;restore.onerror=function(){};
+            }catch(_){stop();}
+          };
+        }catch(e){db.close();reject(e);}
+      });});
+    }
+    list.addEventListener('click',function(e){
+      var button=e.target.closest('button');if(!button||!current()||busy||upload.disabled)return;
+      var del=button.dataset.fontDelete,id=del||button.dataset.fontSelect;if(!id)return;
+      busy=true;upload.disabled=true;
+      var action=del?removeFile(id):presetRequest('get',id).then(function(rec){
+        if(!current()||!rec||rec.type!=='file'||!global.MAOMAOFontRuntime?.recordBlob(rec))throw new Error('FONT_READ_FAILED');
+        if(!writeSelection([['active_font_preset_id',id],['custom_font_url',null]]))throw new Error('WRITE_FAILED');
+        refresh();
+      });
+      action.then(function(){if(current())toast(root,del?'已删除这个字体':'已切换字体');},
+        function(){if(current())toast(root,'操作未完成，原字体设置已保留');})
+        .finally(function(){busy=false;upload.disabled=false;});
+    });
+    function changed(){if(visible())redraw();}
+    new MutationObserver(changed).observe(panel,{attributes:true,attributeFilter:['class']});
+    global.addEventListener('focus',changed);
+    global.addEventListener('storage',function(e){if(!e.key||/active_font_preset_id|mao_font_list_label_v1_/.test(e.key))changed();});
+    fontLists.set(root,redraw);redraw();
+  }
+
   function hydrateSavedFont(root) {
     var id = getItem('active_font_preset_id');
     if (!id || !root.getElementById('fontFileName')) return;
@@ -3927,6 +4052,7 @@
     if (!/\.(ttf|otf|woff2?)$/i.test(name)) { toast(root, 'UNSUPPORTED FONT · TTF / OTF / WOFF ONLY'); return; }
     if (file.size > 30 * 1024 * 1024) { toast(root, 'FONT TOO LARGE · MAX 30 MB'); return; }
     var format = /\.ttf$/i.test(name) ? 'truetype' : /\.otf$/i.test(name) ? 'opentype' : (/\.woff2$/i.test(name) ? 'woff2' : 'woff');
+    var uploadOwner=global.__MAO_ACCOUNT_SCOPE__;
     var id = 'font_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     var record = {
       id: id, name: name.replace(/\.[^.]+$/, ''), type: 'file',
@@ -3980,13 +4106,16 @@
       record.binaryStorage = 'bytes-v1'; record.bytes = buffer; record.byteLength = buffer.byteLength;
       record.mimeType = {truetype:'font/ttf',opentype:'font/otf',woff:'font/woff',woff2:'font/woff2'}[format];
     }).then(function () {
+      if(uploadOwner!==global.__MAO_ACCOUNT_SCOPE__)throw new Error('FONT_OWNER_CHANGED');
       return fontDbPut(record);
     }).then(function () {
-      if (!setItem('active_font_preset_id', id)) {
+      if(uploadOwner!==global.__MAO_ACCOUNT_SCOPE__)throw new Error('FONT_OWNER_CHANGED');
+      setJSON(fontLabelPrefix+id,{name:name,created:record.createdAt});
+      fontLists.get(root)?.();
+      if (!writeSelection([['active_font_preset_id',id],['custom_font_url',null]])) {
         toast(root, 'FONT NOT APPLIED · STORAGE UNAVAILABLE');
         return;
       }
-      removeItem('custom_font_url');
       // Storage events notify other tabs, not the settings document that saved it.
       var runtime = global.MAOMAOFontRuntime;
       var installed = false;
@@ -4013,7 +4142,8 @@
           ? 'FONT NOT SAVED · 字体文件无法解析'
           : 'FONT SAVE FAILED · INDEXEDDB UNAVAILABLE');
     }).then(function () {
-      if (fontInput) fontInput.disabled = false;
+      if (fontInput) {fontInput.disabled = false;fontInput.value='';}
+      fontLists.get(root)?.();
     });
   }
 

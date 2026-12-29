@@ -77,10 +77,14 @@
         if (size !== null) {
             root.style.setProperty('--base-font-size', size + 'px');
             root.style.setProperty('--global-font-scale', String(Math.round(size / 14 * 1000) / 1000));
+            root.style.setProperty('--mao-ui-text-scale', String(size / 14));
+            if(fontOnly)root.style.setProperty('--mao-rem-text-scale', String(size / 14));
             root.setAttribute('data-mao-font-size', String(size));
         } else {
             root.style.removeProperty('--base-font-size');
             root.style.removeProperty('--global-font-scale');
+            root.style.removeProperty('--mao-ui-text-scale');
+            root.style.removeProperty('--mao-rem-text-scale');
             root.removeAttribute('data-mao-font-size');
         }
     }
@@ -349,7 +353,55 @@
         });
     }
 
+    // Delete is durable before detaching a selected face. A navigation or
+    // account change between those two stores leaves a scoped, short-lived
+    // ID only. Reconcile on the next document BEFORE loading a cached face.
+    var removalKey='mao_font_remove_pending_v1';
+    function completeRemoval(id){
+        var s=window.localStorage,keys=[],before=[];
+        try{
+            if(s.getItem(removalKey)!==id)return true;
+            if(s.getItem('active_font_preset_id')===id)keys=['active_font_preset_id','custom_font_url','custom_font_family','custom_font_latin','custom_font_weight'];
+            var previous;try{previous=JSON.parse(s.getItem('mao_font_last_selection_v1'));}catch(_){}
+            if(Array.isArray(previous)&&previous[0]===id)keys.push('mao_font_last_selection_v1');
+            keys.push(removalKey);
+            keys.forEach(function(k){
+                before.push([k,s.getItem(k)]);s.removeItem(k);if(s.getItem(k)!==null)throw Error('WRITE_FAILED');
+            });return true;
+        }catch(_){
+            before.reverse().forEach(function(pair){try{if(s.getItem(pair[0])===null&&pair[1]!==null)s.setItem(pair[0],pair[1]);}catch(ignore){}});
+            return false;
+        }
+    }
+    function recoverRemoval(next){
+        var id;try{id=localStorage.getItem(removalKey);}catch(_){}
+        if(!id){next();return;}
+        var scope=window.__MAO_ACCOUNT_SCOPE__,req;
+        try{req=indexedDB.open('maomao-font-presets',1);}catch(_){next();return;}
+        req.onupgradeneeded=function(){if(!req.result.objectStoreNames.contains('presets'))req.result.createObjectStore('presets',{keyPath:'id'});};
+        req.onerror=next;
+        req.onsuccess=function(){
+            var db=req.result,tx;
+            try{
+                tx=db.transaction('presets','readonly');var found=tx.objectStore('presets').getKey(id);
+                tx.oncomplete=function(){
+                    db.close();
+                    if(scope!==window.__MAO_ACCOUNT_SCOPE__||scope?.ready===false)return;
+                    try{
+                        if(localStorage.getItem(removalKey)===id){
+                            if(found.result===id)localStorage.removeItem(removalKey); // deletion aborted
+                            else if(completeRemoval(id))window.MAOMAOFontRuntime.removeCached(id);
+                        }
+                    }catch(_){}
+                    next();
+                };
+                tx.onabort=function(){db.close();next();};tx.onerror=function(){};
+            }catch(_){db.close();next();}
+        };
+    }
+
     window.MAOMAOFontRuntime = {
+        completeRemoval: completeRemoval,
         recordBlob: recordBlob,
         recordBytes: recordBytes,
         refreshSize: applySavedSize,
@@ -522,7 +574,7 @@
     }
 
     holdInitialFontPaint();
-    scheduleFontLoad();
+    recoverRemoval(scheduleFontLoad);
     window.addEventListener('pageshow', function (event) {
         if (event && event.persisted) { applySavedSize(); scheduleFontLoad(); }
     });

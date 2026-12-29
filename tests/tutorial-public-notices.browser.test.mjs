@@ -28,17 +28,23 @@ for(const [name,engine] of [['Android',chromium],['Apple',webkit]])test(name+' o
   await tap(page,tile);await page.waitForURL('**/tutorial/tutorial-v19-guide-v4.html');
   await tap(page,page.locator('#menuList [data-target="log"]'));await page.locator('#view-log.active').waitFor();
   const actual=await page.locator('#view-log .acc-item').evaluateAll(els=>els.map(e=>[e.querySelector('.acc-title').textContent,e.querySelector('.step-text').textContent]));
-  assert.ok(actual.length>=164);
-  assert.equal(actual[0][0],'2026-12-29 10:10 · 内测更新 · 聊天与体验优化');
-  assert.match(actual[0][1],/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
-  assert.equal(actual[1][0],'2026-12-29 08:19 · 内测更新 · 记忆空间与角色消息');
-  assert.match(actual[1][1],/记忆空间.*角色资料.*主动联系/);
-  assert.equal(actual[2][0],'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
-  assert.match(actual[2][1],/感叹号重试.*停止生成.*手动翻译/);
-  for(const note of actual.slice(0,3))assert.doesNotMatch(note.join(' '),/https?:|PR|部署|INDEX|跨标签/);
+  assert.ok(actual.length>=165);
+  assert.equal(actual[0][0],'2026-12-29 12:37 · 内测更新 · 聊天与设置流畅度');
+  assert.ok(actual[0][1].includes('优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。'));
+  assert.equal(actual[1][0],'2026-12-29 10:10 · 内测更新 · 聊天与体验优化');
+  assert.match(actual[1][1],/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
+  assert.equal(actual[2][0],'2026-12-29 08:19 · 内测更新 · 记忆空间与角色消息');
+  assert.match(actual[2][1],/记忆空间.*角色资料.*主动联系/);
+  assert.equal(actual[3][0],'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
+  assert.match(actual[3][1],/感叹号重试.*停止生成.*手动翻译/);
+  for(const note of actual.slice(0,4))assert.doesNotMatch(note.join(' '),/https?:|PR|部署|INDEX|跨标签/);
   const first=page.locator('#view-log .acc-header').first();
   if(await first.getAttribute('aria-expanded')!=='true')await tap(page,first);
   const notice=page.locator('#view-log .acc-item.active .step-text');
+  await notice.waitFor({state:'visible'});
+  assert.match(await notice.innerText(),/优化聊天页面切换.*返回桌面.*原界面设计不变/);
+  assert.equal(await notice.locator('a').count(),0);
+  await tap(page,page.locator('#view-log .acc-header').nth(1));
   await notice.waitFor({state:'visible'});
   assert.match(await notice.innerText(),/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
   assert.equal(await notice.locator('a').count(),0);
@@ -46,12 +52,13 @@ for(const [name,engine] of [['Android',chromium],['Apple',webkit]])test(name+' o
   for(const [title,body] of actual){assert.doesNotMatch(title+' '+body,forbidden);assert.ok(body.trim());}
   const dates=actual.filter(([s])=>/^\d{4}-\d\d-\d\d \d\d:\d\d · /.test(s));
   for(const [s,body] of dates){assert.ok(!body.includes(s.slice(0,16)));assert.doesNotMatch(body,/更新时间：|北京时间/);}
-  assert.equal(dates.length,64);
+  assert.equal(dates.length,65);
   assert.deepEqual(dates.map(x=>x[0].slice(0,16)),dates.map(x=>x[0].slice(0,16)).sort().reverse());
   assert.match(await page.locator('#view-log .intro-desc').innerText(),/记录近期功能更新、问题修复与体验优化/);
   const pending=actual.find(([s])=>s.includes('说完再让角色回复'));assert.match(pending[1],/本条为操作说明|更新内容：/);
   await page.goto(server.origin+'/tutorial/tutorial-v19-guide-v4.html?topic=beta-chat-reply-timing-1227');const detail=page.locator('#view-chat .acc-item.active .step-text');await detail.waitFor({state:'visible'});assert.match(await detail.innerText(),/手动续写.*SEND.*GEN/);
   for(const [topic,group,pattern] of [
+    ['font-library-1229','settings',/UPLOAD FONT.*多个字体.*字体名字.*×.*恢复初始字体.*保留.*SAVE.*阅读页/s],
     ['beta-chat-retry-1229','chat',/STOP.*感叹号重试.*自动翻译.*长按.*翻译/s],
     ['beta-memory-role-perspective-1225','memory',/记忆空间.*记忆管理.*编辑.*保存/s]
   ]){
@@ -61,12 +68,22 @@ for(const [name,engine] of [['Android',chromium],['Apple',webkit]])test(name+' o
   }
   await page.goto(server.origin+'/tutorial/tutorial.html');
   const bulletin=await page.locator('#updateList').innerText();
+  assert.ok(bulletin.includes('优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。'));
+  assert.match(bulletin,/2026-12-29 12:37.*聊天与设置流畅度.*2026-12-29 10:10/s);
+  assert.doesNotMatch(bulletin,/字体库|UPLOAD FONT/);
   assert.match(bulletin,/2026-12-29 10:10.*聊天与体验优化.*颗粒纹理.*2026-12-29 08:19.*记忆空间与角色消息.*2026-12-29 04:15.*内测更新.*感叹号重试/s);
   assert.doesNotMatch(bulletin,/更新时间：|北京时间/);
-  for(const stamp of ['2026-12-29 10:10','2026-12-29 08:19','2026-12-29 04:15'])assert.equal(bulletin.split(stamp).length,2);
+  for(const stamp of ['2026-12-29 12:37','2026-12-29 10:10','2026-12-29 08:19','2026-12-29 04:15'])assert.equal(bulletin.split(stamp).length,2);
   assert.doesNotMatch(bulletin,/PUBLIC RELEASE|INDEX|跨标签|另一个标签页/);
   const visibleCopy=await page.evaluate(()=>{let walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),out=[],n;while((n=walk.nextNode()))if(!n.parentElement.closest('script,style,noscript'))out.push(n.textContent);return out.join('\n')});
   assert.doesNotMatch(visibleCopy,forbidden);assert.match(visibleCopy,/账号与管理员中心/);
+  const card=page.locator('#guideGrid [data-guide-id="font-library-1229"]');
+  await card.locator('summary').click();
+  await card.locator('[data-start-guide]').click();
+  for(const pattern of [/UPLOAD FONT.*多个字体/,/名字.*×.*恢复初始字体.*保留/,/SAVE.*全局字号.*阅读页/]){
+    assert.match(await page.locator('#walkStepCopy').innerText(),pattern);
+    await page.locator('#walkNext').click();
+  }
   assert.deepEqual(errors,[]);console.log(name,'announcements',actual.length,'verified timestamps',dates.length,'forbidden',0);
  }finally{await browser?.close();await server.close();}
 });

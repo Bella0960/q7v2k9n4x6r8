@@ -356,6 +356,7 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
+  "beta-chat-settings-speed-1229": "2026-12-29 12:37",
   "beta-chat-repairs-1229": "2026-12-29 10:10",
   "beta-memory-role-contact-1229": "2026-12-29 08:19",
   "beta-chat-retry-1229": "2026-12-29 04:15",
@@ -440,9 +441,10 @@ function publicLogKind(title) {
   return '功能更新';
 }
 sections.find(s=>s[0]==='settings')[5].push(['字体管理 · 两个页面都在改字号','设置 → 外观 → 字体管理。拖动字号滑块，确认中英文预览后点 SAVE。若提示其他页面已改字号，本次调整没有保存。先记下想要的字号，点 BACK 放弃草稿，重新打开字体管理核对最新字号，再决定是否调整并保存。','font-size-conflict']);
+sections.find(s=>s[0]==='settings')[5].push(['字体管理 · 切换字体与调整字号', '设置 → 外观 → 字体管理，点「UPLOAD FONT」选择一个字体文件。重复上传，就能把多个字体存进字体库。\n点字体名字切换。点名字旁的「×」只删除该字体。点「恢复初始字体」可用回原字体，字体库仍会保留。\n拖动字号滑块查看预览，点「SAVE」后全局字号生效。阅读页单独设置的字号不变。', 'font-library-1229', '../settings/settings.html?page=05&sub=font-manager']);
 const logSection = sections.find(s=>s[0]==='log');
 logSection[4] = '记录近期功能更新、问题修复与体验优化。具体玩法请查看对应分类。';
-const publishedBetaNotes = [["内测更新 · 聊天与体验优化","修复朋友圈和群聊资料更新不及时、字体大小被旧设置覆盖的问题。收藏和黑名单封面更换失败时保留原图。角色心声不再误当成普通聊天消息发出。更新公告日期只显示一次。移除梦旅页面的颗粒纹理，优化进入速度。","beta-chat-repairs-1229"],["内测更新 · 记忆空间与角色消息","记忆空间的角色名字与索引拉开间距。修复同一账号在其他页面更新角色资料时预览没有及时刷新，以及修改主动联系或追问设置后当前页面没有及时检查的问题。静默时段和发送间隔保持有效。同步补充消息重试、翻译、记忆和手动回复的使用说明。","beta-memory-role-contact-1229"],['内测更新 · 聊天回复与翻译','进入单聊，输入框旁显示 STOP 时，点它就能停止这次回复。若原消息旁出现感叹号，按提示处理后点感叹号重试，不用重发原文。\n自动翻译：打开单聊，查看收到的外语消息下方的中文译文。中文消息不会自动翻译。\n手动翻译：长按文字消息，点「翻译」。中文可译成英文，外语可译成中文。已有译文时，再点可收起或展开。','beta-chat-retry-1229']];
+const publishedBetaNotes = [['内测更新 · 聊天与设置流畅度', '优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。', 'beta-chat-settings-speed-1229'],["内测更新 · 聊天与体验优化","修复朋友圈和群聊资料更新不及时、字体大小被旧设置覆盖的问题。收藏和黑名单封面更换失败时保留原图。角色心声不再误当成普通聊天消息发出。更新公告日期只显示一次。移除梦旅页面的颗粒纹理，优化进入速度。","beta-chat-repairs-1229"],["内测更新 · 记忆空间与角色消息","记忆空间的角色名字与索引拉开间距。修复同一账号在其他页面更新角色资料时预览没有及时刷新，以及修改主动联系或追问设置后当前页面没有及时检查的问题。静默时段和发送间隔保持有效。同步补充消息重试、翻译、记忆和手动回复的使用说明。","beta-memory-role-contact-1229"],['内测更新 · 聊天回复与翻译','进入单聊，输入框旁显示 STOP 时，点它就能停止这次回复。若原消息旁出现感叹号，按提示处理后点感叹号重试，不用重发原文。\n自动翻译：打开单聊，查看收到的外语消息下方的中文译文。中文消息不会自动翻译。\n手动翻译：长按文字消息，点「翻译」。中文可译成英文，外语可译成中文。已有译文时，再点可收起或展开。','beta-chat-retry-1229']];
 const historicalEntries = publishedBetaNotes.concat(logSection[5]);
 const guideTargets = new Map();
 for (const [group, ids] of Object.entries(guideAssignments)) {

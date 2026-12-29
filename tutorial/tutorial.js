@@ -16,6 +16,7 @@
   //          status:'published', title:'...', highlights:['...']}.
   var OFFICIAL_RELEASE_NOTES = [];
   var PUBLISHED_BETA_NOTES = [
+    {date: '2026-12-29 12:37', title: '内测更新 · 聊天与设置流畅度', text: '优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。'},
     {date: '2026-12-29 10:10', title: '内测更新 · 聊天与体验优化', text: '修复朋友圈和群聊资料更新不及时、字体大小被旧设置覆盖的问题。收藏和黑名单封面更换失败时保留原图。角色心声不再误当成普通聊天消息发出。更新公告日期只显示一次。移除梦旅页面的颗粒纹理，优化进入速度。'},
     {date: '2026-12-29 08:19', title: '内测更新 · 记忆空间与角色消息', text: '记忆空间的角色名字与索引拉开间距。修复同一账号在其他页面更新角色资料时预览没有及时刷新，以及修改主动联系或追问设置后当前页面没有及时检查的问题。静默时段和发送间隔保持有效。同步补充消息重试、翻译、记忆和手动回复的使用说明。'},
     {date: '2026-12-29 04:15', title: '内测更新 · 聊天回复与翻译', text: '回复失败时，可以点原消息旁的感叹号重试。停止生成后，不会再冒出迟到的回复。中文消息不会自动翻译，想看英文时可以手动翻译。'}
@@ -24,6 +25,12 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {
+      date: '2026-12-29', pr: 678, taskId: 'FONT-LIBRARY-GLOBAL-SIZE-1229',
+      guideIds: ['font-library-1229'],
+      title: '字体管理 · 切换字体与调整字号', status: 'qa-pending',
+      highlights: ['保存多个字体，按名称切换或单独删除。恢复初始字体保留字体库，保存全局字号不改变阅读页的独立字号。']
+    },
     {
       date: '2026-12-29', pr: 677, taskId: 'MAO-MOBILE-QA-TIMERS-1229',
       guideIds: ['desktop', 'chat-settings'],
@@ -625,6 +632,18 @@
       href: '../worldbook/characters/characters.html', action: '打开角色库',
       issue: true,
       defaultNote: '切换账号、浏览器标签或离线使用后，再确认一次当前账号和实际保存的内容。'
+    },
+    {
+      id: 'font-library-1229', category: '设置', title: '字体管理 · 切换字体与调整字号',
+      summary: '保存多个字体，切换或恢复初始字体，调整全局字号。',
+      location: '桌面 → 设置 → 外观 → 字体管理。',
+      steps: [
+        '设置 → 外观 → 字体管理，点「UPLOAD FONT」选择一个字体文件。重复上传，就能把多个字体存进字体库。',
+        '点字体名字切换。点名字旁的「×」只删除该字体。点「恢复初始字体」可用回原字体，字体库仍会保留。',
+        '拖动字号滑块查看预览，点「SAVE」后全局字号生效。阅读页单独设置的字号不变。'
+      ],
+      test: '切换两个字体后恢复初始字体，确认列表仍保留两个文件。保存字号后检查阅读页的独立字号。',
+      href: '../settings/settings.html?page=05&sub=font-manager', action: '打开字体管理'
     }
   ];
 
