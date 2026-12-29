@@ -1,54 +1,13 @@
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
+import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
 /**
  * BUG-P1-02：外卖加购按钮被移动端全宽底栏选择器拉长。
- * 真实浏览器验证（本机 Edge，390×844）：
+ * 真实浏览器验证（已安装的 Chromium / WebKit，390×844）：
  *   1) .add-btn 必须是 26px 圆形，数量 +/− 可点，角标/件数/合计同步；
  *   2) 刷新、加购、减购、清空、跨店替换、重新进入后状态正确；
  *   3) 其他使用底部固定栏的页面没有位移、压扁或撑高。
  */
-
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp'
-};
-
-function startServer() {
-  const server = createServer(async (req, res) => {
-    try {
-      const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-      const rel = urlPath === '/' ? '/index.html' : urlPath;
-      const filePath = path.join(root, rel);
-      if (!filePath.startsWith(root)) {
-        res.writeHead(403).end('Forbidden');
-        return;
-      }
-      const data = await readFile(filePath);
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
-      res.end(data);
-    } catch (error) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
-    }
-  });
-  return new Promise((resolvePromise) => {
-    server.listen(0, '127.0.0.1', () => resolvePromise(server));
-  });
-}
 
 const round = (value) => Math.round(value * 100) / 100;
 
@@ -240,7 +199,7 @@ async function runTakeoutChecks(page, baseUrl, check) {
 
 // native-feel.js 的入场动画会给 html 加 transform，等待动画摘除后再测量。
 async function settle(page) {
-  await page.waitForTimeout(700);
+  await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
   await page.waitForFunction(() => {
     const root = document.documentElement;
     return !root.classList.contains('nf-enter') && !root.classList.contains('nf-hide');
@@ -317,14 +276,14 @@ async function runBottomBarChecks(page, baseUrl, check) {
   await page.goto(`${baseUrl}/chat/chat/chat.html`, { waitUntil: 'load' });
   // nav.js renders the V19 root tabs above the list. The list fills
   // the remaining height, with no legacy dock occupying its bottom edge.
-  const nav = '.archive-v19-rootnav';
-  await page.waitForSelector(nav + ' [data-archive-nav-key="chat"][aria-current="page"]', { timeout: 5000 });
+  const nav = '#p-home.active .rootnav';
+  await page.waitForSelector(nav + ' .tabs button.active', { timeout: 5000 });
   await settle(page);
   const header = await measureElement(page, nav);
-  const list = await measureElement(page, '.main-stage');
+  const list = await measureElement(page, '#p-home.active > .scroll');
   check('V19 聊天导航可见、全宽、四个入口齐全', header && header.height > 0 &&
     Math.abs(header.width - viewport.width) <= 2 && Math.abs(header.x) <= 2 &&
-    Math.abs(header.y) <= 2 && await page.locator(nav + ' .archive-tab:visible').count() === 4,
+    Math.abs(header.y) <= 2 && await page.locator(nav + ' .tabs button:visible').count() === 4,
     header);
   check('聊天列表衔接导航，全宽贴底，无旧版悬浮栏', list && list.height > 0 &&
     Math.abs(list.width - viewport.width) <= 2 && Math.abs(list.x) <= 2 &&
@@ -332,10 +291,10 @@ async function runBottomBarChecks(page, baseUrl, check) {
     await page.locator('.floating-nav:visible, .bottom-nav:visible').count() === 0, list);
 
   // 聊天详情输入区
-  await page.goto(`${baseUrl}/chat/chat/chat-detail.html`, { waitUntil: 'load' });
-  await page.waitForSelector('.input-dock');
+  await page.goto(`${baseUrl}/chat/chat/chat-detail.html?chat=qaTAKEOUT&name=QA&type=role`, { waitUntil: 'load' });
+  await page.waitForSelector('#p-chat.active .composer');
   await settle(page);
-  const inputDock = await measureElement(page, '.input-dock');
+  const inputDock = await measureElement(page, '#p-chat.active .composer');
   // V19 measures the full dock, including its internal padding.
   check('V19 详情输入区全宽贴底且未被撑高', inputDock && Math.abs(inputDock.width - viewport.width) <= 0.5 &&
     Math.abs(inputDock.x) <= 1 && Math.abs(inputDock.bottom - viewport.height) <= 1 && inputDock.height >= 48 && inputDock.height < 90,
@@ -343,24 +302,35 @@ async function runBottomBarChecks(page, baseUrl, check) {
 
   // 设置页返回栏（顶部 header 内的返回按钮）
   await page.goto(`${baseUrl}/settings/settings.html`, { waitUntil: 'load' });
-  await page.waitForSelector('.header .back-btn');
-  await settle(page);
-  const settingsBack = await measureElement(page, '.header .back-btn');
-  check('设置页返回按钮未位移且尺寸正常', settingsBack && settingsBack.y > 0 && settingsBack.y < 100 &&
-    Math.abs(settingsBack.width - 34) <= 0.5 && Math.abs(settingsBack.height - 38) <= 0.5,
-    { y: settingsBack ? round(settingsBack.y) : null, width: settingsBack ? round(settingsBack.width) : null, height: settingsBack ? round(settingsBack.height) : null });
+  const back=page.locator('#launchpad:not(.hide) .lp-head .lp-title');
+  await back.waitFor();await settle(page);
+  const b=await back.evaluate(el=>{
+    const r=el.getBoundingClientRect(), parent=el.parentElement.getBoundingClientRect(), sibling=el.nextElementSibling.getBoundingClientRect();
+    return {x:r.x,y:r.y,w:r.width,h:r.height,left:parent.left,top:parent.top,sibling:sibling.left,right:r.right,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),href:new URL(el.href).pathname};
+  });
+  check('当前设置页返回桌面入口位于顶部、左侧对齐、未压扁或盖住旁边标签', b.y>0&&b.y<100&&Math.abs(b.x-b.left)<=1&&b.y>=b.top-1&&b.w>=34&&b.h>=9&&b.h<=44&&b.right<=b.sibling&&b.hit&&b.href==='/index.html', b);
+  await back.click();await page.waitForURL(u=>u.pathname==='/index.html');
 }
 
-const server = await startServer();
-const baseUrl = `http://127.0.0.1:${server.address().port}`;
+const server=await startPwaBuiltServer();
+const baseUrl=server.origin;
 let browser;
 let failed = false;
 const report = { viewport: '390x844', takeout: {}, bottomBars: {} };
 
 try {
-  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const engine=process.env.TAKEOUT_PROBE_ENGINE||'chromium';
+  if(!['chromium','webkit'].includes(engine))throw Error('unknown engine');
+  browser=await ({chromium,webkit})[engine].launch({headless:true});
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-  const page = await context.newPage();
+  await context.route('**/*',r=>{
+    const u=new URL(r.request().url());if(u.origin!==baseUrl)return r.abort();
+    if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:'MAO-TESTTAKEOUT01',role:'user',status:'active'}}});
+    if(u.pathname.startsWith('/api/'))return r.fulfill({status:404,json:{ok:false}});
+    return r.continue();
+  });
+  await context.addInitScript(()=>{if(!localStorage.getItem('ai_custom_characters'))localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'qaTAKEOUT',name:'QA',createdAt:1}]));});
+  const page = await context.newPage();page.setDefaultTimeout(8000);
 
   const collect = (bucket) => (name, ok, detail) => {
     bucket[name] = { ok, detail };
@@ -375,7 +345,7 @@ try {
   console.log('\nRESULT ' + JSON.stringify(report, null, 2));
 } finally {
   if (browser) await browser.close();
-  await new Promise((resolveClose) => server.close(resolveClose));
+  await server.close();
 }
 
 if (failed) {

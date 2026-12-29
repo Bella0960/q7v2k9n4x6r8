@@ -1352,10 +1352,42 @@ window.sendMoney=function(type){const input=$('#moneyAmount'),n=Number(input.val
 const oldPacket=openPacket;window.openPacket=function(i){const m=state.messages[state.contact]?.[i];if(!m)return;const status=m.packetStatus||'normal';if(m.from==='them'&&status==='normal'&&!m.opened)return oldPacket(i);showOverlay(head(m.type==='transfer'?'TRANSFER':'RED PACKET','RECORD')+`<p class="b1-amount">¥ ${esc(m.amount)}</p>`+row('01','当前状态',m.opened?'[ 已领取 ]':({'normal':'[ 已发送 ]','未领取':'[ 未领取 ]',failed:'[ 发送失败 ]',expired:'[ 已过期 ]',returned:'[ 已退回 ]'})[status],"void 0")+hint('本地模拟记录，不涉及实际资金。')+(status==='failed'?actions('RETRY',`b1RetryMoney(${i})`):closeBtn))};
 window.b1RetryMoney=i=>{const m=state.messages[state.contact]?.[i];if(m?.packetStatus!=='failed')return;m.packetStatus='normal';closeOverlay();renderChat();toast('模拟票据已重试')};
 // Voice messages are text archives with user-selected duration, never audio recording.
-let voiceContact=null;
+let voiceContact=null,voiceEntry=null;
+function r11VoiceOwner(){
+ const owner=window.MaoV21Chat?.current?.(),scope=window.__MAO_ACCOUNT_SCOPE__;let mask;
+ try{mask=localStorage.getItem('active_mask_id')||'';}catch(_){return {owner:null,scope:null,account:'',mask:''};}
+ return {owner,scope,account:scope?.accountId||'',mask};
+}
+function r11SameVoiceOwner(entry){
+ const now=r11VoiceOwner();return !!entry&&!!entry.owner&&now.owner===entry.owner&&now.scope===entry.scope&&now.account===entry.account&&now.mask===entry.mask&&now.scope?.ready!==false;
+}
+async function persistR11Voice(form,contact,seconds,transcript){
+ if(form.dataset.saving==='1')return;
+ const entry=voiceEntry,rt=window.MaoV21Chat,error=form.querySelector('#r11VoiceError');
+ if(!r11SameVoiceOwner(entry)||!rt?.appendOutgoing||!window.ChatHistoryAtomic?.appendManyIf){error.textContent='当前会话未就绪，语音未发送。';return;}
+ const quote=chatQuotes[contact],mid=entry.mid||(entry.mid='mid_voice_'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+'_'+Math.random().toString(36).slice(2)));
+ const msg={mid,type:'voice',duration:seconds,text:seconds+' SEC',transcript};if(quote)msg.quote={...quote};
+ const current=()=>form.isConnected&&form===document.getElementById('r11VoiceForm')&&voiceEntry===entry&&state.page==='chat'&&state.contact===contact&&r11SameVoiceOwner(entry);
+ const inputs=[...form.querySelectorAll('button,input,textarea')].map(el=>[el,el.disabled]);
+ form.dataset.saving='1';form.setAttribute('aria-busy','true');inputs.forEach(([el])=>el.disabled=true);error.textContent='正在保存语音…';
+ try{
+   const result=await rt.appendOutgoing(msg);
+   if(!current())return;
+   let saved=result?.ok===true;
+   // A storage adapter can throw after writing. A scoped read-back of this
+   // exact submission prevents an uncertain response from creating a duplicate.
+   if(!saved){try{saved=JSON.parse(localStorage.getItem('chat_history_'+entry.owner.id)||'[]').some(m=>m.mid===mid&&m.role==='user'&&m.type==='voice'&&Number(m.duration)===seconds&&m.transcript===transcript);}catch(_){}
+     if(saved)rt.refresh?.({preserveScroll:true});
+   }
+   if(!saved){error.textContent='语音未确认保存，内容已保留，可重试。';return;}
+   if(quote&&chatQuotes[contact]===quote){delete chatQuotes[contact];renderQuoteDraft();}
+   voiceContact=null;voiceEntry=null;closeOverlay();
+ }catch(_){if(current())error.textContent='语音未确认保存，内容已保留，可重试。';}
+ finally{if(form.isConnected&&voiceEntry===entry){delete form.dataset.saving;form.removeAttribute('aria-busy');inputs.forEach(([el,disabled])=>el.disabled=disabled);}}
+}
 window.b1CallMenu=function(){showOverlay(head('CALL','ARCHIVE')+row('01','语音通话','[ VOICE ]',"closeOverlay();startCall('voice')")+row('02','视频通话','[ VIDEO ]',"closeOverlay();startCall('video')")+closeBtn)};
-window.b1RecordSheet=function(){if(state.page!=='chat')return;voiceContact=state.contact;showOverlay(head('VOICE','ARCHIVE')+`<div id="r11VoiceForm"><label class="r11-voice-field"><span>语音时长</span><span class="r11-duration"><input id="r11VoiceSeconds" type="number" inputmode="numeric" min="1" max="60" step="1" value="8" aria-label="时长（秒）"><span class="mono muted">SEC</span></span></label><label class="r11-voice-field"><span>语音文字</span><textarea id="r11VoiceText" rows="4" maxlength="2000" placeholder="填写语音文字…" aria-label="语音文字"></textarea></label><p id="r11VoiceError" role="status" class="b1-hint"></p><div class="actions"><button onclick="closeOverlay()">[ CANCEL ]</button><button onclick="b1SendRecord()">[ SEND ]</button></div></div>`)};
-window.b1SendRecord=function(){const form=$('#r11VoiceForm');if(!form||!$('#overlay').classList.contains('active')||state.page!=='chat'||voiceContact!==state.contact)return;const seconds=Number($('#r11VoiceSeconds').value),transcript=$('#r11VoiceText').value.trim(),error=$('#r11VoiceError');if(!Number.isInteger(seconds)||seconds<1||seconds>60){error.textContent='请选择 1–60 秒的整数时长。';return}if(!transcript){error.textContent='请输入语音文字。';return}if(r3IsBlocked(state.contact)||conversationFlags[state.contact]?.deleted||(state.contact==='静寂观测站'&&r8GroupRecord().muted.Una)){error.textContent='当前会话不可发送消息。';return}const contact=voiceContact;voiceContact=null;closeOverlay();appendChatMessage({type:'voice',duration:seconds,text:seconds+' SEC',transcript},contact)};
+window.b1RecordSheet=function(){if(state.page!=='chat')return;voiceContact=state.contact;voiceEntry=r11VoiceOwner();showOverlay(head('VOICE','ARCHIVE')+`<div id="r11VoiceForm"><label class="r11-voice-field"><span>语音时长</span><span class="r11-duration"><input id="r11VoiceSeconds" type="number" inputmode="numeric" min="1" max="60" step="1" value="8" aria-label="时长（秒）"><span class="mono muted">SEC</span></span></label><label class="r11-voice-field"><span>语音文字</span><textarea id="r11VoiceText" rows="4" maxlength="2000" placeholder="填写语音文字…" aria-label="语音文字"></textarea></label><p id="r11VoiceError" role="status" class="b1-hint"></p><div class="actions"><button onclick="closeOverlay()">[ CANCEL ]</button><button onclick="b1SendRecord()">[ SEND ]</button></div></div>`)};
+window.b1SendRecord=function(){const form=$('#r11VoiceForm');if(!form||!$('#overlay').classList.contains('active')||state.page!=='chat'||voiceContact!==state.contact)return;const seconds=Number($('#r11VoiceSeconds').value),transcript=$('#r11VoiceText').value.trim(),error=$('#r11VoiceError');if(!Number.isInteger(seconds)||seconds<1||seconds>60){error.textContent='请选择 1–60 秒的整数时长。';return}if(!transcript){error.textContent='请输入语音文字。';return}if(r3IsBlocked(state.contact)||conversationFlags[state.contact]?.deleted||(state.contact==='静寂观测站'&&r8GroupRecord().muted.Una)){error.textContent='当前会话不可发送消息。';return}const contact=voiceContact;return persistR11Voice(form,contact,seconds,transcript)};
 function b1VoiceOwner(m){
   const owner=window.MaoV21Chat?.current?.();
   return owner?.type==='role'&&owner.entity&&m?.from==='them'&&m.type==='voice'&&
