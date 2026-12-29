@@ -59,6 +59,7 @@
         <p class="meta">只改当前时间线。已发生的对话和记忆会保留。</p>
         <div class="actions"><button id="resetPlayer">撤销未保存修改</button><button id="savePlayer" class="primary">保存身份</button></div>
       </details>
+      <div id="bondNotes"></div>
       <button id="branchHere">从这里分出新时间线</button>
       <label>在场角色都能感知的变化<textarea id="sceneNote" maxlength="1000" placeholder="窗外响起三声钟，渡船提前离岸。"></textarea></label>
       <div class="actions"><button id="directScene">写入场景</button><button id="directChapter">开启新章</button></div>
@@ -137,8 +138,9 @@
       <label>支付金额<input data-field="price" maxlength="9" inputmode="numeric" placeholder="10"></label>
     </details>
     <details><summary>任务设定（可选）</summary><label>你的任务<textarea data-field="quest" rows="2" maxlength="1000"></textarea></label><label>可公开给角色的提示<input data-field="hint" maxlength="1000" placeholder="留空则角色不知道任务"></label></details>
+    <div class="actions family-cast" hidden><label>从亲友中选角<select class="relative"></select></label><button type="button" data-action="addRelative">新建亲友人物</button></div>
     <section class="casting"><div class="sectionline"><h3>角色选角</h3><span class="cast-status" aria-live="polite">待确认</span></div>
-    <label>已有角色<select data-field="roleId"></select></label>
+    <label>人物来源<select data-field="roleId"></select></label>
     <label>期望身份<input data-field="desiredIdentity" maxlength="1000" placeholder="例如 世子、侦探、医生"></label>
     <label>记忆方式<select data-field="policy">
       <option value="relationship-reset">保留人格 · 重置关系</option><option value="isolated">隔离原世界记忆</option><option value="world-native">当前世界原生记忆</option><option value="inherit">继承我指定的记忆</option><option value="sealed">封存记忆 · 编导可解封</option>
@@ -153,6 +155,14 @@
       <label>讲话方式<input data-field="speech" maxlength="900"></label>
       <label>原生经历（每行一条）<textarea data-field="nativeHistory" rows="3"></textarea></label>
       <label>在此世界的目标（每行一条）<textarea data-field="goals" rows="2"></textarea></label>
+      <details class="bond-editor"><summary>与我的关系、立场和秘密</summary>
+        <label>本世界与我的关系<input data-field="relation" maxlength="100" placeholder="我的姑母、同窗、竞争对手…"></label>
+        <label>起初的立场<select data-field="stance"><option value="neutral">观望</option><option value="support">偏袒我</option><option value="hostile">敌对</option></select></label>
+        <label>真实动机<textarea rows="2" data-field="motive" maxlength="500" placeholder="想保全家族声誉"></textarea></label>
+        <label>此人知道的秘密<textarea rows="2" data-field="secret" maxlength="1000" placeholder="她认得当年的信物"></textarea></label>
+        <p class="meta">动机和秘密会发给扮演此人的模型，随剧本备份保存。</p>
+        <label>担任引荐人（可选）<input data-field="sponsor" maxlength="100" placeholder="亲友与引荐条件中的同一名称"></label>
+      </details>
       <button type="button" data-action="approve" class="primary">确认此世界选角</button>
     </div>
     <button type="button" data-action="removeActor" hidden>移除此角色</button>
