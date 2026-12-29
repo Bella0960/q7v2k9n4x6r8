@@ -848,7 +848,7 @@
     });
     var beta = PUBLISHED_BETA_NOTES.map(function (item) {
       return '<article class="release-entry"><div class="release-status">' +
-        escapeHtml(item.date) + '（北京时间）</div><h3>' + escapeHtml(item.title) +
+        escapeHtml(item.date) + '</div><h3>' + escapeHtml(item.title) +
         '</h3><ul><li>' + escapeHtml(item.text) + '</li></ul></article>';
     }).join('');
     var newest = published[0];

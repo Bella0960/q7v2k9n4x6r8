@@ -17,8 +17,12 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       const log=page.locator('#view-log');
       await page.locator('#menuList button[data-target="log"]').click();
       await log.waitFor({state:'visible'});
-      const [latest,...allTitles]=await log.locator('.acc-title').allTextContents();
-      assert.equal(latest,'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
+      const [latest,previous,...allTitles]=await log.locator('.acc-title').allTextContents();
+      assert.equal(latest,'2026-12-29 08:19 · 内测更新 · 记忆空间与角色消息');
+      assert.equal(previous,'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
+      const notices=await log.locator('.acc-item').evaluateAll(els=>els.map(e=>[e.querySelector('.acc-title').textContent,e.querySelector('.step-text').textContent]));
+      for(const [title,body] of notices.filter(([title])=>/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(title))){assert.ok(!body.includes(title.slice(0,16)));assert.doesNotMatch(body,/更新时间：|北京时间/);}
+      assert.match(notices[0][1],/记忆空间.*角色资料.*主动联系/);
       assert.ok(allTitles.slice(0,3).every(v=>v.startsWith('2026-12-26 20:05')));
       assert.deepEqual(allTitles.slice(0,3).map(v=>v.slice(19)).sort(),["聊天 · 角色独白、回复分段与拍一拍","气泡 · 全部恢复还是只还原一个角色","聊天与角色页面 · 输入、返回和档案"].sort());
       const titles=allTitles.slice(3);
@@ -44,7 +48,7 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       const btn=log.getByRole('button',{name:/2026-12-25 19:59.*记忆空间/});
       await btn.click();
       await log.locator('.acc-item.active .step-text').waitFor({state:'visible'});
-      assert.match(await log.locator('.acc-item.active .step-text').textContent(),/北京时间/);
+      assert.doesNotMatch(await log.locator('.acc-item.active .step-text').textContent(),/更新时间：|北京时间|2026-12-25 19:59/);
       const second=log.getByRole('button',{name:/2026-12-25 19:59.*情侣空间/});
       await second.click();
       assert.equal(await btn.getAttribute('aria-expanded'),'false');
@@ -93,7 +97,8 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       const play=await optional.locator('.step-text').textContent();for(const word of ['默认关闭','全局通话设置','最多三轮','是否计费取决于服务商','正常的聊天回复','不为互动另发模型请求','每天最多三条','私密或未授权动态不参与','查看时刻'])assert.ok(play.includes(word),word);
       assert.match(await optional.locator('a').getAttribute('href'),/chat\/v21\/home\.html/);
       await page.goto(url+'?topic=release-beta-chat-role-initiatives-1226');await log.locator('.acc-item.active .step-text').waitFor({state:'visible'});
-      assert.match(await log.locator('.acc-item.active .step-text').textContent(),/08:55.*北京时间/s);
+      assert.match(await log.locator('.acc-item.active .acc-title').textContent(),/08:55/);
+      assert.doesNotMatch(await log.locator('.acc-item.active .step-text').textContent(),/北京时间|更新时间：/);
       await page.goto(url+'?topic=beta-chat-covers-role-records-1226');
       const recent=log.locator('.acc-item.active');await recent.locator('.step-text').waitFor({state:'visible'});
       for(const word of ['10:15','我的收藏','黑名单','记忆','生活记录','重命名'])assert.ok((await recent.textContent()).includes(word),word);
@@ -110,7 +115,7 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await page.goto(url+'?topic=beta-date-before-meeting-1226');await newGuide.locator('.step-text').waitFor({state:'visible'});
       for(const word of ['线下 · 赴约','还未赴约','赴约途中','继续赴约行程','到达只记一次'])assert.ok((await newGuide.locator('.step-text').textContent()).includes(word),word);
       assert.equal(await newGuide.locator('a').getAttribute('href'),'../chat/v21/home.html');
-      await page.goto(url+'?topic=release-beta-date-before-meeting-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.textContent(),/10:15.*北京时间/s);
+      await page.goto(url+'?topic=release-beta-date-before-meeting-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.locator('.acc-title').textContent(),/10:15/);assert.doesNotMatch(await recent.locator('.step-text').textContent(),/北京时间|更新时间：/);
       await page.goto(url+'?topic=beta-media-notify-live-1226');await recent.locator('.step-text').waitFor({state:'visible'});
       for(const text of ['13:21','通知载荷','不夹带网址','还要看真机'])assert.ok((await recent.textContent()).includes(text),text);
       await page.locator('#searchBtn').click();await page.locator('#query').fill('用自己的话试听');
@@ -124,7 +129,7 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await page.goto(url+'?topic=beta-avatar-frame-css-font-1226');await fresh.locator('.step-text').waitFor({state:'visible'});
       for(const text of ['我的头像框','对方头像框','查看头像框 CSS','导入文件','应用到聊天','不包含本机图片','恢复初始样式','恢复初始字体','用回上次字体'])assert.ok((await fresh.textContent()).includes(text),text);
       assert.equal(await fresh.locator('a').getAttribute('href'),'../theme-studio/workbench.html?area=chat');
-      await page.goto(url+'?topic=release-beta-free-audition-text-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.textContent(),/13:21.*北京时间/s);
+      await page.goto(url+'?topic=release-beta-free-audition-text-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.locator('.acc-title').textContent(),/13:21/);assert.doesNotMatch(await recent.locator('.step-text').textContent(),/北京时间|更新时间：/);
       await page.goto(url+'?topic=beta-inspect-visible-records-1226');await recent.locator('.step-text').waitFor({state:'visible'});
       for(const text of ['18:41','已撤回','手写','私密笔记'])assert.ok((await recent.textContent()).includes(text),text);
       await page.locator('#searchBtn').click();await page.locator('#query').fill('投稿、审核与导入');
@@ -135,9 +140,9 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await page.goto(url+'?topic=beta-creator-market-rights-1226');await marketGuide.locator('.step-text').waitFor({state:'visible'});
       for(const text of ['最多 10 位','公开署名','校验并预览','勾选授权','提交审核','审核通过','导入我的本机','不会自动换装','不能再下载'])assert.ok((await marketGuide.textContent()).includes(text),text);
       assert.equal(await marketGuide.locator('a').getAttribute('href'),'../theme-store/creator-market.html');
-      await page.goto(url+'?topic=release-beta-creator-market-rights-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.textContent(),/18:41.*北京时间/s);
+      await page.goto(url+'?topic=release-beta-creator-market-rights-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.locator('.acc-title').textContent(),/18:41/);assert.doesNotMatch(await recent.locator('.step-text').textContent(),/北京时间|更新时间：/);
       await page.goto(url+'?topic=beta-chat-view-controls-1226');await recent.locator('.step-text').waitFor({state:'visible'});
-      assert.match(await recent.textContent(),/20:05.*北京时间.*查手机.*双人档案/s);
+      assert.match(await recent.textContent(),/20:05.*查手机.*双人档案/s);
       await page.locator('#searchBtn').click();await page.locator('#query').fill('角色独白、回复分段与拍一拍');
       const chatNews=page.locator('#searchResults button').filter({hasText:'聊天 · 角色独白、回复分段与拍一拍'});assert.equal(await chatNews.count(),2);await chatNews.filter({hasNotText:'2026-12-26 20:05'}).click();
       const c5=page.locator('#view-chat .acc-item.active');await c5.locator('.step-text').waitFor({state:'visible'});
@@ -146,7 +151,7 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       await page.goto(url+'?topic=beta-bubble-all-restore-1226');const b5=page.locator('#view-settings .acc-item.active');await b5.locator('.step-text').waitFor({state:'visible'});
       for(const w of ['全部聊天','恢复初始气泡','所有角色和群聊','取消','作品、预设和收藏不会被删除','跟随全局'])assert.ok((await b5.textContent()).includes(w),w);
       assert.equal(await b5.locator('a').getAttribute('href'),'../theme-store/theme-store.html');
-      await page.goto(url+'?topic=release-beta-bubble-all-restore-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.textContent(),/20:05.*北京时间.*确认前可以取消/s);
+      await page.goto(url+'?topic=release-beta-bubble-all-restore-1226');await recent.locator('.step-text').waitFor({state:'visible'});assert.match(await recent.textContent(),/20:05.*确认前可以取消/s);
       await page.goto(url+'?topic=beta-reader-paper-local-font-1223');
       await guide.locator('.step-text').waitFor({state:'visible'});
       assert.match(await guide.locator('.step-text').textContent(),/TTF、OTF 或 WOFF2/);
