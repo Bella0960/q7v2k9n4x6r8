@@ -1,0 +1,22 @@
+{
+ "ok": true,
+ "results": {
+  "correct-path": "passed",
+  "zero-zero": "rejected:total-not-51",
+  "shortened-total": "rejected:total-not-51",
+  "wrong-gate-id": "rejected:gate-ids-mismatch",
+  "missing-gate": "rejected:gate-ids-mismatch",
+  "duplicate-gate": "rejected:gate-ids-mismatch",
+  "extended-expiry": "rejected:expiry-tampered",
+  "parent-rename-replace": "rejected:ancestor-inode-changed",
+  "ancestor-restored": "ok",
+  "setsid-late-write": "rejected:child-killed-no-write",
+  "hardlink": "rejected:hardlink:a.txt",
+  "fifo": "rejected:non-regular:pipe",
+  "symlink": "rejected:non-regular:link.txt",
+  "file-replacement-race": "rejected:manifest-mismatch:['app.html', 'app.html.bak']!=['app.html']",
+  "sealed-tamper": "rejected:sealed-tampered:app.html",
+  "upload-bytes-mismatch": "rejected:upload-mismatch:app.html",
+  "correct-after-restore": "passed"
+ }
+}
