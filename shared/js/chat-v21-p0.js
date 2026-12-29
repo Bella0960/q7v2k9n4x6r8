@@ -2669,24 +2669,119 @@
 
     // Group archive is a read-only projection of existing group attachments.
     // The signed sample layout remains untouched; never present demo rows as live files.
-    function groupFileArchiveRows(owner, scope) {
+    function groupArchiveContext(owner, scope) {
       if (!owner || owner.type !== 'group' || activeConversation() !== owner ||
-          !scope?.ready || !scope.accountId || window.__MAO_ACCOUNT_SCOPE__ !== scope) return [];
+          !scope?.ready || !scope.accountId || window.__MAO_ACCOUNT_SCOPE__ !== scope) return null;
       var group = groupById(owner.id);
-      if (!group || ['left','declined'].includes(group.userMembership)) return [];
+      return group && !['left','declined'].includes(group.userMembership) ? group : null;
+    }
+    function groupArchiveRecords(owner, scope) {
+      if (!groupArchiveContext(owner, scope)) return [];
       var records = readJSON('chat_history_' + owner.id, []);
-      if (!Array.isArray(records)) return [];
-      return records.filter(function(m) {
-        return m && m.type === 'file' && m.mid && m.file && typeof m.file.name === 'string' &&
-          !m.hidden && !m.hiddenInV21 && !m.deleted && !m.recalled && !m.privateRoleId && m.mode !== 'date' &&
-          !['private','role_only','hidden'].includes(m.visibility) && (!m.groupId || String(m.groupId) === String(owner.id));
+      return Array.isArray(records) ? records.filter(function(m) {
+        return m && m.mid && !m.hidden && !m.hiddenInV21 && !m.deleted && !m.recalled && !m.privateRoleId &&
+          m.mode !== 'date' && !['private','role_only','hidden'].includes(m.visibility) &&
+          (!m.groupId || String(m.groupId) === String(owner.id));
+      }) : [];
+    }
+    function groupArchiveAuthor(m, group) {
+      var member = (Array.isArray(group.members)?group.members:[]).find(function(r) { return r && String(r.id) === String(m.memberId || m.senderId || ''); });
+      if (m.role === 'user' || m.from === 'me') return m.userName || m.authorName || profileName() || '我';
+      if (member) return runtime.isGroupMemberSecret(group, member) ? runtime.groupMemberAlias(group, member) : (m.name || member.name || '群成员');
+      return '群成员';
+    }
+    function groupFileArchiveRows(owner, scope) {
+      var group = groupArchiveContext(owner, scope);
+      if (!group) return [];
+      return groupArchiveRecords(owner, scope).filter(function(m) {
+        return m.type === 'file' && m.file && typeof m.file.name === 'string';
       }).map(function(m) {
-        var member = (Array.isArray(group.members)?group.members:[]).find(function(r) { return r && String(r.id) === String(m.memberId || m.senderId || ''); });
-        var author = '群成员';
-        if (m.role === 'user' || m.from === 'me') author = m.userName || m.authorName || profileName() || '我';
-        else if (member) author = runtime.isGroupMemberSecret(group, member) ? runtime.groupMemberAlias(group, member) : (m.name || member.name || author);
-        return { mid: String(m.mid), author: author, file: Object.assign({},m.file,{assetId:m.file.assetId||m.fileAssetId||''}) };
+        return { mid: String(m.mid), author: groupArchiveAuthor(m,group), file: Object.assign({},m.file,{assetId:m.file.assetId||m.fileAssetId||''}) };
       });
+    }
+    function groupImageArchiveRows(owner, scope) {
+      var group = groupArchiveContext(owner, scope);
+      if (!group) return [];
+      return groupArchiveRecords(owner, scope).filter(function(m) {
+        return m.type === 'image';
+      }).map(function(m) {
+        return { mid:String(m.mid), author:groupArchiveAuthor(m,group), assetId:String(m.photoAssetId||''), photo:String(m.image||m.photo||m.url||m.img||'') };
+      });
+    }
+    function archiveImageSource(value) {
+      return /^data:image\/(?:jpeg|png|webp|gif|avif|bmp);base64,[a-z0-9+/=\s]+$/i.test(value || '') ? value : '';
+    }
+    var libraryPreview = null, librarySelection = null;
+    function libraryRowStillValid(owner,scope,account,row) {
+      if (!document.querySelector('#p-library.active') || scope?.accountId !== account) return false;
+      var fresh = groupImageArchiveRows(owner,scope).find(function(x){return x.mid===row.mid;});
+      return !!fresh && fresh.assetId===row.assetId && fresh.photo===row.photo && fresh.author===row.author;
+    }
+    function closeStaleLibraryPreview() {
+      if (libraryPreview && !libraryPreview.valid()) {
+        if (document.querySelector('#overlay.active #groupArchiveImage')) closeOverlay();
+        libraryPreview=null;
+      }
+    }
+    window.addEventListener('storage',closeStaleLibraryPreview);
+    window.addEventListener('mao:conversation-open',closeStaleLibraryPreview);
+    window.addEventListener('focus',closeStaleLibraryPreview);
+    function paintGroupLibrary() {
+      var page=document.getElementById('p-library'), host=page?.querySelector('.scroll');
+      if (!host) return;
+      var owner=activeConversation(),scope=window.__MAO_ACCOUNT_SCOPE__,account=scope?.accountId;
+      var images=groupImageArchiveRows(owner,scope),files=groupFileArchiveRows(owner,scope);
+      librarySelection=null;
+      host.replaceChildren();
+      function heading(text) {
+        var el=document.createElement('div');el.className='section-label';
+        var span=document.createElement('span');span.textContent=text;el.appendChild(span);host.appendChild(el);
+      }
+      function empty(text) {var p=document.createElement('p');p.className='list-empty';p.textContent=text;host.appendChild(p);}
+      heading('IMAGES / '+images.length);
+      if(!images.length)empty('暂无群聊图片');
+      images.forEach(function(row,index){
+        var item=document.createElement('button');item.type='button';item.className='search-result';item.dataset.groupArchiveImage=row.mid;
+        item.innerHTML='<span><span class="mono muted">'+String(index+1).padStart(2,'0')+'</span>　'+esc(row.author)+' · 图片</span><span>[ IMG ]</span>';
+        item.onclick=async function(){
+          var ticket={};librarySelection=ticket;
+          var valid=function(){return librarySelection===ticket&&libraryRowStillValid(owner,scope,account,row);};
+          if(!valid()){paintGroupLibrary();return;}
+          var url=archiveImageSource(row.photo);
+          if(row.assetId&&typeof runtime.mediaDataUrl==='function')try{url=archiveImageSource(await runtime.mediaDataUrl(row.assetId))||url;}catch(_){}
+          if(!valid()){if(librarySelection===ticket&&document.querySelector('#p-library.active'))paintGroupLibrary();return;}
+          showOverlay('<div class="sysheader"><span>IMAGES</span><span>'+esc(row.author)+'</span></div><div id="groupArchiveImage"></div><div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
+          var content=document.getElementById('groupArchiveImage');
+          if(url){var img=document.createElement('img');img.alt='群聊图片';img.style.cssText='display:block;width:100%;max-height:60dvh;object-fit:contain';img.src=url;content.appendChild(img);}
+          else{var p=document.createElement('p');p.className='sub';p.textContent='图片暂不可读取';content.appendChild(p);}
+          libraryPreview={valid:valid};
+        };
+        host.appendChild(item);
+      });
+      var gap=document.createElement('div');gap.style.height='30px';host.appendChild(gap);
+      heading('DOCUMENTS / '+files.length);
+      if(!files.length)empty('暂无共享文件');
+      files.forEach(function(row){
+        var item=document.createElement('button');item.type='button';item.className='search-result';item.dataset.groupArchiveDocument=row.mid;
+        item.innerHTML='<span>'+esc(row.file.name)+'</span><span>[ '+esc(row.file.kind||'FILE')+' ]</span>';
+        item.onclick=function(){
+          if(!groupArchiveContext(owner,scope)||scope.accountId!==account||!groupFileArchiveRows(owner,scope).some(function(x){return x.mid===row.mid;})){paintGroupLibrary();return;}
+          window.go('files');
+          var target=Array.from(document.querySelectorAll('#p-files .file-row')).find(function(x){return x.dataset.groupArchiveFile===row.mid;});
+          if(target)target.click();
+        };
+        host.appendChild(item);
+      });
+      var add=page.querySelector('.nav button:last-child');
+      if(add){add.disabled=!groupArchiveContext(owner,scope);add.onclick=function(){
+        if(!groupArchiveContext(owner,scope)||scope.accountId!==account)return;
+        showOverlay('<div class="sysheader"><span>ARCHIVE</span><span>ADD</span></div><p class="sub">新增图片将通过当前群聊发送并存入相册。</p><div class="actions"><button onclick="closeOverlay()">[ CANCEL ]</button><button id="groupArchiveAdd">[ 选图 ]</button></div>');
+        document.getElementById('groupArchiveAdd').onclick=function(){
+          closeOverlay();
+          if(!groupArchiveContext(owner,scope)||scope.accountId!==account||!document.querySelector('#p-library.active'))return;
+          window.go('chat');window.pickChatPhoto(false);
+        };
+      };}
     }
     function paintGroupFileArchive() {
       var host = document.querySelector('#p-files .scroll > .pad');
@@ -2699,7 +2794,7 @@
       if (!rows.length) { var empty = document.createElement('p'); empty.className = 'list-empty'; empty.textContent = '暂无共享文件'; host.appendChild(empty); return; }
       rows.forEach(function(row,index){
         var f=row.file, size=Number(f.size)||0, item=document.createElement('button');
-        item.type='button';item.className='file-row';
+        item.type='button';item.className='file-row';item.dataset.groupArchiveFile=row.mid;
         item.innerHTML='<span class="file-meta"><span>F-'+String(index+1).padStart(2,'0')+'</span><span>'+esc(window.chatFileSize(size))+'</span></span><div class="file-name">'+esc(f.name)+'</div><span class="file-footer"><span>POSTED BY: '+esc(row.author)+'</span><span class="file-type">[ '+esc(f.kind||'FILE')+' ]</span></span>';
         item.onclick=async function(){
           function live(){return document.querySelector('#p-files.active')&&scope.accountId===account&&groupFileArchiveRows(owner,scope).find(function(x){return x.mid===row.mid;});}
@@ -2737,6 +2832,8 @@
       // 原稿渲染可能覆盖 chatSettings；再写一次正式内容。
       if (page === 'chatSettings') window.v21RenderChatSettings();
       if (page === 'files') paintGroupFileArchive();
+      if (page === 'library') paintGroupLibrary();
+      closeStaleLibraryPreview();
       if (page === 'chat') updateChatChrome();
       return result;
     };
