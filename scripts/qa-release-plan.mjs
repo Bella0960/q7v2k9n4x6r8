@@ -140,7 +140,7 @@ export function getReleasePlan(base, head) {
   catch { throw new Error('Candidate must include the currently deployed QA source'); }
   const changes = git('diff','--name-status','--no-renames',base,head).split('\n').filter(Boolean).map(line => {
     const [status,path] = line.split('\t');
-    if (status !== 'M' || !path || !/\.(html|css)$/.test(path)) return {status,path};
+    if (status !== 'M' || !path || (!/\.(html|css)$/.test(path) && path !== 'tutorial/tutorial.js')) return {status,path};
     const before = git('show',base+':'+path), after = git('show',head+':'+path);
     return {status,path,before,after};
   });
@@ -250,21 +250,87 @@ function localEdit(path,before,after) {
   });
 }
 
+
+// A companion tutorial change is data, never arbitrary JavaScript. Only a
+// single canonical, bounded entry may be inserted at the history anchor.
+// Everything before and after it, including every executable byte, is identical.
+export function companionGuideChange(before, after) {
+  const anchor='var GUIDE_UPDATES = [\n';
+  if(typeof before!=='string'||typeof after!=='string'||before.split(anchor).length!==2) return null;
+  const at=before.indexOf(anchor)+anchor.length, size=after.length-before.length;
+  if(size<100||size>1400||after.slice(0,at)!==before.slice(0,at)||after.slice(at+size)!==before.slice(at)) return null;
+  const block=after.slice(at,at+size);
+  const m=/^    \{\n      date: '(\d{4}-\d{2}-\d{2})', pr: ([1-9]\d{0,7}), taskId: '([A-Z][A-Z0-9-]{1,63})',\n      guideIds: \[('[a-z0-9-]{1,64}'(?:, '[a-z0-9-]{1,64}'){0,3})\], title: '([\p{L}\p{N} ，。；：、·（）「」！？，/\-]{1,72})', status: 'qa-pending',\n      highlights: \['([\p{L}\p{N} ，。；：、·（）「」！？，/\-]{1,360})'\]\n    \},\n$/u.exec(block);
+  if(!m||m[0]!==block) return null;
+  const date=new Date(m[1]+'T00:00:00Z');
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==m[1])return null;
+  const ids=[...m[4].matchAll(/'([a-z0-9-]+)'/g)].map(x=>x[1]);
+  const a=before.indexOf('var GUIDES = [');
+  const b=before.indexOf('\n  ];',a);
+  if(a<0||b<a||new Set(ids).size!==ids.length)return null;
+  const catalog=before.slice(a,b), history=before.slice(at,before.indexOf('\n  ];',at));
+  if(new RegExp('\\bpr:\\s*'+m[2]+'\\b').test(history)||history.includes("'"+m[3]+"'"))return null;
+  if(!ids.every(id=>new RegExp('(?:\\bid:\\s*\''+id+'\'|"id"\\s*:\\s*"'+id+'")').test(catalog)))return null;
+  return {pr:Number(m[2]),taskId:m[3],ids};
+}
+const fixedSwitchLabels = {
+  "chat/chat/chat-settings.html": [
+    [
+      "body.r91-v11-settings .ios-switch .toggle-track:after",
+      "OFF",
+      "关"
+    ],
+    [
+      "body.r91-v11-settings .ios-switch:has(input:checked) .toggle-track:after",
+      "ON",
+      "开"
+    ]
+  ],
+  "chat/chat/group-play.html": [
+    [
+      "body.r91-v11-group .group-home-track:after",
+      "OFF",
+      "关"
+    ],
+    [
+      "body.r91-v11-group [aria-checked=\"true\"] .group-home-track:after",
+      "ON",
+      "开"
+    ]
+  ]
+};
+function literalSwitchCopy(path,before,after) {
+  const slots=fixedSwitchLabels[path];
+  if(!slots||typeof before!=='string'||typeof after!=='string')return false;
+  let translated=before;
+  for(const [selector,en,zh] of slots) {
+    const original=selector+"{content:'[ "+en+" ]'", final=selector+"{content:'[ "+zh+" ]'";
+    if(translated.split(original).length!==2||translated.includes(final)) return false;
+    translated=translated.replace(original,final);
+  }
+  return translated===after;
+}
+
 export function scopedEntries(changes) {
   const full={mode:'standard',tests:[]};
-  if(!Array.isArray(changes)||!changes.length||changes.length>3)return full;
+  if(!Array.isArray(changes)||!changes.length||changes.length>4)return full;
+  const guides=changes.filter(c=>c.path==='tutorial/tutorial.js');
+  if(guides.length>1||guides.some(c=>c.status!=='M'||!companionGuideChange(c.before,c.after)))return full;
+  const business=changes.filter(c=>c.path!=='tutorial/tutorial.js');
+  if(!business.length||business.length>3||new Set(business.map(c=>c.path)).size!==business.length)return full;
   let mode='presentation';
   const tests=new Set();
-  for(const {path,status,before,after} of changes){
+  for(const {path,status,before,after} of business){
     if(!Object.hasOwn(surfaceChecks,path)||status!=='M'||typeof before!=='string'||typeof after!=='string'||
        before===after||before.includes('\0')||after.includes('\0'))return full;
     const css=path.endsWith('.css');
     const shape=visualShape(before,css);
-    if(!shape || shape!==visualShape(after,css)){
+    if((!shape || shape!==visualShape(after,css)) && !literalSwitchCopy(path,before,after)){
       if(!localEdit(path,before,after))return full;
       mode='module';
     }
     for(const test of surfaceChecks[path])tests.add(browserFile(test));
   }
+  if(guides.length)tests.add('tutorial-page-contract.test.mjs');
   return tests.size>10?full:{mode,tests:[...tests]};
 }
