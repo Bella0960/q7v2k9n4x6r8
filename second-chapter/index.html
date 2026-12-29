@@ -54,6 +54,11 @@
     <label id="timelineRow" hidden>世界与时间线<select id="timeline"></select></label>
     <button id="selectLine" hidden>切换并继续此线</button>
     <div id="direction" hidden>
+      <details id="editPlayer"><summary>改写我的身份</summary>
+        <section class="player-sheet" id="livePlayer"></section>
+        <p class="meta">只改当前时间线。已发生的对话和记忆会保留。</p>
+        <div class="actions"><button id="resetPlayer">撤销未保存修改</button><button id="savePlayer" class="primary">保存身份</button></div>
+      </details>
       <button id="branchHere">从这里分出新时间线</button>
       <label>在场角色都能感知的变化<textarea id="sceneNote" maxlength="1000" placeholder="窗外响起三声钟，渡船提前离岸。"></textarea></label>
       <div class="actions"><button id="directScene">写入场景</button><button id="directChapter">开启新章</button></div>
@@ -83,6 +88,22 @@
 </main>
 <p id="status" class="status" role="status" aria-live="polite"></p>
 </div>
+<template id="playerTemplate">
+  <div class="pair"><label>本世界姓名<input data-field="playerName" maxlength="100" placeholder="沈知微"></label>
+  <label>公开身份<input data-field="cover" maxlength="1000" placeholder="世家小姐"></label></div>
+  <div class="identity-options" aria-label="填入公开身份"><button type="button">普通人</button><button type="button">世家小姐</button><button type="button">游医</button><button type="button">商人</button><button type="button">学生</button><button type="button">星舰领航员</button></div>
+  <details><summary>称呼、身世与能力</summary>
+    <label>希望别人怎么称呼我<input data-field="address" maxlength="100" placeholder="沈二小姐"></label>
+    <label>公开身世与社会关系<textarea data-field="background" maxlength="1000" rows="2" placeholder="江南盐商的次女，刚随家人进京"></textarea></label>
+    <label>众人知道的能力<textarea data-field="skills" maxlength="500" rows="2" placeholder="善辨药材，懂些账目"></textarea></label>
+  </details>
+  <details><summary>仅我知道的事</summary>
+    <label>隐藏身份<input data-field="trueIdentity" maxlength="1000" placeholder="来自另一个世界的快穿者"></label>
+    <label>私人目标<textarea data-field="intention" maxlength="1000" rows="2" placeholder="让他避开原著里的结局"></textarea></label>
+    <label>私人情报<textarea data-field="privateKnowledge" rows="2" maxlength="4000"></textarea></label>
+    <p class="meta">这些内容会随存档和备份保存，不会自动发给角色。</p>
+  </details>
+</template>
 <template id="worldTemplate">
   <article class="world">
     <div class="sectionline world-head"><h2 class="worldHeading"></h2><button type="button" data-action="remove">移除此世界</button></div>
@@ -95,8 +116,7 @@
       <label>原定事件（可选，在发生前可确认改变）<textarea data-field="plannedEvent" rows="2" maxlength="1000"></textarea></label>
       <label>触发回合<input type="number" data-field="eventTick" min="1" max="10000" value="5"></label>
     </details>
-    <div class="pair"><label>你的名字<input data-field="playerName" maxlength="100"></label><label>你的公开身份<input data-field="cover" maxlength="1000" placeholder="外来者…"></label></div>
-    <label>你独自知道的事<textarea data-field="privateKnowledge" rows="2" maxlength="4000"></textarea></label>
+    <section class="player-sheet"><h3>我在这个世界</h3></section>
     <details><summary>任务设定（可选）</summary><label>你的任务<textarea data-field="quest" rows="2" maxlength="1000"></textarea></label><label>可公开给角色的提示<input data-field="hint" maxlength="1000" placeholder="留空则角色不知道任务"></label></details>
     <section class="casting"><div class="sectionline"><h3>角色选角</h3><span class="cast-status" aria-live="polite">待确认</span></div>
     <label>已有角色<select data-field="roleId"></select></label>
