@@ -21,10 +21,12 @@
 <section id="library" class="page pane">
   <div class="opening"><h1>另一段人生<span class="period">.</span></h1><p>继续尚未结束的故事，或开始新的剧本。</p></div>
   <div class="sectionline"><h2>我的剧本</h2><button id="newStory">[ + 新建 ]</button></div>
+  <div class="actions backup-actions"><button id="importBackup">从文件恢复副本</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div>
   <div id="campaigns"></div>
 </section>
 <section id="connection" class="page pane" hidden>
-  <div class="opening"><h1>独立连接</h1><p>本模块使用自己的接口，不自动调用日常聊天 API。密钥只保留在当前页面，重新进入时需再次填写。</p></div>
+  <div class="opening"><h1>独立连接</h1><p>本模块使用自己的接口，不自动调用日常聊天 API。密钥只保留在当前页面，手动填写的密钥仅本页有效；也可明确选用已保存的方案。</p></div>
+  <div class="saved-profile"><label>使用已保存的 API 方案<select id="savedProfile"><option value="">不使用已有方案</option></select></label><div class="actions"><button id="refreshProfiles">刷新方案</button><button id="connectSaved" class="primary">明确选用</button></div><p id="savedProfilesState" class="meta">不会改变日常聊天的当前方案。</p></div>
   <form id="profileForm">
     <label>完整接口地址<input id="endpoint" type="url" placeholder="https://…/v1/chat/completions" required autocomplete="off"></label>
     <label>模型<input id="model" required maxlength="200" autocomplete="off"></label>
