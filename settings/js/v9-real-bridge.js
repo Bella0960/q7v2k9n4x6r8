@@ -3176,8 +3176,11 @@
   function installFontList(root,panel,upload,resetRow,refresh,selectionKeys,previous) {
     var list=document.createElement('div'),owner=global.__MAO_ACCOUNT_SCOPE__,epoch=0,busy=false;
     list.id='uploadedFontLibrary';list.setAttribute('aria-label','已上传的字体');
+    var summary=root.getElementById('fontFileName'),add=root.getElementById('fontUploadButton');
+    if(summary)summary.style.cssText+=';min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    if(add)add.style.flexShrink='0';
     resetRow.parentNode.insertBefore(list,resetRow);
-    function current(){return owner===global.__MAO_ACCOUNT_SCOPE__&&list.isConnected;}
+    function current(){return owner===global.__MAO_ACCOUNT_SCOPE__&&owner?.ready!==false&&list.isConnected;}
     function visible(){return current()&&panel.classList.contains('active');}
     function redraw(){
       var ticket=++epoch;
@@ -3204,46 +3207,53 @@
         rows.forEach(function(item){
           var row=document.createElement('div'),pick=document.createElement('button'),close=document.createElement('button');
           row.className='icon-actions';row.dataset.uploadedFont=item.id;
-          pick.type=close.type='button';pick.dataset.fontSelect=item.id;pick.textContent=item.name;
+          row.style.padding='0';
+          pick.type=close.type='button';pick.dataset.fontSelect=item.id;
+          var name=document.createElement('span');name.textContent=item.name;name.style.cssText='min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';pick.appendChild(name);
           pick.setAttribute('aria-pressed',String(item.id===selected));pick.title=item.name;
-          pick.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit;font-size:inherit;letter-spacing:inherit';
-          if(item.id===selected){var mark=document.createElement('small');mark.textContent=' · 使用中';pick.appendChild(mark);}
+          pick.style.cssText='display:flex;align-items:center;gap:.5em;flex:1;min-width:0;min-height:44px;text-align:left;font-family:inherit;font-size:calc(12px * var(--mao-ui-text-scale,1));letter-spacing:inherit;color:'+(item.id===selected?'var(--wine)':'var(--ink)');
+          if(item.id===selected){var mark=document.createElement('small');mark.textContent='使用中';mark.style.cssText='flex:none;white-space:nowrap;font-size:.8em';pick.appendChild(mark);}
           close.dataset.fontDelete=item.id;close.textContent='×';close.setAttribute('aria-label','删除字体：'+item.name);
-          close.style.cssText='min-width:40px;min-height:40px;text-align:center;font-size:18px';
+          close.style.cssText='flex:none;min-width:44px;min-height:44px;text-align:center;font-size:16px;color:var(--muted)';
           row.append(pick,close);fragment.appendChild(row);
         });
+        if(summary&&!selected)summary.textContent=rows.length?'已存 '+rows.length+' 个字体':'尚未上传';
         list.replaceChildren(fragment);list.dataset.state='ready';list.setAttribute('aria-busy','false');
       }).catch(function(){if(ticket===epoch&&visible()){list.dataset.state='error';list.setAttribute('aria-busy','false');toast(root,'字体列表暂时无法读取，已存字体未改动');}});
     }
     function removeFile(id){
+      var rt=global.MAOMAOFontRuntime,pending='mao_font_remove_pending_v1';
       return fontDbOpen().then(function(db){return new Promise(function(resolve,reject){
-        var tx,changed=[],undo=[];
+        var tx,record,ownsIntent=false;
+        function stop(){db.close();reject(new Error('FONT_DELETE_FAILED'));}
         try{
           tx=db.transaction('presets','readwrite');var store=tx.objectStore('presets'), found=store.get(id);
           found.onsuccess=function(){
-            if(!current()||!found.result||found.result.type!=='file'){tx.abort();return;}
-            if(getItem('active_font_preset_id')===id)changed=selectionKeys.map(function(k){return [k,null];});
-            var last=getJSON(previous,null);
-            if(Array.isArray(last)&&last[0]===id)changed.push([previous,null]);
-            undo=changed.map(function(p){return [p[0],getItem(p[0])];});
-            if(!writeSelection(changed)){undo=[];tx.abort();return;}
-            store.delete(id);
-          };
-          tx.oncomplete=function(){
-            db.close();
-            if(current()){
-              removeItem(fontLabelPrefix+id);
-              var rt=global.MAOMAOFontRuntime;if(rt&&rt.removeCached)rt.removeCached(id);
-              refresh();
-            }
-            resolve();
+            record=found.result;
+            if(!current()||!record||record.type!=='file'||!rt?.completeRemoval||getItem(pending)||!setItem(pending,id)){tx.abort();return;}
+            ownsIntent=true;try{store.delete(id);}catch(_){tx.abort();}
           };
           tx.onabort=function(){
-            db.close();
-            if(current()&&changed.every(function(p){return getItem(p[0])===p[1];}))writeSelection(undo);
-            reject(new Error('FONT_DELETE_FAILED'));
+            if(ownsIntent&&current()&&getItem(pending)===id)removeItem(pending);
+            stop(); // Active ID, fallback and last selection have not been touched.
           };
-          tx.onerror=function(){/* onabort owns rollback */};
+          tx.onerror=function(){/* onabort handles failure */};
+          tx.oncomplete=function(){
+            // If the original document/account has gone away, its intent lives
+            // ONLY in its scoped storage. Its next document checks IDB first;
+            // never clear another account's selection from a late callback.
+            if(!current()){db.close();resolve();return;}
+            if(rt.completeRemoval(id)){
+              db.close();removeItem(fontLabelPrefix+id);rt.removeCached(id);refresh();resolve();return;
+            }
+            // IDB committed but selection storage failed: put the original
+            // intact record back on this same scoped DB, without overwriting.
+            try{
+              var restore=db.transaction('presets','readwrite');restore.objectStore('presets').add(record);
+              restore.oncomplete=function(){if(current()&&getItem(pending)===id)removeItem(pending);stop();};
+              restore.onabort=stop;restore.onerror=function(){};
+            }catch(_){stop();}
+          };
         }catch(e){db.close();reject(e);}
       });});
     }
@@ -4984,7 +4994,7 @@
       // Signed archive's old preview-only wording predates real persistence.
       // Keep the original layout and labels' type styles; reflect the actual contract.
       var fontIntro = root.querySelector('#fontsPage .subnote');
-      if (fontIntro) fontIntro.textContent = '上传有效字体文件后自动保存并应用，刷新仍保留。点字体名称切换，点 × 删除；恢复初始字体不会清空列表。字号和字重预览满意后点保存，全局生效。';
+      if (fontIntro) fontIntro.textContent = '上传有效字体文件后自动保存并应用，刷新仍保留。中文、英文字体、字号与字重可在此预览，点击保存后全局生效。';
       var fontFooter = root.querySelector('#fontsPage .subsave span');
       if (fontFooter) fontFooter.textContent = 'TYPE SETTINGS / GLOBAL';
       // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费

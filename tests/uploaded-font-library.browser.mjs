@@ -36,6 +36,7 @@ try{
  await p.evaluate(ids=>ids.forEach(id=>localStorage.removeItem('mao_font_list_label_v1_'+id)),[idA,idB]);await p.reload();await row(fontA.name).locator('[aria-pressed=true]').waitFor();await waitWidth(70);
  await panel.locator('#fontRestoreActive').tap();await p.waitForFunction(()=>!localStorage.getItem('active_font_preset_id')&&!document.documentElement.hasAttribute('data-mao-uploaded-font'));
  assert.equal(await panel.locator('[data-uploaded-font]').count(),2);
+ await panel.locator('#fontFileName').filter({hasText:'已存 2 个字体'}).waitFor();
  await choose(fontB,100);await row(fontA.name).locator('[data-font-delete]').tap();await row(fontA.name).waitFor({state:'detached'});assert.equal(await active(),idB);await waitWidth(100);
  await upload(fontA,70);
  await file.setInputFiles({name:'坏字体.ttf',mimeType:'font/ttf',buffer:Buffer.from('broken')});await p.getByText(/无法解析/).last().waitFor();
@@ -59,8 +60,73 @@ try{
  for(const key of Object.keys(small))assert.ok(large[key]/small[key]>1.85 && large[key]/small[key]<2.15,JSON.stringify({key,small,large}));
  await open();await row(fontB.name).waitFor();assert.equal(await active(),idB);
  for(const w of [360,390,411,600]){await p.setViewportSize({width:w,height:844});const bounds=await panel.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}));assert.ok(bounds.scroll<=bounds.client+1,JSON.stringify({w,bounds}));}
+ // Real narrow-mobile layout matrix: the selected long name must ellipsize
+ // independently of its state label; the X and SAVE stay fully reachable.
+ await open();
+ const longName='我喜欢的很长很长的中文测试字体名字用来验证名称不会把删除和使用状态挤走.ttf';
+ const veryLong={...fontA,name:longName};await upload(veryLong,70);
+ const layoutRows=[];
+ for(const n of [14,12,18,24]){
+  await saveSize(n);await open();await row(longName).locator('[aria-pressed=true]').waitFor();
+  for(const width of [360,390,430,600]){
+   await p.setViewportSize({width,height:width>=600?960:844});
+   await row(longName).scrollIntoViewIfNeeded();
+   const summary=await panel.evaluate((el,longName)=>{
+    const rect=e=>{let r=e.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height};};
+    const selected=el.querySelector('[data-font-select][aria-pressed=true]'),mark=selected.querySelector('small'),name=selected.firstElementChild,x=selected.parentNode.querySelector('[data-font-delete]'),sd=el.querySelector('[data-save-close]');
+    const b=rect(selected),mr=rect(mark),nr=rect(name),xr=rect(x),ad=rect(el.querySelector('#fontUploadButton')),sv=rect(sd),hr=rect(el.querySelector('[data-close]'));
+    const within=r=>r.left>=-1&&r.right<=innerWidth+1&&r.width>0;
+    return {width:innerWidth,overflow:Math.max(document.documentElement.scrollWidth-innerWidth,el.scrollWidth-el.clientWidth),
+        current:!!mark&&selected.title===longName,selectedWithin:within(b)&&within(mr)&&within(nr)&&within(xr),separate:nr.right<=mr.left+1&&mr.right<=xr.left+1,xSize:xr.width>=43&&xr.height>=43,actions:within(ad)&&within(sv)&&within(hr),longEllipsis:getComputedStyle(name).textOverflow==='ellipsis'&&name.scrollWidth>=name.clientWidth};
+   },longName);
+   for(const key of ['current','selectedWithin','separate','xSize','actions','longEllipsis'])assert.ok(summary[key],JSON.stringify({n,width,key,summary}));
+   assert.ok(summary.overflow<=1,JSON.stringify({n,width,summary}));
+   if(process.env.FONT_PROOF_DIR && (n===14||n===24)&&width===390){
+     await p.locator('[data-v9-page="05"] #toast.show').waitFor({state:'hidden'});
+     await p.screenshot({path:join(process.env.FONT_PROOF_DIR,engine+'-library-'+n+'.png')});
+   }
+   layoutRows.push([n,width,summary.overflow]);
+  }
+  await go('/settings/settings.html');await p.locator('.lp-hero').waitFor();
+  for(const width of [360,390,430,600]){
+   await p.setViewportSize({width,height:width>=600?960:844});
+   const metrics=await p.evaluate(()=>{
+     const root=document.querySelector('#launchpad'),rr=e=>e.getBoundingClientRect(),items=[...root.querySelectorAll('.lp-item')];
+     return {count:items.length,overflow:Math.max(root.scrollWidth-root.clientWidth,document.documentElement.scrollWidth-innerWidth),
+       collision:items.filter(el=>{const l=rr(el.querySelector('.lp-name')),r=rr(el.querySelector('.lp-en')),num=rr(el.querySelector('.lp-num')),row=rr(el);return l.right>r.left+1||num.right>l.left+1||r.right>row.right+1||l.bottom>row.bottom+1;}).map(el=>el.dataset.idx)};
+   });
+   assert.ok(metrics.count>=12&&metrics.overflow<=1&&!metrics.collision.length,JSON.stringify({n,width,metrics}));
+   if(process.env.FONT_PROOF_DIR&&(n===14||n===24)&&width===390)await p.screenshot({path:join(process.env.FONT_PROOF_DIR,engine+'-settings-'+n+'.png')});
+  }
+ }
+ console.log('LAYOUT',JSON.stringify(layoutRows));
+ await open();await row(longName).locator('[data-font-delete]').tap();await row(longName).waitFor({state:'detached'});await choose(fontB,100);
  account='MAO-FONTLIBRARY02';await open();await panel.locator('#uploadedFontLibrary[data-state=ready]').waitFor({state:'attached'});assert.equal(await active(),null);assert.equal(await panel.locator('[data-uploaded-font]').count(),0);assert.equal(await p.evaluate(()=>localStorage.getItem('font_size_global')),null);
  account='MAO-FONTLIBRARY01';await open();await row(fontB.name).waitFor();assert.equal(await active(),idB);assert.deepEqual(errors,[]);
- console.log('PASS',engine,'two independent glyph widths, upload/reopen/switch/default/delete/reupload/corrupt file/account isolation; 12px to 24px actual sizes',JSON.stringify({small,large}));
+  // Forced localStorage refusal after IDB commit restores the complete file.
+ await p.evaluate(()=>{const old=Storage.prototype.removeItem;window.__refused=false;Storage.prototype.removeItem=function(key){if(String(key).endsWith('active_font_preset_id')){Storage.prototype.removeItem=old;window.__refused=true;throw new DOMException('fixture quota','QuotaExceededError');}return old.call(this,key);};});
+ await row(fontB.name).locator('[data-font-delete]').tap();
+ await p.waitForFunction(()=>window.__refused===true);await p.getByText('操作未完成，原字体设置已保留').last().waitFor();assert.equal(await active(),idB);await open();await row(fontB.name).waitFor();await waitWidth(100);
+ // Seed an independently selected face on B, then force the real per-document
+ // scope invalidation between an A delete request and its transaction receipt.
+ account='MAO-FONTLIBRARY02';await open();const otherId=await upload(fontA,70);
+ account='MAO-FONTLIBRARY01';await open();await row(fontB.name).waitFor();
+ async function lateDelete(abort){
+  await p.evaluate(abort=>{const old=IDBObjectStore.prototype.delete;window.__revokedAfterDelete='';IDBObjectStore.prototype.delete=function(id){const request=old.call(this,id);if(this.name==='presets'){
+    IDBObjectStore.prototype.delete=old;const tx=this.transaction;
+    request.addEventListener('success',()=>{window[Symbol.for('mao.account.scope.runtime.v1')].invalidate();if(abort)tx.abort();});
+    tx.addEventListener(abort?'abort':'complete',()=>{window.__revokedAfterDelete=abort?'aborted':'committed';});
+  }return request;};},abort);
+  await row(fontB.name).locator('[data-font-delete]').tap();await p.waitForFunction(status=>window.__revokedAfterDelete===status,abort?'aborted':'committed');
+  assert.equal(await p.evaluate(()=>window.__MAO_ACCOUNT_SCOPE__.ready),false);
+  account='MAO-FONTLIBRARY02';await open();await row(fontA.name).waitFor();assert.equal(await active(),otherId);await waitWidth(70);
+  account='MAO-FONTLIBRARY01';await open();
+  await p.waitForFunction(()=>localStorage.getItem('mao_font_remove_pending_v1')===null);
+  await panel.locator('#uploadedFontLibrary[data-state=ready]').waitFor({state:'attached'});
+ }
+ await lateDelete(true);assert.equal(await active(),idB);await row(fontB.name).waitFor();await waitWidth(100);
+ await lateDelete(false);assert.equal(await active(),null);assert.equal(await panel.locator('[data-uploaded-font]').count(),0);
+
+ assert.deepEqual(errors,[]);console.log('PASS',engine,'two independent glyph widths, upload/reopen/switch/default/delete/reupload/corrupt file/account isolation; 12px to 24px actual sizes',JSON.stringify({small,large}));
 }finally{await ctx.close();await server.close();await rm(profile,{recursive:true,force:true});}
 
