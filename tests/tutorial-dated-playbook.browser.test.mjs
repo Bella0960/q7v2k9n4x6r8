@@ -17,7 +17,8 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       const log=page.locator('#view-log');
       await page.locator('#menuList button[data-target="log"]').click();
       await log.waitFor({state:'visible'});
-      const [diary,font,newest,latest,previous,older,...allTitles]=await log.locator('.acc-title').allTextContents();
+      const [album,diary,font,newest,latest,previous,older,...allTitles]=await log.locator('.acc-title').allTextContents();
+      assert.equal(album,'2026-12-29 19:11 · 内测更新 · 群相册');
       assert.equal(diary,'2026-12-29 16:50 · 内测更新 · 日记与聊天封面');
       assert.equal(font,'2026-12-29 14:45 · 内测更新 · 字体管理');
       assert.equal(newest,'2026-12-29 12:37 · 内测更新 · 聊天与设置流畅度');
@@ -26,12 +27,13 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       assert.equal(older,'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
       const notices=await log.locator('.acc-item').evaluateAll(els=>els.map(e=>[e.querySelector('.acc-title').textContent,e.querySelector('.step-text').textContent]));
       for(const [title,body] of notices.filter(([title])=>/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(title))){assert.ok(!body.includes(title.slice(0,16)));assert.doesNotMatch(body,/更新时间：|北京时间/);}
-      assert.match(notices[0][1],/日记首页日期.*旧日记不受影响.*封面.*取消更换.*原图.*切换.*教程/s);
-      assert.match(notices[1][1],/多款字体.*恢复初始字体.*字体库.*删除.*全局生效.*阅读页/s);
-      assert.ok(notices[2][1].includes('优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。'));
-      assert.equal(notices.filter(([t])=>/^2026-12-29 /.test(t)).length,6);
-      assert.match(notices[3][1],/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
-      assert.match(notices[4][1],/记忆空间.*角色资料.*主动联系/);
+      assert.match(notices[0][1],/群相册.*当前群聊.*图片和文件.*发送到当前群聊.*教程/s);
+      assert.match(notices[1][1],/日记首页日期.*旧日记不受影响.*封面.*取消更换.*原图.*切换.*教程/s);
+      assert.match(notices[2][1],/多款字体.*恢复初始字体.*字体库.*删除.*全局生效.*阅读页/s);
+      assert.ok(notices[3][1].includes('优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。'));
+      assert.equal(notices.filter(([t])=>/^2026-12-29 /.test(t)).length,7);
+      assert.match(notices[4][1],/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
+      assert.match(notices[5][1],/记忆空间.*角色资料.*主动联系/);
       assert.ok(allTitles.slice(0,3).every(v=>v.startsWith('2026-12-26 20:05')));
       assert.deepEqual(allTitles.slice(0,3).map(v=>v.slice(19)).sort(),["聊天 · 角色独白、回复分段与拍一拍","气泡 · 全部恢复还是只还原一个角色","聊天与角色页面 · 输入、返回和档案"].sort());
       const titles=allTitles.slice(3);
