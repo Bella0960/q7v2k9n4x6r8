@@ -16,6 +16,7 @@
   //          status:'published', title:'...', highlights:['...']}.
   var OFFICIAL_RELEASE_NOTES = [];
   var PUBLISHED_BETA_NOTES = [
+    {date: '2026-12-29 16:50', title: '内测更新 · 日记与聊天封面', text: '日记首页日期跟随手机当天日期，旧日记不受影响。聊天首页封面可以直接选择相册图片，取消更换会保留原图。优化聊天与桌面切换及长列表加载，保留原界面设计。同步更新使用教程。'},
     {date: '2026-12-29 14:45', title: '内测更新 · 字体管理', text: '字体管理支持同时上传并保存多款字体，点击名称随时切换。恢复初始字体不会清空字体库，点击×可以单独删除不需要的字体。字号调整保存后全局生效，阅读页独立字号不受影响。同步补充了字体管理使用教程。'},
     {date: '2026-12-29 12:37', title: '内测更新 · 聊天与设置流畅度', text: '优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。'},
     {date: '2026-12-29 10:10', title: '内测更新 · 聊天与体验优化', text: '修复朋友圈和群聊资料更新不及时、字体大小被旧设置覆盖的问题。收藏和黑名单封面更换失败时保留原图。角色心声不再误当成普通聊天消息发出。更新公告日期只显示一次。移除梦旅页面的颗粒纹理，优化进入速度。'},
@@ -26,10 +27,11 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {date: '2026-12-29', pr: 681, taskId: 'GROUP-IMAGE-ARCHIVE-1229', guideIds: ['group-album-1229'], title: '群相册 · 查看群聊图片与文件', status: 'qa-pending', highlights: ['进入群聊，打开对话设置，在「归档」点「群相册」。这里只显示当前群聊中可以查看的图片和文件，点图片查看原图。点添加图片并确认后，会将图片发送到当前群聊。']},
     {
       date: '2026-12-29', pr: 680, taskId: 'DIARY-COVER-NAVIGATION-1229',
       guideIds: ['other-apps', 'chat-list-actions', 'desktop'],
-      title: '日记日期、聊天封面与桌面返回', status: 'qa-pending',
+      title: '日记日期、聊天封面与桌面返回', status: 'published',
       highlights: ['日记首页日期按设备当天更新，原日记按原日期保存。聊天首页默认浅灰封面，点封面直达本机选图，取消不改变原图。返回桌面和大型聊天列表减少重复渲染，实际真机速度仍需验证。']
     },
     {
@@ -406,6 +408,14 @@
       test: '用测试角色依次验证置顶、未读、免打扰和删除确认；删除后检查聊天历史仍存在。再上传一张测试背景，确认清晰显示且返回后仍可使用。',
       href: '../chat/chat/chat.html', action: '打开聊天', issue: true,
       defaultNote: '先用不重要的对话熟悉操作，不要用唯一保留的聊天尝试删除。'
+    },
+    {
+      id: 'group-album-1229', category: '聊天', title: '群相册 · 查看群聊图片与文件',
+      summary: '查找当前群聊中可见的图片和文件。',
+      location: '群聊 → 对话设置 → 归档 → 群相册。',
+      steps: ['进入群相册，点图片查看原图，点文件查看详情。','点添加图片并确认后，图片会发送到当前群聊。'],
+      test: '打开另一个群聊，确认只显示该群可以查看的图片和文件。',
+      href: '../chat/chat/chat.html', action: '打开聊天'
     },
     {
       id: 'chat-offline-scene', category: '聊天', title: '赴约和线下场景设置',
