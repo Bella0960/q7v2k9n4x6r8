@@ -28,8 +28,8 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
-    {date: '2026-12-29', pr: 690, taskId: 'ENVELOPE-FOOTPRINT-GAMES-1229', guideIds: ['app-envelope','app-footprint','app-games'], title: '信封阅读、足迹与游戏体验', status: 'qa-pending', highlights: ['信封支持展开和逐页阅读，角色足迹支持查看详情及保存头图。侦探社调查进度和未提交问题可在当前账号与角色下恢复；从游戏结束页点跟TA聊聊会把本局话题带入聊天输入框，不自动发送。']},
-    {date: '2026-12-29', pr: 689, taskId: 'ENVELOPE-FOOTPRINT-1229', guideIds: ['app-envelope','app-footprint'], title: '信封阅读与角色足迹', status: 'qa-pending', highlights: ['点信封打开信纸，长信轻触纸面两侧或左右滑动逐页阅读。角色足迹可点击记录查看详情，点顶部图片选择本机照片，保存失败时保留原图。']},
+    {date: '2026-12-29', pr: 690, taskId: 'ENVELOPE-FOOTPRINT-GAMES-1229', guideIds: ['other-apps'], title: '信封阅读、足迹与游戏体验', status: 'qa-pending', highlights: ['信封支持展开和逐页阅读，角色足迹支持查看详情及保存头图。侦探社调查进度和未提交问题可在当前账号与角色下恢复；从游戏结束页点跟TA聊聊会把本局话题带入聊天输入框，不自动发送。']},
+    {date: '2026-12-29', pr: 689, taskId: 'ENVELOPE-FOOTPRINT-1229', guideIds: ['other-apps'], title: '信封阅读与角色足迹', status: 'qa-pending', highlights: ['点信封打开信纸，长信轻触纸面两侧或左右滑动逐页阅读。角色足迹可点击记录查看详情，点顶部图片选择本机照片，保存失败时保留原图。']},
     {date: '2026-12-29', pr: 687, taskId: 'CANTONESE-TRANSLATION-1229', guideIds: ['cantonese-translation-1229'], title: '聊天 · 方言自动翻译', status: 'qa-pending', highlights: ['角色发外语或识别到明确方言口语（例如粤语、川渝话）时，聊天在原文下方自动显示普通话译文。原文始终保留，长按菜单与原来一样。原本的普通话和普通话混品牌词不会自动翻译；无法判断的方言保留原文。翻译使用你已配置的模型。']},
     {date: '2026-12-29', pr: 681, taskId: 'GROUP-IMAGE-ARCHIVE-1229', guideIds: ['group-album-1229'], title: '群相册 · 查看群聊图片与文件', status: 'published', highlights: ['进入群聊，打开对话设置，在「归档」点「群相册」。这里只显示当前群聊中可以查看的图片和文件，点图片查看原图。点添加图片并确认后，会将图片发送到当前群聊。']},
     {
@@ -634,6 +634,8 @@
         '正式通过邂逅加入角色库的角色，会在档案中显示「06 相遇经历」；点击进入独立详情查看该角色真实记录。',
         '如果桌面图标曾被手动移除，可进入桌面编辑模式检查应用仓库；不要为了找入口重置整个桌面布局。',
         '日记首页按设备当天日期显示；历史日记仍按原日期保存和查看。',
+        '信封：点信封展开信纸，长信轻触纸面两侧或左右滑动阅读。角色足迹：点时间线记录看详情，点顶部图片选择本机照片，保存失败保留原图。',
+        '游戏大厅：侦探社可恢复当前账号角色的案件调查文字；完成游戏后点「跟TA聊聊」，确认带入输入框的话题再发送。',
         '应用内如果有自己的返回按钮，优先用页面内返回，避免直接关闭整个小手机。'
       ],
       test: '打开「角色库」并进入一位角色档案；确认档案对应当前角色，其他两个桌面应用也能正常打开并返回桌面。',
