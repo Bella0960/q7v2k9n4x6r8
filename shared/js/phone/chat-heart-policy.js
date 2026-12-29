@@ -146,9 +146,9 @@
 
   // Explicit role-authored fiction and private avatar notes use different fields.
   // Provider analysis is never a source for either channel.
-  var heartLabels=['心','心声','心聲','内心','內心','inner_voice','heart'];
+  var heartLabels=['角色心声','角色心聲','心','心声','心聲','内心','內心','inner_voice','heart'];
   var asideLabels=['角色思考','角色想法','角色独白','角色獨白','角色内心独白','角色內心獨白','role_thought','character_thought','role_aside'];
-  var labels='心声|心聲|内心|內心|心|inner[_ -]?voice|heart|角色思考|角色想法|角色独白|角色獨白|角色内心独白|角色內心獨白|role[_ -]?thought|character[_ -]?thought|role[_ -]?aside';
+  var labels='角色心声|角色心聲|心声|心聲|内心|內心|心|inner[_ -]?voice|heart|角色思考|角色想法|角色独白|角色獨白|角色内心独白|角色內心獨白|role[_ -]?thought|character[_ -]?thought|role[_ -]?aside';
   var bracketStart=new RegExp('([\\[【［(（])\\s*('+labels+')\\s*[:：]\\s*','gi');
   var xmlField=new RegExp('<('+labels+')\\s*>([\\s\\S]*?)(<\\/\\1\\s*>|$)','gi');
   function isAside(k){return asideLabels.some(function(a){return normalizedHeartKey(a)===normalizedHeartKey(k);});}

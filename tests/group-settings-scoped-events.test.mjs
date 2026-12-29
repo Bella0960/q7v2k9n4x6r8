@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+const listener=read('shared/js/group-settings-home.js').match(/root\.addEventListener\('storage', function \(event\) \{[\s\S]*?\n    \}\);/)?.[0];
+assert.ok(listener);
+const page=read('chat/chat/group-play.html');
+assert.ok(page.indexOf('phone/chat-message-policy.js')>=0&&page.indexOf('phone/chat-message-policy.js')<page.indexOf('group-settings-home.js'));
+const A='MAO-AAAAAAAAAAAA',own='__mao_account_v1__'+A+'__',other='__mao_account_v1__MAO-BBBBBBBBBBBB__';
+for(const withPolicy of [false,true])test('group overview decoder safe account fallback (policy '+withPolicy+')',()=>{
+  let handle,renders=0;
+  const scope={ready:true,role:'user',accountId:A};
+  const root={__MAO_ACCOUNT_SCOPE__:scope,addEventListener:(type,cb)=>{assert.equal(type,'storage');handle=cb}};
+  if(withPolicy)runInNewContext(read('shared/js/phone/chat-message-policy.js'),{window:root});
+  runInNewContext(listener,{root,gid:'g',render:()=>renders++});
+  for(const key of [null,'phone_groups','chat_pin_g',other+'phone_groups',own+other+'phone_groups',other+own+'chat_pin_g',own+'chat_pin_other'])handle({key});
+  assert.equal(renders,0);
+  for(const k of ['phone_groups','chat_pin_g'])for(const p of [own,own+own])handle({key:p+k});
+  assert.equal(renders,withPolicy?4:0);
+  scope.ready=false;handle({key:own+'phone_groups'});handle({key:'phone_groups'});assert.equal(renders,withPolicy?4:0);
+  scope.ready=true;scope.role='super_admin';handle({key:'phone_groups'});handle({key:own+'phone_groups'});assert.equal(renders,withPolicy?5:1);
+  delete root.__MAO_ACCOUNT_SCOPE__;handle({key:'chat_pin_g'});handle({key:other+'chat_pin_g'});assert.equal(renders,withPolicy?6:2);
+});

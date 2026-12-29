@@ -316,7 +316,8 @@ test('active system log uses reader-facing update language, not internal release
   assert.doesNotMatch(visibleText, /\bQA\b|最终回执|门禁|正式核验|部署/);
   assert.match(visibleText, /更新内容：/);
   assert.match(visibleText, /功能开放情况尚未确认/);
-  assert.match(liveGuide, /更新日期以北京时间显示/);
+  assert.match(liveGuide, /较早的记录保留为历史记录/);
+  assert.doesNotMatch(visibleText, /更新时间：|北京时间/);
 });
 
 
@@ -331,7 +332,7 @@ test('reader copy keeps verified dates, every original topic, and no release jar
   for (const [title,body,id] of log[5]){
     assert.doesNotMatch(title+' '+body,bad,id);
     const time=times[id.replace(/^release-/,'')];
-    if(time){assert.ok(title.startsWith(time+' · '));assert.ok(body.includes(time+'（北京时间）'));assert.match(body,/更新内容：(功能更新|Bug 修复|体验优化)/);}
+    if(time){assert.ok(title.startsWith(time+' · '));assert.ok(!body.includes(time));assert.doesNotMatch(body,/更新时间：|北京时间/);assert.match(body,/更新内容：(功能更新|Bug 修复|体验优化)/);}
     else assert.doesNotMatch(title,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   }
   assert.match(log[5].find(x=>x[2].endsWith('beta-open-ios-motion-speed'))[1],/尚未确认/);

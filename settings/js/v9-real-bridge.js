@@ -4871,10 +4871,12 @@
       bindFontRestore(root);
       var sizeRange = root.getElementById('fontSize');
       var fontOwner = global.__MAO_ACCOUNT_SCOPE__?.accountId || '';
+      var openedSize = readBaseSize05();
       function resetSizeDraft() {
         fontOwner = global.__MAO_ACCOUNT_SCOPE__?.accountId || '';
         if (!sizeRange) return;
-        sizeRange.value = readBaseSize05();
+        openedSize = readBaseSize05();
+        sizeRange.value = openedSize;
         sizeRange.dispatchEvent(new Event('input', {bubbles:true}));
       }
       root.querySelector('[data-open="fontsPage"]')?.addEventListener('click', resetSizeDraft);
@@ -4918,6 +4920,12 @@
         if (!Number.isInteger(n) || n<12 || n>24 || (scope?.accountId||'')!==fontOwner ||
             (getItem('appearance_settings')!==null && (!mirror || typeof mirror!=='object' || Array.isArray(mirror)))) {
           event.preventDefault();event.stopImmediatePropagation();toast(root,'字号未保存，请重新打开字体管理');return;
+        }
+        if (openedSize !== readBaseSize05()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          toast(root,'字号已在其他页面更改，本次未保存。请返回并重新打开字体管理。');
+          return;
         }
         entries.push(['font_size_global',String(n)]);
         entries.push(['appearance_settings',JSON.stringify(Object.assign({},mirror||{},{fontSize:String(n)}))]);

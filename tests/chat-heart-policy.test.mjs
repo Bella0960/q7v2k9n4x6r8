@@ -191,3 +191,16 @@ test('independent fictional-aside channels never surface avatar notes or provide
   assert.equal(p.extractMarkers(quoted,true).text,quoted);assert.equal(p.extractMarkers('正文。\n'+quoted+'\n[角色思考:我想见她。]',true).text,'正文。\n'+quoted);
   assert.equal(p.privateEnvelope('{"reasoning_content":"模型字段"}'),true);assert.equal(p.privateEnvelope('ordinary text'),false);
 });
+
+test('role-prefixed fictional heart tags stay out of speech and role asides', () => {
+  const policy = createPolicy();
+  for (const tag of ['【角色心声：车票】','[角色心聲:车票]','<角色心声>车票</角色心声>']) {
+    const parsed = policy.extractMarkers('晚安\n'+tag+'\n[角色思考:明天再见]');
+    assert.equal(parsed.text,'晚安');
+    assert.deepEqual([...parsed.hearts],['车票']);
+    assert.deepEqual([...parsed.thoughts],['明天再见']);
+    for (let i=1;i<tag.length;i++) assert.ok(!policy.stripMarkers('晚安'+tag.slice(0,i)).includes('车票'));
+  }
+  assert.equal(policy.stripMarkers('聊聊角色心声。'),'聊聊角色心声。');
+  assert.equal(policy.stripMarkers('晚安【角色心声：车票'),'晚安');
+});

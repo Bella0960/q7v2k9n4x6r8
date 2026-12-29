@@ -16,12 +16,19 @@
   //          status:'published', title:'...', highlights:['...']}.
   var OFFICIAL_RELEASE_NOTES = [];
   var PUBLISHED_BETA_NOTES = [
+    {date: '2026-12-29 08:19', title: '内测更新 · 记忆空间与角色消息', text: '记忆空间的角色名字与索引拉开间距。修复同一账号在其他页面更新角色资料时预览没有及时刷新，以及修改主动联系或追问设置后当前页面没有及时检查的问题。静默时段和发送间隔保持有效。同步补充消息重试、翻译、记忆和手动回复的使用说明。'},
     {date: '2026-12-29 04:15', title: '内测更新 · 聊天回复与翻译', text: '回复失败时，可以点原消息旁的感叹号重试。停止生成后，不会再冒出迟到的回复。中文消息不会自动翻译，想看英文时可以手动翻译。'}
   ];
 
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {
+      date: '2026-12-29', pr: 675, taskId: 'MAO-CHAT-SETTINGS-1229',
+      guideIds: ['forum-moments', 'chat-list-actions', 'reply-bubbles', 'chat-style'],
+      title: '聊天与设置', status: 'qa-pending',
+      highlights: ['同一账号在另一个页面更新朋友圈、群资料或置顶状态，聊天侧栏或群资料页会跟着刷新。', '其他页面已改字号时，旧页面会提示重新打开字体管理，避免覆盖新字号。', '收藏和黑名单更换封面时，图片处理结果为空会保留原图。', '标为「角色心声」或「角色心聲」的独白不会多发成一条聊天消息。']
+    },
     {
       date: '2026-12-29', pr: 674, taskId: 'MAO-INDEX-CONTACT-1229',
       guideIds: ['memory', 'chat-settings'],
@@ -841,7 +848,7 @@
     });
     var beta = PUBLISHED_BETA_NOTES.map(function (item) {
       return '<article class="release-entry"><div class="release-status">' +
-        escapeHtml(item.date) + '（北京时间）</div><h3>' + escapeHtml(item.title) +
+        escapeHtml(item.date) + '</div><h3>' + escapeHtml(item.title) +
         '</h3><ul><li>' + escapeHtml(item.text) + '</li></ul></article>';
     }).join('');
     var newest = published[0];

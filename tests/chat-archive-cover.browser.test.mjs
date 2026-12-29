@@ -47,6 +47,28 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test('each 
   }
   await open();await route('favorites');const initFav=await bg('favorites');await route('blocked');const initBlocked=await bg('blocked');
   const fav=await choose('favorites','#d02030');assert.notEqual(fav,initFav);assert.equal(await bg('blocked'),initBlocked);
+  // A canvas export can return the empty data URL without throwing.
+  await p.evaluate(()=>{
+    const original=HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL=function(type,...args){
+      if(type!=='image/jpeg')return original.call(this,type,...args);
+      HTMLCanvasElement.prototype.toDataURL=original;
+      window.emptyExportSeen=true;
+      return 'data:,';
+    };
+  });
+  const picking=p.waitForEvent('filechooser');
+  await p.locator('#p-favorites .hero[role=button]').tap();
+  const png=await p.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]);
+  await (await picking).setFiles({name:'next.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await p.waitForFunction(()=>window.emptyExportSeen);
+  await p.getByText('封面处理失败，已保留原图',{exact:true}).first().waitFor({state:'visible',timeout:3000});
+  assert.equal(await p.evaluate(()=>localStorage.getItem("r4bg_chat_archive_cover_favorites_"+window.__MAO_ACCOUNT_SCOPE__.accountId)),null);
+  assert.equal(await bg("favorites"),fav);
+  await p.evaluate(()=>window.v21LoadArchiveCover('favorites'));
+  const retained=await p.evaluate(()=>window.v21R4LoadBgValue('chat_archive_cover_favorites_'+encodeURIComponent(window.__MAO_ACCOUNT_SCOPE__.accountId)));
+  assert.ok(retained.startsWith('data:image/')&&fav.includes(retained),'empty export must preserve the saved cover');
+  assert.equal(await bg('favorites'),fav);
   const blocked=await choose('blocked','#209040');assert.notEqual(blocked,fav);assert.equal(await bg('favorites'),fav);
   await open();await route('favorites');await p.waitForFunction(v=>document.querySelector('#p-favorites .hero>.photo').style.backgroundImage===v,fav);
   await route('blocked');await p.waitForFunction(v=>document.querySelector('#p-blocked .hero>.photo').style.backgroundImage===v,blocked);

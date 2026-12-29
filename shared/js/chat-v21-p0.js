@@ -4460,7 +4460,11 @@
               canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
               out = canvas.toDataURL('image/jpeg', 0.86);
             } catch (_) { out = String(reader.result || ''); }
-            if (onCover) { onCover(out); return; }
+            if (onCover) {
+              if (!/^data:image\//i.test(out)) { toast('封面处理失败，已保留原图'); return; }
+              onCover(out);
+              return;
+            }
             state4.draft = out;
             state4.selected = '';
             state4.touched = true;
