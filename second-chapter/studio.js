@@ -1,4 +1,5 @@
 import {createMAORoleAdapter} from './mao-role-adapter.js';
+import {createMAOApiAdapter} from './mao-api-adapter.js';
 import {IndexedCampaignStore} from './persistence.js';
 import {StudioController,draftWorld,castProposal} from './studio-controller.js';
 const $=id=>document.getElementById(id);
@@ -20,7 +21,7 @@ function errorText(error){
 }
 function lock(on){
   busy=on;
-  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer'])$(id).disabled=on;
+  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer','importBackup','refreshProfiles','connectSaved'])$(id).disabled=on;
   for(const n of all($('studio'),'nav button, #profileForm button, [data-action], input, select, textarea, #campaigns button, #missions button'))n.disabled=on;
   // Stop remains available while the paid request is pending.
   $('cancelReply').disabled=false;
@@ -51,7 +52,14 @@ async function listCampaigns(){
   if(!rows.length){box.append(e('p','还没有剧本。','meta'));return}
   for(const r of rows){
     const item=e('article',null,'story-row'),info=e('div');info.append(e('h3',r.title),e('p',r.pending?'有待确认的生成记录':'已保存'));
-    item.append(info,button('继续阅读',()=>run(async()=>{await controller.open(r.campaignId);visibleFrom=0;tab('play');renderPlay(true);message('')},'正在恢复存档…')));
+    const actions=e('div',null,'story-actions');
+    actions.append(button('备份',()=>run(async()=>{
+      const raw=await controller.exportBackup(r.campaignId);
+      const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download='第二序章-'+r.campaignId+'.json';document.body.append(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);message('已生成剧本备份文件，请确认下载完成。');
+    },'正在验证并生成备份…')),button('继续阅读',()=>run(async()=>{await controller.open(r.campaignId);visibleFrom=0;tab('play');renderPlay(true);message('')},'正在恢复存档…')));
+    item.append(info,actions);
     box.append(item);
   }
 }
@@ -136,12 +144,37 @@ $('activate').addEventListener('click',()=>run(async()=>{
   if(!candidate||globalThis.__MAO_ACCOUNT_SCOPE__?.ready!==true)throw Error('当前页面没有有效账号作用域');
   await loadPhoneStorage();const roles=createMAORoleAdapter();
   store=await IndexedCampaignStore.open({indexedDB,isCurrentAccount:roles.isCurrentAccount,accountId:roles.accountId});
-  controller=new StudioController({roles,store});await listCampaigns();
+  controller=new StudioController({roles,store,apiLibrary:createMAOApiAdapter()});await listCampaigns();populateProfiles();
   $('gate').hidden=true;$('studio').hidden=false;tab('library');message('');
 },'正在打开独立存档…'));
 for(const b of all($('navigation'),'[data-tab]'))b.addEventListener('click',()=>chooseTab(b.dataset.tab));
 $('newStory').addEventListener('click',()=>chooseTab('compose'));
 $('addWorld').addEventListener('click',()=>run(async()=>addWorld()));
+function populateProfiles(){
+  const sel=$('savedProfile'),previous=sel.value;sel.replaceChildren(new Option('不使用已有方案',''));
+  try{
+    const rows=controller.listSavedProfiles();
+    for(const row of rows)sel.append(new Option(row.name+(row.model?' · '+row.model:''),row.id));
+    if(rows.some(r=>r.id===previous))sel.value=previous;
+    $('savedProfilesState').textContent=rows.length?'明确选用后仅作用于第二序章。':'没有可选方案，可在下方手动填写。';
+  }catch{ $('savedProfilesState').textContent='无法读取已保存方案，可手动填写；未改动旧方案。'}
+}
+const limits=()=>({contextChars:$('context').value,maxOutputTokens:$('output').value,tokenLimit:$('budget').value});
+$('refreshProfiles').addEventListener('click',()=>run(async()=>populateProfiles()));
+$('connectSaved').addEventListener('click',()=>run(async()=>{
+  const id=$('savedProfile').value;if(!id)throw Error('请先选择已保存的 API 方案');
+  const c=await controller.connectSaved(id,limits());
+  $('key').value='';$('connectionState').textContent='第二序章当前模型：'+c.model+'。已明确选择保存方案，未发送请求。';message('独立配置已设置。');
+}));
+$('importBackup').addEventListener('click',()=>{if(!busy)$('backupFile').click()});
+$('backupFile').addEventListener('change',()=>run(async()=>{
+  const file=$('backupFile').files?.[0];if(!file)return;
+  try{
+    if(file.size>16*1024*1024)throw Error('剧本备份过大');
+    await controller.importBackup(await file.text(),'sc-'+crypto.randomUUID());
+    await listCampaigns();message('已恢复为新副本，原剧本未覆盖。');
+  }finally{$('backupFile').value=''}
+},'正在校验并恢复副本…'));
 $('profileForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
   const c=await controller.connect({endpoint:$('endpoint').value,model:$('model').value,key:$('key').value,
     contextChars:$('context').value,maxOutputTokens:$('output').value,tokenLimit:$('budget').value});
