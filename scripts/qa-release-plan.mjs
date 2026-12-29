@@ -144,6 +144,13 @@ export function getReleasePlan(base, head) {
     const before = git('show',base+':'+path), after = git('show',head+':'+path);
     return {status,path,before,after};
   });
+  if(process.env.QA_TRUSTED_SCOPE==='1') {
+    const plan=scopedEntries(changes);
+    if(plan.mode!=='standard') return plan;
+    // Preserve the original reviewed arithmetic exception only.
+    const old=classifyImpact(changes);
+    return old.mode==='module'?old:{mode:'standard',tests:[]};
+  }
   return classifyImpact(changes);
 }
 
@@ -162,4 +169,102 @@ export function classifyImpact(changes) {
     }
   }
   return classifyPresentationChanges(changes);
+}
+
+// Exact entry points, not directory ownership. Several nominal applications
+// live inside the same R21 document and share all its script globals.
+export const surfaceChecks = Object.freeze({
+  'chat/v21/r21.html': ['chat-composer-button-boundary','chat-r21-settings','group-image-archive','r6-contacts-pinyin.browser.test','qa-local-search'],
+  'chat/chat/chat-search.html':['qa-local-search','chat-composer-button-boundary'],
+  'chat/v21/home.html': ['chat-home-workbench-detail','r34-deferred-search','chat-composer-button-boundary'],
+  'chat/chat/chat-settings.html':['chat-r21-settings','group-settings-home.browser.test'],
+  'chat/chat/group-play.html':['group-settings-home.browser.test','group-file-archive'],
+  'chat/moments/moments.html':['moments-publication','moments-nine-grid'],
+  'chat/moments/my-moments.html':['moments-nine-grid','moments-publication'],
+  'desktop/css/styles.css':['desktop-personalization','desktop-app-navigation'],
+  'desktop/widgets.html':['desktop-personalization','desktop-app-navigation'],
+  'settings/settings.html':['settings-r3-entry-links','settings-inert-layout'],
+  'worldbook/worldbook/worldbook.html':['worldbook-import-encoding.browser.test','chat-worldbook-picker'],
+  'forum/forum.html':['forum-detail-viewport','forum-mobile-nav-viewport'],
+  'forum/forum-detail.html':['forum-detail-viewport'],
+  'wallet/takeout.html':['takeout-add-button','wallet-transaction','chat-reply-bubbles-browser.mjs'],
+  'couple/couple.html':['couple-mobile-fit-1227','couple-growth'],
+  'chat/footprint/footprint.html':['footprint-persona-mobile.browser.test','inspect-visible-viewport'],
+  'inspect-phone/phone.html':['inspect-visible-viewport','inspect-phone-gesture.test'],
+  'inspect-phone/select.html':['inspect-visible-viewport'],
+  'chat/date/date.html':['date-viewport-keyboard','chat-r21-detail'],
+  'chat/date/journey.html':['date-viewport-keyboard'],
+  'chat/call/voice-call.html':['r21-call-persona','chat-r21-detail'],
+  'chat/call/video-call.html':['r21-call-persona','chat-r21-detail'],
+  'beauty/beauty.html':['beauty-workbench-shell','settings-r3-entry-links'],
+  'theme-studio/workbench.html':['beauty-workbench-shell','theme-studio-browser.mjs'],
+  'theme-store/theme-store.html':['theme-store-bottom-clearance','settings-r3-entry-links'],
+  'games/games.html':['games-storage','games-remediation'],
+  'wallet/wallet.html':['wallet-transaction'],
+  'novel/workshop.html':['novel-workshop-core'],
+  'music/music.html':['music-mobile-browser.mjs','music-storage','music-collection-search'],
+  'library/library.html':['reading-coreading-mobile','library-storage'],
+  'diary/diary.html':['diary-storage'],
+  'games/cooking.html':['games-storage','cooking-interaction'],
+  'games/css/cooking.css':['games-storage','cooking-interaction']
+});
+
+const browserFile = name => name.endsWith('.mjs') ? name :
+  name.endsWith('.test') ? name+'.mjs' : name+'.browser.mjs';
+
+// Compare the whole document after masking only local presentation values.
+// Keep selectors, variables, URLs, imports, global objects, tags and every
+// script byte unchanged. Never mask text in scripts or template literals.
+function visualShape(source, cssOnly) {
+  const values = text => text.replace(/([;{]\s*(?:margin|padding|gap|font-size|letter-spacing|border-radius|line-height|row-gap|column-gap|color|background-color|(?:margin|padding)-(?:top|right|bottom|left))\s*:\s*)(?:#[\da-f]{3,8}|-?\d+(?:\.\d+)?(?:px|em|rem|%)?)(?=\s*[;}])/gi,'$1\0');
+  const css = text => text.replace(/([^{}]+)\{([^{}]*)\}/g,(rule,selector)=>
+    /:root|(?:^|[,\s>])(?:body|html|\*)(?:$|[,\s.#:])|@(?:font-face|import|property)/i.test(selector.trim()) ? rule : values(rule));
+  if (cssOnly) return css(source);
+  const raw=[];
+  const outer=source.replace(/<!--[\s\S]*?-->|<(script|style|textarea|title|pre|template|noscript|svg|xmp|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,(block,tag)=>{
+    raw.push(tag?.toLowerCase()==='style'?css(block):block);
+    return '\0'+raw.length+'\0';
+  });
+  if (/<(?:script|style|textarea|title|pre|template|noscript|svg|xmp|iframe|object)\b|<!--/i.test(outer)) return null;
+  return JSON.stringify([outer.replace(/(<(h[1-6]|p|span|small|label|button|div|strong|em)\b[^<>]*>)[^<>&\0`{}]+(<\/\2\s*>)/gi,'$1\0$3'),raw]);
+}
+
+// Narrow interaction and search rules: no arbitrary code, identifiers,
+// assignment targets, persistence, routing or network changes.
+function localEdit(path,before,after) {
+  const patterns = {
+    'chat/v21/home.html': [/\$\('#memoInput'\)\.focus\((?:\{preventScroll:(?:true|false)\})?\)/g],
+    'chat/chat/chat-search.html': [
+      /if \(input\) input\.focus\((?:\{preventScroll:(?:true|false)\})?\)/g,
+      /(?:var kwLower = kw|msgText\(mm\))\.to(?:Locale)?LowerCase\(\)/g
+    ],
+    'chat/v21/r21.html': [
+      /\$\('#recordMaskName'\)\.focus\((?:\{preventScroll:(?:true|false)\})?\)/g,
+    ],
+    'music/music.html': [/var q = \(input && input\.value \? input\.value : ''\)\.to(?:Locale)?LowerCase\(\)\.trim\(\);/g]
+  };
+  return (patterns[path]||[]).some(pattern=>{
+    const normalize=s=>s.replace(pattern,part=>part.replace(/\.focus\(.*\)$/,'.focus()')
+      .replace('.toLocaleLowerCase()', '.toLowerCase()'));
+    return normalize(before)===normalize(after);
+  });
+}
+
+export function scopedEntries(changes) {
+  const full={mode:'standard',tests:[]};
+  if(!Array.isArray(changes)||!changes.length||changes.length>3)return full;
+  let mode='presentation';
+  const tests=new Set();
+  for(const {path,status,before,after} of changes){
+    if(!Object.hasOwn(surfaceChecks,path)||status!=='M'||typeof before!=='string'||typeof after!=='string'||
+       before===after||before.includes('\0')||after.includes('\0'))return full;
+    const css=path.endsWith('.css');
+    const shape=visualShape(before,css);
+    if(!shape || shape!==visualShape(after,css)){
+      if(!localEdit(path,before,after))return full;
+      mode='module';
+    }
+    for(const test of surfaceChecks[path])tests.add(browserFile(test));
+  }
+  return tests.size>10?full:{mode,tests:[...tests]};
 }
