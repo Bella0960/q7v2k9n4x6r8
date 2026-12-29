@@ -210,3 +210,12 @@ test('票根图写入失败会提示，不再空 catch', () => {
   assert.equal(/catch\(e\)\{\s*\}/.test(line), false, 'ticket image failure must not be silent');
   assert.ok(line.includes('toast('), 'ticket image failure must tell the user');
 });
+
+
+test('dream travel has no runtime turbulence or grain overlay, while original art and navigation stay', () => {
+  assert.doesNotMatch(page, /art-grain|feTurbulence|dream-grain-ready/);
+  assert.match(page, /class="art-frame"/);
+  assert.match(page, /class="art-scene /);
+  assert.match(page, /function posterHTML\(/);
+  assert.match(page, /--dream-nav-blur/);
+});
