@@ -57,7 +57,7 @@ const initial = world => ({world:copy(world),tick:0,chapter:1,location:world.ent
   unresolved:[],events:[],recent:[],archive:[],fired:[],ending:null,mode:'participant'});
 
 function validateMemory(m,state,turnId) {
-  const audience=unique(list(m.audience??[],50).map(requireId));
+  const audience=unique(list(m.audience??[],51).map(requireId));
   for(const a of audience) if(a!=='player'&&!state.roles.some(r=>r.id===a)) fail('unknown audience');
   const kind=one(['fact','promise','relationship','clue','consequence'],m.kind);
   if(!integer(m.importance,1,5)) fail('invalid importance');
@@ -209,6 +209,17 @@ export class StoryEngine {
       if(d.timelines.some(x=>x.id===newId)) fail('duplicate timeline');
       const w=d.definitions.find(w=>w.id===worldId)??fail('unknown world');
       d.timelines.push({id:newId,parent:t.id,fromRevision:revision,worldId,state:initial(w),checkpoints:[]});d.active=newId;
+    });
+  }
+  timelineIndex(){
+    return this.#data.timelines.map(t=>({id:t.id,parent:t.parent,title:t.state.world.title,tick:t.state.tick,active:t.id===this.#data.active}));
+  }
+  branchHere(newId,revision){
+    requireId(newId);
+    return this.#change(revision,(d,t)=>{
+      if(d.timelines.some(x=>x.id===newId))fail('duplicate timeline');
+      d.timelines.push({id:newId,parent:t.id,fromRevision:revision,worldId:t.worldId,state:copy(t.state),checkpoints:[]});
+      d.active=newId;
     });
   }
   selectTimeline(timelineId,revision){
