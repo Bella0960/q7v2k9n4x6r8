@@ -2185,10 +2185,21 @@
     return stat.foreignLetters <= 6 && stat.foreignWords <= 1;
   };
 
+  // Written Cantonese uses Han characters too. Detect distinctive colloquial
+  // particles, not traditional script or a mere reference to Guangdong.
+  // Ambiguous dialect wording remains eligible for explicit manual translation.
+  NS.isCantoneseText = function (raw) {
+    var text = String(raw || '').replace(/https?:\/\/\S+|<[^>]*>|`[^`]*`/gi, ' ').trim();
+    if (!text || /^\[[^\]]+\]$/.test(text)) return false;
+    if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return false;
+    return /唔|冇|喺|嘅|咗|啲|佢|哋|嘢|嗰|啱|咁|嚟|攞|畀|乜嘢|幾時|有冇|唔該|多謝晒|(?:係咪|點解|點樣|我諗|你諗)/u.test(text);
+  };
+
   NS.needsChineseTranslation = function (raw, targetLanguage) {
     var stat = chineseTextStats(raw, targetLanguage);
     if (stat.empty) return false;
     if (stat.kanaHangul) return true;
+    if (String(targetLanguage || 'ZH').toUpperCase() === 'ZH' && NS.isCantoneseText(raw)) return true;
     if (!stat.han) return stat.foreignWords > 0;
     if (String(targetLanguage || 'ZH').toUpperCase() === 'ZH' && NS.isChineseText(raw)) return false;
     // Mixed script with a meaningful foreign portion is still a foreign message.
@@ -2204,6 +2215,20 @@
   NS.saveTranslation = function (mid, translation, language, expectedText, refreshOptions) {
     return commitMutation(mid, function (message) {
       if (expectedText !== undefined && (message.translation || messagePlainText(message) !== expectedText)) return false;
+      message.translation = String(translation || '');
+      message.translationLanguage = String(language || '');
+      message.translationAt = Date.now();
+      message.translationHidden = false;
+    }, refreshOptions);
+  };
+
+  // Manual target changes may replace a previous translation only when both
+  // the original message and its old translation still match the view snapshot.
+  NS.saveExplicitTranslation = function (mid, translation, language, expectedText, priorTranslation, priorLanguage, refreshOptions) {
+    return commitMutation(mid, function (message) {
+      if (messagePlainText(message) !== expectedText ||
+          String(message.translation || '') !== String(priorTranslation || '') ||
+          String(message.translationLanguage || '') !== String(priorLanguage || '')) return false;
       message.translation = String(translation || '');
       message.translationLanguage = String(language || '');
       message.translationAt = Date.now();
@@ -2935,7 +2960,8 @@
     text = String(text || '').trim();
     if (!text) return { ok: false, code: 'EMPTY_TEXT' };
     var target = String(targetLanguage || 'ZH').toUpperCase();
-    if (target === 'ZH' && NS.isChineseText(text)) {
+    var cantonese = NS.isCantoneseText(text);
+    if ((target === 'ZH' && NS.isChineseText(text) && !cantonese) || (target === 'YUE' && cantonese)) {
       translationDiagnostic({ requested: false, code: 'SAME_LANGUAGE', target: target, chars: text.length });
       return { ok: true, skipped: true, code: 'SAME_LANGUAGE', text: '' };
     }
@@ -2950,11 +2976,12 @@
 
     var names = {
       ZH: '简体中文', EN: 'English', JA: '日本語', KO: '한국어',
-      FR: 'français', ES: 'español', DE: 'Deutsch'
+      FR: 'français', ES: 'español', DE: 'Deutsch', YUE: '自然粤语口语（书面粤语）'
     };
-    var language = names[targetLanguage] || '简体中文';
+    var language = names[target] || '简体中文';
     var system = '[任务]\n你是翻译引擎，只做翻译，不解释、不回答原文。\n' +
       '目标语言：' + language + '。\n' +
+      (target === 'ZH' && cantonese ? '原文是粤语口语，请转换为自然简体普通话，不要解释方言。\n' : target === 'YUE' ? '用地道粤语表达，保留原文简繁体风格，不输出拼音或解释。\n' : '') +
       '保留人名、地名、数字、URL、消息标记和换行；只输出译文。';
     translationDiagnostic({ requested: true, target: target, chars: text.length });
     var result = await global.MAOMAOChatService.sendTurnStream({
