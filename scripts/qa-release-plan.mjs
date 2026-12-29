@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
 // Start with modules that already have dedicated browser coverage. All other
@@ -311,6 +312,17 @@ function literalSwitchCopy(path,before,after) {
   return translated===after;
 }
 
+// R21 is a shared document. A file ticket does not make arbitrary code in
+// that document safe. Pin the full reviewed pair, not a formatter regex.
+// These are SHA-256 over the complete UTF-8 sources, independent of Git IDs.
+function fileTicketEdit(change) {
+  const digest = s => createHash('sha256').update(s).digest('hex');
+  return change.path==='chat/v21/r21.html' && change.status==='M' &&
+    typeof change.before==='string' && typeof change.after==='string' &&
+    digest(change.before)==='ad8f89d7ebd9faf554501cbf66da8492bf42901f0edf479cbcf115b6bbfa2b75' &&
+    digest(change.after)==='13963d638c8517d1d0e9c66dd45534d88cbca119ace18a40bd03437624bb43fd';
+}
+
 export function scopedEntries(changes) {
   const full={mode:'standard',tests:[]};
   if(!Array.isArray(changes)||!changes.length||changes.length>4)return full;
@@ -318,6 +330,15 @@ export function scopedEntries(changes) {
   if(guides.length>1||guides.some(c=>c.status!=='M'||!companionGuideChange(c.before,c.after)))return full;
   const business=changes.filter(c=>c.path!=='tutorial/tutorial.js');
   if(!business.length||business.length>3||new Set(business.map(c=>c.path)).size!==business.length)return full;
+  if(business.some(fileTicketEdit)){
+    if(business.length!==1 || guides.length!==1)return full;
+    const guide=companionGuideChange(guides[0].before,guides[0].after);
+    if(guide.taskId!=='CHAT-FILE-BYTES-1230'||!guide.ids.includes('group-album-1229'))return full;
+    return {mode:'module',tests:[
+      'chat-file-label.browser.mjs', 'chat-image-reload.browser.test.mjs', 'group-file-archive.browser.mjs',
+      ...surfaceChecks['chat/v21/r21.html'].map(browserFile), 'tutorial-page-contract.test.mjs'
+    ]};
+  }
   let mode='presentation';
   const tests=new Set();
   for(const {path,status,before,after} of business){
