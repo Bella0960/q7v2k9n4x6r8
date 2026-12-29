@@ -64,6 +64,24 @@ function validateMemory(m,state,turnId) {
   return {id:requireId(m.id),kind,text:str(m.text,1000),tags:textList(m.tags??[],20),
     audience,importance:m.importance,turnId,at:state.tick};
 }
+// Match ordinary Chinese sentences without spaces as well as Latin words. Bigrams avoid
+// single-character overlap; punctuation breaks spans. Normalize only for retrieval, not display.
+function memoryTerms(value){
+  const normalized=String(value).normalize('NFKC').toLowerCase();
+  const words=normalized.match(/[\p{L}\p{N}]+/gu)??[];
+  const terms=new Set();
+  for(const word of words){
+    const chunks=word.match(/\p{Script=Han}+|[^\p{Script=Han}]+/gu)??[];
+    for(const chunk of chunks){
+      if(/\p{Script=Han}/u.test(chunk)){
+        const chars=[...chunk];
+        for(let i=0;i+1<chars.length;i++)terms.add(chars[i]+chars[i+1]);
+      }else if(chunk.length>1)terms.add(chunk);
+    }
+  }
+  return terms;
+}
+const memoryKey=m=>m.kind+'|'+m.text.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 function actor(state,actorId) {
   return state.roles.find(r=>r.id===actorId)??fail('unknown actor');
 }
@@ -78,6 +96,9 @@ export class StoryEngine {
       timelines:[{id:'root',parent:null,fromRevision:null,worldId:definitions[0].id,state:initial(definitions[0]),checkpoints:[]}]};
   }
   snapshot(){return copy(this.#data)}
+  get revision(){return this.#data.revision}
+  get activeTimeline(){return this.#data.active}
+  get worldId(){return this.#active().worldId}
   #active(data=this.#data){return data.timelines.find(t=>t.id===data.active)??fail('invalid timeline')}
   state(){return copy(this.#active().state)}
   #change(revision, fn){
@@ -141,6 +162,14 @@ export class StoryEngine {
       s.recent.push({id:turn.id,input,narrative}); s.recent=s.recent.slice(-8);
     });
   }
+  // Explicitly recorded player-approved knowledge; does not advance story time.
+  pinMemory(memory,revision){
+    return this.#change(revision,(_,t)=>{
+      const s=t.state,m=validateMemory(memory,s,memory.id);
+      if(s.events.some(x=>x.id===m.id))fail('duplicate memory');
+      s.events.push(m);if(m.kind==='clue')s.unresolved.push(m.id);
+    });
+  }
   unseal(actorId,revision){
     return this.#change(revision,(_,t)=>{
       if(t.state.mode!=='director') fail('director permission required');
@@ -193,16 +222,18 @@ export class StoryEngine {
     const role=actorId?actor(s,actorId):null;
     const audience=role?.id??'player';
     const visible=m=>m.audience.length===0||m.audience.includes(audience);
-    const tokens=String(query).toLowerCase().split(/\s+/).filter(Boolean);
-    const match=m=>tokens.filter(x=>(m.text+' '+m.tags.join(' ')).toLowerCase().includes(x)).length;
-    const events=s.events.filter(visible).sort((a,b)=>
-      Number(s.unresolved.includes(b.id))-Number(s.unresolved.includes(a.id)) ||
-      match(b)-match(a)||b.importance-a.importance||b.at-a.at);
+    const tokens=memoryTerms(query),unresolved=new Set(s.unresolved);
+    const score=m=>{const terms=memoryTerms(m.text+' '+m.tags.join(' '));let count=0;for(const term of tokens)if(terms.has(term))count++;return count};
+    const ranked=s.events.filter(visible).map(event=>({event,score:score(event),clue:unresolved.has(event.id)}))
+      .sort((a,b)=>Number(b.score>0)-Number(a.score>0)||Number(b.clue)-Number(a.clue)||b.score-a.score||b.event.importance-a.event.importance||b.event.at-a.event.at);
+    // Keep one identical memory in context; the complete underlying ledger remains intact.
+    const seen=new Set(),events=[];
+    for(const {event} of ranked){const key=memoryKey(event);if(!seen.has(key)){seen.add(key);events.push(event)}}
     const core={worldId:s.world.id,title:s.world.title,genre:s.world.genre,rules:s.world.rules,
       tick:s.tick,chapter:s.chapter,location:role?.location??s.location,
       role:role?{id:role.id,name:role.name,identity:role.identity,personality:role.personality,values:role.values,
         goals:role.goals,nativeHistory:role.nativeHistory,inherited:role.inherited}:null};
-    const result={core,events:[],recent:[],omitted:0};
+    const result={core,events:[],recent:[],omitted:ranked.length-events.length};
     if(cost(result)>maxChars) fail('core exceeds budget');
     for(const event of events){
       result.events.push(event);if(cost(result)>maxChars-20){result.events.pop();result.omitted++}
