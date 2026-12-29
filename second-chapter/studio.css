@@ -84,3 +84,4 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 
 .memory-panel{margin:0 24px;padding:8px 0;border-bottom:1px solid var(--line)}.memory-panel .actions{margin:0}.memory-panel button,#autonomous{font-size:12px;color:var(--body)}.turn>.meta{margin-bottom:10px}#autonomous{min-height:32px;padding:4px 0}
 .casting+.casting{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}#partners label{margin:0;font-size:12px}#partners select{font-size:14px;padding:4px 0}#autonomous{white-space:normal;overflow-wrap:anywhere;max-width:100%}#sceneActor,#unsealList button{overflow-wrap:anywhere;max-width:100%}
+.player-sheet{padding:14px 0;border-block:1px solid var(--line);margin:16px 0}.identity-options{display:flex;flex-wrap:wrap;column-gap:16px}.identity-options button{font:13px var(--serif);color:var(--muted);min-height:38px;padding:6px 0}.player-sheet details{padding:6px 0}.player-sheet summary{padding:4px 0}
