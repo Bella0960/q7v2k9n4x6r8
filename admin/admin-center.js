@@ -356,9 +356,9 @@
   // triggers an automatic restriction or exposes account-level detail.
   function renderRiskOverview() {
     const accountsVerified = !accountPageError &&
-      validOverviewSummary(accountSummary, ['pending', 'restricted']);
+      validOverviewSummary(accountSummary, ['total', 'pending', 'active', 'restricted']);
     const invitesVerified = !invitePageError &&
-      validOverviewSummary(inviteSummary, ['pending']);
+      validOverviewSummary(inviteSummary, ['total', 'pending', 'used', 'expired', 'revoked']);
     $('riskPendingCount').textContent = accountsVerified ? String(accountSummary.pending) : '—';
     $('riskRestrictedCount').textContent = accountsVerified ? String(accountSummary.restricted) : '—';
     $('riskInvitePendingCount').textContent = invitesVerified ? String(inviteSummary.pending) : '—';
@@ -370,6 +370,16 @@
       : reviewCount > 0
         ? '当前有 ' + reviewCount + ' 个账号处于待授权或受限状态，等待人工复核。异常不等于违规，不会自动封号；处置前请先核对账号详情与审计记录，再人工确认并填写备注。'
         : '当前没有待授权或受限账号。异常不等于违规，不会自动封号；处置前请先核对账号详情与审计记录，再人工确认并填写备注。';
+  }
+
+
+  function clearRiskOverview() {
+    // Identity or authorization failure must not leave stale counts visible.
+    $('riskPendingCount').textContent = '—';
+    $('riskRestrictedCount').textContent = '—';
+    $('riskInvitePendingCount').textContent = '—';
+    $('riskAuditState').textContent = '暂不可读';
+    $('riskSummaryText').textContent = '账号授权校验未完成，风险计数不再显示。异常不等于违规，不会自动封号。';
   }
 
   function overviewEmpty(text) {
@@ -459,6 +469,7 @@
       error.code = 'ACCOUNT_CONTEXT_CHANGED';
       $('overviewPendingList').replaceChildren(overviewEmpty('身份已变化，管理数据不再显示。'));
       $('overviewActivityList').replaceChildren(overviewEmpty('身份已变化，管理数据不再显示。'));
+      clearRiskOverview();
       setOverviewConnection('overviewAuditStatus', 'error');
       throw error;
     }
@@ -472,6 +483,7 @@
     if (denied) {
       $('overviewPendingList').replaceChildren(overviewEmpty('账号授权校验未完成。'));
       $('overviewActivityList').replaceChildren(overviewEmpty('账号授权校验未完成。'));
+      clearRiskOverview();
       setOverviewConnection('overviewAuditStatus', 'error');
       throw denied.reason;
     }

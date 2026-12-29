@@ -110,8 +110,8 @@ test('read-only risk overview reuses verified counts and never auto-restricts', 
   const end = js.indexOf('  function overviewEmpty(text) {', start);
   assert.ok(start > 0 && end > start, 'risk overview implementation');
   const risk = js.slice(start, end);
-  assert.match(risk, /validOverviewSummary\(accountSummary, \['pending', 'restricted'\]\)/);
-  assert.match(risk, /validOverviewSummary\(inviteSummary, \['pending'\]\)/);
+  assert.match(risk, /validOverviewSummary\(accountSummary, \['total', 'pending', 'active', 'restricted'\]\)/);
+  assert.match(risk, /validOverviewSummary\(inviteSummary, \['total', 'pending', 'used', 'expired', 'revoked'\]\)/);
   assert.match(risk, /账号目录尚未完成核验，风险计数暂不显示/);
   assert.doesNotMatch(risk, /api\(|fetch\(|localStorage|innerHTML|\bPOST\b/);
   assert.match(js, /renderRiskOverview\(\);\n  \}/);
@@ -139,4 +139,10 @@ test('server rejects manual disposition without an auditable reason', () => {
   assert.match(fn, /DISPOSITION_REASON_REQUIRED/);
   assert.ok(fn.indexOf('DISPOSITION_REASON_REQUIRED') < fn.indexOf('store.setMaoAccountState'),
     'reason check must run before any state change');
+});
+
+test('risk overview clears stale counts when identity or authorization fails', () => {
+  assert.match(js, /function clearRiskOverview\(\) \{/);
+  assert.match(js, /风险计数不再显示/);
+  assert.equal((js.match(/clearRiskOverview\(\);/g) || []).length, 2);
 });
