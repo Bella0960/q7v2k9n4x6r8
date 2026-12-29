@@ -798,6 +798,9 @@
     function register() {
       if (registered) return;
       registered = true;
+      // Drop any stale launch mark (e.g. an app that returned via a plain
+      // link, like settings, never consumed it) before the next launch.
+      try { sessionStorage.removeItem('mao:from-desktop'); } catch (error) {}
       document.addEventListener('click', function (event) {
         var target = event.target;
         if (!target || !target.closest) return;
@@ -812,6 +815,7 @@
         if (destination.origin !== window.location.origin) return;
         event.preventDefault();
         maoDesktopPageMemory.launching(tile);
+        try { sessionStorage.setItem('mao:from-desktop', destination.pathname); } catch (error) {}
         window.location.assign(destination.href);
       }, true);
     }

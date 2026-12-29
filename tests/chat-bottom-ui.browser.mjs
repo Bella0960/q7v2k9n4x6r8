@@ -109,8 +109,21 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
           return canvas.toDataURL('image/png').split(',')[1];
         });
         const beforeProfile = await page.evaluate(()=>localStorage.getItem('myProfile'));
+        const beforeCover = await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1'));
+        // Cover click goes straight to the system file chooser (no preset
+        // grid / #coverFile overlay). Cancelling must keep the prior cover,
+        // then a real pick through the chooser must persist below.
+        let chooserPromise = page.waitForEvent('filechooser');
         await page.locator('button.homebanner').click();
-        await page.locator('#coverFile').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+        await chooserPromise;
+        assert.equal(await page.locator('#coverFile, .cover-grid').count(),0,'cover click opens the system picker directly, no preset overlay');
+        await page.evaluate(()=>document.getElementById('v21HomeCoverInput')?.dispatchEvent(new Event('cancel')));
+        await page.waitForTimeout(150);
+        assert.equal(await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1')),beforeCover,'cancelling the cover picker keeps the prior cover');
+        chooserPromise = page.waitForEvent('filechooser');
+        await page.locator('button.homebanner').click();
+        const chooser = await chooserPromise;
+        await chooser.setFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
         await page.waitForFunction(()=>/^data:image\//.test(localStorage.getItem('chat_list_cover_v1')||''));
         const savedCover=await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1'));
         assert.equal(await page.evaluate(()=>localStorage.getItem('myProfile')),beforeProfile,'chat cover does not overwrite profile');
