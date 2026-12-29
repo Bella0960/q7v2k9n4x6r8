@@ -113,7 +113,7 @@ function parseReply(raw,requestId,actorId,objectives){
 }
 
 export class QuickTravel {
-  #engine; #spec; #account; #campaign; #api; #budget; #transport; #scope; #journal=[]; #busy=false; #next=1;
+  #engine; #spec; #account; #campaign; #api; #budget; #transport; #scope; #journal=[]; #commands=[]; #busy=false; #next=1;
   constructor({accountId,campaignId,spec,profile,transport,isCurrentAccount}){
     this.#account=id(accountId);this.#campaign=id(campaignId);this.#spec=validateSpec(spec);
     this.#engine=new StoryEngine(accountId,campaignId,this.#spec.worlds);
@@ -126,7 +126,7 @@ export class QuickTravel {
   #rev(){return this.#snapshot().revision}
   #world(){return this.#spec.worlds.find(w=>w.id===this.#engine.state().world.id)}
   #active(){return this.#snapshot().active}
-  #idle(){this.#check();if(this.#busy)fail('request in progress')}
+  #idle(){this.#check();if(this.#busy)fail('request in progress');if(this.#commands.length>=10000||this.#next>20000)fail('save capacity reached')}
   view(){
     this.#check();
     const s=this.#engine.state(),w=this.#world(),next=this.#spec.worlds.indexOf(w)+1;
@@ -174,30 +174,74 @@ export class QuickTravel {
       this.#check();if(signal?.aborted)fail('cancelled');
       if(this.#rev()!==revision||this.#active()!==timeline)fail('stale response');
       const result=parseReply(reply?.text,requestId,actorId,s.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)})).filter(o=>this.#world().objectives.find(x=>x.id===o.id)?.publicHint));
-      const turn={id:requestId,input,narrative:[result.narration,result.dialogue].filter(Boolean).join('\n'),
-        effects:result.delta?[{type:'relationship',actor:actorId,delta:result.delta}]:[],memories:result.memories};
-      this.#engine.advance(turn,revision);
-      const entry={type:'chat',timeline,actorId,input,dialogue:result.dialogue,narration:result.narration,
-        suggestions:result.suggestions,turnId:requestId};
-      this.#journal.push(entry);return copy(entry);
+      return this.#applyChat({actorId,input,seq:Number(requestId.slice(1)),result},timeline,revision);
     }finally{this.#budget.settle(requestId,actual);this.#busy=false}
+  }
+  #applyChat({actorId,input,seq,result},timeline,revision){
+    const requestId='q'+seq;
+    const turn={id:requestId,input,narrative:[result.narration,result.dialogue].filter(Boolean).join('\n'),
+      effects:result.delta?[{type:'relationship',actor:actorId,delta:result.delta}]:[],memories:result.memories};
+    this.#engine.advance(turn,revision);
+    const entry={type:'chat',timeline,actorId,input,dialogue:result.dialogue,narration:result.narration,
+      suggestions:result.suggestions,turnId:requestId};
+    this.#journal.push(entry);
+    this.#commands.push({type:'chat',seq,actorId,input,result:copy(result)});
+    return copy(entry);
   }
   // Player actions are explicit and validated. Model proposals are not automatic quest completion.
   move(location){
     this.#idle();const s=this.#engine.state();allowed(location,s.world.locations);
-    this.#engine.advance({id:'a'+this.#next++,input:'移动',narrative:'到达 '+location,effects:[{type:'player-move',location}]},this.#rev());
+    const seq=this.#next++;this.#engine.advance({id:'a'+seq,input:'移动',narrative:'到达 '+location,effects:[{type:'player-move',location}]},this.#rev());
+    this.#commands.push({type:'move',seq,location});
   }
   confirmObjective(objectiveId,{evidence}={}){
     this.#idle();id(objectiveId);
     const s=this.#engine.state(),o=s.objectives.find(x=>x.id===objectiveId&&!x.done);
     if(!o)fail('unknown or completed objective');
     if(!this.#journal.some(x=>x.type==='chat'&&x.timeline===this.#active()&&x.suggestions.includes(objectiveId))){txt(evidence,1000)}
-    this.#engine.advance({id:'a'+this.#next++,input:'确认任务完成',narrative:evidence?txt(evidence,1000):o.text,effects:[{type:'objective',id:objectiveId}]},this.#rev());
+    const seq=this.#next++;this.#engine.advance({id:'a'+seq,input:'确认任务完成',narrative:evidence?txt(evidence,1000):o.text,effects:[{type:'objective',id:objectiveId}]},this.#rev());
+    this.#commands.push({type:'objective',seq,objectiveId,evidence:evidence??null});
   }
   travel(){
     this.#idle();const v=this.view();if(!v.canTravel)fail('next world unavailable');
     const current=this.#world(),next=this.#spec.worlds[this.#spec.worlds.indexOf(current)+1];
-    this.#engine.enterWorld(next.id,'world-'+this.#next++,this.#rev());return this.view();
+    const seq=this.#next++;this.#engine.enterWorld(next.id,'world-'+seq,this.#rev());this.#commands.push({type:'travel',seq});return this.view();
+  }
+  // The save contains sanitized initial world definitions and accepted commands, not raw
+  // source cards or the untrusted model response. No derived engine state is accepted on restore.
+  checkpoint(){
+    this.#check();return copy({version:1,accountId:this.#account,campaignId:this.#campaign,
+      spec:this.#spec,profile:this.#api,next:this.#next,commands:this.#commands,budget:this.#budget.checkpoint()});
+  }
+  static restore({checkpoint,accountId,campaignId,transport,isCurrentAccount,recoverPending=false}){
+    obj(checkpoint);
+    if(checkpoint.version!==1||checkpoint.accountId!==accountId||checkpoint.campaignId!==campaignId)fail('save scope/version mismatch');
+    if(!int(checkpoint.next,1,20001))fail('invalid save sequence');
+    const q=new QuickTravel({accountId,campaignId,spec:checkpoint.spec,profile:checkpoint.profile,transport,isCurrentAccount});
+    q.#budget=Budget.restore(checkpoint.budget,q.#api.tokenLimit,{recoverPending});
+    const charged=new Set(q.#budget.checkpoint().closed);let previous=0;
+    for(const c of arr(checkpoint.commands,10000)){
+      obj(c);if(!int(c.seq,previous+1,checkpoint.next-1))fail('invalid command sequence');
+      previous=c.seq;q.#next=c.seq;
+      if(c.type==='move')q.move(c.location);
+      else if(c.type==='objective')q.confirmObjective(c.objectiveId,{evidence:c.evidence??undefined});
+      else if(c.type==='travel')q.travel();
+      else if(c.type==='chat'){
+        id(c.actorId);txt(c.input,6000);
+        if(!charged.has('q'+c.seq))fail('unbilled committed turn');
+        // Replay only locally authorized cast, same scene, and public objective proposals.
+        const state=q.#engine.state();
+        if(state.ending!==null||!state.roles.some(r=>r.id===c.actorId&&r.location===state.location))fail('invalid saved actor');
+        const saved=obj(c.result);
+        const objectives=state.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)}))
+          .filter(o=>q.#world().objectives.find(x=>x.id===o.id)?.publicHint);
+        const aliases=arr(saved.suggestions,20).map(v=>objectives.find(o=>o.id===v)?.alias??fail('invalid saved objective'));
+        const result=parseReply(JSON.stringify({dialogue:saved.dialogue,narration:saved.narration,
+          relationshipDelta:saved.delta,memories:saved.memories,suggestedObjectiveIds:aliases}),'q'+c.seq,c.actorId,objectives);
+        q.#next++;q.#applyChat({actorId:c.actorId,input:c.input,seq:c.seq,result},q.#active(),q.#rev());
+      }else fail('unknown saved command');
+    }
+    q.#next=checkpoint.next;q.#check();return q;
   }
   // Local trusted inspector only, never pass to a model. Not an authenticated durable save.
   inspect(){this.#check();return {engine:this.#snapshot(),journal:copy(this.#journal),next:this.#next,budget:{used:this.#budget.used,remaining:this.#budget.remaining}}}
