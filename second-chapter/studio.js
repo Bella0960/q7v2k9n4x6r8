@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const all=(el,selector)=>[...el.querySelectorAll(selector)];
 const e=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el};
 const button=(label,fn)=>{const x=e('button',label);x.type='button';x.addEventListener('click',fn);return x};
-let controller,store,activeTab='library',busy=false,requestController,visibleFrom=0;
+let controller,store,activeTab='library',busy=false,requestController,visibleFrom=0,memoryOffset=0;
 const approvals=new WeakMap();
 const message=(text='')=>{$('status').textContent=activeTab==='play'?'':text;$('chatStatus').textContent=activeTab==='play'?text:''};
 const readFields=el=>Object.fromEntries(all(el,'[data-field]').map(x=>[x.dataset.field,x.value]));
@@ -21,8 +21,8 @@ function errorText(error){
 }
 function lock(on){
   busy=on;
-  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer','importBackup','refreshProfiles','connectSaved'])$(id).disabled=on;
-  for(const n of all($('studio'),'nav button, #profileForm button, [data-action], input, select, textarea, #campaigns button, #missions button'))n.disabled=on;
+  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer','importBackup','refreshProfiles','connectSaved','pinMemory','memoryNewer','memoryOlder','autonomous'])$(id).disabled=on;
+  for(const n of all($('studio'),'nav button, #profileForm button, [data-action], input, select, textarea, #campaigns button, #missions button, #causalEvents button'))n.disabled=on;
   // Stop remains available while the paid request is pending.
   $('cancelReply').disabled=false;
 }
@@ -103,6 +103,21 @@ function addWorld(){
   });
   $('worlds').append(w);renumber();
 }
+function renderMemories(reset=false){
+  if(reset)memoryOffset=0;
+  const v=controller.view(),sel=$('memoryAudience'),previous=sel.value;
+  sel.replaceChildren(new Option('仅我知道','player'));
+  for(const r of v.roles.filter(r=>r.location===v.location))sel.append(new Option(r.name+' 与我共同记得',r.id));
+  if([...sel.options].some(o=>o.value===previous))sel.value=previous;
+  const rows=controller.memories({offset:memoryOffset,limit:11}),list=$('memoryList');list.replaceChildren();
+  for(const m of rows.slice(0,10)){
+    const line=e('div',null,'mission'),names=m.audience.map(id=>id==='player'?'我':v.roles.find(r=>r.id===id)?.name??'角色');
+    const type={fact:'事实',promise:'承诺',clue:'伏笔',relationship:'关系',consequence:'后果'}[m.kind];
+    line.append(e('p',m.text),e('p',[m.pinned?'已固定':type,m.unresolved?'未解伏笔':'',names.join(' / ')||'公开'].filter(Boolean).join(' · '),'meta'));list.append(line);
+  }
+  if(!rows.length)list.append(e('p','还没有关键记忆。','meta'));
+  $('memoryNewer').hidden=memoryOffset===0;$('memoryOlder').hidden=rows.length<=10;
+}
 function renderPlay(reset=false){
   const v=controller.view();$('sceneGenre').textContent=v.genre;$('sceneTitle').textContent=v.worldTitle;
   $('sceneActor').textContent=v.roles.map(r=>r.name+' · '+r.identity).join(' / ');
@@ -113,7 +128,7 @@ function renderPlay(reset=false){
   if(!history.length)box.append(e('p','故事尚未开始。写下你的第一个动作或对白。','meta'));
   for(const turn of history){
     const node=e('article',null,'turn');
-    node.append(e('p',turn.input,'user-line'));
+    if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else node.append(e('p',turn.input,'user-line'));
     if(turn.narration)node.append(e('p',turn.narration,'narration'));
     if(turn.dialogue)node.append(e('p',turn.dialogue,'dialogue'));
     box.append(node);
@@ -129,6 +144,18 @@ function renderPlay(reset=false){
     }
     $('missions').append(line);
   }
+  $('causalEvents').replaceChildren();
+  for(const event of v.scheduled){
+    const line=e('div',null,'mission');line.append(e('p',event.text),e('p','第 '+event.at+' 回合 · '+({pending:'尚未发生',prevented:'已改变',occurred:'已发生'}[event.status]),'meta'));
+    if(event.canPrevent){
+      const l=e('label','你做了什么改变命运？'),input=e('input');input.maxLength=1000;l.append(input);line.append(l);
+      line.append(button('确认改变原定事件',()=>run(async()=>{await controller.preventEvent(event.id,input.value);renderPlay();message('因果状态已保存。')})));
+    }
+    $('causalEvents').append(line);
+  }
+  $('autonomous').hidden=!v.autonomous;
+  if(reset)memoryOffset=0;
+  if($('memoryPanel').open)renderMemories();
   if(reset&&history.length)requestAnimationFrame(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'auto'}));
   $('travel').hidden=!v.canTravel;$('worldProgress').textContent=v.nextWorld?(v.canTravel?'下一世界：'+v.nextWorld:'完成当前任务后进入下一世界'):'已到最后一个世界，可继续当前剧情。';
 }
@@ -189,7 +216,7 @@ $('startStory').addEventListener('click',()=>run(async()=>{
   await controller.create({title:$('campaignTitle').value,worlds,campaignId:'sc-'+crypto.randomUUID()});
   $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
 },'正在创建剧本…'));
-$('leave').addEventListener('click',()=>run(async()=>{controller.leave();await listCampaigns();tab('library');message('已退出剧本。')}));
+$('leave').addEventListener('click',()=>run(async()=>{controller.leave();$('memoryText').value='';$('memoryPanel').open=false;await listCampaigns();tab('library');message('已退出剧本。')}));
 $('chatForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
   const input=$('utterance').value;if(!input.trim())return;
   const actorId=controller.view().roles[0]?.id;if(!actorId)throw Error('当前世界没有角色');
@@ -197,7 +224,19 @@ $('chatForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
   try{await controller.chat({actorId,input,signal:requestController.signal});$('utterance').value='';renderPlay(true);message('已保存本轮剧情。')}
   finally{requestController=null;$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
 },'角色正在回应…')});
+$('memoryPanel').addEventListener('toggle',()=>{if(!busy&&$('memoryPanel').open)renderMemories(true)});
+$('pinMemory').addEventListener('click',()=>run(async()=>{
+  await controller.remember({actorId:$('memoryAudience').value,text:$('memoryText').value,kind:$('memoryKind').value});
+  $('memoryText').value='';renderMemories(true);message('关键记忆已固定。');
+}));
+$('memoryNewer').addEventListener('click',()=>{if(!busy){memoryOffset=Math.max(0,memoryOffset-10);renderMemories()}});
+$('memoryOlder').addEventListener('click',()=>{if(!busy){memoryOffset+=10;renderMemories()}});
+$('autonomous').addEventListener('click',()=>run(async()=>{
+  requestController=new AbortController();$('cancelReply').hidden=false;
+  try{await controller.autonomous({signal:requestController.signal});renderPlay(true);message('角色自主行动已保存。')}
+  finally{requestController=null;$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
+},'角色正在自行推进剧情…'));
 $('cancelReply').addEventListener('click',()=>requestController?.abort());
 $('older').addEventListener('click',()=>{if(!busy){visibleFrom=Math.max(0,visibleFrom-24);renderPlay()}});
 $('newer').addEventListener('click',()=>{if(!busy){visibleFrom=Math.min(visibleFrom+24,Math.max(0,controller.view().historyCount-24));renderPlay()}});
-$('travel').addEventListener('click',()=>run(async()=>{await controller.travel();visibleFrom=0;renderPlay(true);window.scrollTo({top:0});message('已开启下一世界。')}));
+$('travel').addEventListener('click',()=>run(async()=>{await controller.travel();visibleFrom=0;memoryOffset=0;$('memoryText').value='';$('memoryPanel').open=false;renderPlay(true);window.scrollTo({top:0});message('已开启下一世界。')}));
