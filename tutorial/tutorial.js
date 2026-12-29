@@ -29,7 +29,11 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
-    {date: '2026-12-30', pr: 695, taskId: 'VOICE-QA-RELIABILITY-1230', guideIds: ['composer-menu'], title: '聊天 · 语音消息保存', status: 'qa-pending', highlights: ['打开聊天底部加号的语音入口，设置时长并输入文字，确认后等待发送完成。保存失败时保留原时长和文字，可以再次点击发送。']},
+    {
+      date: '2026-12-30', pr: 695, taskId: 'VOICE-QA-RELIABILITY-1230',
+      guideIds: ['chat-history-recovery'], title: '聊天 · 语音消息保存', status: 'qa-pending',
+      highlights: ['打开聊天底部加号的语音入口，设置时长并输入文字，确认后等待发送完成。保存失败时保留原时长和文字，可以再次点击发送。']
+    },
     {date: '2026-12-30', pr: 694, taskId: 'TRANSLATION-RECOVERY-1230', guideIds: ['cantonese-translation-1229'], title: '聊天 · 多条方言与刷新恢复', status: 'published', highlights: ['角色连续发送多条外语或方言时，逐条识别并翻译，原文保留；刷新后已完成的译文仍显示，不再重复恢复或重复翻译。']},
     {date: '2026-12-29', pr: 690, taskId: 'ENVELOPE-FOOTPRINT-GAMES-1229', guideIds: ['other-apps'], title: '信封阅读、足迹与游戏体验', status: 'qa-pending', highlights: ['信封支持展开和逐页阅读，角色足迹支持查看详情及保存头图。侦探社调查进度和未提交问题可在当前账号与角色下恢复；从游戏结束页点跟TA聊聊会把本局话题带入聊天输入框，不自动发送。']},
     {date: '2026-12-29', pr: 689, taskId: 'ENVELOPE-FOOTPRINT-1229', guideIds: ['other-apps'], title: '信封阅读与角色足迹', status: 'qa-pending', highlights: ['点信封打开信纸，长信轻触纸面两侧或左右滑动逐页阅读。角色足迹可点击记录查看详情，点顶部图片选择本机照片，保存失败时保留原图。']},
@@ -483,6 +487,7 @@
         '生成回复时，看到 STOP 就可以点它停止当前会话的回复。输入框为空也能停止。若正在排队发送文字，按钮仍显示 SEND，点它会发送草稿。',
         '如果看到「保存状态无法确认」，先刷新并检查最后一条记录。确认记录不存在后再重试，避免重复发图或发消息。',
         '如果切换页面时单聊回复尚未结束，返回原会话查看已经恢复的文字。再次刷新时同一片段只会保留一次。',
+        '从「＋」打开「语音」，选择时长并输入文字。点击发送后等待消息保存；如果提示保存失败，输入和时长会保留，可再次点击发送。',
         '其他窗口修改记录时，旧窗口的编辑可能会被取消。刷新后找到原消息再编辑。'
       ],
       test: '用测试角色检查中断后返回原会话的恢复行为，并在第二个标签页确认之前的消息仍然存在。',
@@ -684,7 +689,6 @@
         '打开一个聊天会话，找到屏幕底部输入栏左侧的「＋」，点一下展开功能面板。',
         '面板当前包含：表情包、奔赴、重玩、位置、纪念日、旁白动作、直播间、音乐、语音通话、视频通话、发红包、转账、图片、语音、名片、送礼物。',
         '群聊中还会出现群投票、群接龙、群通话等群聊专用入口；单聊里不会显示群聊专用工具。',
-        '从「＋」打开「语音」，选择时长并输入文字。点击发送后等待消息保存；如果提示保存失败，输入和时长会保留，可再次点击发送。',
         '选中某个入口后按弹层提示完成操作；不确定某个入口用途时，先退出面板，不要用清空记录等设置项代替。'
       ],
       test:'依次打开「＋」面板，确认单聊和群聊可见项目不同；不发送任何消息也能正常关闭面板。',
