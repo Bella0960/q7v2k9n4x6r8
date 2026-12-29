@@ -1,4 +1,4 @@
-/* Diary v19 宿主适配：仅处理返回桌面、软键盘可视区与输入框滚动。
+/* Diary v19 宿主适配：仅处理返回桌面、软键盘可视区、输入框滚动与首页大日期。
    不读取或迁移日记数据，不改变原稿业务函数和视觉配置。 */
 (function () {
   'use strict';
@@ -32,6 +32,42 @@
         goHome();
       };
     }
+  }
+
+  // 首页大日期是设备本地的今天，不是原稿静态的 24.10，也不是最新一篇日记的日期；
+  // 只原地改日/月文本节点，保留 110px 原稿版式与点击打开日历的绑定，
+  // 历史日记的原日期（片段/阅读页/存储）不受影响。
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  var homeDateKey = '';
+
+  function refreshHomeDate() {
+    var el = document.querySelector('#p-diary .bigdate');
+    if (!el) return;
+    var now = new Date();
+    var key = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+    if (key === homeDateKey) return;
+    var span = el.querySelector('span');
+    if (!el.firstChild || el.firstChild.nodeType !== 3 || !span) return;
+    el.firstChild.nodeValue = pad2(now.getDate());
+    span.textContent = '.' + pad2(now.getMonth() + 1);
+    homeDateKey = key;
+  }
+
+  // 页面开着跨日/月/年：定时到本地次日零点后刷新并重新排程；
+  // 另加 30s 兜底 tick，覆盖系统时钟被手动调整、定时器被后台节流等情况。
+  var homeDateTimer = null;
+
+  function scheduleHomeDateRefresh() {
+    if (homeDateTimer !== null) window.clearTimeout(homeDateTimer);
+    var now = new Date();
+    var nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+    homeDateTimer = window.setTimeout(function () {
+      refreshHomeDate();
+      scheduleHomeDateRefresh();
+    }, Math.max(1000, nextMidnight.getTime() - now.getTime()));
   }
 
   function nearestScrollContainer(element) {
@@ -95,10 +131,26 @@
     });
   }
 
-  window.addEventListener('mao:diary-app-started',bindHome);
+  // 回前台 / bfcache 重新进入 / 窗口重新聚焦时立即校准到当天。
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) refreshHomeDate();
+  });
+  window.addEventListener('pageshow', refreshHomeDate);
+  window.addEventListener('focus', refreshHomeDate);
+  window.setInterval(refreshHomeDate, 30000);
+
+  window.addEventListener('mao:diary-app-started', function () {
+    bindHome();
+    refreshHomeDate();
+  });
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindHome);
+    document.addEventListener('DOMContentLoaded', function () {
+      bindHome();
+      refreshHomeDate();
+    });
   } else {
     bindHome();
+    refreshHomeDate();
   }
+  scheduleHomeDateRefresh();
 })();
