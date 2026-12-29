@@ -65,6 +65,9 @@
       <div id="unsealList"></div>
     </div>
   </details>
+  <details class="memory-panel" id="possessions"><summary>家世与行囊</summary>
+    <div class="mission" id="inventory"></div><div id="routes"></div>
+  </details>
   <details id="memoryPanel" class="memory-panel"><summary>关键记忆</summary>
     <label>固定记忆<textarea id="memoryText" rows="2" maxlength="1000" placeholder="发生过的关键事实、承诺或伏笔"></textarea></label>
     <label>记忆归属<select id="memoryAudience"></select></label>
@@ -97,6 +100,13 @@
     <label>公开身世与社会关系<textarea data-field="background" maxlength="1000" rows="2" placeholder="江南盐商的次女，刚随家人进京"></textarea></label>
     <label>众人知道的能力<textarea data-field="skills" maxlength="500" rows="2" placeholder="善辨药材，懂些账目"></textarea></label>
   </details>
+  <details><summary>家世与随身资源</summary>
+    <label>公开地位<input data-field="standing" maxlength="100" placeholder="平民、世家子弟、贵宾…"></label>
+    <label>公开亲友关系（每行一位）<textarea data-field="family" rows="2" placeholder="姑母沈夫人"></textarea></label>
+    <div class="pair"><label>随身钱款<input data-field="funds" maxlength="9" inputmode="numeric" placeholder="0"></label><label>货币单位<input data-field="unit" maxlength="16" placeholder="两银子"></label></div>
+    <label>随身物品（每行一件）<textarea data-field="items" rows="3" placeholder="家宴请帖"></textarea></label>
+    <p class="meta">钱款和物品仅自己可见，只在本剧本使用。</p>
+  </details>
   <details><summary>仅我知道的事</summary>
     <label>隐藏身份<input data-field="trueIdentity" maxlength="1000" placeholder="来自另一个世界的快穿者"></label>
     <label>私人目标<textarea data-field="intention" maxlength="1000" rows="2" placeholder="让他避开原著里的结局"></textarea></label>
@@ -117,6 +127,15 @@
       <label>触发回合<input type="number" data-field="eventTick" min="1" max="10000" value="5"></label>
     </details>
     <section class="player-sheet"><h3>我在这个世界</h3></section>
+    <details class="opportunity"><summary>身份与资源能改变什么（可选）</summary>
+      <p class="meta">填入一种或多种途径，名称须与人设一致。选择其中一条后，结果对在场者公开。</p>
+      <button type="button" data-action="banquet">填入赴宴示例</button>
+      <label>达成后的公开结果<textarea data-field="outcome" rows="2" maxlength="500" placeholder="管事掀开珠帘，放你进了宴厅。"></textarea></label>
+      <label>凭地位<input data-field="needStanding" maxlength="100" placeholder="贵宾"></label>
+      <label>请亲友引荐<input data-field="needFamily" maxlength="100" placeholder="姑母沈夫人"></label>
+      <label>交出一件物品<input data-field="needItem" maxlength="100" placeholder="家宴请帖"></label>
+      <label>支付金额<input data-field="price" maxlength="9" inputmode="numeric" placeholder="10"></label>
+    </details>
     <details><summary>任务设定（可选）</summary><label>你的任务<textarea data-field="quest" rows="2" maxlength="1000"></textarea></label><label>可公开给角色的提示<input data-field="hint" maxlength="1000" placeholder="留空则角色不知道任务"></label></details>
     <section class="casting"><div class="sectionline"><h3>角色选角</h3><span class="cast-status" aria-live="polite">待确认</span></div>
     <label>已有角色<select data-field="roleId"></select></label>
