@@ -3116,7 +3116,7 @@
           return runtime.appendOutgoing({
             type: 'file', mid: prepared.mid,
             file: {
-              name: name, size: text.length, kind: 'TXT',
+              name: name, size: new Blob([text]).size, kind: 'TXT',
               url: legacyMediaMirror(dataUrl, LEGACY_FILE_MIRROR_MAX),
               assetId: prepared.assetId, created: true, text: text
             }
@@ -3131,7 +3131,7 @@
             throw err;
           });
         }
-        return runtime.appendOutgoing({ type: 'file', file: { name: name, size: text.length, kind: 'TXT', url: dataUrl, created: true, text: text } });
+        return runtime.appendOutgoing({ type: 'file', file: { name: name, size: new Blob([text]).size, kind: 'TXT', url: dataUrl, created: true, text: text } });
       }).then(function (saved) {
         if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '文件未保存，请重试。'; return; }
         closeOverlay();

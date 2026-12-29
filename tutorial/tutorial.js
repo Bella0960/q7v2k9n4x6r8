@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 699, taskId: 'CHAT-FILE-WRITER-UTF8-1230',
+      guideIds: ['group-album-1229'], title: '聊天文件 · 新建文本', status: 'qa-pending',
+      highlights: ['新建文本文件发送时保存实际下载字节数，中文与表情不会少算，文件正文保持不变。']
+    },
+    {
       date: '2026-12-30', pr: 697, taskId: 'GROUP-AUTOTALK-COPY-1230',
       guideIds: ['chat-settings'], title: '群聊 · 自动接话次数', status: 'qa-pending',
       highlights: ['在群聊设置的互动选项里可以设置追加回复次数。点名也有上限，算上第一次，每轮最多回复三次。']
