@@ -82,7 +82,7 @@
 
   /* 主视觉图 */
   .hero-image { padding: 16px 22px; position: relative; overflow: hidden; }
-  .hero-image img { width: 100%; height: 160px; object-fit: cover; filter: grayscale(1) contrast(0.9) brightness(1.05); transition: transform .6s var(--ease-apple); }
+  .hero-image img { width: 100%; height: 160px; object-fit: cover; background: #dedede; cursor: pointer; display: block; filter: grayscale(1) contrast(0.9) brightness(1.05); transition: transform .6s var(--ease-apple); }
   /* 角色条 */
   .role-section { display: flex; align-items: center; justify-content: space-between; padding: 10px 22px 20px; }
   .roles-scroll { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; }
@@ -339,7 +339,7 @@
     <p id="footprintGenerationStatus" class="fp-generation-status" role="status" aria-live="polite">选择角色后，点击右上角按钮生成符合人设的足迹。</p>
 
     <div class="hero-image">
-      <img src="https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&amp;fit=crop&amp;w=800&amp;q=80" alt="花">
+      <img id="footprintHero" alt="足迹头图" role="button" tabindex="0" aria-label="更换足迹头图">
       
     </div>
 
@@ -401,7 +401,7 @@
       <button class="icon-btn" onclick="switchPage('home')">
         <svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>
       </button>
-      <span class="more-dots" style="font-size: 20px; letter-spacing: 2px; position: relative;">...</span>
+      <span class="more-dots" role="button" tabindex="0" aria-label="更多" style="font-size: 20px; letter-spacing: 2px; position: relative;">...</span>
       <div class="fp-menu" id="fpMenu" role="menu">
         <button class="fp-menu-item" data-action="all">查看全部足迹</button>
         <button class="fp-menu-item" data-action="role">切换角色</button>
@@ -563,6 +563,7 @@
     };
     build('rolesScroll');
     build('calRoles');
+    restoreHeroPhoto();
   }
 
   // ================= 主页：角色独有的 JSON 足迹 =================
@@ -615,7 +616,7 @@
       const status = String(it.status || it.tag || '');
       const thought = String(it.thought || it.desc || '');
       const photo = it.img ? '<img class="t-img" src="' + escapeFootprintHtml(it.img) + '" alt="">' : '';
-      return '<div class="t-item" data-id="' + escapeFootprintHtml(it.id) + '">' +
+      return '<div class="t-item" role="button" tabindex="0" data-id="' + escapeFootprintHtml(it.id) + '">' +
         '<div class="t-content">' +
           '<div class="t-time">' + escapeFootprintHtml(time) + '　' + periodOf(hour) + '</div>' +
           '<div class="t-title">' + escapeFootprintHtml(action) + '</div>' +
@@ -681,7 +682,7 @@
         const key = viewMonth + '-' + pad(dayNum);
         const isActive = inMonth && dayNum === curDay;
         const dot = isActive || roleDays[key] || eventDays.has(key) ? '<div class="dot"></div>' : '';
-        cells += `<div class="cal-day${isActive ? ' active' : ''}" data-day="${dayNum}">${dayNum}${dot}</div>`;
+        cells += `<div class="cal-day${isActive ? ' active' : ''}" role="button" tabindex="0" data-day="${dayNum}">${dayNum}${dot}</div>`;
       }
     }
     grid.innerHTML = cells;
@@ -697,7 +698,7 @@
     document.querySelector('.cal-list-header span').textContent = (items.length + events.length) + ' 条';
     const list = document.querySelector('.cal-list');
     if (!items.length && !events.length && ecoEvents.ok) { list.innerHTML = '<div class="t-empty">这一天还没有足迹。</div>'; return; }
-    list.innerHTML = items.map(it => `<div class="cal-list-item" data-id="${escapeFootprintHtml(it.id)}">
+    list.innerHTML = items.map(it => `<div class="cal-list-item" role="button" tabindex="0" data-id="${escapeFootprintHtml(it.id)}">
       <time>${escapeFootprintHtml(it.time)}</time>
       <span class="title">${escapeFootprintHtml(it.action || it.title)}</span>
       <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
@@ -760,6 +761,43 @@
     if (source) img.src = source;
     else img.removeAttribute('src');
   }
+
+  // 头图：未设置纯灰占位（不加载演示图）；用户上传按角色持久化，刷新/切角色恢复
+  let heroPhoto = null;
+  let heroPhotoVersion = 0;
+  function restoreHeroPhoto() {
+    const img = document.getElementById('footprintHero');
+    if (!img) return;
+    const roleId = currentRoleId;
+    const version = ++heroPhotoVersion;
+    if (heroPhoto) { heroPhoto.revoke(); heroPhoto = null; }
+    img.removeAttribute('src');
+    if (img.style) img.style.filter = '';
+    if (!roleId) return;
+    let assetId = '';
+    try { assetId = localStorage.getItem('footprint_hero_' + roleId) || ''; } catch (e) {}
+    if (!assetId) return;
+    const media = window.PhoneStorage?.repository?.media?.();
+    if (!media) return;
+    media.toObjectUrl(assetId).then(result => {
+      if (!result.ok) return;
+      if (version !== heroPhotoVersion || currentRoleId !== roleId) { result.value.revoke(); return; }
+      heroPhoto = result.value;
+      img.src = result.value.url;
+      if (img.style) img.style.filter = 'none';
+    }).catch(() => {});
+  }
+  window.__fpSaveHeroPhoto = async function (file, roleId) {
+    const media = window.PhoneStorage?.repository?.media?.();
+    if (!media || !roleId) throw new Error('media');
+    const ownerId = JSON.stringify([window.__MAO_ACCOUNT_SCOPE__?.accountId || '', roleId]);
+    const result = await media.putBlob(file, { ownerType: 'footprint-hero', ownerId, type: 'image' });
+    if (!result.ok) throw new Error('media');
+    const key = 'footprint_hero_' + roleId;
+    localStorage.setItem(key, result.value.assetId);
+    if (localStorage.getItem(key) !== result.value.assetId) throw new Error('storage');
+    if (currentRoleId === roleId) restoreHeroPhoto();
+  };
 
   function clearDetailPhoto() {
     detailPhotoVersion += 1;
@@ -1073,6 +1111,14 @@
     if (e.target.closest('.top-bar .icon-btn')) { refreshToday(); return; }
   });
 
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target.closest && e.target.closest('.t-item, .cal-day, .cal-list-item, .more-dots, #footprintHero');
+    if (!el) return;
+    e.preventDefault();
+    el.click();
+  });
+
   // ================= 初始化 =================
   renderRoles();
   syncWeekCapsule();  // 首次打开就显示真实日期所在的一周
@@ -1088,7 +1134,6 @@
     const picker = document.getElementById('photoPicker');
     const photo = document.getElementById('footprintPhoto');
     let pending = null;
-    let heroPreview = null;
 
     photo.addEventListener('error', () => clearDetailPhoto());
 
@@ -1098,7 +1143,7 @@
       if (!detailButton && !hero) return;
       const entry = detailButton ? readDetail(activeDetail) : null;
       if (detailButton && !entry) return;
-      pending = detailButton ? { selection: activeDetail, entry } : { hero };
+      pending = detailButton ? { selection: activeDetail, entry } : { hero, roleId: currentRoleId };
       picker.value = '';
       picker.click();
     });
@@ -1113,10 +1158,12 @@
         return;
       }
       if (target.hero) {
-        if (heroPreview) URL.revokeObjectURL(heroPreview);
-        heroPreview = URL.createObjectURL(file);
-        target.hero.src = heroPreview;
-        target.hero.style.filter = 'none';
+        try {
+          await window.__fpSaveHeroPhoto(file, target.roleId);
+          showToast('头图已保存');
+        } catch (_) {
+          showToast('头图未保存，请重试');
+        }
         return;
       }
 
