@@ -97,8 +97,9 @@ export class StudioController{
     return suggestCasting({accountId:this.#roles.accountId,role,world,actorId:'actor',policy,desiredIdentity,profile,budget:this.#budget,
       transport:this.#transport,isCurrentAccount:this.#roles.isCurrentAccount,requestId:'cast-'+(++this.#seq),signal});
   })}
-  approve({world,roleId,policy,proposal,actorId='actor',memories=''}){this.#check();if(this.#busy)fail('正在处理');
-    return approveCasting(this.#roles.get(roleId),world,{actorId,policy,proposal,
+  approve({world,roleId,policy,proposal,actorId='actor',memories='',original=false,bond}){this.#check();if(this.#busy)fail('正在处理');
+    const role=original?{id:'local-'+actorId,name:proposal.name}:this.#roles.get(roleId);
+    return approveCasting(role,world,{actorId,policy,proposal,bond,
       approvedMemories:parseLines(memories,100).map(text=>({text,tags:[]}))});
   }
   async create({title,worlds,campaignId}){return this.#op(async()=>{
