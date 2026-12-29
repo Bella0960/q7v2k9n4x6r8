@@ -1284,14 +1284,37 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   function splitLetterIntoPanels(content){
     var value=String(content||'').trim();
     if(!value) return ['','',''];
-    if(value.length<3) return [value,'',''];
+    /* 短信整段放在上折页，不把一句话拆到三折上（12/20 反馈）。
+       长信也只在段落或句末边界分折，绝不在句中硬切。 */
+    if(value.length<=180) return [value,'',''];
+    var units=value.split(/\n+/).map(function(unit){return unit.trim();})
+      .filter(function(unit){return unit;});
+    if(units.length>=2){
+      if(units.length===2) return [units[0],units[1],''];
+      var total=units.reduce(function(sum,unit){return sum+unit.length;},0);
+      var panels=[[],[],[]],panel=0,used=0;
+      units.forEach(function(unit,index){
+        var remaining=units.length-index;
+        if(panel<2 && panels[panel].length && used>=total*(panel+1)/3 && remaining>2-panel){
+          panel++;
+        }
+        panels[panel].push(unit);used+=unit.length;
+      });
+      return panels.map(function(part){return part.join('\n');});
+    }
     function boundaryAt(target,min,max){
       var best=-1,bestDistance=Infinity;
-      var from=Math.max(min,target-90),to=Math.min(max,target+90);
-      for(var i=from;i<=to;i++){
-        if(/\s/.test(value.charAt(i))){
-          var distance=Math.abs(i-target);
-          if(distance<bestDistance){best=i;bestDistance=distance;}
+      for(var i=min;i<=max;i++){
+        if(/[。！？…；.!?;]/.test(value.charAt(i))){
+          var distance=Math.abs(i+1-target);
+          if(distance<bestDistance){best=i+1;bestDistance=distance;}
+        }
+      }
+      if(best>min) return best;
+      for(var j=min;j<=max;j++){
+        if(/\s/.test(value.charAt(j))){
+          var gap=Math.abs(j-target);
+          if(gap<bestDistance){best=j;bestDistance=gap;}
         }
       }
       return best>min ? best : Math.min(max,Math.max(min,target));
