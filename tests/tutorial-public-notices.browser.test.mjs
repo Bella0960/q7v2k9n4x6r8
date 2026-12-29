@@ -28,23 +28,25 @@ for(const [name,engine] of [['Android',chromium],['Apple',webkit]])test(name+' o
   await tap(page,tile);await page.waitForURL('**/tutorial/tutorial-v19-guide-v4.html');
   await tap(page,page.locator('#menuList [data-target="log"]'));await page.locator('#view-log.active').waitFor();
   const actual=await page.locator('#view-log .acc-item').evaluateAll(els=>els.map(e=>[e.querySelector('.acc-title').textContent,e.querySelector('.step-text').textContent]));
-  assert.ok(actual.length>=163);
-  assert.equal(actual[0][0],'2026-12-29 08:19 · 内测更新 · 记忆空间与角色消息');
-  assert.match(actual[0][1],/记忆空间.*角色资料.*主动联系/);
-  assert.equal(actual[1][0],'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
-  assert.match(actual[1][1],/感叹号重试.*停止生成.*手动翻译/);
-  for(const note of actual.slice(0,2))assert.doesNotMatch(note.join(' '),/https?:|PR|部署|INDEX|跨标签/);
+  assert.ok(actual.length>=164);
+  assert.equal(actual[0][0],'2026-12-29 10:10 · 内测更新 · 聊天与体验优化');
+  assert.match(actual[0][1],/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
+  assert.equal(actual[1][0],'2026-12-29 08:19 · 内测更新 · 记忆空间与角色消息');
+  assert.match(actual[1][1],/记忆空间.*角色资料.*主动联系/);
+  assert.equal(actual[2][0],'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
+  assert.match(actual[2][1],/感叹号重试.*停止生成.*手动翻译/);
+  for(const note of actual.slice(0,3))assert.doesNotMatch(note.join(' '),/https?:|PR|部署|INDEX|跨标签/);
   const first=page.locator('#view-log .acc-header').first();
   if(await first.getAttribute('aria-expanded')!=='true')await tap(page,first);
   const notice=page.locator('#view-log .acc-item.active .step-text');
   await notice.waitFor({state:'visible'});
-  assert.match(await notice.innerText(),/记忆空间.*角色资料.*主动联系/);
+  assert.match(await notice.innerText(),/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
   assert.equal(await notice.locator('a').count(),0);
   assert.equal(actual.length,await page.evaluate(()=>logSection[5].length));
   for(const [title,body] of actual){assert.doesNotMatch(title+' '+body,forbidden);assert.ok(body.trim());}
   const dates=actual.filter(([s])=>/^\d{4}-\d\d-\d\d \d\d:\d\d · /.test(s));
   for(const [s,body] of dates){assert.ok(!body.includes(s.slice(0,16)));assert.doesNotMatch(body,/更新时间：|北京时间/);}
-  assert.equal(dates.length,63);
+  assert.equal(dates.length,64);
   assert.deepEqual(dates.map(x=>x[0].slice(0,16)),dates.map(x=>x[0].slice(0,16)).sort().reverse());
   assert.match(await page.locator('#view-log .intro-desc').innerText(),/记录近期功能更新、问题修复与体验优化/);
   const pending=actual.find(([s])=>s.includes('说完再让角色回复'));assert.match(pending[1],/本条为操作说明|更新内容：/);
@@ -59,9 +61,9 @@ for(const [name,engine] of [['Android',chromium],['Apple',webkit]])test(name+' o
   }
   await page.goto(server.origin+'/tutorial/tutorial.html');
   const bulletin=await page.locator('#updateList').innerText();
-  assert.match(bulletin,/2026-12-29 08:19.*记忆空间与角色消息.*2026-12-29 04:15.*内测更新.*感叹号重试/s);
+  assert.match(bulletin,/2026-12-29 10:10.*聊天与体验优化.*颗粒纹理.*2026-12-29 08:19.*记忆空间与角色消息.*2026-12-29 04:15.*内测更新.*感叹号重试/s);
   assert.doesNotMatch(bulletin,/更新时间：|北京时间/);
-  for(const stamp of ['2026-12-29 08:19','2026-12-29 04:15'])assert.equal(bulletin.split(stamp).length,2);
+  for(const stamp of ['2026-12-29 10:10','2026-12-29 08:19','2026-12-29 04:15'])assert.equal(bulletin.split(stamp).length,2);
   assert.doesNotMatch(bulletin,/PUBLIC RELEASE|INDEX|跨标签|另一个标签页/);
   const visibleCopy=await page.evaluate(()=>{let walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),out=[],n;while((n=walk.nextNode()))if(!n.parentElement.closest('script,style,noscript'))out.push(n.textContent);return out.join('\n')});
   assert.doesNotMatch(visibleCopy,forbidden);assert.match(visibleCopy,/账号与管理员中心/);
