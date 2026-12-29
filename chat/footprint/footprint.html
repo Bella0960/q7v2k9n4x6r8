@@ -762,41 +762,80 @@
     else img.removeAttribute('src');
   }
 
-  // 头图：未设置纯灰占位（不加载演示图）；用户上传按角色持久化，刷新/切角色恢复
+  // 头图：未设置纯灰占位（不加载演示图）；用户上传按角色持久化，刷新/切角色恢复。
+  // 账号作用域快照与详情照片同一策略：选图时冻结 scope 对象 + accountId + 角色 +
+  // 原头图 assetId，异步写入前后逐项重核；在途切账号（哪怕同角色 ID）、切角色或
+  // 原头图已被改动时一律不落键、不回填，失败保留原头图，绝不串写到另一账号。
   let heroPhoto = null;
   let heroPhotoVersion = 0;
+  function heroSnapshot() {
+    const roleId = currentRoleId;
+    let assetId = '';
+    try { assetId = roleId ? (localStorage.getItem('footprint_hero_' + roleId) || '') : ''; } catch (e) {}
+    return {
+      roleId,
+      assetId,
+      scope: window.__MAO_ACCOUNT_SCOPE__,
+      accountId: window.__MAO_ACCOUNT_SCOPE__?.accountId
+    };
+  }
+  function heroSnapshotCurrent(snap) {
+    return Boolean(snap && snap.roleId) &&
+      snap.scope === window.__MAO_ACCOUNT_SCOPE__ &&
+      snap.accountId === window.__MAO_ACCOUNT_SCOPE__?.accountId &&
+      (snap.scope == null || snap.scope.ready !== false) &&
+      loadRealRoles().some(role => roleIdOf(role) === snap.roleId);
+  }
   function restoreHeroPhoto() {
     const img = document.getElementById('footprintHero');
     if (!img) return;
-    const roleId = currentRoleId;
+    const snap = heroSnapshot();
     const version = ++heroPhotoVersion;
     if (heroPhoto) { heroPhoto.revoke(); heroPhoto = null; }
     img.removeAttribute('src');
     if (img.style) img.style.filter = '';
-    if (!roleId) return;
-    let assetId = '';
-    try { assetId = localStorage.getItem('footprint_hero_' + roleId) || ''; } catch (e) {}
-    if (!assetId) return;
+    if (!snap.roleId || !snap.assetId) return;
     const media = window.PhoneStorage?.repository?.media?.();
     if (!media) return;
-    media.toObjectUrl(assetId).then(result => {
+    media.toObjectUrl(snap.assetId).then(result => {
       if (!result.ok) return;
-      if (version !== heroPhotoVersion || currentRoleId !== roleId) { result.value.revoke(); return; }
+      let stored = '';
+      try { stored = localStorage.getItem('footprint_hero_' + snap.roleId) || ''; } catch (e) {}
+      if (version !== heroPhotoVersion || currentRoleId !== snap.roleId ||
+          !heroSnapshotCurrent(snap) || stored !== snap.assetId) {
+        result.value.revoke();
+        return;
+      }
       heroPhoto = result.value;
       img.src = result.value.url;
       if (img.style) img.style.filter = 'none';
     }).catch(() => {});
   }
-  window.__fpSaveHeroPhoto = async function (file, roleId) {
+  window.__fpSaveHeroPhoto = async function (file, snap) {
     const media = window.PhoneStorage?.repository?.media?.();
-    if (!media || !roleId) throw new Error('media');
-    const ownerId = JSON.stringify([window.__MAO_ACCOUNT_SCOPE__?.accountId || '', roleId]);
-    const result = await media.putBlob(file, { ownerType: 'footprint-hero', ownerId, type: 'image' });
+    if (!media || !heroSnapshotCurrent(snap)) throw new Error('stale');
+    const ownerId = JSON.stringify([snap.accountId || '', snap.roleId]);
+    // bytes-v1：部分 WebKit 无法把 Blob 写进 IndexedDB，字节存储是仓储已有的
+    // 兼容路径（png/jpeg/webp/gif）；其余格式走原 Blob 路径，失败如实报错。
+    const result = await media.putBlob(file, {
+      ownerType: 'footprint-hero', ownerId, type: 'image', binaryStorage: 'bytes-v1'
+    });
     if (!result.ok) throw new Error('media');
-    const key = 'footprint_hero_' + roleId;
+    // 落键前同步重核：作用域未变、角色仍在、原头图未被并发改动，才允许覆盖。
+    // 校验与写入之间无 await，不给切账号留窗口；校验不过只留孤儿资产，不串写。
+    const key = 'footprint_hero_' + snap.roleId;
+    let stored = '';
+    try { stored = localStorage.getItem(key) || ''; } catch (e) { throw new Error('storage'); }
+    if (!heroSnapshotCurrent(snap) || stored !== snap.assetId) throw new Error('stale');
     localStorage.setItem(key, result.value.assetId);
-    if (localStorage.getItem(key) !== result.value.assetId) throw new Error('storage');
-    if (currentRoleId === roleId) restoreHeroPhoto();
+    if (localStorage.getItem(key) !== result.value.assetId) {
+      try {
+        if (snap.assetId) localStorage.setItem(key, snap.assetId);
+        else localStorage.removeItem(key);
+      } catch (e) {}
+      throw new Error('storage');
+    }
+    if (currentRoleId === snap.roleId) restoreHeroPhoto();
   };
 
   function clearDetailPhoto() {
@@ -1143,7 +1182,7 @@
       if (!detailButton && !hero) return;
       const entry = detailButton ? readDetail(activeDetail) : null;
       if (detailButton && !entry) return;
-      pending = detailButton ? { selection: activeDetail, entry } : { hero, roleId: currentRoleId };
+      pending = detailButton ? { selection: activeDetail, entry } : { hero, snapshot: heroSnapshot() };
       picker.value = '';
       picker.click();
     });
@@ -1159,9 +1198,11 @@
       }
       if (target.hero) {
         try {
-          await window.__fpSaveHeroPhoto(file, target.roleId);
+          await window.__fpSaveHeroPhoto(file, target.snapshot);
           showToast('头图已保存');
         } catch (_) {
+          // 失败不覆盖：原头图键未动，按当前账号/角色重新回填显示。
+          restoreHeroPhoto();
           showToast('头图未保存，请重试');
         }
         return;
@@ -1176,7 +1217,7 @@
       const ownerId = JSON.stringify([selection.accountId || '', selection.roleId, selection.date, selection.id]);
       const key = 'footprint_' + selection.roleId;
       try {
-        const result = await media.putBlob(file, { ownerType, ownerId, type: 'image' });
+        const result = await media.putBlob(file, { ownerType, ownerId, type: 'image', binaryStorage: 'bytes-v1' });
         if (!result.ok) throw new Error('media');
         const assetId = result.value.assetId;
         if (!matches()) throw new Error('stale');
