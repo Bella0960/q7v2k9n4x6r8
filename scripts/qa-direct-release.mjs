@@ -107,10 +107,10 @@ const TESTS = [
   // Chat whitespace and iMessage layout must pass on real built pages at 375/390/430px.
   ['node', ['tests/chat-light-surfaces-browser.mjs']],
   // A full Node suite catches regressions outside the narrower account/chat scripts.
-  // Full Node discovery includes multiple real Chromium suites. Running those
-  // concurrently on the small QA runner can exhaust browser resources and
-  // produce unrelated hook failures; execute ALL suites sequentially instead.
-  ['node', ['--test', '--test-concurrency=1']],
+  // Keep complete Node discovery and every assertion. On the same 4-core runner,
+  // the two-worker comparison of 2026-12-29 passed all 3857 identical tests:
+  // 2349.60s serial vs 1421.94s parallel, with no failures or skips.
+  ['node', ['--test', '--test-concurrency=2']],
   ['npm', ['run', 'gate:encounter']],
   ['npm', ['run', 'test:fanwai:browser:build']]
 ];
