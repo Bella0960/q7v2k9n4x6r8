@@ -1,0 +1,65 @@
+// Real browser DOM + IndexedDB + fixture API. This is NOT a paid provider or real account test.
+import {createRequire} from 'node:module';
+const {chromium,webkit}=createRequire(import.meta.url)('playwright');
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const server=createServer(async(req,res)=>{
+  try{
+    const path=new URL(req.url,'http://localhost').pathname;
+    if(!/^\/second-chapter\/[a-z-]+\.(html|js|css)$/.test(path)){res.writeHead(404).end();return}
+    const ext=path.split('.').pop();res.writeHead(200,{'content-type':{html:'text/html',js:'text/javascript',css:'text/css'}[ext]});
+    res.end(await readFile(resolve(root,'.'+path)));
+  }catch{res.writeHead(500).end()}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const url='http://127.0.0.1:'+server.address().port+'/second-chapter/index.html';
+try{
+  for(const [name,launcher] of [['chromium',chromium],['webkit',webkit]]){
+    const browser=await launcher.launch({headless:true});
+    try{
+      const ctx=await browser.newContext({viewport:{width:390,height:844}});
+      await ctx.addInitScript(()=>{
+        window.__MAO_ACCOUNT_SCOPE__=Object.freeze({accountId:'MAO-AAAAAAAAAAAA',ready:true,role:'super_admin'});
+        window.PhoneStorage={result:{getCharacters:()=>({ok:true,value:[{id:'a',name:'顾言',persona:'守诺',tone:'简短'},{id:'b',name:'陆衡',persona:'理性',tone:'冷静'}]})}};
+      });
+      let paid=0;
+      await ctx.route('https://provider.example/v1/chat/completions',async route=>{
+        if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST','access-control-allow-headers':'authorization, content-type'}});return}
+        paid++;const body=route.request().postDataJSON(),isCast=body.messages[0].content.includes('选角编导');
+        const payload=isCast?{name:'顾言',identity:'世子',personality:['守诺'],values:['责任'],speech:'简短',nativeHistory:['王府长大'],goals:['保护家人'],location:'scene'}:{dialogue:'你好。',narration:'抬眼。',relationshipDelta:1,memories:[],suggestedObjectiveIds:body.messages[1].content.includes('救援')?['task1']:[]};
+        await route.fulfill({status:200,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:JSON.stringify({choices:[{message:{content:JSON.stringify(payload)}}],usage:{total_tokens:20}})});
+      });
+      const p=await ctx.newPage();await p.goto(url);assert.equal(await p.locator('#activate').isDisabled(),true);
+      async function connect(){
+        await p.locator('#activate').click();await p.locator('#studio').waitFor({state:'visible'});await p.getByRole('button',{name:'独立 API',exact:true}).click();
+        await p.locator('#endpoint').fill('https://provider.example/v1/chat/completions');await p.locator('#model').fill('test');await p.locator('#key').fill('fixture-secret');await p.locator('#profileForm button[type=submit]').click();
+        await p.getByText('独立配置已设置。',{exact:true}).waitFor();assert.equal(await p.locator('#key').inputValue(),'');
+      }
+      await p.goto(url+'?candidate=1');await connect();
+      await p.getByRole('button',{name:'创作',exact:true}).click();await p.locator('#campaignTitle').fill('两段人生');
+      async function fillWorld(index,genre,role){
+        const w=p.locator('.world').nth(index-1);
+        for(const [field,value] of Object.entries({title:'世界'+index,genre,scene:'相遇地点',opening:'初见',playerName:'来客',cover:'访客'}))await w.locator('[data-field='+field+']').fill(value);
+        await w.locator('[data-field=roleId]').selectOption(role);
+        return w;
+      }
+      const w1=await fillWorld(1,'古代','a');await w1.getByText('任务设定（可选）').click();await w1.locator('[data-field=quest]').fill('救人');await w1.locator('[data-field=hint]').fill('救援');
+      await w1.getByRole('button',{name:'AI 身份转译'}).click();await w1.locator('.cast-editor').waitFor({state:'visible'});await w1.getByRole('button',{name:'确认此世界选角'}).click();await w1.getByText('已确认',{exact:true}).waitFor();
+      await p.locator('#addWorld').click();const w2=await fillWorld(2,'科幻','b');await w2.getByRole('button',{name:'手动设定'}).click();
+      for(const [field,value] of Object.entries({name:'陆衡',identity:'舰长',personality:'理性',speech:'冷静'}))await w2.locator('[data-field='+field+']').fill(value);
+      await w2.getByRole('button',{name:'确认此世界选角'}).click();await w2.getByText('已确认',{exact:true}).waitFor();
+      await p.locator('#startStory').click();await p.locator('#play').waitFor({state:'visible'});
+      const send=async input=>{await p.locator('#utterance').fill(input);await p.locator('#send').click();await p.getByText(input,{exact:true}).waitFor();await p.getByText('已保存本轮剧情。',{exact:true}).waitFor()};
+      await send('第一轮');await p.locator('#missionPanel summary').click();await p.getByRole('button',{name:'确认任务完成'}).click();await p.locator('#travel').waitFor({state:'visible'});await p.locator('#travel').click();await p.getByText('世界2',{exact:true}).waitFor();await send('第二世界');
+      for(const width of [360,375,390,430,600]){
+        await p.setViewportSize({width,height:818});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      }
+      await p.locator('#leave').click();await p.reload();await connect();await p.getByRole('button',{name:'剧本档案',exact:true}).click();await p.getByRole('button',{name:'继续阅读'}).click();await p.getByText('第二世界',{exact:true}).waitFor();
+      assert.equal(paid,3);console.log(name+': candidate UI / casting / two worlds / reload / mobile widths passed');await ctx.close();
+    }finally{await browser.close()}
+  }
+}finally{await new Promise(r=>server.close(r))}
