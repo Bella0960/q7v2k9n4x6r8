@@ -130,8 +130,8 @@ export class QuickTravel {
   view(){
     this.#check();
     const s=this.#engine.state(),w=this.#world(),next=this.#spec.worlds.indexOf(w)+1;
-    return {title:this.#spec.title,worldId:w.id,worldTitle:w.title,genre:w.genre,player:copy(w.player),originalEnding:w.originalEnding,
-      roles:s.roles.map(r=>({id:r.id,sourceId:r.sourceId,name:r.name,identity:r.identity,policy:r.policy,location:r.location})),
+    return {title:this.#spec.title,mode:s.mode,timelines:this.#engine.timelineIndex(),worldId:w.id,worldTitle:w.title,genre:w.genre,player:copy(w.player),originalEnding:w.originalEnding,
+      roles:s.roles.map(r=>({id:r.id,sourceId:r.sourceId,name:r.name,identity:r.identity,policy:r.policy,canUnseal:s.mode==="director"&&r.sealed.length>0,location:r.location})),
       objectives:copy(s.objectives),scheduled:s.world.scheduled.map(e=>({id:e.id,at:e.at,text:e.text,
         status:e.unlessFlag&&s.flags.includes(e.unlessFlag)?'prevented':s.fired.includes(e.id)?'occurred':'pending',
         canPrevent:!!e.unlessFlag&&!s.fired.includes(e.id)&&!s.flags.includes(e.unlessFlag)&&s.ending===null})),relationships:copy(s.relationships),nextWorld:this.#spec.worlds[next]?.title??null,
@@ -150,35 +150,37 @@ export class QuickTravel {
     const role=cast[s.tick%cast.length];
     return {actorId:role.id,name:role.name,goal:role.goals[s.tick%role.goals.length]};
   }
-  #messages(actorId,input,autonomous=false){
+  #messages(actorId,input,autonomous=false,visibility='private'){
     const w=this.#world(), state=this.#engine.state();
     const actor=state.roles.find(r=>r.id===actorId)??fail('unknown actor');
     if(actor.location!==state.location)fail('actor is not in current scene');
     // Only local cast and player's public identity. No objective text (may be a secret mission).
-    const recent=this.#journal.filter(x=>x.type==='chat'&&x.timeline===this.#active()&&x.actorId===actorId).slice(-6)
-      .map(x=>({input:x.autonomous?null:x.input,trigger:x.autonomous?'character-action':'player',dialogue:x.dialogue,narration:x.narration}));
+    const recent=this.#journal.filter(x=>x.type==='chat'&&x.timeline===this.#active()&&(x.actorId===actorId||x.witnesses?.includes(actorId))).slice(-6)
+      .map(x=>({speaker:state.roles.find(r=>r.id===x.actorId)?.name,visibility:x.witnesses?'scene':'private',input:x.autonomous?null:x.input,trigger:x.autonomous?'character-action':'player',dialogue:x.dialogue,narration:x.narration}));
     const limits=this.#api.contextChars;
     const context=this.#engine.context({actorId,query:input,maxChars:Math.max(100,Math.floor(limits*0.7))});
-    const data={context,trigger:autonomous?'character-action':'player',player:{name:w.player.name,cover:w.player.cover,location:state.location},
+    const present=state.roles.filter(r=>r.location===state.location).map(r=>({id:r.id,name:r.name,identity:r.identity}));
+    const data={context,visibility,...(visibility==='scene'?{present}:{}),trigger:autonomous?'character-action':'player',player:{name:w.player.name,cover:w.player.cover,location:state.location},
       relationship:state.relationships.find(r=>r.actor===actorId)?.value??0,
       openObjectives:state.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)})).map(o=>({alias:o.alias,hint:w.objectives.find(x=>x.id===o.id)?.publicHint??''})).filter(o=>o.hint),recent,input:autonomous?null:input,...(autonomous?{actorGoal:input}:{})};
-    const messages=()=>[{role:'system',content:SYSTEM+(autonomous?' 本轮没有玩家的新动作或对白。按 actorGoal 主动推进角色自己的目标，允许暂不达成；只叙述角色可见行为，不替玩家行动，不改变关系数值或确认任务，relationshipDelta 为0，suggestedObjectiveIds 为空。':'')},{role:'user',content:JSON.stringify(data)}];
+    const messages=()=>[{role:'system',content:SYSTEM+' recent 的 speaker 标明回应者。scene 为在场者可听见的公开对话，遵守知情范围，勿泄露私下交流或秘密。只替当前角色发言，可回应听到的其他角色。'+(autonomous?' 本轮没有玩家的新动作或对白。按 actorGoal 主动推进角色自己的目标，允许暂不达成；只叙述角色可见行为，不替玩家行动，不改变关系数值或确认任务，relationshipDelta 为0，suggestedObjectiveIds 为空。':'')},{role:'user',content:JSON.stringify(data)}];
     const size=()=>messages().reduce((n,m)=>n+m.content.length,0);
     while(size()>limits&&recent.length)recent.shift();
     while(size()>limits&&context.events.length)context.events.pop();
     if(size()>limits)fail('context budget too small');
     return messages();
   }
-  chat({actorId,input,signal}){return this.#generate({actorId,input,signal,autonomous:false})}
-  autonomous({signal}={}){
+  chat({actorId,input,signal,visibility='private'}){return this.#generate({actorId,input,signal,visibility,autonomous:false})}
+  autonomous({signal,visibility='private'}={}){
     this.#idle();const candidate=this.#autonomousCandidate();if(!candidate)fail('no autonomous candidate');
-    return this.#generate({actorId:candidate.actorId,input:candidate.goal,signal,autonomous:true});
+    return this.#generate({actorId:candidate.actorId,input:candidate.goal,signal,visibility,autonomous:true});
   }
-  async #generate({actorId,input,signal,autonomous}){
+  async #generate({actorId,input,signal,autonomous,visibility}){
+    allowed(visibility,['private','scene']);
     this.#idle();id(actorId);txt(input,6000);
     if(signal?.aborted)fail('cancelled');
     const s=this.#engine.state();if(s.ending!==null)fail('world ended');
-    const messages=this.#messages(actorId,input,autonomous),revision=this.#rev(),timeline=this.#active();
+    const messages=this.#messages(actorId,input,autonomous,visibility),revision=this.#rev(),timeline=this.#active();
     const requestId='q'+this.#next++;
     // UTF-8 bytes plus framing margin is a conservative estimate, not a provider token guarantee.
     const ceiling=new TextEncoder().encode(JSON.stringify(messages)).length+256+this.#api.maxOutputTokens;
@@ -190,19 +192,58 @@ export class QuickTravel {
       if(this.#rev()!==revision||this.#active()!==timeline)fail('stale response');
       const result=parseReply(reply?.text,requestId,actorId,s.objectives.filter(o=>!o.done).map((o,i)=>({id:o.id,alias:'task'+(i+1)})).filter(o=>this.#world().objectives.find(x=>x.id===o.id)?.publicHint));
       if(autonomous&&(result.delta!==0||result.suggestions.length))fail('autonomous action cannot confirm relationship or objectives');
-      return this.#applyChat({actorId,input,seq:Number(requestId.slice(1)),result,autonomous},timeline,revision);
+      return this.#applyChat({actorId,input,seq:Number(requestId.slice(1)),result,autonomous,visibility},timeline,revision);
     }finally{this.#budget.settle(requestId,actual);this.#busy=false}
   }
-  #applyChat({actorId,input,seq,result,autonomous=false},timeline,revision){
+  #applyChat({actorId,input,seq,result,autonomous=false,visibility='private'},timeline,revision){
+    allowed(visibility,['private','scene']);
+    const state=this.#engine.state();
+    const witnesses=visibility==='scene'?state.roles.filter(r=>r.location===state.location).map(r=>r.id):null;
     const requestId='q'+seq;
     const turn={id:requestId,input:autonomous?'角色自主行动':input,narrative:[result.narration,result.dialogue].filter(Boolean).join('\n'),
       effects:result.delta?[{type:'relationship',actor:actorId,delta:result.delta}]:[],memories:result.memories};
     this.#engine.advance(turn,revision);
-    const entry={type:'chat',timeline,actorId,input:autonomous?'':input,...(autonomous?{autonomous:true}:{}),dialogue:result.dialogue,narration:result.narration,
+    const entry={type:'chat',timeline,actorId,...(witnesses?{witnesses}:{}),input:autonomous?'':input,...(autonomous?{autonomous:true}:{}),dialogue:result.dialogue,narration:result.narration,
       suggestions:result.suggestions,turnId:requestId};
     this.#journal.push(entry);
-    this.#commands.push({type:autonomous?'autonomous':'chat',seq,actorId,input,result:copy(result)});
+    this.#commands.push({type:autonomous?'autonomous':'chat',seq,actorId,input,...(witnesses?{visibility}:{}),result:copy(result)});
     return copy(entry);
+  }
+  branch(){
+    this.#idle();if(this.#engine.state().mode!=='director')fail('director permission required');
+    const seq=this.#next,from=this.#active(),timeline='branch-'+seq;
+    this.#engine.branchHere(timeline,this.#rev());
+    const entries=this.#journal.filter(x=>x.timeline===from);
+    for(const entry of entries)this.#journal.push({...entry,timeline});
+    this.#commands.push({type:'branch',seq});this.#next++;
+  }
+  selectTimeline(timeline){
+    this.#idle();id(timeline);this.#engine.selectTimeline(timeline,this.#rev());
+    this.#commands.push({type:'select',timeline,seq:this.#next++});
+  }
+  setMode(mode){
+    this.#idle();allowed(mode,['participant','director']);
+    this.#engine.setMode(mode,this.#rev());
+    this.#commands.push({type:'mode',seq:this.#next++,mode});
+  }
+  direct({action,actorId,text}){
+    this.#idle();const s=this.#engine.state();
+    if(s.mode!=='director')fail('director permission required');
+    const seq=this.#next;
+    if(action==='unseal'){
+      if(!s.roles.some(r=>r.id===actorId&&r.sealed.length))fail('no sealed memory');
+      this.#engine.unseal(actorId,this.#rev());
+      this.#commands.push({type:'direct',seq,action,actorId});
+    }else{
+      allowed(action,['scene','chapter']);txt(text,1000);
+      const audience=s.roles.filter(r=>r.location===s.location).map(r=>r.id);
+      this.#engine.advance({id:'d'+seq,input:'编导',narrative:text,effects:action==='chapter'?[{type:'chapter'}]:[],
+        memories:[{id:'scene-'+seq,kind:'consequence',text,importance:5,tags:[],audience:[...audience,'player']}]},this.#rev());
+      this.#journal.push({type:'chat',timeline:this.#active(),director:true,chapter:this.#engine.state().chapter,
+        actorId:null,input:'',narration:text,dialogue:'',suggestions:[],turnId:'d'+seq});
+      this.#commands.push({type:'direct',seq,action,text});
+    }
+    this.#next++;
   }
   remember({actorId,text,kind='fact'}){
     this.#idle();txt(text,1000);allowed(kind,memoryKinds);
@@ -267,6 +308,10 @@ export class QuickTravel {
       if(c.type==='move')q.move(c.location);
       else if(c.type==='objective')q.confirmObjective(c.objectiveId,{evidence:c.evidence??undefined});
       else if(c.type==='travel')q.travel();
+      else if(c.type==='branch')q.branch();
+      else if(c.type==='select')q.selectTimeline(c.timeline);
+      else if(c.type==='mode')q.setMode(c.mode);
+      else if(c.type==='direct')q.direct(c);
       else if(c.type==='prevent')q.preventEvent(c.eventId,c.evidence);
       else if(c.type==='remember')q.remember({actorId:c.actorId,text:c.text,kind:c.kind});
       else if(c.type==='chat'||c.type==='autonomous'){
@@ -283,7 +328,7 @@ export class QuickTravel {
         const result=parseReply(JSON.stringify({dialogue:saved.dialogue,narration:saved.narration,
           relationshipDelta:saved.delta,memories:saved.memories,suggestedObjectiveIds:aliases}),'q'+c.seq,c.actorId,objectives);
         if(autonomous&&(result.delta!==0||result.suggestions.length))fail('invalid saved autonomous effects');
-        q.#next++;q.#applyChat({actorId:c.actorId,input:c.input,seq:c.seq,result,autonomous},q.#active(),q.#rev());
+        q.#next++;q.#applyChat({actorId:c.actorId,input:c.input,seq:c.seq,result,autonomous,visibility:c.visibility===undefined?'private':c.visibility},q.#active(),q.#rev());
       }else fail('unknown saved command');
     }
     q.#next=checkpoint.next;q.#check();return q;
