@@ -356,6 +356,7 @@ const guideReleaseSummaries = {
 };
 // Only set a timestamp when the deployed QA receipt and actual deployment agree.
 const verifiedReleaseTimes = {
+  "beta-memory-role-contact-1229": "2026-12-29 08:19",
   "beta-chat-retry-1229": "2026-12-29 04:15",
   "beta-chat-thought-rhythm-1226": "2026-12-26 20:05",
   "beta-bubble-all-restore-1226": "2026-12-26 20:05",
@@ -440,7 +441,7 @@ function publicLogKind(title) {
 sections.find(s=>s[0]==='settings')[5].push(['字体管理 · 两个页面都在改字号','设置 → 外观 → 字体管理。拖动字号滑块，确认中英文预览后点 SAVE。若提示其他页面已改字号，本次调整没有保存。先记下想要的字号，点 BACK 放弃草稿，重新打开字体管理核对最新字号，再决定是否调整并保存。','font-size-conflict']);
 const logSection = sections.find(s=>s[0]==='log');
 logSection[4] = '记录近期功能更新、问题修复与体验优化。具体玩法请查看对应分类。';
-const publishedBetaNotes = [['内测更新 · 聊天回复与翻译','进入单聊，输入框旁显示 STOP 时，点它就能停止这次回复。若原消息旁出现感叹号，按提示处理后点感叹号重试，不用重发原文。\n自动翻译：打开单聊，查看收到的外语消息下方的中文译文。中文消息不会自动翻译。\n手动翻译：长按文字消息，点「翻译」。中文可译成英文，外语可译成中文。已有译文时，再点可收起或展开。','beta-chat-retry-1229']];
+const publishedBetaNotes = [["内测更新 · 记忆空间与角色消息","记忆空间的角色名字与索引拉开间距。修复同一账号在其他页面更新角色资料时预览没有及时刷新，以及修改主动联系或追问设置后当前页面没有及时检查的问题。静默时段和发送间隔保持有效。同步补充消息重试、翻译、记忆和手动回复的使用说明。","beta-memory-role-contact-1229"],['内测更新 · 聊天回复与翻译','进入单聊，输入框旁显示 STOP 时，点它就能停止这次回复。若原消息旁出现感叹号，按提示处理后点感叹号重试，不用重发原文。\n自动翻译：打开单聊，查看收到的外语消息下方的中文译文。中文消息不会自动翻译。\n手动翻译：长按文字消息，点「翻译」。中文可译成英文，外语可译成中文。已有译文时，再点可收起或展开。','beta-chat-retry-1229']];
 const historicalEntries = publishedBetaNotes.concat(logSection[5]);
 const guideTargets = new Map();
 for (const [group, ids] of Object.entries(guideAssignments)) {
