@@ -81,3 +81,5 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 #chatStatus{font:12px/1.6 var(--sans);color:var(--body);overflow-wrap:anywhere;margin-top:3px}#chatStatus:empty{display:none}
 
 .story-actions{display:flex;align-items:center;gap:13px;flex-shrink:0}.backup-actions{margin:0 0 8px;justify-content:flex-end}.backup-actions button{font-size:12px;color:var(--muted)}.saved-profile{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:20px}
+
+.memory-panel{margin:0 24px;padding:8px 0;border-bottom:1px solid var(--line)}.memory-panel .actions{margin:0}.memory-panel button,#autonomous{font-size:12px;color:var(--body)}.turn>.meta{margin-bottom:10px}#autonomous{min-height:32px;padding:4px 0}
