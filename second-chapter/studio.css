@@ -83,3 +83,4 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 .story-actions{display:flex;align-items:center;gap:13px;flex-shrink:0}.backup-actions{margin:0 0 8px;justify-content:flex-end}.backup-actions button{font-size:12px;color:var(--muted)}.saved-profile{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:20px}
 
 .memory-panel{margin:0 24px;padding:8px 0;border-bottom:1px solid var(--line)}.memory-panel .actions{margin:0}.memory-panel button,#autonomous{font-size:12px;color:var(--body)}.turn>.meta{margin-bottom:10px}#autonomous{min-height:32px;padding:4px 0}
+.casting+.casting{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}#partners label{margin:0;font-size:12px}#partners select{font-size:14px;padding:4px 0}#autonomous{white-space:normal;overflow-wrap:anywhere;max-width:100%}#sceneActor,#unsealList button{overflow-wrap:anywhere;max-width:100%}
