@@ -698,6 +698,8 @@
           var game = JSON.parse(localStorage.getItem('maomao_game_pending_' + roleId) || 'null');
           if (!game || typeof game.draft !== 'string' || !game.draft.trim()) return null;
           if (game.roleId && String(game.roleId) !== String(roleId)) return null;
+          var scope = window.__MAO_ACCOUNT_SCOPE__;
+          if (game.accountId !== undefined && String(game.accountId || '') !== String(scope && scope.ready ? scope.accountId || '' : '')) return null;
           if (game.gameType && String(game.gameType) !== String(gameParam)) return null;
           var nonce = params.get('gameNonce');
           if (game.nonce && String(game.nonce) !== String(nonce || '')) return null;

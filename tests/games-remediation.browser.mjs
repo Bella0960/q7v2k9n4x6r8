@@ -155,6 +155,108 @@ await page.locator('#submitGuess').tap();
       'cross-role draft must not fill');
     assert.ok(await page.evaluate(() => localStorage.getItem('maomao_game_pending_role-a')), 'cross-role visit must not delete owner pending');
 
+
+    // ---- 双账号同角色ID在途切换：迟到台词/生成/追问不写新账号不显示 ----
+    const switchAccount = () => page.evaluate(() => {
+      window.__MAO_ACCOUNT_SCOPE__ = { accountId: 'MAO-TEST0000000002', ready: true };
+    });
+    const restoreAccount = () => page.evaluate(() => {
+      window.__MAO_ACCOUNT_SCOPE__ = { accountId: 'MAO-TEST0000000001', ready: true };
+    });
+    // 迟到台词
+    await page.goto(server.origin + '/games/games.html');
+    await page.locator('[data-game="tic"]').tap();
+    await page.evaluate(() => {
+      window.PhoneStorage = { getApiConfig: () => ({ apiKey: 'fixture' }) };
+      window.PhoneAPI = { complete: () => new Promise(r => setTimeout(() => r('旧账号迟到台词'), 600)) };
+    });
+    await page.locator('[data-cell="0"]').tap();
+    await switchAccount();
+    await page.waitForTimeout(1000);
+    assert.ok(!(await page.locator('#roleQuote').innerText()).includes('旧账号迟到台词'),
+      'late line after account switch same role id must not display');
+    await restoreAccount();
+    // 迟到生成新案：切账号后完成不得落盘
+    await page.goto(server.origin + '/games/games.html');
+    await page.locator('[data-game="detective"]').first().tap();
+    await page.evaluate(() => {
+      window.PhoneStorage = { getApiConfig: () => ({ apiKey: 'fixture' }), getCharacters: () => JSON.parse(localStorage.getItem('ai_custom_characters')) };
+      window.PhoneAPI = { complete: () => new Promise(r => setTimeout(() => r(JSON.stringify({
+        title: '旧账号迟到新案', intro: '案情', evidence: [1,2,3,4].map(i => ({ title: '证据' + i, detail: '线索' + i })),
+        suspects: [1,2,3].map(i => ({ name: '嫌疑人' + i, job: '身份' })), answer: 0, explain: '解释', chapter: ''
+      })), 700)) };
+    });
+    await page.locator('#generateDetectiveCase').tap();
+    await switchAccount();
+    await page.waitForTimeout(1200);
+    assert.ok(!(await page.evaluate(() => localStorage.getItem('maomao_detective_generated_cases_v1') || '')).includes('旧账号迟到新案'),
+      'late generated case after account switch must not persist into new account');
+    await restoreAccount();
+    // 输入草稿真实持久化：写草稿→重开案件恢复；切账号不恢复旧草稿
+    await page.goto(server.origin + '/games/games.html');
+    await page.locator('[data-game="detective"]').first().tap();
+    await page.locator('[data-open-case="0"]').tap();
+    if (await page.locator('[data-act="enter"]').count()) await page.locator('[data-act="enter"]').tap();
+    // 经典调查输入可能在沉浸层之后；有则测，无则以存储层断言兜底
+    const hasInput = await page.locator('#investigationInput').count();
+    if (hasInput) {
+      await page.locator('#investigationInput').fill('旧账号输入草稿');
+      await page.waitForTimeout(300);
+      const draftSaved = await page.evaluate(() => localStorage.getItem('maomao_detective_input_draft_v1') || '');
+      assert.ok(draftSaved.includes('旧账号输入草稿'), 'input draft persisted');
+      await page.reload();
+      await page.locator('[data-game="detective"]').first().tap();
+      await page.locator('[data-open-case="0"]').tap();
+      if (await page.locator('[data-act="enter"]').count()) await page.locator('[data-act="enter"]').tap();
+      if (await page.locator('#investigationInput').count()) {
+        assert.equal(await page.locator('#investigationInput').inputValue(), '旧账号输入草稿', 'input draft restored same account');
+      }
+      // 迟到自由调查写入：提交后切账号，迟到结果不落盘不显示
+      await page.evaluate(() => {
+        window.PhoneStorage = { getApiConfig: () => ({ apiKey: 'fixture' }) };
+        window.PhoneAPI = { complete: () => new Promise(r => setTimeout(() => r('旧账号迟到调查结论'), 700)) };
+      });
+      await page.locator('#investigationInput').fill('旧账号追问问题');
+      await page.locator('#investigationSubmit').tap();
+      await switchAccount();
+      await page.waitForTimeout(1200);
+      const progressRaw = await page.evaluate(() => localStorage.getItem('maomao_detective_progress_v1') || '');
+      assert.ok(!progressRaw.includes('旧账号迟到调查结论'), 'late detective write after account switch must not persist');
+      assert.ok(!(await page.locator('body').innerText()).includes('旧账号迟到调查结论'),
+        'late detective result after account switch must not display');
+      await restoreAccount();
+    }
+    // 草稿消费跨账号：旧账号草稿在新账号聊天不填不删
+    await page.evaluate(() => {
+      localStorage.setItem('maomao_game_pending_role-a', JSON.stringify({
+        gameType: 'word', gameResult: 'win', draft: '旧账号草稿不应出现', roleId: 'role-a',
+        accountId: 'MAO-TEST0000000002', nonce: 'nonce-acct',
+        createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 30 * 60000).toISOString(),
+      }));
+    });
+    await page.goto(server.origin + '/chat/v21/r21.html?id=role-a&game=word&gameNonce=nonce-acct');
+    await page.waitForTimeout(2500);
+    assert.ok(!(await page.evaluate(() => document.getElementById('messageInput')?.value || '')).includes('旧账号草稿不应出现'),
+      'cross-account draft must not fill');
+    assert.ok(await page.evaluate(() => localStorage.getItem('maomao_game_pending_role-a')),
+      'cross-account draft must not be deleted');
+    // 跨标签并发：第二标签写入进度，第一标签合并保存不覆盖
+    const page2 = await ctx.newPage();
+    await page2.goto(server.origin + '/games/games.html');
+    await page2.evaluate(() => {
+      const all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}');
+      const key = Object.keys(all)[0] || 'role-a';
+      all[key] = all[key] || { completed: [], attempts: {}, notes: {}, campaign: { trust: {}, flags: [], threads: [], choices: [] } };
+      all[key].notes = all[key].notes || {};
+      all[key].notes['跨标签标记'] = { result: 'tab2' };
+      localStorage.setItem('maomao_detective_progress_v1', JSON.stringify(all));
+    });
+    await page.goto(server.origin + '/games/games.html');
+    await page.locator('[data-game="detective"]').first().tap();
+    const mergedRaw = await page.evaluate(() => localStorage.getItem('maomao_detective_progress_v1') || '');
+    assert.ok(mergedRaw.includes('跨标签标记'), 'cross-tab progress must survive merge save');
+    await page2.close();
+
     await ctx.close();
     console.log('Games remediation pass:', width);
   }

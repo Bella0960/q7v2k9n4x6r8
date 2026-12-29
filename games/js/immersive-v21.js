@@ -170,6 +170,7 @@
     accused: false,
     currentHotspot: -1,
     ownerKey: '',
+    accountId: '',
     corkOpen: false,
     sceneAutoTimer: null,
     sceneAdvanced: false
@@ -202,13 +203,16 @@
     if (!slot) { if (!create) return null; slot = progress.caseStates[title] = {}; }
     return slot;
   }
+  function frozenAccountId() { var sc = window.__MAO_ACCOUNT_SCOPE__; return sc && sc.ready && sc.accountId ? String(sc.accountId) : ''; }
   function saveImmersiveState() {
+    if (IMM.accountId !== undefined && frozenAccountId() !== String(IMM.accountId || '')) return;
     try {
       var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
       var slot = immersiveStateSlot(all, true);
       if (!slot) return;
       slot.immersive = {
         ownerKey: IMM.ownerKey || detectiveProgressKey(),
+        accountId: IMM.accountId || '',
         caseTitle: c() && c().title,
         updatedAt: new Date().toISOString(),
         step: IMM.step, revealed: IMM.revealed, interviewed: IMM.interviewed,
@@ -235,6 +239,7 @@
       var saved = slot && slot.immersive;
       if (!saved || saved.accused) return;
       if (saved.ownerKey && IMM.ownerKey && String(saved.ownerKey) !== String(IMM.ownerKey)) return;
+      if (saved.accountId !== undefined && String(saved.accountId || '') !== String(IMM.accountId || '')) return;
       if (saved.caseTitle && c() && saved.caseTitle !== c().title) return;
       var plain = function (v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
       IMM.revealed = plain(saved.revealed);
@@ -250,6 +255,7 @@
   function openImmersive(idx) {
     try {
       IMM.ownerKey = detectiveProgressKey();
+      IMM.accountId = frozenAccountId();
       IMM.caseIndex = idx;
       IMM.step = 0;
       IMM.revealed = {};
@@ -1068,6 +1074,7 @@
 
   // 只有正确指认才记为结案，并同步到档案列表使用的进度存储。
   function recordSolvedCaseInArchive() {
+    if (frozenAccountId() !== String(IMM.accountId || '')) return false;
     var cc = c();
     var today = new Date().toISOString().slice(0, 10);
     try {
