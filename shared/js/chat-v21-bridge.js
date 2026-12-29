@@ -685,7 +685,18 @@
   function installDesktopReturn() {
     window.addEventListener('mao:return-to-desktop', function (event) {
       event.preventDefault();
-      location.href = '../../index.html';
+      // Arrived from a desktop tile: history.back() revives the desktop
+      // from BFCache (its pageshow handlers refresh page/icons/snow)
+      // instead of reparsing the whole desktop document. Any other
+      // arrival (deep link, push, in-app route) keeps the direct URL.
+      var fromDesktop = false;
+      try {
+        fromDesktop = sessionStorage.getItem('mao:from-desktop') === location.pathname &&
+          /\/index\.html$/.test(new URL(document.referrer).pathname);
+        sessionStorage.removeItem('mao:from-desktop');
+      } catch (error) {}
+      if (fromDesktop && history.length > 1) history.back();
+      else location.href = '../../index.html';
     });
   }
 
@@ -854,20 +865,80 @@
   function installR34CoverSync() {
     var savedCover = '';
     try { savedCover = localStorage.getItem('chat_list_cover_v1') || ''; } catch (_) {}
-    if (savedCover) {
-      var state = window.__MAO_V21_STATE__;
-      if (state) state.cover = savedCover;
-      if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
+
+    // 聊天封面：未自定义时不用演示图，只留 .photo/.dw-photo 的 CSS 灰 #dedede；
+    // 已保存的用户照片、http 封面或已有预设（snow/forest/ridge）原样保留。
+    // 横幅 #homeCover 与抽屉墙纸 #drawerWallPhoto 必须同步（原稿 applyHomeCover 语义）。
+    function coverCssValue(cover) {
+      if (/^(snow|forest|ridge)$/.test(cover)) return 'var(--' + cover + ')';
+      if (/^(data:image\/|https?:\/\/|blob:)/i.test(cover)) {
+        return 'url("' + cover.replace(/"/g, '\\"') + '")';
+      }
+      return 'none';
     }
+    function isValidCover(cover) {
+      return typeof cover === 'string' && coverCssValue(cover) !== 'none';
+    }
+    function applyHomeCover() {
+      var state = window.__MAO_V21_STATE__;
+      var cover = state && typeof state.cover === 'string' ? state.cover : '';
+      var value = coverCssValue(cover);
+      var el = document.getElementById('homeCover');
+      if (el) {
+        el.classList.remove('snow', 'forest', 'ridge');
+        el.style.backgroundImage = value;
+      }
+      var drawer = document.getElementById('drawerWallPhoto');
+      if (drawer) drawer.style.backgroundImage = value;
+    }
+    window.applyHomeCover = applyHomeCover;
+
+    var initialState = window.__MAO_V21_STATE__;
+    if (initialState) {
+      if (isValidCover(savedCover)) {
+        initialState.cover = savedCover;
+      } else if (/^(snow|forest|ridge)$/.test(initialState.cover || '')) {
+        // 无保存记录时的预设名只是原稿演示默认，不是用户选择。
+        initialState.cover = '';
+      } else if (!isValidCover(initialState.cover || '')) {
+        initialState.cover = '';
+      }
+      // 其余情况（资料里的用户照片/http 封面）原样保留。
+    }
+    applyHomeCover();
 
     function persistCover(cover) {
-      if (typeof cover !== 'string' || !cover) return;
-      if (!/^data:image\//i.test(cover) && !/^(snow|forest|ridge)$/.test(cover)) return;
+      if (typeof cover !== 'string' || !cover) return false;
+      if (!isValidCover(cover) || /^blob:/i.test(cover)) return false;
       try {
         localStorage.setItem('chat_list_cover_v1', cover);
         localStorage.setItem('chat_list_cover_migrated_v1', '1');
         window.dispatchEvent(new StorageEvent('storage', { key: 'chat_list_cover_v1' }));
-      } catch (_) {}
+        return true;
+      } catch (_) { return false; }
+    }
+
+    function readCoverFile(file, cb) {
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var scale = Math.min(1, 1080 / img.width, 1080 / img.height);
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            var data = canvas.toDataURL('image/jpeg', 0.88);
+            // 空导出不覆盖原封面（与收藏/黑名单封面同一保护）。
+            cb(/^data:image\/jpeg;base64,.+/.test(data) ? data : '');
+          } catch (_) { cb(''); }
+        };
+        img.onerror = function () { cb(''); };
+        img.src = ev.target.result;
+      };
+      reader.onerror = function () { cb(''); };
+      reader.readAsDataURL(file);
     }
 
     var originalSetCover = window.setCover;
@@ -879,15 +950,43 @@
       };
     }
 
-    var originalChangeHomeCover = window.changeHomeCover;
-    if (typeof originalChangeHomeCover === 'function') {
-      window.changeHomeCover = function () {
-        var result = originalChangeHomeCover.apply(this, arguments);
-        var current = window.__MAO_V21_STATE__;
-        if (current) persistCover(current.cover);
-        return result;
+    // 横幅与抽屉墙纸的 onclick 都是 openCoverPicker()：改道直达系统选图，
+    // 不再弹预设网格；取消/无文件不修改状态、DOM 与存储。
+    function pickHomeCover() {
+      var prior = document.getElementById('v21HomeCoverInput');
+      if (prior) prior.remove();
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.id = 'v21HomeCoverInput';
+      input.hidden = true;
+      document.body.appendChild(input);
+      input.addEventListener('cancel', function () { input.remove(); }, { once: true });
+      input.onchange = function () {
+        var file = input.files && input.files[0];
+        input.remove();
+        if (!file) return;
+        readCoverFile(file, function (data) {
+          if (!data) {
+            if (typeof window.toast === 'function') window.toast('封面处理失败，已保留原图');
+            return;
+          }
+          var current = window.__MAO_V21_STATE__;
+          var previous = current ? current.cover : '';
+          if (current) current.cover = data;
+          if (!persistCover(data)) {
+            if (current) current.cover = previous;
+            applyHomeCover();
+            if (typeof window.toast === 'function') window.toast('封面保存失败，已保留原图');
+            return;
+          }
+          applyHomeCover();
+        });
       };
+      input.click();
     }
+    window.openCoverPicker = pickHomeCover;
+    window.changeHomeCover = pickHomeCover;
 
     // 兼容第四轮曾保存到 MAOMAOWallpaperStore 的首页封面：仅迁移一次到正式 chat_list_cover_v1。
     if (!savedCover && window.MAOMAOWallpaperStore && typeof window.MAOMAOWallpaperStore.getByKey === 'function') {
@@ -898,6 +997,8 @@
         var existing = '';
         try { existing = localStorage.getItem('chat_list_cover_v1') || ''; } catch (_) {}
         if (existing) return;
+        var cur = window.__MAO_V21_STATE__;
+        if (cur && isValidCover(cur.cover || '')) return; // 已有用户照片/http 封面不被旧迁移覆盖
         try {
           localStorage.setItem('chat_list_cover_v1', String(legacy));
           localStorage.setItem('chat_list_cover_migrated_v1', '1');
@@ -1087,7 +1188,7 @@
       if (profile.avatar || profile.avatarUrl || profile.portrait) {
         state.avatar = profile.avatar || profile.avatarUrl || profile.portrait;
       }
-      if (profile.cover) state.cover = profile.cover;
+      if (profile.cover && !/^(snow|forest|ridge)$/.test(profile.cover)) state.cover = profile.cover;
       if (typeof window.renderDrawer === 'function') window.renderDrawer();
       if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
     }

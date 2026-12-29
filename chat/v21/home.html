@@ -155,6 +155,7 @@ button{transition:color .25s var(--route-ease)}
 html body .phone *,html body .phone *::before,html body .phone *::after{animation:none;transition:none;scroll-behavior:auto}
 }
 #p-home .archive-swipe{position:relative;border-bottom:1px dashed var(--line)}
+#conversationList .swipe-clip{content-visibility:auto;contain-intrinsic-size:auto 76px}
 #p-home .archive-swipe::before{content:"+";position:absolute;left:-20px;top:calc(50% - 7px);font:12px var(--mono);color:#bfbfbf;background:var(--paper)}
 #p-home .swipe-clip{position:relative;overflow:hidden}
 #p-home .archive-swipe .conversation{position:relative;z-index:2;background:var(--paper);border-bottom:0;touch-action:pan-y;transition:transform .3s var(--route-ease);}
@@ -478,7 +479,7 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 </main>
 <script>
 // Home-only extraction from V19-R21(2).html. Other app routes are not included.
-const state={page:'home',contact:'',cover:'snow',messages:{},avatar:'',name:'我',handle:'',track:0,playing:true,progress:0,elapsed:0,lyricOn:true,lyricEffect:"dust"};
+const state={page:'home',contact:'',cover:'',messages:{},avatar:'',name:'我',handle:'',track:0,playing:true,progress:0,elapsed:0,lyricOn:true,lyricEffect:"dust"};
 window.__MAO_V21_STATE__=state;
 try{const v=localStorage.getItem("v19.lyric.effect");if(v==="fade"||v==="dust")state.lyricEffect=v}catch(e){}
 // Seed the account presentation before first paint; the formal bridge reconciles it on DOM ready.
@@ -487,9 +488,11 @@ try{
   state.name=profile.nickname||profile.name||state.name;
   if(profile.wechatId||profile.account)state.handle='@'+String(profile.wechatId||profile.account).replace(/^@/,'');
   state.avatar=profile.avatar||profile.avatarUrl||profile.portrait||state.avatar;
-  state.cover=profile.cover||state.cover;
+  // 未自定义封面保持灰底 #dedede：资料里的预设名只是演示默认，不当作用户选择；
+  // 用户照片/http 封面与已保存记录（含已选预设）原样保留。首帧前即定稿，不闪演示图。
+  if(/^(data:image\/|https?:\/\/|blob:)/i.test(profile.cover||''))state.cover=profile.cover;
   const savedCover=localStorage.getItem('chat_list_cover_v1');
-  if(savedCover&&(/^data:image\//i.test(savedCover)||/^(snow|forest|ridge)$/.test(savedCover)))state.cover=savedCover;
+  if(savedCover&&(/^data:image\//i.test(savedCover)||/^https?:\/\//i.test(savedCover)||/^(snow|forest|ridge)$/.test(savedCover)))state.cover=savedCover;
 }catch(e){}
 const conversationFlags=window.__MAO_V21_FLAGS__||{},r10Drafts=new Map(),chatQuotes={};
 function go(page){if(page==='home'){closeOverlay();renderHome();return;}if(window.v21R34Go)return window.v21R34Go(page);}
@@ -508,12 +511,12 @@ let overlayFocusTimer=0;function showOverlay(html,focus=false){clearTimeout(over
 $('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay')){if($('#noticeTitle')&&$('#noticeBody'))cancelNotice();else closeOverlay()}});const closeBtn='<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
 function confirmAction(title,desc,fn){showOverlay(`<div class="sysheader"><span>CONFIRM</span><span>ARCHIVE</span></div><p class="serif" style="font-size:14px;line-height:1.9">${esc(title)}</p><p class="sub">${esc(desc)}</p><div class="actions"><button onclick="closeOverlay()">[ 取消 ]</button><button class="primary" id="confirmAction">[ 确认 ]</button></div>`);$('#confirmAction').onclick=()=>{closeOverlay();fn()}}
 function renderHome(){const list=Array.isArray(window.__MAO_V21_CONVERSATIONS__)?window.__MAO_V21_CONVERSATIONS__.slice():[];$('#conversationList').innerHTML=list.length?list.map((a,i)=>({a,i})).filter(({a})=>!conversationFlags[a[5]||a[0]]?.deleted).sort((x,y)=>Number(!!conversationFlags[y.a[5]||y.a[0]]?.pinned)-Number(!!conversationFlags[x.a[5]||x.a[0]]?.pinned)).map(({a,i})=>`<div class="archive-swipe" data-conversation="${esc(a[5]||a[0])}"><div class="swipe-clip"><button class="conversation ${(conversationFlags[a[5]||a[0]]?.unread??a[4])?'unread':''}" aria-label="${esc(a[0])}${(conversationFlags[a[5]||a[0]]?.unread??a[4])?'，未读消息':'，已读'}" onclick="if(!this.closest('.archive-swipe').classList.contains('swiped'))openChat(this.closest('.archive-swipe').dataset.conversation);else closeSwipeRows()"><span class="data"><span><span class="name">${esc(a[0])}</span>${conversationFlags[a[5]||a[0]]?.pinned?'<span class="swipe-badge">[ PINNED ]</span>':''}<span class="time">/ ${conversationFlags[a[5]||a[0]]?.unread===true?'UNREAD':esc(a[1]||'')}</span></span><span class="preview">${esc(a[2]||'暂无消息')}</span></span><span class="portrait"><span class="mono">ID:0${i+1}</span>${pic(a[3])}<span class="underline" style="display:block"></span></span></button><div class="swipe-actions" inert>${swipeActions(a[5]||a[0],a[4])}</div></div></div>`).join(''):'<p class="list-empty">暂无会话。点击右上角 [ ADD ] 发起群聊，或前往角色库创建角色。</p>';bindSwipeRows()}
-create('home',rootnav('home')+`<div class="scroll pad" style="padding-top:6px"><button class="homebanner" onclick="openCoverPicker()"><span class="photo snow" id="homeCover"></span><span class="caption"><span class="mono"><span>TOKYO / 35.68°N</span><span>2026.12</span></span><span class="serif">“ 降り積もる、静寂 ”</span></span></button><div class="r21-desktop-divider"><button type="button" class="r21-desktop-return" aria-label="返回桌面" onclick="if(window.dispatchEvent(new CustomEvent('mao:return-to-desktop',{cancelable:true})))toast('独立样机 · 桌面接口待接入')">[ RETURN TO DESKTOP ]</button></div><div id="conversationList" class="conversation-list"></div></div>`+`<div class="lyric-float" id="lyricFloat"></div><button class="music-bar" id="musicBar" onclick="toggleMusic()" aria-label="播放或暂停"><span class="mb-top"><span class="mb-name" id="mbName">雪の降る夜</span><span class="mb-time" id="mbTime">00:00 / 01:24</span></span><span class="mb-line"><i id="mbBar"></i></span></button>`);
-function changeHomeCover(){const idx=photos.indexOf(state.cover);state.cover=photos[(idx+1+photos.length)%photos.length];applyHomeCover();const c=coverOptions.find(x=>x.key===state.cover);toast('背景 · '+(c?c.name:state.cover))}
+create('home',rootnav('home')+`<div class="scroll pad" style="padding-top:6px"><button class="homebanner" onclick="openCoverPicker()"><span class="photo" id="homeCover"></span><span class="caption"><span class="mono"><span>TOKYO / 35.68°N</span><span>2026.12</span></span><span class="serif">“ 降り積もる、静寂 ”</span></span></button><div class="r21-desktop-divider"><button type="button" class="r21-desktop-return" aria-label="返回桌面" onclick="if(window.dispatchEvent(new CustomEvent('mao:return-to-desktop',{cancelable:true})))toast('独立样机 · 桌面接口待接入')">[ RETURN TO DESKTOP ]</button></div><div id="conversationList" class="conversation-list"></div></div>`+`<div class="lyric-float" id="lyricFloat"></div><button class="music-bar" id="musicBar" onclick="toggleMusic()" aria-label="播放或暂停"><span class="mb-top"><span class="mb-name" id="mbName">雪の降る夜</span><span class="mb-time" id="mbTime">00:00 / 01:24</span></span><span class="mb-line"><i id="mbBar"></i></span></button>`);
+function changeHomeCover(){openCoverPicker()}
 function applyHomeCover(){const hc=$('#homeCover');if(hc){hc.className='photo';hc.style.backgroundImage=coverImageValue(state.cover)}const dw=$('#drawerWallPhoto');if(dw)dw.style.backgroundImage=coverImageValue(state.cover)}
-function coverImageValue(k){return (String(k).startsWith('data:')||String(k).startsWith('http'))?`url("${k}")`:`var(--${k})`}
+function coverImageValue(k){const v=String(k||'');if(/^(snow|forest|ridge)$/.test(v))return `var(--${v})`;if(/^(data:image\/|https?:\/\/|blob:)/i.test(v))return `url("${v.replace(/"/g,'\\"')}")`;return 'none'}
 function setCover(k){state.cover=k;applyHomeCover()}
-function openCoverPicker(){const opts=coverOptions.map(c=>`<button class="cover-opt ${state.cover===c.key?'on':''}" data-k="${c.key}" style="background-image:var(--${c.key})" aria-label="${c.name}"></button>`).join('');showOverlay(`<div class="sysheader"><span>BACKGROUND</span><span>SELECT 01–03</span></div><div class="cover-grid">${opts}</div><label class="cover-file">[ 选择本地图片 ]<input type="file" id="coverFile" accept="image/*"></label>${closeBtn}`);$$('#overlayContent .cover-opt').forEach(b=>b.onclick=()=>{setCover(b.dataset.k);closeOverlay();toast('背景已更换')});const file=$('#coverFile');if(file)file.onchange=()=>{const f=file.files&&file.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{setCover(r.result);closeOverlay();toast('背景已更换')};r.readAsDataURL(f)}}
+function openCoverPicker(){const input=document.createElement('input');input.type='file';input.accept='image/*';input.hidden=true;document.body.appendChild(input);input.addEventListener('cancel',()=>input.remove(),{once:true});input.onchange=()=>{const f=input.files&&input.files[0];input.remove();if(!f)return;const r=new FileReader();r.onload=()=>{setCover(r.result);try{localStorage.setItem('chat_list_cover_v1',r.result);localStorage.setItem('chat_list_cover_migrated_v1','1')}catch(e){}toast('背景已更换')};r.readAsDataURL(f)};input.click()}
 function searchOverlay(){showOverlay(`<div class="sysheader"><span>SEARCH</span><span>ARCHIVE INDEX</span></div><input id="overlaySearch" class="quiet-search" placeholder="输入搜索关键词…" oninput="updateOverlaySearch(this.value)"><div id="overlayResults" style="margin-top:20px"></div>${closeBtn}`,true)}
 function updateOverlaySearch(q){
   const box=$('#overlayResults');if(!box)return;
