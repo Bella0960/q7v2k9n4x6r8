@@ -1,0 +1,138 @@
+/* 信封定版阅读层：信封 → 打开 → 抽信纸 → 三折展开 → 看信。
+   只接管详情页呈现；数据、账号隔离、写信/回信/删除仍走 envelope.html 原逻辑。
+   正式版无底部开关、无预览说明；长信一叠逐张翻，极淡页码。 */
+#detailView.env-final{
+  --env-fold:clamp(104px,19dvh,148px); /* 纸面加高随手机高度走，矮屏自动收矮不缺纸 */
+  --env-paper-h:calc(var(--env-fold)*3);
+  --env-paper-w:min(88vw,430px);
+}
+#detailView.env-final #detailMain{overflow:hidden!important;padding:0!important}
+#detailView.env-final #detailEnvelope,
+#detailView.env-final #letterStage,
+#detailView.env-final .detail-ground-shadow,
+#detailView.env-final .detail-kicker{display:none!important}
+#detailView.env-final.env-final-opened .detail-edit{opacity:1;pointer-events:auto}
+
+.env-final-stage{
+  position:absolute;inset:0;overflow:hidden;
+  perspective:1400px;perspective-origin:50% 42%;
+  touch-action:pan-y;
+}
+.env-final-shadow{
+  position:absolute;left:12%;right:12%;top:calc(47% + var(--env-fold)*1.62);height:30px;border-radius:50%;
+  background:radial-gradient(ellipse at center,rgba(44,42,41,.20),rgba(44,42,41,0) 70%);
+  will-change:transform,opacity;pointer-events:none;
+}
+/* ---------- 信封 ---------- */
+.env-final-envelope{
+  position:absolute;left:50%;top:47%;width:min(88vw,460px);aspect-ratio:1.82;
+  transform:translate(-50%,-50%) rotate(-1.6deg);
+  transform-style:preserve-3d;z-index:3;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;will-change:transform,opacity;
+}
+.env-final-env-back,.env-final-env-front{
+  position:absolute;inset:0;border:1px solid rgba(75,69,57,.20);overflow:hidden;
+  background:var(--env,#F0EADF);
+}
+.env-final-env-back{z-index:1;box-shadow:0 24px 50px rgba(45,39,28,.16),0 3px 8px rgba(45,39,28,.06)}
+.env-final-env-front{z-index:3}
+.env-final-env-front:before,.env-final-env-back:before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(150deg,rgba(255,255,255,.34),rgba(255,255,255,0) 55%,rgba(0,0,0,.05));
+}
+.env-final-fold-l,.env-final-fold-r{position:absolute;inset:auto 0 0;height:82%;opacity:.30;pointer-events:none}
+.env-final-fold-l{background:linear-gradient(35deg,rgba(0,0,0,.10),transparent 58%);clip-path:polygon(0 100%,0 0,52% 100%)}
+.env-final-fold-r{background:linear-gradient(-35deg,rgba(0,0,0,.09),transparent 58%);clip-path:polygon(100% 100%,100% 0,48% 100%)}
+.env-final-recipient{position:absolute;left:0;right:0;top:54%;text-align:center;color:#4B4741;pointer-events:none;padding:0 16px}
+.env-final-recipient small{display:block;font:9px/1.8 "Courier New",monospace;letter-spacing:.3em;color:#9A8E7D}
+.env-final-recipient strong{display:block;font:500 clamp(24px,7vw,34px)/1.15 Georgia,"Noto Serif SC",serif;letter-spacing:.04em;overflow-wrap:anywhere}
+.env-final-sender{position:absolute;left:18px;bottom:14px;font:italic 12px Georgia,serif;color:#74695D;pointer-events:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.env-final-stamp{
+  position:absolute;right:14px;top:44px;width:40px;height:46px;border:1px dashed #B7A995;
+  display:flex;align-items:center;justify-content:center;transform:rotate(2deg);
+  font:7px/1.7 Georgia,serif;letter-spacing:.14em;color:#8A7D6D;text-align:center;pointer-events:none;
+  background:rgba(255,253,248,.4);
+}
+.env-final-envelope.env-dark .env-final-recipient{color:#F2EFE8}
+.env-final-envelope.env-dark .env-final-recipient small{color:rgba(242,239,232,.62)}
+.env-final-envelope.env-dark .env-final-sender{color:rgba(242,239,232,.72)}
+.env-final-envelope.env-dark .env-final-stamp{color:rgba(242,239,232,.75);border-color:rgba(242,239,232,.45);background:rgba(255,255,255,.06)}
+.env-final-flap{
+  position:absolute;left:0;right:0;top:0;height:68%;z-index:4;
+  background:var(--env,#F0EADF);
+  clip-path:polygon(0 0,100% 0,50% 84%);
+  transform-origin:top center;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  will-change:transform,opacity;border-top:1px solid rgba(75,69,57,.20);
+}
+.env-final-flap:before{content:"";position:absolute;inset:0;background:linear-gradient(155deg,rgba(255,255,255,.36),rgba(255,255,255,0) 58%,rgba(0,0,0,.06))}
+.env-final-mouth{position:absolute;left:3%;right:3%;top:0;height:10px;z-index:2;
+  background:linear-gradient(180deg,rgba(60,50,35,.28),rgba(60,50,35,0));border-radius:0 0 50% 50%}
+/* ---------- 一叠信纸 ---------- */
+.env-final-stack{
+  position:absolute;left:50%;top:47%;width:var(--env-paper-w);height:var(--env-paper-h);
+  background:#F6F2E9;border:1px solid #E3DDD1;box-shadow:0 14px 30px rgba(45,39,28,.14);
+  opacity:0;pointer-events:none;will-change:transform,opacity;
+}
+.env-final-letter{
+  position:absolute;left:50%;top:47%;width:var(--env-paper-w);height:var(--env-paper-h);
+  transform:translate(-50%,-50%) rotate(-1.6deg) scale(.94);
+  transform-style:preserve-3d;z-index:2;will-change:transform;
+  -webkit-tap-highlight-color:transparent;
+}
+.env-final-letter.extract{z-index:6}
+.env-final-letter.flip{transition:transform .45s cubic-bezier(.3,.7,.3,1)}
+.env-final-panel{position:relative;height:var(--env-fold);transform-style:preserve-3d;background:#FCFBF7}
+.env-final-panel .env-face{
+  position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  background:#FCFBF7;border-left:1px solid #E3DDD1;border-right:1px solid #E3DDD1;
+  transform:rotateX(0deg) translateZ(1px);
+}
+.env-final-panel .env-back{
+  transform:rotateX(180deg) translateZ(1px);box-shadow:0 10px 28px rgba(45,39,28,.14);
+  background:linear-gradient(132deg,#FBF8F1,#F4EFE6 58%,#EEE7DC);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#4B4741;padding:12px;
+  text-align:center;
+}
+.env-final-panel .env-back small{font:8px/1.6 "Courier New",monospace;letter-spacing:.28em;color:#9A8E7D}
+.env-final-panel .env-back strong{font:500 clamp(22px,7vw,30px)/1.1 Georgia,"Noto Serif SC",serif;overflow-wrap:anywhere}
+.env-panel-top{transform-origin:bottom center;z-index:3}
+.env-panel-mid{z-index:1;box-shadow:0 18px 36px rgba(45,39,28,.16)}
+.env-panel-mid .env-back{visibility:hidden}
+.env-panel-bottom{transform-origin:top center;z-index:2}
+.env-final-page{
+  position:absolute;left:0;width:100%;height:var(--env-paper-h);
+  padding:24px 26px 22px;box-sizing:border-box;overflow:hidden;
+}
+.env-panel-top .env-final-page{top:0}
+.env-panel-mid .env-final-page{top:calc(var(--env-fold)*-1)}
+.env-panel-bottom .env-final-page{top:calc(var(--env-fold)*-2)}
+.env-final-page .env-meta{display:flex;justify-content:space-between;gap:12px;font:11px Georgia,serif;letter-spacing:.18em;color:#8E8E93;border-bottom:1px solid #EBE5DC;padding-bottom:8px}
+.env-final-page h2{font:italic 400 26px/1.2 Georgia,"Noto Serif SC",serif;color:#2C2A29;margin:14px 0 8px;overflow-wrap:anywhere}
+.env-final-page p{font:300 14px/1.85 Georgia,"Noto Serif SC",serif;color:#55524F;margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.env-final-page .env-img{margin:0 0 10px;text-align:center}
+.env-final-page .env-img img{max-width:100%;max-height:calc(var(--env-paper-h) - 230px);object-fit:contain;background:#F1EFEA;border:1px solid #E9E4DA}
+.env-final-page .env-signoff{margin-top:16px;border-top:1px solid #EBE5DC;padding-top:10px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.env-final-page .env-warmly{font:italic 12px Georgia,serif;color:#8E8E93}
+.env-final-page .env-sig{font:500 22px/1.2 Georgia,"Noto Serif SC",serif;color:#2C2A29;overflow-wrap:anywhere}
+.env-final-page .env-place{font:10px Georgia,serif;letter-spacing:.15em;color:#8E8E93;text-transform:uppercase;text-align:right;overflow-wrap:anywhere}
+.env-final-shade{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:4;
+  background:linear-gradient(to bottom,rgba(0,0,0,.16),rgba(0,0,0,0) 55%,rgba(0,0,0,.10))}
+/* ---------- 极淡页码 + 原有操作（只在最后一张出现，不做底部开关） ---------- */
+.env-final-pager{
+  position:absolute;left:0;right:0;top:calc(47% + var(--env-paper-h)/2 + 14px);
+  text-align:center;font:11px Georgia,serif;letter-spacing:.22em;color:#B4AEA2;
+  opacity:0;transition:opacity .3s ease;pointer-events:none;
+}
+#detailView.env-final.env-final-opened .env-final-pager.show{opacity:1}
+#detailView.env-final #detailActions{
+  position:absolute;left:50%;transform:translateX(-50%);
+  top:calc(47% + var(--env-paper-h)/2 + 44px);
+  width:min(88vw,430px);margin:0!important;display:none;z-index:8;
+}
+#detailView.env-final.env-final-opened.env-last-page #detailActions{display:flex}
+@media(max-height:700px){
+  #detailView.env-final #detailActions button{padding:8px 6px}
+}
+@media(prefers-reduced-motion:reduce){
+  .env-final-envelope,.env-final-letter,.env-final-shadow,.env-final-pager{transition-duration:.01ms!important}
+}
