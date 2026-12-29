@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 700, taskId: 'CHAT-FILE-LEGACY-UTF8-1230',
+      guideIds: ['group-album-1229'], title: '聊天文件 · 旧文件大小', status: 'qa-pending',
+      highlights: ['已有文本文件气泡和详情按实际下载大小显示，旧记录和下载正文保留，未知大小显示为未知。']
+    },
+    {
       date: '2026-12-30', pr: 699, taskId: 'CHAT-FILE-WRITER-UTF8-1230',
       guideIds: ['group-album-1229'], title: '聊天文件 · 新建文本', status: 'qa-pending',
       highlights: ['新建文本文件发送时保存实际下载字节数，中文与表情不会少算，文件正文保持不变。']
