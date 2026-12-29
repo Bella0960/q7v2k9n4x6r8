@@ -2185,10 +2185,26 @@
     return stat.foreignLetters <= 6 && stat.foreignWords <= 1;
   };
 
+  // Dialects share Han script. Recognize only distinctive written phrases,
+  // not regional names, traditional script, or ordinary Mandarin slang.
+  // Uncertain cases stay original to avoid unrelated provider requests.
+  NS.detectChineseDialect = function (raw) {
+    var text = String(raw || '').replace(/https?:\/\/\S+|<[^>]*>|`[^`]*`/gi, ' ').trim();
+    if (!text || /^\[[^\]]+\]$/.test(text)) return '';
+    if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return '';
+    if (/唔|冇|喺|嘅|咗|啲|佢|哋|嘢|嗰|啱|咁|嚟|攞|畀|攰|乜嘢|唔該|多謝晒|係咪|點解|點樣|我諗|你諗/u.test(text)) return '粤语';
+    if (/啷[个個]|巴适得板|巴適得板|莫得(?:法|事|空|时间|時間)|啥子情况|啥子情況/u.test(text)) return '川渝方言';
+    if (/嘎哈(?:呢|呀|啊)?|干哈呢|贼拉(?:好|冷|热|漂亮|开心)|賊拉(?:好|冷|熱|漂亮|開心)/u.test(text)) return '东北方言';
+    if (/侬(?:好|晓得|曉得|哪能|勿要)|儂(?:好|曉得|哪能|勿要)|阿拉(?:勿|弗|屋里)|哪能回事体/u.test(text)) return '上海话';
+    if (/食[飽饱]未|欲按怎|汝欲|佗位|阮兜|阮厝/u.test(text)) return '闽南语';
+    return '';
+  };
+
   NS.needsChineseTranslation = function (raw, targetLanguage) {
     var stat = chineseTextStats(raw, targetLanguage);
     if (stat.empty) return false;
     if (stat.kanaHangul) return true;
+    if (String(targetLanguage || 'ZH').toUpperCase() === 'ZH' && NS.detectChineseDialect(raw)) return true;
     if (!stat.han) return stat.foreignWords > 0;
     if (String(targetLanguage || 'ZH').toUpperCase() === 'ZH' && NS.isChineseText(raw)) return false;
     // Mixed script with a meaningful foreign portion is still a foreign message.
@@ -2935,7 +2951,8 @@
     text = String(text || '').trim();
     if (!text) return { ok: false, code: 'EMPTY_TEXT' };
     var target = String(targetLanguage || 'ZH').toUpperCase();
-    if (target === 'ZH' && NS.isChineseText(text)) {
+    var dialect = NS.detectChineseDialect(text);
+    if (target === 'ZH' && NS.isChineseText(text) && !dialect) {
       translationDiagnostic({ requested: false, code: 'SAME_LANGUAGE', target: target, chars: text.length });
       return { ok: true, skipped: true, code: 'SAME_LANGUAGE', text: '' };
     }
@@ -2952,9 +2969,10 @@
       ZH: '简体中文', EN: 'English', JA: '日本語', KO: '한국어',
       FR: 'français', ES: 'español', DE: 'Deutsch'
     };
-    var language = names[targetLanguage] || '简体中文';
+    var language = names[target] || '简体中文';
     var system = '[任务]\n你是翻译引擎，只做翻译，不解释、不回答原文。\n' +
       '目标语言：' + language + '。\n' +
+      (target === 'ZH' && dialect ? '原文可能含有'+dialect+'口语，请转换为自然简体普通话，不要解释方言或改变人设语气。\n' : '') +
       '保留人名、地名、数字、URL、消息标记和换行；只输出译文。';
     translationDiagnostic({ requested: true, target: target, chars: text.length });
     var result = await global.MAOMAOChatService.sendTurnStream({
