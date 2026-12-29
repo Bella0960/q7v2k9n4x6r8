@@ -1347,12 +1347,18 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (!['disable', 'restore', 'revoke'].includes(action)) {
       throw new ApiError(400, 'INVALID_ACCOUNT_ACTION', '不支持的账号操作');
     }
+    // Manual disposition must carry an auditable note. Enforced on the
+    // server so the audit trail cannot be bypassed by skipping the UI.
+    const reason = String(body.reason || '').trim().slice(0, 500);
+    if (!reason) {
+      throw new ApiError(400, 'DISPOSITION_REASON_REQUIRED', '人工处置必须填写备注');
+    }
     const updated = store.setMaoAccountState({
       accountId,
       action,
       actorAccountId: actor.account_id,
       actorSessionId: actor.session_id,
-      reason: String(body.reason || '').trim().slice(0, 500),
+      reason,
       now: now()
     });
     if (updated === 'actor_session_invalid') {
