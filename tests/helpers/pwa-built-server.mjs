@@ -4,7 +4,7 @@ import path from 'node:path';
 
 // Local-only fixture emulates the deployed versioned public static asset
 // contract. It deliberately does not simulate login or authorize private APIs.
-export async function startPwaBuiltServer({root='dist',port=0}={}) {
+export async function startPwaBuiltServer({root='dist',port=0,decorateHTML}={}) {
   function readSnapshot(dir) {
     const absolute=path.resolve(dir);
     return {root:absolute,release:JSON.parse(fs.readFileSync(path.join(absolute,'pwa-release.json'),'utf8')).release};
@@ -35,6 +35,13 @@ export async function startPwaBuiltServer({root='dist',port=0}={}) {
         headers['X-Mao-Release']=release;headers['Cache-Control']='public,max-age=31536000,immutable';
       }else if(pathname==='/account/index.html'||pathname==='/account/bootstrap.html'){
         headers['Cache-Control']='no-cache,must-revalidate';
+      }
+      // Optional local-fixture decoration at the origin, after successful disk
+      // read. Keep the same status, headers, snapshot, missing-file and version
+      // checks. Non-HTML assets are never touched; no credentials or API mock.
+      if(ext==='.html' && typeof decorateHTML==='function') {
+        try { bytes=Buffer.from(decorateHTML(bytes.toString('utf8'),pathname)); }
+        catch { res.writeHead(500,{'Cache-Control':'no-store'}).end();return; }
       }
       res.writeHead(200,headers).end(bytes);
     });

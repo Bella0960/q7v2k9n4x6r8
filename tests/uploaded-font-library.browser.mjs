@@ -7,7 +7,7 @@ import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 
 const apple=process.env.ENGINE==='webkit',engine=apple?'webkit':'chromium';
-const profile=await mkdtemp(join(tmpdir(),'mao-font-library-')), server=await startPwaBuiltServer();
+const profile=await mkdtemp(join(tmpdir(),'mao-font-library-')), server=await startPwaBuiltServer({decorateHTML:html=>html.replace(/<head\b[^>]*>/i,h=>h+'<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js?v=4" data-mao-account-scope></script>')});
 const ctx=await (apple?webkit:chromium).launchPersistentContext(profile,{...devices[apple?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce',executablePath:apple?process.env.WEBKIT_PATH:process.env.CHROMIUM_PATH});
 const original=readFileSync(new URL('./font-save-reload.browser.mjs',import.meta.url),'utf8').match(/buffer:Buffer\.from\('([^']+)'/)[1];
 // Two original synthetic triangle fonts, not third-party assets: 700 vs
@@ -16,10 +16,13 @@ const fontA={name:'原创甲.ttf',mimeType:'font/ttf',buffer:Buffer.from(origina
 const fontB={name:'原创乙.ttf',mimeType:'font/ttf',buffer:Buffer.from('AAEAAAAKAIAAAwAgT1MvMkUhRJkAAAEoAAAAYGNtYXAADACUAAABkAAAADRnbHlmGN8uDwAAAcwAAAAYaGVhZDBtWb4AAACsAAAANmhoZWEF3gJbAAAA5AAAACRobXR4BqQAZAAAAYgAAAAIbG9jYQAMAAAAAAHEAAAABm1heHAABAAFAAABCAAAACBuYW1l13P4pwAAAeQAAAEacG9zdAAoAAAAAAMAAAAAJgABAAAAAQAAwEkKoV8PPPUAAwPoAAAAAOdNixEAAAAA502LEQBkAAACWAK8AAAAAwACAAAAAAAAAAEAAAMg/zgAAAK8AGQAZAJYAAEAAAAAAAAAAAAAAAAAAAACAAEAAAACAAMAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwK8AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAAEEAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAACvAAAA+gAZAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAQf//AAAAQf///8AAAQAAAAAAAAAAAAwAAAABAGQAAAJYArwAAgAAMxMTZPr6Arz9RAAAAAoAfgABAAAAAAABAAoAAAABAAAAAAACAAcACgABAAAAAAADABEAEQABAAAAAAAEABIAIgABAAAAAAAGABEAEQADAAEECQABABQANAADAAEECQACAA4ASAADAAEECQADACIAVgADAAEECQAEACQAeAADAAEECQAGACIAVkF1ZGl0IFdpZGVSZWd1bGFyQXVkaXRXaWRlLVJlZ3VsYXJBdWRpdCBXaWRlIFJlZ3VsYXIAQQB1AGQAaQB0ACAAVwBpAGQAZQBSAGUAZwB1AGwAYQByAEEAdQBkAGkAdABXAGkAZABlAC0AUgBlAGcAdQBsAGEAcgBBAHUAZABpAHQAIABXAGkAZABlACAAUgBlAGcAdQBsAGEAcgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAACQAAA==','base64')};
 let account='MAO-FONTLIBRARY01';const base=server.origin, path='/settings/settings.html?page=05&sub=font-manager';
 try{
- await ctx.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();
-  if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});
-  if(r.request().resourceType()!=='document')return r.continue();
-  const res=await r.fetch();return r.fulfill({response:res,body:(await res.text()).replace(/<head\b[^>]*>/i,h=>h+'<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js?v=4" data-mao-account-scope></script>')});});
+ // Serve the exact same account-tagged document via the real local HTTP
+ // response, instead of sending each document through route.fetch/fulfill.
+ // Keep a hard stop on external network and the one synthetic account API.
+ await ctx.route(url=>url.origin!==base||url.pathname==='/api/accounts/me',async r=>{
+   const u=new URL(r.request().url());if(u.origin!==base)return r.abort();
+   return r.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});
+ });
  const p=await ctx.newPage();p.setDefaultTimeout(12000);const errors=[];p.on('pageerror',e=>errors.push(e.message));
  const go=route=>p.goto(base+route,{waitUntil:'load'}),panel=p.locator('#fontsPage.active'),file=panel.locator('#fontFile'),row=name=>panel.locator('[data-uploaded-font]').filter({hasText:name}),active=()=>p.evaluate(()=>localStorage.getItem('active_font_preset_id'));
  const px=async sel=>p.locator(sel).first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
