@@ -16,6 +16,7 @@
   //          status:'published', title:'...', highlights:['...']}.
   var OFFICIAL_RELEASE_NOTES = [];
   var PUBLISHED_BETA_NOTES = [
+    {date: '2026-12-29 10:10', title: '内测更新 · 聊天与体验优化', text: '修复朋友圈和群聊资料更新不及时、字体大小被旧设置覆盖的问题。收藏和黑名单封面更换失败时保留原图。角色心声不再误当成普通聊天消息发出。更新公告日期只显示一次。移除梦旅页面的颗粒纹理，优化进入速度。'},
     {date: '2026-12-29 08:19', title: '内测更新 · 记忆空间与角色消息', text: '记忆空间的角色名字与索引拉开间距。修复同一账号在其他页面更新角色资料时预览没有及时刷新，以及修改主动联系或追问设置后当前页面没有及时检查的问题。静默时段和发送间隔保持有效。同步补充消息重试、翻译、记忆和手动回复的使用说明。'},
     {date: '2026-12-29 04:15', title: '内测更新 · 聊天回复与翻译', text: '回复失败时，可以点原消息旁的感叹号重试。停止生成后，不会再冒出迟到的回复。中文消息不会自动翻译，想看英文时可以手动翻译。'}
   ];
@@ -23,6 +24,12 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {
+      date: '2026-12-29', pr: 677, taskId: 'MAO-MOBILE-QA-TIMERS-1229',
+      guideIds: ['desktop', 'chat-settings'],
+      title: '聊天与设置 · 进入与切换速度', status: 'qa-pending',
+      highlights: ['减少聊天和设置未显示页面的布局开销，保留原有界面、输入和返回操作。']
+    },
     {
       date: '2026-12-29', pr: 675, taskId: 'MAO-CHAT-SETTINGS-1229',
       guideIds: ['forum-moments', 'chat-list-actions', 'reply-bubbles', 'chat-style'],

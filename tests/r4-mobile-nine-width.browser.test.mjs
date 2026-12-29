@@ -5,6 +5,32 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
+// The geometry checks below still run on all nine viewports. Sample only
+// once the page's own initialization, fonts and two frame layouts agree.
+// Do not wait for the expected dimensions: an incorrect layout must fail.
+async function waitForLayout(page, selector, budget) {
+  const sample = await page.evaluateHandle(() => ({}));
+  try {
+    await page.waitForFunction(({selector, sample}) => {
+      const root = document.querySelector(selector);
+      if (!root || document.fonts.status !== 'loaded' ||
+          document.readyState !== 'complete') return false;
+      if (location.pathname === '/index.html' && !window.__maoSafeAreaReady) return false;
+      if (location.pathname === '/couple/couple.html' && !window.__maoCoupleAdapterReady) return false;
+      if (location.pathname === '/chat/v21/home.html' && typeof window.v21OpenGroupCreator !== 'function') return false;
+      const rect = root.getBoundingClientRect();
+      const doc = document.documentElement;
+      const current = [rect.x, rect.y, rect.width, rect.height,
+        doc.scrollWidth, doc.scrollHeight, innerWidth, innerHeight];
+      const last = sample.layout;
+      sample.layout = current;
+      return !!last && current.every((v, i) => v === last[i]);
+    }, {selector, sample}, {timeout: budget});
+  } finally {
+    await sample.dispose();
+  }
+}
+
 const WIDTHS = [[360, 780], [375, 812], [390, 844], [393, 852], [411, 818], [412, 915], [430, 932], [600, 960], [768, 1024]];
 const server = await startPwaBuiltServer({ root: 'dist' });
 let browser;
@@ -28,7 +54,7 @@ try {
     // 1. 桌面：容器满屏、无横向溢出
     await page.goto(server.origin + '/index.html', { waitUntil: 'domcontentloaded' });
     await waitForEntry();
-    await page.waitForTimeout(400);
+    await waitForLayout(page, '.phone', 400);
     let m = await page.evaluate(() => {
       const ph = document.querySelector('.phone');
       const r = ph ? ph.getBoundingClientRect() : null;
@@ -41,7 +67,7 @@ try {
     // 2. 情侣空间：左右与上下均满屏（含 768 平板）
     await page.goto(server.origin + '/couple/couple.html', { waitUntil: 'domcontentloaded' });
     await waitForEntry();
-    await page.waitForTimeout(500);
+    await waitForLayout(page, '.phone', 500);
     m = await page.evaluate(() => {
       const ph = document.querySelector('.phone'); const r = ph.getBoundingClientRect();
       return { vw: innerWidth, vh: innerHeight, docW: document.documentElement.scrollWidth, x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom };
@@ -53,7 +79,7 @@ try {
     // 2.5 日记：整页无上下多余滚动区域，主体满宽
     await page.goto(server.origin + '/diary/diary.html', { waitUntil: 'domcontentloaded' });
     await waitForEntry();
-    await page.waitForTimeout(500);
+    await waitForLayout(page, 'main', 500);
     m = await page.evaluate(() => {
       const main = document.querySelector('main'); const r = main ? main.getBoundingClientRect() : null;
       return { vw: innerWidth, vh: innerHeight, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight, main: r && { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width } };
@@ -115,7 +141,7 @@ try {
     // 5. 创建群聊浮层：顶部与底部按钮不被裁切
     await page.goto(server.origin + '/chat/v21/home.html', { waitUntil: 'domcontentloaded' });
     await waitForEntry();
-    await page.waitForTimeout(500);
+    await waitForLayout(page, '#phone .rootnav', 500);
     await page.evaluate(() => window.newGroup && window.newGroup());
     await page.waitForSelector('#v21GroupCreator', { timeout: 5000 });
     m = await page.evaluate(() => {
