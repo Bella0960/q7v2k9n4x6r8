@@ -56,6 +56,26 @@ export class IndexedCampaignStore {
     });
   }
   read(a,c){return this.#transaction(a,c,'readonly',row=>row)}
+  list(a){
+    this.#assert(a);
+    return new Promise((resolve,reject)=>{
+      let tx,rows=[],why='save list failed';
+      try{tx=this.#db.transaction(TABLE,'readonly')}catch{reject(Error(why));return}
+      tx.oncomplete=()=>{try{this.#assert(a);resolve(copy(rows))}catch(e){reject(e)}};
+      tx.onabort=()=>reject(Error(why));tx.onerror=()=>{why='save list failed'};
+      // Restrict cursor to this account at the database level; no getAll of other accounts.
+      const req=tx.objectStore(TABLE).openCursor(IDBKeyRange.bound([a,''],[a,'\uffff']));
+      req.onsuccess=()=>{
+        try{
+          this.#assert(a);const cursor=req.result;if(!cursor)return;
+          const row=validateRow(cursor.value,a,cursor.value.campaignId);
+          rows.push({campaignId:row.campaignId,title:row.checkpoint.spec.title,profileRef:row.checkpoint.profile.profileRef,
+            pending:row.pending!==null,revision:row.revision});
+          cursor.continue();
+        }catch(e){why=e.message;tx.abort()}
+      };
+    });
+  }
   write(a,c,expected,checkpoint,pending=null){
     if(expected!==null&&!safe(expected))fail('invalid expected revision');
     return this.#transaction(a,c,'readwrite',(row,store)=>{
@@ -76,12 +96,13 @@ export class DurableQuickTravel {
   #idle(){this.#check();if(this.#busy)fail('request in progress')}
   #params(){return {accountId:this.#account,campaignId:this.#campaign,isCurrentAccount:this.#owns,transport:args=>this.#dispatch(args)}}
   static async create(options){
-    const d=new DurableQuickTravel(options);d.#runtime=new QuickTravel({...d.#params(),spec:options.spec,profile:options.profile});
+    const d=new DurableQuickTravel(options);d.#runtime=new QuickTravel({...d.#params(),spec:options.spec,profile:options.profile,budgetCheckpoint:options.budgetCheckpoint});
     const row=await d.#store.write(d.#account,d.#campaign,null,d.#runtime.checkpoint());d.#revision=row.revision;d.#check();return d;
   }
   static async open(options){
     const d=new DurableQuickTravel(options),row=await d.#store.read(d.#account,d.#campaign);d.#check();
     if(!row)fail('campaign not found');validateRow(row,d.#account,d.#campaign);
+    if(options.profile&&(options.profile.profileRef!==row.checkpoint.profile.profileRef||(options.profile.mode??'independent')!==row.checkpoint.profile.mode))fail('saved API profile mismatch');
     if(row.pending&&row.pending.until>d.#clock())fail('previous request pending; reopen after recovery window');
     d.#runtime=QuickTravel.restore({...d.#params(),checkpoint:row.checkpoint,recoverPending:!!row.pending});d.#revision=row.revision;
     // A crashed dispatch is billed conservatively, never replayed or assigned to another account.
