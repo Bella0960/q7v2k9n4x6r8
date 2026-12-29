@@ -325,7 +325,9 @@ export function scopedEntries(changes) {
        before===after||before.includes('\0')||after.includes('\0'))return full;
     const css=path.endsWith('.css');
     const shape=visualShape(before,css);
-    if((!shape || shape!==visualShape(after,css)) && !literalSwitchCopy(path,before,after)){
+    const switchCopy=literalSwitchCopy(path,before,after);
+    if(switchCopy)tests.add('qa-chat-switch-copy.browser.test.mjs');
+    if((!shape || shape!==visualShape(after,css)) && !switchCopy){
       if(!localEdit(path,before,after))return full;
       mode='module';
     }

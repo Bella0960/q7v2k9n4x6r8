@@ -69,6 +69,7 @@ test('exact switch copy accepts only the paired local labels, not other CSS cont
     const newer=selectors.reduce((s,p,i)=>s.replace(p+"{content:'[ "+(i?'ON':'OFF')+" ]'",p+"{content:'[ "+(i?'开':'关')+" ]'"),older);
     assert.notEqual(older,newer);
     assert.equal(scopedEntries([edit(path,older,newer)]).mode,'presentation');
+    assert.ok(scopedEntries([edit(path,older,newer)]).tests.includes('qa-chat-switch-copy.browser.test.mjs'));
     for(const other of [newer.replace(selectors[0],selectors[0]+':hover'),newer.replace("[ 关 ]","[ 开 ]"),newer+'<script>/*app*/</script>'])
       assert.equal(scopedEntries([edit(path,older,other)]).mode,'standard');
   }
