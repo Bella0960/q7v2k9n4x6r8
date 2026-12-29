@@ -150,6 +150,7 @@ function addScene(){
     '<button class="add-btn" onclick="addChoice('+i+')" style="margin-top:8px">+ 加选项</button>';
   document.getElementById('sceneList').appendChild(div);
   addChoice(i);
+  refreshChoiceTargets();
 }
 function addChoice(si){
   var c = document.getElementById('choices'+si).children.length;
@@ -165,6 +166,14 @@ function addChoice(si){
   document.getElementById('choices'+si).appendChild(div);
 }
 
+function refreshChoiceTargets(){
+  document.querySelectorAll('.chNext').forEach(function(sel){
+    var keep=sel.value, opts='';
+    for(var k=1;k<=sceneCount;k++){ opts += '<option value="'+k+'">跳到场景'+k+'</option>'; }
+    sel.innerHTML=opts;
+    if(keep && parseInt(keep)<=sceneCount) sel.value=keep;
+  });
+}
 function saveBook(){
   var title = document.getElementById('f_title').value.trim();
   if(!title) return alert('先填剧本名字');
@@ -178,9 +187,9 @@ function saveBook(){
 
   var scenes = {};
   var sceneIds = [];
+  for(var n=1;n<=sceneCount;n++) sceneIds.push('myScene'+n);
   for(var i=1;i<=sceneCount;i++){
-    var sid = 'myScene'+i;
-    sceneIds.push(sid);
+    var sid = sceneIds[i-1];
     var text = document.getElementById('scText'+i).value.trim();
     var bg = document.getElementById('scBg'+i).value;
     var sp = document.getElementById('scSpeaker'+i).value;

@@ -1496,7 +1496,7 @@ function createSecret(len){
 }
 function startCode(){
   setRoundLabel();
-  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3');
+  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3');if([3,4,5].indexOf(codeLen)<0)codeLen=3;
   var maxAttempts=codeLen+4;
   gameState={session:++gameSession,secret:createSecret(codeLen),attempts:0,maxAttempts:maxAttempts,ended:false,history:[],codeLen:codeLen};
   byId('gameContent').innerHTML=
@@ -1521,12 +1521,1909 @@ function startCode(){
 function submitCodeGuess(){
   if(gameState.ended)return;
   var input=byId('codeInput').value.trim();
-  if(!/^\d{3}$/.test(input)){byId('codeFeedback').textContent='请输入恰好三位数字。';return;}
-  if(new Set(input.split('')).size!==3){byId('codeFeedback').textContent='三个数字不能重复，换一个组合试试。';return;}
+  var codeLen=gameState.codeLen||3;
+  if(!new RegExp('^\\d{'+codeLen+'}
+/* ===== GAME 06: five-question quick quiz ===== */
+var QUIZ_BANK=[
+ {q:'太阳系中体积最大的行星是哪一颗？',options:['地球','木星','海王星','金星'],answer:1,why:'木星是太阳系中体积和质量最大的行星。'},
+ {q:'水的化学式是什么？',options:['CO₂','O₂','H₂O','NaCl'],answer:2,why:'一个水分子由两个氢原子和一个氧原子组成。'},
+ {q:'地球的大气中，含量最多的气体是什么？',options:['氧气','氮气','二氧化碳','氢气'],answer:1,why:'氮气约占地球大气体积的 78%，氧气约占 21%。'},
+ {q:'三角形的内角和是多少度？',options:['90°','120°','180°','360°'],answer:2,why:'在欧氏平面几何中，三角形的三个内角之和为 180°。'},
+ {q:'“光年”主要用来表示什么？',options:['时间长度','光的亮度','距离','速度'],answer:2,why:'光年是距离单位，表示光在真空中一年走过的距离。'},
+ {q:'植物进行光合作用时，会吸收哪种气体？',options:['二氧化碳','氦气','氮气','氢气'],answer:0,why:'植物利用光能把水和二氧化碳转化为有机物，并释放氧气。'},
+ {q:'一个字节（Byte）通常等于多少比特（bit）？',options:['4','8','16','32'],answer:1,why:'一个字节通常由 8 个比特组成。'},
+ {q:'海洋中面积最大的洋是哪一个？',options:['大西洋','印度洋','北冰洋','太平洋'],answer:3,why:'太平洋是地球面积最大的海洋。'},
+ {q:'日本的首都是哪里？',options:['大阪','京都','东京','札幌'],answer:2,why:'日本现今的首都是东京。'},
+ {q:'哺乳动物最典型的特征之一是什么？',options:['所有种类都会飞','用鳃呼吸','雌性有乳腺哺育幼体','全部生活在陆地'],answer:2,why:'哺乳动物的名称就来自乳腺哺育幼体这一重要特征。'},
+ {q:'人体最大的器官是什么？',options:['心脏','肝脏','皮肤','肺'],answer:2,why:'皮肤是人体面积最大的器官，起到保护和调节体温的作用。'},
+ {q:'中国的国宝动物是什么？',options:['老虎','熊猫','金丝猴','丹顶鹤'],answer:1,why:'大熊猫是中国特有的珍稀动物，被视为国宝。'},
+ {q:'一周有多少天？',options:['5天','6天','7天','8天'],answer:2,why:'一周有7天，分别是周一到周日。'},
+ {q:'彩虹一般有几种颜色？',options:['5种','6种','7种','8种'],answer:2,why:'彩虹一般有红橙黄绿蓝靛紫7种颜色。'},
+ {q:'企鹅主要生活在哪个大洲？',options:['亚洲','非洲','南极洲','南美洲'],answer:2,why:'企鹅主要生活在南极地区。'},
+ {q:'下列哪个是计算机的输入设备？',options:['显示器','键盘','打印机','音箱'],answer:1,why:'键盘是输入设备，用来输入文字和指令。'},
+ {q:'一年有多少个月？',options:['10个','11个','12个','13个'],answer:2,why:'一年有12个月。'},
+ {q:'蜜蜂采集花蜜是为了做什么？',options:['做蜂蜜','喝水','筑巢','玩耍'],answer:0,why:'蜜蜂采集花蜜和花粉，用来酿造蜂蜜作为食物。'},
+ {q:'下列哪个是可再生能源？',options:['煤炭','石油','太阳能','天然气'],answer:2,why:'太阳能是可再生能源，取之不尽用之不竭。'},
+ {q:'中国的国旗是什么颜色为主？',options:['蓝色','红色','黄色','绿色'],answer:1,why:'中国国旗五星红旗以红色为主色调。'},
+ {q:'正常人体体温大约是多少度？',options:['35℃','37℃','39℃','41℃'],answer:1,why:'人体正常体温大约在36-37℃之间。'},
+ {q:'下列哪个动物是卵生的？',options:['猫','狗','鸡','牛'],answer:2,why:'鸡是卵生动物，通过下蛋繁殖后代。'},
+ {q:'手机里用来存储照片的设备是什么？',options:['电池','内存','摄像头','屏幕'],answer:1,why:'手机的内存用来存储照片、应用和数据。'},
+ {q:'过马路的时候，什么灯亮了可以走？',options:['红灯','黄灯','绿灯','蓝灯'],answer:2,why:'绿灯行，红灯停，黄灯亮了等一等。'},
+ {q:'下列哪个是蔬菜？',options:['苹果','香蕉','西红柿','橘子'],answer:2,why:'西红柿既是蔬菜也是水果，但通常当作蔬菜食用。'},
+ {q:'地球绕太阳转一圈需要多久？',options:['一天','一个月','一年','一周'],answer:2,why:'地球绕太阳公转一圈是一年。'},
+ {q:'下列哪个是用来测量血压的？',options:['温度计','血压计','体重秤','游标卡尺'],answer:1,why:'血压计是专门用来测量血压的医疗设备。'},
+ {q:'中国的传统节日春节是农历几月初几？',options:['正月初一','正月十五','八月十五','五月初五'],answer:0,why:'春节是农历正月初一，也就是新年。'},
+ {q:'下列哪个气体是我们呼吸需要的？',options:['二氧化碳','氧气','氮气','氢气'],answer:1,why:'我们呼吸需要吸入氧气，呼出二氧化碳。'},
+ {q:'跑步的时候，我们身体哪个部位会跳得很快？',options:['手','头','心脏','脚'],answer:2,why:'运动时心脏跳动会加快，给身体输送更多氧气。'}
+];
+function startQuiz(){
+  setRoundLabel();
+  gameState={session:++gameSession,questions:shuffleCopy(QUIZ_BANK).slice(0,5),index:0,score:0,answered:false,ended:false};
+  renderQuizQuestion();
+  byId('roleQuote').textContent='五道题，别慌。我也想看看你会怎么选。';
+}
+function renderQuizQuestion(){
+  if(gameState.ended)return;
+  reactionSequence++;
+  var q=gameState.questions[gameState.index];var idx=gameState.index;
+  byId('roundLabel').textContent='QUESTION '+String(idx+1).padStart(2,'0')+' / 05';
+  byId('gameContent').innerHTML='<div class="board-panel"><div class="panel-kicker">QUICK THINK / '+String(idx+1).padStart(2,'0')+'</div><div class="prompt-title">'+esc(q.q)+'</div><div class="quiz-options" id="quizOptions">'+q.options.map(function(opt,i){return '<button class="quiz-option" data-choice="'+i+'"><span class="option-letter">'+String.fromCharCode(65+i)+'</span><span>'+esc(opt)+'</span></button>';}).join('')+'</div><div class="feedback" id="quizFeedback" aria-live="polite">选出你认为正确的答案。</div><div class="quiz-progress"><span style="width:'+Math.round(idx/5*100)+'%"></span></div><div class="board-foot"><span id="quizCount">第 '+(idx+1)+' / 5 题</span><span id="quizScore">当前答对 '+gameState.score+' 题</span></div></div>';
+  byId('quizOptions').querySelectorAll('[data-choice]').forEach(function(btn){btn.addEventListener('click',function(){answerQuiz(Number(btn.getAttribute('data-choice')));});});
+}
+function answerQuiz(choice){
+  if(gameState.ended||gameState.answered)return;
+  gameState.answered=true;
+  var token=gameState.session,q=gameState.questions[gameState.index],correct=choice===q.answer;
+  if(correct)gameState.score++;
+  byId('quizOptions').querySelectorAll('[data-choice]').forEach(function(btn){
+    var n=Number(btn.getAttribute('data-choice'));btn.disabled=true;
+    if(n===q.answer)btn.classList.add('correct');
+    else if(n===choice&&!correct)btn.classList.add('incorrect');
+  });
+  byId('quizFeedback').innerHTML=(correct?'<strong>答对了。</strong> ':'<strong>还差一点。</strong> ')+esc(q.why);
+  byId('quizScore').textContent='当前答对 '+gameState.score+' 题';
+  var quizTaunts=correct?[
+    '漂亮，反应很快嘛。',
+    '这题你居然答对了？有点东西。',
+    '可以啊，这题我都差点选错。',
+    '不错不错，继续保持。',
+    '哇，这你都知道？厉害。'
+  ]:[
+    '这题设了个小陷阱，记住这个知识点。',
+    '哈哈这题选错了吧？下次注意哦。',
+    '没事没事，这题确实有点绕。',
+    '哎呀，差一点就对了。',
+    '没关系，下一题我们扳回来。'
+  ];
+  var quizTaunt=quizTaunts[Math.floor(Math.random()*quizTaunts.length)];
+  roleLine('脑洞快问第 '+(gameState.index+1)+' 题，玩家'+(correct?'答对了':'答错了')+'。知识点：'+q.why+'。请用角色口吻简短回应，要像真人随口说的，不要直接复述解释。',quizTaunt);
+  setTimeout(function(){
+    if(!isGameSession('quiz',token))return;
+    gameState.index++;gameState.answered=false;
+    if(gameState.index>=gameState.questions.length)finishQuiz();else renderQuizQuestion();
+  },1450);
+}
+function finishQuiz(){
+  gameState.ended=true;var score=gameState.score;var result=score>=4?'win':'loss';
+  byId('roundLabel').textContent='RESULT / 05';
+  byId('gameContent').innerHTML='<div class="board-panel quiz-result"><div class="panel-kicker">YOUR RESULT</div><div class="quiz-result-number">'+score+'<span style="font-size:25px;color:#888"> / 5</span></div><div class="quiz-result-caption">'+(score===5?'全对！状态非常好。':score>=4?'发挥不错，知识储备很扎实。':score>=2?'再玩一局，看看能不能突破自己。':'这局当热身，下一次肯定更熟练。')+'</div><div class="quiz-progress"><span style="width:'+score/5*100+'%"></span></div><div class="btn-row" style="justify-content:center;margin-top:20px"><button class="primary-btn" id="quizAgain">再答一组</button></div></div>';
+  byId('quizAgain').addEventListener('click',function(){roundNumber++;startQuiz();});
+  saveStat('quiz',result);
+  var quizEndTaunts=score>=4?[
+    '答得挺稳的嘛，下次我们冲个满分。',
+    '厉害啊，这成绩可以了。',
+    '不错不错，你知识面挺广的嘛。'
+  ]:score>=2?[
+    '发挥还行，下一次再冲高分。',
+    '还可以啦，我们再玩一局看看。',
+    '中等水平，还有进步空间哦。'
+  ]:[
+    '这局当热身，下一次肯定更熟练。',
+    '哎呀，这次发挥不太好？没关系，再来一局。',
+    '没事没事，就当娱乐一下啦。'
+  ];
+  var quizEndTaunt=quizEndTaunts[Math.floor(Math.random()*quizEndTaunts.length)];
+  roleLine('脑洞快问结束，玩家答对 '+score+' / 5 题。请用角色口吻点评一下，不要重复题目。',quizEndTaunt);
+  addChatAfterGame(result,'quiz');
+}
+
+function winningLine(board){
+  for(var i=0;i<WIN_LINES.length;i++){var l=WIN_LINES[i];if(board[l[0]]&&board[l[0]]===board[l[1]]&&board[l[1]]===board[l[2]])return l;}
+  return null;
+}
+function freeCells(board){var a=[];for(var i=0;i<board.length;i++)if(!board[i])a.push(i);return a;}
+function randomCell(board){var a=freeCells(board);return a.length?a[Math.floor(Math.random()*a.length)]:-1;}
+function immediateMove(board,mark){
+  var cells=freeCells(board);
+  for(var i=0;i<cells.length;i++){var copy=board.slice();copy[cells[i]]=mark;if(winningLine(copy))return cells[i];}
+  return -1;
+}
+function minimax(board,isMax){
+  var win=winningLine(board);
+  if(win){return board[win[0]]==='o'?10:board[win[0]]==='x'?-10:0;}
+  var cells=freeCells(board);if(!cells.length)return 0;
+  var best=isMax?-Infinity:Infinity;
+  for(var i=0;i<cells.length;i++){var copy=board.slice();copy[cells[i]]=isMax?'o':'x';var score=minimax(copy,!isMax);if(isMax)best=Math.max(best,score);else best=Math.min(best,score);}
+  return best;
+}
+function bestHardMove(board){
+  var cells=freeCells(board),best=-Infinity,bestCell=cells[0];
+  for(var i=0;i<cells.length;i++){var copy=board.slice();copy[cells[i]]='o';var score=minimax(copy,false);if(score>best){best=score;bestCell=cells[i];}}
+  return bestCell==null?-1:bestCell;
+}
+function aiMove(board){
+  if(DIFFICULTY==='easy')return randomCell(board);
+  var win=immediateMove(board,'o');if(win!==-1)return win;
+  var block=immediateMove(board,'x');if(block!==-1)return block;
+  if(DIFFICULTY==='hard')return bestHardMove(board);
+  if(!board[4])return 4;
+  return randomCell(board);
+}
+function playerMove(i){
+  if(gameState.ended||gameState.board[i])return;
+  gameState.board[i]='x';renderBoard();
+  if(checkTicEnd())return;
+  var cell=aiMove(gameState.board);if(cell>=0)gameState.board[cell]='o';
+  renderBoard();if(checkTicEnd())return;
+  byId('ticStatus').textContent='轮到你落子。';
+
+  // 根据局势随机说不同的话，互动感更强
+  var xCount=gameState.board.filter(function(x){return x==='x'}).length;
+  var oCount=gameState.board.filter(function(x){return x==='o'}).length;
+  var taunts=[
+    '嗯？走这儿？有点意思。',
+    '我看到你的想法了，下一步可别大意。',
+    '继续继续，看你下一步走哪儿。',
+    '你这步……我得想想怎么接。',
+    '还行，没我想的那么菜嘛。',
+    '慢慢来，我不催你。',
+    '哦？居然走这儿？有点东西。',
+    '我已经在想下一步了哦。',
+    '你刚才那步是不是在试探我？',
+    '嘿，这局有点意思了。'
+  ];
+  var randomTaunt=taunts[Math.floor(Math.random()*taunts.length)];
+
+  roleLine('正在进行井字棋，玩家走了第'+xCount+'步，AI走了第'+oCount+'步。当前局势：'+gameState.board.map(function(x){return x||'-';}).join('')+'。请用一句角色台词回应棋局，要像真人随口说的，不要太正式，不要告诉玩家最佳落点。',randomTaunt);
+}
+function renderBoard(){
+  var board=byId('ticBoard');if(!board)return;
+  board.querySelectorAll('[data-cell]').forEach(function(b){var i=Number(b.getAttribute('data-cell'));b.textContent=gameState.board[i]?(gameState.board[i]==='x'?'×':'○'):'';b.classList.toggle('x',gameState.board[i]==='x');b.classList.toggle('o',gameState.board[i]==='o');b.disabled=!!gameState.board[i]||gameState.ended;});
+  var win=winningLine(gameState.board);if(win)win.forEach(function(i){var b=board.querySelector('[data-cell="'+i+'"]');if(b)b.classList.add('winning');});
+}
+function checkTicEnd(){
+  var win=winningLine(gameState.board);
+  if(win){
+    gameState.ended=true;var xWin=gameState.board[win[0]]==='x';
+    byId('ticStatus').textContent=xWin?'你赢了！':'TA 赢了。';
+    byId('ticScore').textContent=xWin?'本局胜利':'下次再战';
+    renderBoard();saveStat('tic',xWin?'win':'loss');
+    roleLine(xWin?'玩家赢下了井字棋。请以角色语气回应，愿意时可以提出再来一局。':'角色赢下了井字棋。请以角色语气自然回应，不要过分炫耀。',xWin?'好吧，这局算你赢。再来，我可要认真了。':'我赢啦！要不要再试一次？');
+    addChatAfterGame(xWin?'win':'lose','tic');
+    return true;
+  }
+  if(!freeCells(gameState.board).length){
+    gameState.ended=true;byId('ticStatus').textContent='平局。';byId('ticScore').textContent='棋逢对手';
+    renderBoard();saveStat('tic','draw');roleLine('这局井字棋最后平局，请用角色语气轻松回应。','平局！看来我们今天水平差不多。');
+    addChatAfterGame('draw','tic');
+    return true;
+  }
+  return false;
+}
+byId('backHome').addEventListener('click',function(){if(history.length>1)history.back();else location.href='../index.html';});
+byId('backLobby').addEventListener('click',returnLobby);
+byId('toLobbyFromGame').addEventListener('click',returnLobby);
+byId('restartGame').addEventListener('click',restartGame);
+document.querySelectorAll('[data-game]').forEach(function(b){b.addEventListener('click',function(e){if(b.classList.contains('spotlight')&&e.target.closest('button'))return;showGame(b.getAttribute('data-game'));});b.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();showGame(b.getAttribute('data-game'));}});});
+/* 推荐入口显式绑定，确保移动端点击 CTA 也能启动侦探游戏 */
+var detectiveSpotlight=document.querySelector('.spotlight[data-game="detective"]');
+if(detectiveSpotlight){
+  detectiveSpotlight.style.cursor='pointer';
+  detectiveSpotlight.setAttribute('role','button');
+  detectiveSpotlight.setAttribute('tabindex','0');
+  var detectiveCta=detectiveSpotlight.querySelector('.spotlight-cta');
+  if(detectiveCta){detectiveCta.style.pointerEvents='auto';detectiveCta.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();showGame('detective');});}
+}
+
+/* 大厅 Tab 互斥切换：仅当前面板显示，其余彻底隐藏 */
+var lobbyTab='featured';
+function setLobbyTab(t){
+  lobbyTab=t;
+  document.querySelectorAll('[data-gtab]').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-gtab')===t);});
+  document.querySelectorAll('.gtab-panel').forEach(function(p){p.classList.toggle('active',p.getAttribute('data-gtab-panel')===t);});
+}
+document.querySelectorAll('[data-gtab]').forEach(function(b){b.addEventListener('click',function(){setLobbyTab(b.getAttribute('data-gtab'));});});
+
+
+document.addEventListener('click',function(e){
+ var tab=e.target.closest&&e.target.closest('[data-record-filter]');if(!tab)return;
+ var notebook=tab.closest('.case-notebook');if(!notebook)return;
+ notebook.querySelectorAll('[data-record-filter]').forEach(function(b){b.classList.toggle('active',b===tab);});
+ var filter=tab.getAttribute('data-record-filter');
+ notebook.querySelectorAll('.investigation-entry').forEach(function(row){row.hidden=filter!=='all'&&row.dataset.recordKind!==filter;});
+});
+
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#caseThemeToggle');if(!b)return;var list=[{id:'white',label:'白色'},{id:'warm',label:'纸色'},{id:'black',label:'黑色'}],cur=document.body.getAttribute('data-case-theme')||'white',idx=list.findIndex(function(x){return x.id===cur;});idx=(idx+1)%list.length;document.body.setAttribute('data-case-theme',list[idx].id);b.textContent=list[idx].label+' ◐';try{localStorage.setItem('maomao_detective_theme_v1',list[idx].id);}catch(err){}});
+loadRoles();renderRoles();
+if(window.PhoneStorage&&typeof window.PhoneStorage.getCurrentContactId==='function'){
+  var current=window.PhoneStorage.getCurrentContactId();
+  if(current){var matched=roleList.find(function(r){return String(r.id)===String(current);});if(matched)selectRole(matched.id);}
+}
+// 暴露给沉浸式流程外部脚本
+window.CASES=CASES;
+window.CASE_INTERVIEWS=CASE_INTERVIEWS;
+window.startCase=startCase;
+window.detectiveTeam=detectiveTeam;
+window.detectiveParty=detectiveParty;
+window.roleName=roleName;
+window.roleList=roleList;
+// 案件解锁相关：外部 script 标签（case-closed-fullscreen / immersive-v21）必须能读到这些，
+// 否则会退回到「读不到进度就当作全部未解锁」，把已结案件的下一案重新锁上。
+window.activeRoleKey=activeRoleKey;
+window.caseProgress=caseProgress;
+window.caseSolvedIndexes=caseSolvedIndexes;
+window.isCaseSolved=isCaseSolved;
+window.readSolvedIndexesFromStorage=readSolvedIndexesFromStorage;
+})();
+</script>
+<script src="../shared/js/nav.js"></script>
+
+<style id="maomao-detective-editorial-redesign">
+/* DETECTIVE CASE DESK / editorial redesign */
+body.detective-case-mode #gameContent{padding-bottom:22px}
+body.detective-case-mode #gameContent>.board-panel{
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  background:transparent!important;padding:0!important;margin:0!important;
+}
+body.detective-case-mode .case-nav-line{
+  margin:0 0 24px;padding:2px 0 14px;border-bottom:1px solid #d6d6d2;
+  gap:12px;min-height:42px
+}
+body.detective-case-mode .case-nav-line .back-text{
+  font-size:13px;color:#555;padding:5px 0 8px
+}
+body.detective-case-mode .game-code{
+  margin-left:auto;margin-right:4px;font-size:10px;letter-spacing:.16em;
+  color:#858580;white-space:nowrap
+}
+body.detective-case-mode .case-theme-toggle{
+  border:1px solid #d9d9d5;border-radius:999px;background:#fff;color:#333;
+  min-height:34px;padding:0 12px;font-size:11px
+}
+body.detective-case-mode .board-panel>.panel-kicker{
+  margin-bottom:12px;font-size:9px;letter-spacing:.2em;color:#8d8d86
+}
+body.detective-case-mode .board-panel>.prompt-title{
+  max-width:100%;font-family:var(--serif);font-size:clamp(30px,8vw,43px);
+  line-height:1.1;letter-spacing:-.06em;margin:0 0 12px;color:#171717
+}
+body.detective-case-mode .board-panel>.prompt-copy{
+  font-size:12px;line-height:1.85;max-width:34em;color:#777770;margin:0 0 20px
+}
+body.detective-case-mode .detective-livebar{
+  padding:13px 0 11px;border-top:1px solid #deded9;border-bottom:1px solid #deded9;
+  margin:18px 0 7px
+}
+body.detective-case-mode .detective-livebar strong{font-size:12px;letter-spacing:.015em}
+body.detective-case-mode .detective-livefeed{margin:0 0 20px}
+body.detective-case-mode .livefeed-item{padding:10px 0;border-color:#ededeb}
+body.detective-case-mode .livefeed-item p{font-size:11px;line-height:1.75}
+body.detective-case-mode .case-team-presence{
+  background:#f7f7f5;border:0;border-top:1px solid #e3e3df;border-bottom:1px solid #e3e3df;
+  padding:13px 0;margin:18px 0
+}
+body.detective-case-mode .case-team-presence>p{max-width:34em;font-size:10px;line-height:1.8}
+body.detective-case-mode .investigation-console>.prompt-copy{
+  background:#f6f6f4;border:0;border-left:2px solid #252522;border-radius:0;
+  padding:12px 14px;margin:12px 0 18px;font-size:11px;line-height:1.85;color:#5f5f59
+}
+body.detective-case-mode .investigation-console>.prompt-copy details{margin-top:8px}
+body.detective-case-mode .investigation-console>.prompt-copy summary{
+  cursor:pointer;font-size:10px;color:#777770;letter-spacing:.04em
+}
+body.detective-case-mode .divider-label{
+  display:flex;align-items:center;gap:12px;margin:23px 0 12px;
+  color:#777770;font-size:10px;letter-spacing:.1em
+}
+body.detective-case-mode .divider-label:after{
+  content:"";display:block;flex:1;height:1px;background:#deded9
+}
+body.detective-case-mode .interview-list{
+  display:block;gap:0;margin:0 0 28px;border-top:1px solid #d9d9d5
+}
+body.detective-case-mode .interview-item{
+  display:grid;grid-template-columns:34px minmax(0,1fr) 14px;gap:10px;
+  width:100%;padding:18px 1px 19px;margin:0;text-align:left;
+  border:0!important;border-bottom:1px solid #deded9!important;
+  border-radius:0!important;background:transparent!important;box-shadow:none!important;
+  color:#20201e;align-items:start;transition:background .2s,padding .2s
+}
+body.detective-case-mode .interview-item:active{background:#f7f7f5!important;padding-left:6px;padding-right:6px}
+body.detective-case-mode .interview-item.revealed{background:transparent!important}
+body.detective-case-mode .interview-number{
+  font-family:var(--serif);font-size:25px;line-height:1;color:#a0a09a;
+  padding-top:1px;font-variant-numeric:tabular-nums
+}
+body.detective-case-mode .interview-item strong{
+  display:block;font-size:15px;line-height:1.35;font-weight:650;letter-spacing:-.025em;color:#181818
+}
+body.detective-case-mode .interview-item small{
+  display:block;margin:5px 0 10px;font-size:9px;letter-spacing:.1em;color:#858580
+}
+body.detective-case-mode .interview-text{
+  display:block;font-size:12px;line-height:1.9;color:#65655f;max-width:36em
+}
+body.detective-case-mode .interview-mark{
+  color:#777770;font-size:13px;line-height:1.2;padding-top:3px
+}
+body.detective-case-mode .interview-item.revealed .interview-mark{color:#222}
+body.detective-case-mode .interview-followups{gap:14px!important;margin-top:12px!important}
+body.detective-case-mode .interview-followups .secondary-btn{
+  min-height:29px!important;font-size:10px!important;padding:0 0 4px!important;
+  border-bottom:1px solid #bcbcb6!important;color:#333
+}
+body.detective-case-mode .case-section-nav{
+  bottom:0;margin:20px -2px 0;padding:7px 8px calc(7px + env(safe-area-inset-bottom));
+  gap:8px;border-top:1px solid #d8d8d4;box-shadow:0 -6px 18px rgba(0,0,0,.025);
+  background:rgba(255,255,255,.97);backdrop-filter:blur(14px)
+}
+body.detective-case-mode .case-section-nav button{
+  position:relative;border-radius:0!important;background:transparent!important;
+  color:#898983;font-size:10px;letter-spacing:.015em;padding:13px 2px
+}
+body.detective-case-mode .case-section-nav button.active{
+  color:#171717;font-weight:650
+}
+body.detective-case-mode .case-section-nav button.active:after{
+  content:"";position:absolute;left:16%;right:16%;bottom:2px;height:2px;background:#171717
+}
+body.detective-case-mode .case-phase-track{display:none!important}
+body.detective-case-mode .case-modal-sheet{
+  border-radius:0!important;padding:22px 18px calc(20px + env(safe-area-inset-bottom))!important
+}
+body.detective-case-mode .case-modal-head{border-bottom:1px solid #deded9;padding-bottom:13px}
+body.detective-case-mode .case-modal-evidence-card{border-radius:0!important;box-shadow:none!important}
+@media(max-width:380px){
+  body.detective-case-mode .interview-item{grid-template-columns:28px minmax(0,1fr) 12px;gap:8px}
+  body.detective-case-mode .interview-number{font-size:22px}
+  body.detective-case-mode .board-panel>.prompt-title{font-size:30px}
+}
+@media(prefers-reduced-motion:reduce){
+  body.detective-case-mode .interview-item{transition:none}
+}
+</style>
+
+<style id="maomao-detective-depth-v02">
+.case-modal-question-box{margin:15px 0;padding:13px 0;border-top:1px solid var(--case-line,#ddd);border-bottom:1px solid var(--case-line,#ddd)}
+.case-modal-question-prompts{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.case-question-chip{border:1px solid #d8d8d3;background:transparent;color:#555;padding:8px 10px;font-size:11px;border-radius:0;text-align:left}
+.case-question-chip.active{background:#191919;color:#fff;border-color:#191919}
+#caseModalQuestion{display:block;box-sizing:border-box;width:100%;resize:vertical;min-height:66px;padding:11px;border:1px solid #d7d7d2;border-radius:0;background:#fafaf8;color:#222;font:inherit;font-size:12px;line-height:1.7}
+.case-modal-hint{font-size:10px;line-height:1.7;color:#888;margin:7px 0 0}
+.case-result-note{border-top:1px solid #e4e4df;padding-top:8px!important;color:#777;font-size:10px!important;letter-spacing:.04em}
+.case-modal-question-box[hidden]{display:none!important}
+</style>
+<style id="maomao-detective-popup-v03">
+body.detective-case-mode .interview-list{border-top:1px solid #d9d9d5;margin-bottom:24px}
+body.detective-case-mode .interview-item{grid-template-columns:30px minmax(0,1fr) 14px;padding:13px 1px;cursor:pointer}
+body.detective-case-mode .interview-item .interview-text{display:none!important}
+body.detective-case-mode .interview-item small{margin:3px 0 0}
+body.detective-case-mode .interview-followups{display:none!important}
+.case-modal-grabber{width:34px;height:3px;border-radius:99px;background:#c8c8c2;margin:0 auto 14px}
+.case-modal-view-actions{padding:13px 0 4px;border-top:1px solid #e1e1dc}
+.case-modal-view-actions>p{margin:0 0 10px;color:#777;font-size:11px}
+.case-modal-view-actions>div{display:flex;gap:9px;flex-wrap:wrap}
+.case-modal-view-actions button{min-height:38px;padding:0 14px;font-size:11px}
+.case-modal-sheet{max-height:min(84dvh,760px);border-radius:18px 18px 0 0}
+.case-modal-testimony{border:0;border-left:2px solid #252522;border-radius:0;background:#f6f6f4;padding:14px}
+.case-modal-evidence-card{border-radius:0;padding:10px 11px}
+.case-modal-evidence-card small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(min-width:600px){.case-modal-sheet{border-radius:18px;align-self:center;max-height:84dvh}.case-interrogation-modal{align-items:center;padding:18px}}
+</style>
+<style id="maomao-detective-v04-fixed-version">
+#detectiveVersionBadge{
+ position:fixed;z-index:9998;display:none;right:max(9px,calc((100vw - 460px)/2 + 9px));
+ bottom:calc(env(safe-area-inset-bottom) + 74px);padding:5px 7px;
+ border:1px solid rgba(255,255,255,.18);background:#202020;color:#fff;
+ font-size:9px;line-height:1;letter-spacing:.14em;font-variant-numeric:tabular-nums;
+ opacity:.76;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.08)
+}
+.case-modal-question-box{border-top:1px solid #e1e1dc;border-bottom:1px solid #e1e1dc}
+.case-modal-question-prompts{display:flex;flex-wrap:wrap;gap:6px}
+.case-question-chip{max-width:100%;line-height:1.5;padding:7px 9px;font-size:10px}
+.case-modal-feedback{overflow-wrap:anywhere}
+@media(max-width:360px){#detectiveVersionBadge{right:6px;bottom:calc(env(safe-area-inset-bottom) + 72px);font-size:8px;padding:4px 5px}}
+</style>
+<style id="maomao-detective-v05-floating-toolbox">
+body.detective-case-mode .investigation-console>.detective-toolkit{display:none!important}
+.floating-tool-launcher{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;margin:14px 0 18px;padding:12px 14px;border:1px solid #d9d9d4;border-radius:0;background:#fafaf8;color:#222;text-align:left;box-shadow:0 5px 18px rgba(0,0,0,.035)}
+.floating-tool-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid #d3d3cd;border-radius:50%;font-size:20px;font-weight:300}
+.floating-tool-launcher strong{display:block;font-size:12px;font-weight:650}
+.floating-tool-launcher small{display:block;margin-top:4px;font-size:8px;letter-spacing:.12em;color:#888}
+.floating-tool-arrow{margin-left:auto;font-size:17px;color:#777}
+.floating-tools-modal[hidden]{display:none!important}
+.floating-tools-modal{position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+.floating-tools-scrim{position:absolute;inset:0;width:100%;height:100%;border:0;background:rgba(18,18,17,.42);backdrop-filter:blur(5px)}
+.floating-tools-dialog{position:relative;z-index:1;width:min(100%,410px);max-height:min(82dvh,650px);overflow:auto;box-sizing:border-box;padding:21px 19px 15px;background:#fff;color:#1d1d1b;border:1px solid #deded9;box-shadow:0 24px 80px rgba(0,0,0,.18);animation:floatingToolsIn .2s ease-out}
+.floating-tools-topline{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px;border-bottom:1px solid #e3e3de;font-size:8px;letter-spacing:.15em;color:#888}
+.floating-tools-topline button{width:30px;height:30px;border:1px solid #deded9;background:#fff;color:#333;font-size:21px;line-height:1}
+.floating-tools-eyebrow{margin-top:22px;font-size:9px;letter-spacing:.18em;color:#8c8c85}
+.floating-tools-dialog h2{margin:7px 0 9px;font-family:var(--serif,Georgia,serif);font-size:30px;line-height:1.1;letter-spacing:-.05em;font-weight:500}
+.floating-tools-intro{margin:0 0 19px;color:#777770;font-size:11px;line-height:1.8}
+.floating-tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.floating-tools-grid button{display:flex;flex-direction:column;align-items:flex-start;min-height:105px;padding:12px 11px;border:1px solid #e0e0db;border-radius:0;background:#fafaf8;color:#222;text-align:left;transition:background .16s,transform .16s}
+.floating-tools-grid button:active{background:#ededeb;}
+.floating-tools-grid button span{font-size:9px;letter-spacing:.12em;color:#999;margin-bottom:12px}
+.floating-tools-grid button strong{font-size:12px;font-weight:650}
+.floating-tools-grid button small{font-size:9px;line-height:1.6;color:#888;margin-top:5px}
+.floating-tools-foot{display:flex;justify-content:space-between;gap:8px;margin-top:17px;padding-top:11px;border-top:1px solid #e3e3de;font-size:8px;letter-spacing:.05em;color:#999}
+body.floating-tools-open{overflow:hidden}
+@keyframes floatingToolsIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.floating-tools-dialog{animation:none}}
+@media(max-width:340px){.floating-tools-modal{padding:12px}.floating-tools-dialog{padding:17px 14px}.floating-tools-grid button{min-height:96px;padding:10px}}
+</style>
+<style id="maomao-detective-v05-version">#detectiveVersionBadge{bottom:calc(env(safe-area-inset-bottom) + 74px)}#detectiveVersionBadge:after{content:"";}</style>
+
+<style id="maomao-detective-v06-discussion-modal">
+.team-discussion-panel{display:grid;gap:8px}
+.team-discussion-launch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:11px 13px;border:1px solid #deded9;background:#fff;color:#222;text-align:left;width:100%;font-size:12px}
+.team-discussion-launch small{font-size:10px;color:#888}
+.team-discussion-overlay{position:fixed;inset:0;z-index:10040;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(18,18,18,.42);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);animation:teamDiscussionFade .18s ease-out}
+.team-discussion-dialog{width:min(100%,460px);max-height:min(78vh,680px);overflow:auto;background:#fff;color:#222;border:1px solid #ddd;box-shadow:0 24px 70px rgba(0,0,0,.2);padding:18px;animation:teamDiscussionRise .22s ease-out}
+.team-discussion-dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:13px;border-bottom:1px solid #ddd;margin-bottom:8px}
+.team-discussion-dialog-head small{display:block;font-size:9px;letter-spacing:.15em;color:#888;margin-bottom:5px}
+.team-discussion-dialog-head h3{margin:0;font-size:20px;font-weight:500;letter-spacing:-.04em}
+.team-discussion-close{width:34px;height:34px;border:1px solid #ddd;background:#fff;color:#222;font-size:20px;flex:0 0 auto}
+.team-discussion-dialog .team-discussion-panel{margin-top:0}
+.team-discussion-dialog .team-discussion-line{grid-template-columns:30px 1fr;gap:10px;padding:12px 0}
+.team-discussion-dialog .team-discussion-index{font-size:16px}
+.team-discussion-dialog .team-discussion-line strong{font-size:12px}
+.team-discussion-dialog .team-discussion-line p{font-size:12px;line-height:1.8;color:#555}
+.team-discussion-dialog .team-discussion-note{padding-top:8px;border-top:1px solid #eee;font-size:10px;line-height:1.7}
+.team-discussion-dialog .team-discussion-loading{font-size:12px;padding:12px 0}
+.team-discussion-refresh{margin-top:12px;width:100%;padding:12px;border:1px solid #222;background:#222;color:#fff;font-size:12px}
+@keyframes teamDiscussionFade{from{opacity:0}to{opacity:1}}
+@keyframes teamDiscussionRise{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.team-discussion-overlay,.team-discussion-dialog{animation:none}}
+</style>
+<script id="maomao-detective-v06-discussion-modal-script">
+(function(){
+ if(window.__maomaoTeamDiscussionV06)return;window.__maomaoTeamDiscussionV06=true;
+ var overlay=null,originalParent=null,originalNext=null,panel=null,activeCase=null;
+ function close(){
+  if(!overlay)return;
+  if(panel&&originalParent){if(originalNext&&originalNext.parentNode===originalParent)originalParent.insertBefore(panel,originalNext);else originalParent.appendChild(panel);panel.style.display='none';}
+  overlay.remove();overlay=null;panel=null;activeCase=null;
+ }
+ function open(){
+  var button=document.getElementById('teamDiscussionButton'),p=document.getElementById('teamDiscussionPanel');
+  if(!button||!p||typeof gameState==='undefined'||!gameState||!gameState.item){return;}
+  close();panel=p;originalParent=p.parentNode;originalNext=p.nextSibling;activeCase=gameState.item;
+  overlay=document.createElement('div');overlay.className='team-discussion-overlay';overlay.setAttribute('role','presentation');
+  var dialog=document.createElement('section');dialog.className='team-discussion-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','小队讨论');
+  var head=document.createElement('div');head.className='team-discussion-dialog-head';head.innerHTML='<div><small>TEAM BRIEFING / CASE NOTES</small><h3>小队讨论</h3></div><button type="button" class="team-discussion-close" aria-label="关闭讨论">×</button>';
+  var hint=document.createElement('p');hint.className='team-discussion-note';hint.textContent='队员只根据目前已公开的证据与证词讨论；尚未确认的内容会保留为推测。';
+  var refresh=document.createElement('button');refresh.type='button';refresh.className='team-discussion-refresh';refresh.textContent='重新听取讨论';
+  dialog.appendChild(head);dialog.appendChild(hint);dialog.appendChild(panel);dialog.appendChild(refresh);overlay.appendChild(dialog);document.body.appendChild(overlay);
+  panel.style.display='grid';
+  head.querySelector('button').addEventListener('click',close);refresh.addEventListener('click',function(){if(window.gameState&&gameState.item===activeCase&&typeof generateTeamDiscussion==='function'){generateTeamDiscussion(activeCase,detectiveParty(detectiveTeam()));}});
+  overlay.addEventListener('click',function(e){if(e.target===overlay)close();});
+  document.addEventListener('keydown',onKey);
+  function onKey(e){if(e.key==='Escape'&&overlay){close();document.removeEventListener('keydown',onKey);}}
+  if(typeof generateTeamDiscussion==='function')generateTeamDiscussion(activeCase,detectiveParty(detectiveTeam()));
+ }
+ document.addEventListener('click',function(e){
+  var b=e.target&&e.target.closest?e.target.closest('#teamDiscussionButton'):null;if(!b)return;
+  e.preventDefault();e.stopPropagation();if(e.stopImmediatePropagation)e.stopImmediatePropagation();open();
+ },true);
+ document.addEventListener('click',function(e){
+  var p=e.target&&e.target.closest?e.target.closest('#teamDiscussionPanel'):null;
+  if(p&&p.querySelector('.team-discussion-note')&&!p.querySelector('.team-discussion-line')){
+   var note=p.querySelector('.team-discussion-note');
+   if(note&&/配置 AI API/.test(note.textContent)){note.textContent='当前未连接 AI API：以下是基础调查建议，不是根据本轮案情实时生成的角色对话。';}
+  }
+ },false);
+})();
+</script>
+
+
+<style id="maomao-detective-v07-live-evidence-layout">
+body.detective-case-mode .detective-livebar{position:sticky;top:8px;z-index:18;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;margin:10px 0 14px;background:rgba(255,255,255,.97);border:1px solid #deded9;box-shadow:0 5px 18px rgba(0,0,0,.045);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer}
+body.detective-case-mode .detective-livebar:after{content:'查看动态';font-size:10px;color:#777;white-space:nowrap}
+body.detective-case-mode .detective-livebar strong{font-size:12px}
+body.detective-case-mode .detective-livefeed{display:none!important}
+.detective-live-modal{position:fixed;inset:0;z-index:10060;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(18,18,18,.42);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.detective-live-modal[hidden]{display:none!important}
+.detective-live-modal-card{width:min(100%,440px);max-height:min(75vh,600px);overflow:auto;background:#fff;border:1px solid #ddd;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.2);animation:teamDiscussionRise .2s ease-out}
+.detective-live-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #ddd;margin-bottom:10px}
+.detective-live-modal-head small{display:block;font-size:9px;letter-spacing:.15em;color:#888;margin-bottom:5px}
+.detective-live-modal-head h3{margin:0;font-size:20px;font-weight:500}
+.detective-live-modal-close{width:34px;height:34px;border:1px solid #ddd;background:#fff;color:#222;font-size:20px}
+body.detective-case-mode .detective-live-modal .detective-livefeed{display:grid!important;visibility:visible!important;opacity:1!important;gap:0!important}
+.detective-live-modal .livefeed-item{padding:12px 0;border-top:1px solid #eee}
+.detective-live-modal .livefeed-item p{font-size:12px;line-height:1.8;color:#555}
+@media(prefers-reduced-motion:reduce){.detective-live-modal-card{animation:none}}
+</style>
+<script id="maomao-detective-v07-live-evidence-script">
+(function(){
+ if(window.__maomaoDetectiveLiveV07)return;window.__maomaoDetectiveLiveV07=true;
+ var modal=null,feed=null,home=null,next=null;
+ function close(){if(!modal)return;if(feed&&home){if(next&&next.parentNode===home)home.insertBefore(feed,next);else home.appendChild(feed);feed.style.display='none';}modal.remove();modal=null;feed=null;home=null;next=null;document.removeEventListener('keydown',keyHandler);}
+ function keyHandler(e){if(e.key==='Escape')close();}
+ function open(){
+  var bar=document.getElementById('detectiveLiveStatus');var live=document.getElementById('detectiveLiveFeed');if(!bar||!live)return;
+  close();feed=live;home=feed.parentNode;next=feed.nextSibling;
+  modal=document.createElement('div');modal.className='detective-live-modal';modal.setAttribute('role','presentation');
+  var card=document.createElement('section');card.className='detective-live-modal-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label','实时调查动态');
+  var head=document.createElement('div');head.className='detective-live-modal-head';head.innerHTML='<div><small>CASE ACTIVITY / LIVE LOG</small><h3>实时调查动态</h3></div><button type="button" class="detective-live-modal-close" aria-label="关闭">×</button>';
+  card.appendChild(head);card.appendChild(feed);modal.appendChild(card);document.body.appendChild(modal);feed.style.display='grid';
+  head.querySelector('button').addEventListener('click',close);modal.addEventListener('click',function(e){if(e.target===modal)close();});document.addEventListener('keydown',keyHandler);
+ }
+ document.addEventListener('click',function(e){var bar=e.target&&e.target.closest?e.target.closest('.detective-livebar, #detectiveLiveStatus, [data-open-live-log]'):null;if(!bar)return;var liveBar=bar.closest('.detective-livebar')||bar;if(!document.getElementById('detectiveLiveFeed'))return;e.preventDefault();e.stopPropagation();open();},true);
+ document.addEventListener('keydown',function(e){var bar=e.target&&e.target.closest?e.target.closest('.detective-livebar'):null;if(!bar||!(e.key==='Enter'||e.key===' '))return;e.preventDefault();open();},true);
+ document.addEventListener('DOMContentLoaded',function(){var bar=document.querySelector('.detective-livebar');if(bar){bar.setAttribute('role','button');bar.setAttribute('tabindex','0');bar.setAttribute('aria-label','打开实时调查动态');}});
+})();
+</script>
+
+
+<style id="maomao-notebook-v10-style">
+.case-notebook .investigation-entry{cursor:pointer;position:relative;transition:background .18s,border-color .18s;padding-right:28px}
+.case-notebook .investigation-entry:after{content:'查看档案';position:absolute;right:8px;bottom:10px;font-size:10px;letter-spacing:.04em;color:#777}
+.case-notebook .investigation-entry:focus-visible{outline:2px solid #555;outline-offset:2px}
+.case-notebook .investigation-entry:hover{background:rgba(0,0,0,.025)}
+.notebook-detail-overlay{position:fixed;inset:0;z-index:10080;background:rgba(20,20,20,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px}
+.notebook-detail-card{width:min(100%,440px);max-height:78vh;overflow:auto;background:#fff;color:#222;border:1px solid #d8d8d8;box-shadow:0 20px 60px rgba(0,0,0,.18);padding:20px;animation:teamDiscussionRise .18s ease-out}
+.notebook-detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding-bottom:14px;border-bottom:1px solid #ddd;margin-bottom:14px}
+.notebook-detail-head small{display:block;color:#888;font-size:10px;letter-spacing:.14em;margin-bottom:7px}
+.notebook-detail-head h3{margin:0;font-size:22px;font-weight:500}
+.notebook-detail-close{width:36px;height:36px;background:#fff;border:1px solid #ccc;font-size:23px;flex:none}
+.notebook-detail-body{font-size:14px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;color:#444}
+.notebook-detail-meta{margin-top:16px;padding-top:12px;border-top:1px dashed #ccc;color:#888;font-size:11px;line-height:1.8}
+</style>
+<script id="maomao-notebook-v10-script">
+(function(){
+ if(window.__maomaoNotebookV10)return;window.__maomaoNotebookV10=true;
+ var recordCount={};
+ function byId(id){return document.getElementById(id);}
+ function addRecord(kind,title,body,meta,key){
+  var log=byId('investigationLog');if(!log||!body)return;
+  var token=key||kind+'|'+title+'|'+body;
+  if(recordCount[token])return;recordCount[token]=true;
+  var n=log.querySelectorAll('.investigation-entry').length+1;
+  var row=document.createElement('article');row.className='investigation-entry';row.dataset.recordKind=kind;
+  var index=document.createElement('span');index.className='record-index';index.textContent='记录 '+String(n).padStart(2,'0');
+  var h=document.createElement('strong');h.textContent=title;
+  var p=document.createElement('p');p.textContent=body.length>170?body.slice(0,167)+'…':body;
+  var small=document.createElement('small');small.textContent=meta||'调查过程中 · 已记录';
+  row.appendChild(index);row.appendChild(h);row.appendChild(p);row.appendChild(small);
+  row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label','查看档案：'+title);
+  row.dataset.detailTitle=title;row.dataset.detailBody=body;row.dataset.detailMeta=small.textContent;
+  log.appendChild(row);
+ }
+ function openDetail(row){
+  var overlay=document.createElement('div');overlay.className='notebook-detail-overlay';
+  var card=document.createElement('section');card.className='notebook-detail-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label','调查记录详情');
+  var head=document.createElement('div');head.className='notebook-detail-head';
+  var titleBox=document.createElement('div'),k=document.createElement('small'),h=document.createElement('h3'),close=document.createElement('button');
+  k.textContent='CASE NOTE / 调查档案';h.textContent=row.dataset.detailTitle||'调查记录';titleBox.appendChild(k);titleBox.appendChild(h);
+  close.type='button';close.className='notebook-detail-close';close.textContent='×';close.setAttribute('aria-label','关闭详情');head.appendChild(titleBox);head.appendChild(close);
+  var body=document.createElement('div');body.className='notebook-detail-body';body.textContent=row.dataset.detailBody||row.querySelector('p')?.textContent||'暂无详细内容。';
+  var meta=document.createElement('div');meta.className='notebook-detail-meta';meta.textContent=(row.dataset.detailMeta||'调查过程中 · 已记录')+'\n此条记录仅整理已发生的调查行为与已公开信息；分析意见不等同于最终定案。';
+  card.appendChild(head);card.appendChild(body);card.appendChild(meta);overlay.appendChild(card);document.body.appendChild(overlay);
+  function done(){overlay.remove();document.removeEventListener('keydown',key);}
+  function key(e){if(e.key==='Escape')done();}
+  close.addEventListener('click',done);overlay.addEventListener('click',function(e){if(e.target===overlay)done();});document.addEventListener('keydown',key);close.focus();
+ }
+ document.addEventListener('click',function(e){
+  var row=e.target&&e.target.closest?e.target.closest('.case-notebook .investigation-entry'):null;
+  if(!row)return;
+  e.preventDefault();openDetail(row);
+ });
+ document.addEventListener('keydown',function(e){var row=e.target&&e.target.closest?e.target.closest('.case-notebook .investigation-entry'):null;if(row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(row);}});
+ document.addEventListener('click',function(e){
+  var b=e.target&&e.target.closest?e.target.closest('[data-evidence]'):null;
+  if(!b)return;var i=Number(b.getAttribute('data-evidence'));var c=window.gameState&&gameState.item;
+  if(!c||!c.evidence||!c.evidence[i])return;
+  var ev=c.evidence[i];addRecord('action','现场证据：'+ev.title,ev.detail,'现场取证 · 证据 '+String(i+1).padStart(2,'0'),'evidence|'+(c.title||'')+'|'+i);
+ },false);
+ document.addEventListener('click',function(e){
+  var b=e.target&&e.target.closest?e.target.closest('[data-interview]'):null;
+  if(!b)return;var i=Number(b.getAttribute('data-interview'));var c=window.gameState&&gameState.item;
+  if(!c||!c.suspects||!c.suspects[i])return;
+  var ss=c.suspects[i],list=window.CASE_INTERVIEWS||[],interviews=list[gameState.caseIndex]||[],it=interviews[i];
+  if(!it||!it.text)return;
+  addRecord('analysis','人物证词：'+ss.name,it.text,'人物询问 · '+(ss.job||'在场人员'),'interview|'+(c.title||'')+'|'+i);
+ },false);
+})();
+</script>
+
+
+<style id="maomao-case-closed-stamp-v11">
+.case-notebook .notebook-cover{position:relative;overflow:hidden}
+.case-notebook .case-closed-stamp{position:absolute;right:18px;top:50%;transform:translateY(-50%) rotate(-12deg);width:112px;min-height:82px;border:3px double #333;color:#292929;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;opacity:.92;pointer-events:none;background:rgba(250,248,241,.82);box-shadow:0 0 0 2px rgba(45,45,45,.06),inset 0 0 0 1px rgba(45,45,45,.08);animation:caseStampIn .42s cubic-bezier(.2,.8,.2,1) both}
+.case-notebook .case-closed-stamp span{font-size:9px;letter-spacing:.12em;font-weight:700}
+.case-notebook .case-closed-stamp strong{font-family:Georgia,'Noto Serif SC',serif;font-size:22px;letter-spacing:.12em;line-height:1.25}
+.case-notebook .case-closed-stamp small{font-size:7px;letter-spacing:.1em}
+@keyframes caseStampIn{0%{opacity:0;transform:translateY(-50%) rotate(-12deg) scale(1.35)}65%{opacity:1;transform:translateY(-50%) rotate(-10deg) scale(.96)}100%{opacity:.92;transform:translateY(-50%) rotate(-12deg) scale(1)}}
+@media(max-width:420px){.case-notebook .case-closed-stamp{right:10px;width:88px;min-height:68px}.case-notebook .case-closed-stamp strong{font-size:18px}.case-notebook .case-closed-stamp span{font-size:7px}.case-notebook .notebook-cover strong{max-width:62%;display:block}}
+@media(prefers-reduced-motion:reduce){.case-notebook .case-closed-stamp{animation:none}}
+</style>
+
+
+<style id="maomao-case-closed-fullscreen-v12">
+.case-closed-celebration{position:fixed;inset:0;z-index:10150;background:rgba(12,12,12,.76);display:flex;align-items:center;justify-content:center;padding:24px;opacity:0;animation:caseClosedVeil .25s ease-out forwards;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.case-closed-celebration .closed-stamp-stage{width:min(88vw,430px);aspect-ratio:1.22;display:flex;align-items:center;justify-content:center;transform:scale(1.7) rotate(-9deg);opacity:0;animation:caseClosedSlam .68s cubic-bezier(.16,.85,.25,1.25) .12s forwards}
+.case-closed-celebration .closed-stamp-art{width:100%;padding:25px 16px;border:7px double #fff;color:#fff;text-align:center;outline:1px solid rgba(255,255,255,.7);outline-offset:-14px;box-shadow:0 0 0 2px rgba(255,255,255,.3),0 16px 45px rgba(0,0,0,.28);position:relative}
+.case-closed-celebration .closed-stamp-art:before,.case-closed-celebration .closed-stamp-art:after{content:'';position:absolute;left:12%;right:12%;height:1px;background:rgba(255,255,255,.7)}
+.case-closed-celebration .closed-stamp-art:before{top:15px}.case-closed-celebration .closed-stamp-art:after{bottom:15px}
+.case-closed-celebration .closed-stamp-art .closed-en{font-size:clamp(12px,3vw,17px);font-weight:700;letter-spacing:.22em}
+.case-closed-celebration .closed-stamp-art strong{display:block;font-family:Georgia,'Noto Serif SC',serif;font-size:clamp(48px,13vw,78px);line-height:1.3;letter-spacing:.12em}
+.case-closed-celebration .closed-stamp-art .closed-case-name{font-size:12px;letter-spacing:.12em;margin-top:7px;max-width:100%;overflow-wrap:anywhere}
+.case-closed-celebration .closed-stamp-art .closed-year{font-size:10px;letter-spacing:.2em;margin-top:12px}
+.case-closed-celebration .closed-dismiss{position:absolute;bottom:max(30px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:1px solid rgba(255,255,255,.75);background:transparent;color:#fff;padding:11px 24px;letter-spacing:.08em;font-size:13px;white-space:nowrap}
+@keyframes caseClosedVeil{to{opacity:1}}
+@keyframes caseClosedSlam{0%{opacity:0;transform:scale(1.7) rotate(-9deg)}58%{opacity:1;transform:scale(.94) rotate(-12deg)}72%{transform:scale(1.04) rotate(-11deg)}100%{opacity:1;transform:scale(1) rotate(-11deg)}}
+@media(prefers-reduced-motion:reduce){.case-closed-celebration,.case-closed-celebration .closed-stamp-stage{animation:none;opacity:1;transform:none}}
+</style>
+<script id="maomao-case-closed-fullscreen-v12-script">
+function showCaseClosedCelebration(caseTitle,onDismiss){
+ if(document.querySelector('.case-closed-celebration'))return;
+ var overlay=document.createElement('div');overlay.className='case-closed-celebration';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','案件已结案');
+ var stage=document.createElement('div');stage.className='closed-stamp-stage';
+ var art=document.createElement('div');art.className='closed-stamp-art';
+ var en=document.createElement('div');en.className='closed-en';en.textContent='CASE CLOSED';
+ var cn=document.createElement('strong');cn.textContent='已结案';
+ var name=document.createElement('div');name.className='closed-case-name';name.textContent=caseTitle||'案件档案';
+ var year=document.createElement('div');year.className='closed-year';year.textContent='OFFICIALLY ARCHIVED · '+new Date().getFullYear();
+ art.appendChild(en);art.appendChild(cn);art.appendChild(name);art.appendChild(year);stage.appendChild(art);
+ var dismiss=document.createElement('button');dismiss.className='closed-dismiss';dismiss.type='button';dismiss.textContent='查看案件档案 →';
+ overlay.appendChild(stage);overlay.appendChild(dismiss);document.body.appendChild(overlay);
+ function close(showArchive){overlay.remove();document.removeEventListener('keydown',onKey);if(showArchive&&typeof onDismiss==='function')onDismiss();}
+ function onKey(e){if(e.key==='Escape')close(false);}
+ dismiss.addEventListener('click',function(){close(true);});overlay.addEventListener('click',function(e){if(e.target===overlay)close(false);});document.addEventListener('keydown',onKey);dismiss.focus();
+}
+(function(){
+ var updating=false;
+ function refreshArchiveStatuses(){
+  if(updating)return;
+  // 以前这里直接调用 IIFE 内部的 caseProgress()，跨 <script> 作用域取不到 → 抛 ReferenceError
+  // 被空 catch 吞掉 → done 恒为空数组 → 本脚本的 MutationObserver 把每张卡片重算回「锁定」。
+  // 现在优先用主脚本暴露的统一入口，拿不到时再自行从 localStorage 还原，不再静默退化。
+  function readDone(){
+   if(typeof window.caseSolvedIndexes==='function'){
+    try{var r=window.caseSolvedIndexes();if(Array.isArray(r))return r.map(Number);}catch(e){}
+   }
+   if(typeof window.readSolvedIndexesFromStorage==='function'){
+    try{var s=window.readSolvedIndexesFromStorage();if(Array.isArray(s))return s.map(Number);}catch(e){}
+   }
+   return [];
+  }
+  var done=readDone();
+  updating=true;
+  document.querySelectorAll('[data-open-case]').forEach(function(b){
+   var i=Number(b.getAttribute('data-open-case')),status=b.querySelector('.case-archive-status');
+   var isDone=done.indexOf(i)>=0;
+   var prevDone=i===0||done.indexOf(i-1)>=0;
+   var wantDisabled=!isDone&&!prevDone;
+   var wantText=isDone?'✓ 已结案 · CASE CLOSED':(prevDone?(i===0?'可调查':'待调查'):'完成上一案后解锁');
+   if(b.disabled!==wantDisabled)b.disabled=wantDisabled;
+   if(isDone)b.classList.add('is-archived');else b.classList.remove('is-archived');
+   if(status&&status.textContent!==wantText)status.textContent=wantText;
+  });
+  updating=false;
+ }
+ document.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('#caseResultArchive'))setTimeout(refreshArchiveStatuses,0);});
+ var oldStart=window.startCase;
+ document.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('#caseArchiveBack'))setTimeout(refreshArchiveStatuses,0);});
+ document.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('#caseArchiveMore'))setTimeout(refreshArchiveStatuses,0);});
+ document.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('#caseResultArchive'))setTimeout(refreshArchiveStatuses,80);});
+ var observer=new MutationObserver(function(){refreshArchiveStatuses();});
+ observer.observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+
+<style id="maomao-case-archive-closed-v12">
+.case-archive-item.is-archived{border-color:#555;background:#f7f7f7}
+.case-archive-item.is-archived .case-archive-status{font-weight:700;letter-spacing:.03em}
+</style>
+<style id="maomao-team-discussion-v13">
+#teamDiscussionButton{position:relative;z-index:2;pointer-events:auto;cursor:pointer;min-height:44px}
+.team-discussion-overlay{z-index:10180!important}
+.team-discussion-dialog{max-height:82vh!important}
+.team-discussion-error{padding:14px 0;color:#555;font-size:13px;line-height:1.8}
+</style>
+<script id="maomao-team-discussion-v13-fix">
+(function(){
+ function openDiscussionFallback(){
+  var button=document.getElementById('teamDiscussionButton');
+  if(!button)return;
+  if(document.querySelector('.team-discussion-overlay'))return;
+  if(typeof gameState==='undefined'||!gameState||!gameState.item){if(typeof showToast==='function')showToast('请先打开一宗案件，再听取小队讨论。');return;}
+  var overlay=document.createElement('div');overlay.className='team-discussion-overlay';overlay.style.zIndex='10180';
+  var dialog=document.createElement('section');dialog.className='team-discussion-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
+  var head=document.createElement('div');head.className='team-discussion-dialog-head';
+  var labels=document.createElement('div'),small=document.createElement('small'),title=document.createElement('h3'),close=document.createElement('button');
+  small.textContent='TEAM BRIEFING / CASE NOTES';title.textContent='小队讨论';labels.appendChild(small);labels.appendChild(title);
+  close.type='button';close.className='team-discussion-close';close.textContent='×';close.setAttribute('aria-label','关闭讨论');head.appendChild(labels);head.appendChild(close);
+  var note=document.createElement('p');note.className='team-discussion-note';note.textContent='队员将根据已公开的证据与证词讨论；推测会与已证实事实分开。';
+  var body=document.createElement('div');body.className='team-discussion-panel';body.style.display='grid';
+  var refresh=document.createElement('button');refresh.type='button';refresh.className='team-discussion-refresh';refresh.textContent='重新听取讨论';
+  dialog.appendChild(head);dialog.appendChild(note);dialog.appendChild(body);dialog.appendChild(refresh);overlay.appendChild(dialog);document.body.appendChild(overlay);
+  function generate(){body.innerHTML='<p class="team-discussion-loading">正在整理小队意见……</p>';try{
+   var cfg=window.PhoneStorage&&window.PhoneStorage.getApiConfig?window.PhoneStorage.getApiConfig():{};
+   var c=gameState.item,team=typeof detectiveParty==='function'&&typeof detectiveTeam==='function'?detectiveParty(detectiveTeam()):[];
+   if(typeof generateTeamDiscussion==='function'){
+    var original=document.getElementById('teamDiscussionPanel');
+    if(original){original.style.display='none';generateTeamDiscussion(c,team);setTimeout(function(){if(overlay.isConnected&&original.innerHTML){body.innerHTML=original.innerHTML;}},80);setTimeout(function(){if(overlay.isConnected&&original.innerHTML&&!/正在整理/.test(original.textContent)){body.innerHTML=original.innerHTML;}},1200);}
+    else body.innerHTML='<p class="team-discussion-error">讨论引擎暂时不可用，请检查页面是否已完整加载。</p>';
+   }else body.innerHTML='<p class="team-discussion-error">当前页面没有加载小队讨论模块，请刷新部署后的页面再试。</p>';
+  }catch(err){body.innerHTML='<p class="team-discussion-error">小队讨论暂时无法打开，请稍后重试。</p>';}}
+  function done(){overlay.remove();document.removeEventListener('keydown',key);}
+  function key(e){if(e.key==='Escape')done();}
+  close.addEventListener('click',done);overlay.addEventListener('click',function(e){if(e.target===overlay)done();});refresh.addEventListener('click',generate);document.addEventListener('keydown',key);generate();close.focus();
+ }
+ document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('#teamDiscussionButton'):null;if(!b)return;
+  if(document.querySelector('.team-discussion-overlay'))return;
+  e.preventDefault();e.stopPropagation();if(e.stopImmediatePropagation)e.stopImmediatePropagation();
+  openDiscussionFallback();
+ },true);
+})();
+</script>
+
+<style id="maomao-case-story-v14-style">
+.case-story-overlay{position:fixed;inset:0;z-index:10190;background:rgba(12,12,12,.78);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.case-story-card{width:min(100%,520px);max-height:86vh;overflow:auto;background:#fff;color:#222;padding:22px;border:1px solid #d8d8d8;box-shadow:0 22px 70px rgba(0,0,0,.25);animation:teamDiscussionRise .2s ease-out}
+.case-story-kicker{font-size:10px;letter-spacing:.18em;color:#888;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:14px}
+.case-story-card h2{font-family:Georgia,'Noto Serif SC',serif;font-size:27px;font-weight:500;line-height:1.35;margin:0 0 18px}
+.case-story-section{margin:16px 0}
+.case-story-section small{display:block;font-size:10px;letter-spacing:.14em;color:#777;margin-bottom:6px}
+.case-story-section p{font-size:14px;line-height:1.95;color:#444;margin:0;white-space:pre-wrap}
+.case-story-close{width:100%;margin-top:18px;padding:13px;background:#222;color:#fff;border:1px solid #222;font-size:13px;letter-spacing:.08em}
+</style>
+<script id="maomao-case-story-v14-script">
+function showCaseStoryReveal(c){
+ if(!c||!c.storyTitle||document.querySelector('.case-story-overlay'))return;
+ var overlay=document.createElement('div');overlay.className='case-story-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','案件完整真相');
+ var card=document.createElement('article');card.className='case-story-card';
+ var kicker=document.createElement('div');kicker.className='case-story-kicker';kicker.textContent='CASE FILE / FULL STORY · 完整案情';
+ var title=document.createElement('h2');title.textContent=c.storyTitle;
+ card.appendChild(kicker);card.appendChild(title);
+ [['起因 / BEFORE',c.story],['作案动机 / MOTIVE',c.motive],['经过与后续 / AFTERMATH',c.aftermath],['证据如何串起真相 / THE TRUTH',c.truth]].forEach(function(item){var section=document.createElement('section');section.className='case-story-section';var small=document.createElement('small');small.textContent=item[0];var p=document.createElement('p');p.textContent=item[1];section.appendChild(small);section.appendChild(p);card.appendChild(section);});
+ var close=document.createElement('button');close.className='case-story-close';close.type='button';close.textContent='读完档案 · 返回案件';card.appendChild(close);overlay.appendChild(card);document.body.appendChild(overlay);
+ function done(){overlay.remove();document.removeEventListener('keydown',key);}
+ function key(e){if(e.key==='Escape')done();}
+ close.addEventListener('click',done);overlay.addEventListener('click',function(e){if(e.target===overlay)done();});document.addEventListener('keydown',key);close.focus();
+}
+</script>
+<style id="maomao-detective-visual-v16">
+body.detective-case-mode .board-panel{padding:15px 14px 24px!important;border:0!important;background:var(--case-paper)!important}
+body.detective-case-mode .prompt-title{font-size:clamp(31px,8vw,42px);line-height:1.06;letter-spacing:-.055em;margin:12px 0}
+body.detective-case-mode .prompt-copy{font-size:12px;line-height:1.85;max-width:390px;color:var(--case-muted)}
+.case-scene-stage{margin:20px 0 17px;background:#171716;color:#f1f1ed;border:1px solid #30302d;overflow:hidden;box-shadow:0 9px 25px rgba(0,0,0,.1)}
+.scene-stage-top{display:flex;justify-content:space-between;gap:8px;padding:13px 13px 8px;font-size:8px;letter-spacing:.13em;color:#a4a49c}
+.scene-location{padding:0 13px 12px;font-family:var(--serif);font-size:18px;color:#f0f0eb}
+.scene-art{height:clamp(245px,72vw,330px);position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 53% 43%,#555550,#343431 35%,#222220 66%,#151514)}
+.scene-art:before{content:"";position:absolute;inset:0;z-index:0;opacity:.28;background:linear-gradient(90deg,transparent 0 9%,#080808 9.4% 10%,transparent 10.5% 89%,#080808 89.5% 90%,transparent 90.5%),linear-gradient(0deg,transparent 0 18%,rgba(0,0,0,.8) 18.5% 19%,transparent 19.5%)}
+.scene-window{position:absolute;z-index:1;left:8%;top:8%;width:57%;height:43%;border:8px solid #696963;outline:1px solid #8b8b84;box-shadow:inset 0 0 0 2px #1a1a19;background:linear-gradient(180deg,#777772,#4b4b47 45%,#292927);overflow:hidden}
+.scene-window:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(108deg,transparent 0 13px,rgba(245,245,240,.17) 14px,transparent 15px 27px);opacity:.55}
+.scene-horizon{position:absolute;left:0;right:0;bottom:0;height:31%;background:linear-gradient(180deg,transparent,#171716 92%),repeating-linear-gradient(90deg,#282826 0 13px,#3e3e39 14px 17px,#20201e 18px 26px)}
+.scene-rain{position:absolute;inset:0;background:linear-gradient(90deg,transparent 49%,rgba(245,245,240,.16) 50%,transparent 51%);opacity:.55}
+.scene-clock{position:absolute;right:15%;top:10%;width:27px;height:27px;border:1px solid #a4a49a;border-radius:50%;opacity:.6}
+.scene-clock:after{content:"";position:absolute;left:13px;top:5px;width:1px;height:8px;background:#d4d4cb;transform:rotate(120deg);transform-origin:bottom}
+.scene-shelves{position:absolute;left:4%;bottom:21%;width:17%;height:29%;border:2px solid #444440;border-bottom:5px solid #4b4b46;background:linear-gradient(90deg,rgba(0,0,0,.4),rgba(255,255,255,.04));z-index:2}
+.scene-shelves i{display:block;height:1px;background:#62625b;margin-top:29%}
+.scene-monitor{position:absolute;z-index:3;right:12%;top:37%;width:24%;height:27%;border:5px solid #5d5d57;background:#1c1c1b;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.scene-monitor b{display:block;margin:9px 6px 0;height:2px;background:#8b8b82;box-shadow:0 6px #50504b,0 12px #77776e,0 18px #3e3e39}
+.scene-monitor i{position:absolute;bottom:-13px;left:37%;width:24%;height:10px;background:#565650}
+.scene-door{position:absolute;z-index:1;right:3%;bottom:13%;width:19%;height:49%;border:3px solid #4a4a45;background:linear-gradient(90deg,#20201f,#30302c 75%,#191918)}
+.scene-door:after{content:"";position:absolute;left:17%;top:10%;width:64%;height:34%;border:1px solid #565650}
+.scene-desk{position:absolute;z-index:4;left:23%;right:14%;bottom:14%;height:14%;background:linear-gradient(180deg,#686861 0,#454540 18%,#242422 20%,#30302d);clip-path:polygon(4% 0,100% 0,92% 100%,0 100%)}
+.scene-paper{position:absolute;z-index:5;left:37%;bottom:27%;width:22%;height:10%;background:repeating-linear-gradient(180deg,#d0d0c7 0 2px,#a3a39a 3px 4px);transform:rotate(-7deg);box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.scene-folder{position:absolute;z-index:5;left:59%;bottom:26%;width:13%;height:9%;background:linear-gradient(180deg,#77776e,#4e4e48);border:1px solid #8a8a80;transform:rotate(7deg)}
+.scene-lamp{position:absolute;z-index:5;left:28%;bottom:24%;width:35px;height:53px}
+.scene-lamp:before{content:"";position:absolute;left:8px;top:0;width:25px;height:16px;background:#b6b6ac;clip-path:polygon(20% 0,100% 0,74% 100%,0 100%);opacity:.9}
+.scene-lamp:after{content:"";position:absolute;left:20px;top:14px;width:2px;height:32px;background:#aaa99f;box-shadow:0 31px 0 6px #77776e}
+.scene-shadow{position:absolute;z-index:2;left:58%;bottom:18%;width:22px;height:48px;background:#171716;opacity:.9;clip-path:polygon(37% 0,65% 0,83% 17%,80% 31%,100% 100%,0 100%,20% 31%,17% 17%)}
+.scene-floor{position:absolute;z-index:1;left:0;right:0;bottom:0;height:17%;background:repeating-linear-gradient(105deg,transparent 0 35px,rgba(255,255,255,.06) 36px 37px,transparent 38px 72px),linear-gradient(180deg,#242422,#171716)}
+.scene-hotspot{position:absolute;z-index:8;width:35px;height:35px;padding:0;border:1px solid rgba(255,255,255,.8);border-radius:50%;background:rgba(15,15,14,.72);color:#fff;display:grid;place-items:center;transform:translate(-50%,-50%);box-shadow:0 0 0 5px rgba(255,255,255,.07);transition:background .2s,transform .2s}
+.scene-hotspot span{font-size:9px;font-variant-numeric:tabular-nums}.scene-hotspot:active{transform:translate(-50%,-50%)}
+.scene-hotspot.found{background:#f2f2ec;color:#181817;border-color:#fff;box-shadow:0 0 0 5px rgba(255,255,255,.17)}
+.scene-hotspot.found:after{content:"✓";position:absolute;right:-2px;top:-4px;width:13px;height:13px;display:grid;place-items:center;border-radius:50%;background:#fff;color:#111;font-size:8px}
+.scene-stage-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 13px;border-top:1px solid #40403b;background:#20201e}
+.scene-stage-foot>div{display:grid;gap:3px}.scene-stage-foot strong{font-size:11px;font-weight:600;color:#f2f2ec}.scene-stage-foot span,.scene-stage-foot>strong{font-size:9px;color:#a8a89f;line-height:1.6}.scene-stage-foot>strong{white-space:nowrap}
+body.detective-case-mode .case-progress-strip{margin:5px 0 9px;padding:10px 12px;background:var(--case-soft);border:1px solid var(--case-line);border-radius:8px;font-size:10px}
+body.detective-case-mode .detective-progress{margin:0 0 16px;padding:0 1px}
+body.detective-case-mode .detective-progress-track{height:4px;border-radius:9px}
+body.detective-case-mode .clue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.detective-case-mode .evidence{position:relative;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr;align-content:start;gap:9px 4px;min-height:108px;padding:12px 11px;text-align:left;border:1px solid var(--case-line);border-radius:9px;background:var(--case-soft);color:var(--case-ink)}
+body.detective-case-mode .evidence-num{grid-column:1;grid-row:1;font-size:9px;letter-spacing:.12em;color:var(--case-muted)}
+body.detective-case-mode .evidence-text{grid-column:1/-1;grid-row:2;min-width:0;font-size:11px;line-height:1.55}
+body.detective-case-mode .evidence-text>strong{display:block;font-size:11px;line-height:1.5;padding-right:8px}
+body.detective-case-mode .evidence-text [id^="evidenceDetail"]{display:block!important;margin-top:7px!important;font-size:9px;color:var(--case-muted)!important;line-height:1.5;min-height:14px}
+body.detective-case-mode .evidence-mark{position:absolute;right:10px;top:9px;color:var(--case-muted);font-size:12px}
+body.detective-case-mode .evidence.revealed{background:#eaeae6;border-color:#777770}
+body.detective-case-mode .detective-livebar{margin-top:22px;padding-top:13px;border-top:1px solid var(--case-line)}
+body.detective-case-mode .detective-livefeed{max-height:120px;overflow:auto;padding:0 11px;background:var(--case-soft);border:1px solid var(--case-line);border-radius:8px}
+body.detective-case-mode .livefeed-item{grid-template-columns:32px 1fr;padding:9px 0}
+body.detective-case-mode .case-team-presence{margin-top:18px;padding:13px;border:1px solid var(--case-line);border-radius:9px;background:var(--case-soft)}
+body.detective-case-mode .interview-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:17px}
+body.detective-case-mode .interview-item{position:relative;display:grid;grid-template-columns:1fr;grid-template-rows:auto auto auto auto;gap:7px;min-width:0;min-height:135px;padding:11px 9px;text-align:left;border:1px solid var(--case-line);border-radius:9px;background:var(--case-soft);color:var(--case-ink)}
+body.detective-case-mode .interview-item>span:nth-child(2){display:contents}
+body.detective-case-mode .interview-number{grid-column:1;font-size:25px;line-height:1;color:#b0b0a8}
+body.detective-case-mode .interview-item strong{grid-column:1;display:block;font-size:11px;line-height:1.4;padding-right:5px;overflow-wrap:anywhere}
+body.detective-case-mode .interview-item small{grid-column:1;display:block;margin:0;font-size:9px;color:var(--case-muted);line-height:1.4}
+body.detective-case-mode .interview-text{grid-column:1;display:block;font-size:9px;line-height:1.45;color:var(--case-muted);min-height:26px;overflow-wrap:anywhere}
+body.detective-case-mode .interview-mark{position:absolute;right:8px;top:9px;font-size:12px;color:var(--case-muted)}
+body.detective-case-mode .interview-item.revealed{background:#eaeae6;border-color:#777770}
+body.detective-case-mode .interview-followups{grid-column:1/-1!important;display:flex!important;flex-wrap:wrap!important;gap:4px!important;margin-top:6px!important}
+body.detective-case-mode .interview-followups button{min-height:27px!important;padding:0 6px!important;font-size:9px!important}
+.case-evidence-overlay{position:fixed;inset:0;z-index:10030;display:flex;align-items:flex-end;justify-content:center;padding:18px 12px calc(16px + env(safe-area-inset-bottom));background:rgba(0,0,0,.56);backdrop-filter:blur(5px);animation:caseEvidenceFade .18s ease-out}
+.case-evidence-card{width:min(100%,520px);max-height:min(78dvh,680px);overflow:auto;padding:23px 20px 18px;background:#f8f8f5;color:#191918;border:1px solid #d4d4cc;box-shadow:0 20px 70px rgba(0,0,0,.28);animation:caseEvidenceIn .23s ease-out}
+.case-evidence-kicker{font-size:9px;letter-spacing:.17em;color:#76766f;padding-bottom:12px;border-bottom:1px solid #d7d7cf}
+.case-evidence-card h2{font-family:var(--serif);font-weight:400;font-size:27px;line-height:1.17;letter-spacing:-.04em;margin:17px 0 12px}
+.case-evidence-tag{display:inline-block;padding:5px 8px;border:1px solid #cecec5;color:#66665e;font-size:9px;letter-spacing:.05em}
+.case-evidence-detail{font-size:13px;line-height:1.95;color:#44443e;margin:17px 0 22px;white-space:pre-wrap}
+.case-evidence-foot{border-top:1px solid #d7d7cf;padding-top:11px;margin-bottom:14px;font-size:9px;color:#88887e;letter-spacing:.04em}
+.case-evidence-close{width:100%;min-height:43px;border:1px solid #171716;background:#171716;color:#f8f8f4;font-size:11px;letter-spacing:.06em}
+@keyframes caseEvidenceFade{from{opacity:0}to{opacity:1}}@keyframes caseEvidenceIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:350px){body.detective-case-mode .clue-list{grid-template-columns:1fr}.scene-hotspot{width:30px;height:30px}}
+@media(prefers-reduced-motion:reduce){.scene-hotspot,.case-evidence-card,.case-evidence-overlay{animation:none;transition:none}}
+</style>
+
+<style id="maomao-detective-editorial-ui-v16">
+/* Editorial investigation UI: separate information hierarchy without removing any tools */
+body.detective-case-mode #gameContent{padding-bottom:96px}
+body.detective-case-mode .case-section-nav{
+ position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:80;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
+ margin:18px 0 14px;padding:6px;border:1px solid #d8d8d3;
+ background:rgba(255,255,255,.97);backdrop-filter:blur(14px);
+ box-shadow:0 8px 28px rgba(0,0,0,.08)
+}
+body.detective-case-mode .case-section-nav button{
+ min-width:0;min-height:42px;padding:10px 3px;border:0!important;
+ font-size:11px;letter-spacing:0;color:#777;background:transparent!important;
+ border-radius:2px!important;position:relative
+}
+body.detective-case-mode .case-section-nav button.active{
+ color:#fff;background:#191919!important;font-weight:600
+}
+body.detective-case-mode .case-section-nav button.active:after{display:none}
+body.detective-case-mode .case-scene-stage{margin-top:15px;box-shadow:0 14px 34px rgba(0,0,0,.12)}
+body.detective-case-mode .scene-stage-top{font-size:9px;letter-spacing:.1em}
+body.detective-case-mode .scene-location{font-size:21px;letter-spacing:.015em}
+body.detective-case-mode .detective-livebar{margin-top:18px;border-top:1px solid #deded9;border-bottom:1px solid #deded9;padding:13px 0}
+body.detective-case-mode .detective-livebar strong{font-size:13px;letter-spacing:.01em}
+body.detective-case-mode .detective-livefeed{margin:0 0 18px;padding:2px 0 5px}
+body.detective-case-mode .livefeed-item{display:grid;grid-template-columns:42px minmax(0,1fr);gap:10px;padding:11px 0;border-bottom:1px solid #e9e9e5}
+body.detective-case-mode .livefeed-time{font-size:9px;letter-spacing:.08em;color:#777}
+body.detective-case-mode .livefeed-item p{margin:0;font-size:11px;line-height:1.7;color:#444}
+body.detective-case-mode .clue-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+body.detective-case-mode .evidence{
+ min-height:112px;padding:13px 12px 12px;gap:10px 5px;
+ border-radius:3px!important;background:#fff!important;border-color:#deded9!important;
+ box-shadow:none!important;transition:border-color .18s,background .18s,transform .18s
+}
+body.detective-case-mode .evidence-num{font-size:10px;letter-spacing:.14em;color:#888}
+body.detective-case-mode .evidence-text{grid-row:2;align-self:start}
+body.detective-case-mode .evidence-text>strong{font-size:12px;line-height:1.55;color:#202020;padding-right:0}
+body.detective-case-mode .evidence-text [id^="evidenceDetail"]{display:none!important}
+body.detective-case-mode .evidence-mark{font-size:15px;color:#777;align-self:start}
+body.detective-case-mode .evidence.revealed{background:#f4f4f1!important;border-color:#a5a59e!important}
+body.detective-case-mode .evidence.revealed .evidence-num:after{content:" / 已确认";font-size:8px;letter-spacing:0;color:#555}
+body.detective-case-mode .divider-label{display:flex;align-items:center;gap:9px;margin:21px 0 11px;font-size:10px;letter-spacing:.08em;color:#555}
+body.detective-case-mode .divider-label:after{content:"";height:1px;background:#e1e1dc;flex:1}
+body.detective-case-mode .interview-list{display:grid;gap:8px}
+body.detective-case-mode .interview-item{border-radius:3px!important;background:#fff!important;border-color:#deded9!important;padding:14px 12px}
+body.detective-case-mode .interview-item strong{font-size:13px}
+body.detective-case-mode .interview-item small{font-size:10px;color:#777}
+body.detective-case-mode .interview-text{display:block!important;margin-top:7px;font-size:10px;line-height:1.6;color:#777}
+body.detective-case-mode .interview-item.revealed{background:#f5f5f2!important;border-color:#aaa!important}
+body.detective-case-mode .case-notebook{border-radius:2px;box-shadow:0 10px 28px rgba(0,0,0,.05)}
+body.detective-case-mode .notebook-cover strong{font-size:26px;letter-spacing:.01em}
+body.detective-case-mode .investigation-entry{padding-top:14px;padding-bottom:14px}
+body.detective-case-mode .case-progress-strip{margin:12px 0;padding:12px 0;border-top:1px solid #e2e2dd;border-bottom:1px solid #e2e2dd}
+body.detective-case-mode .detective-progress{margin-bottom:18px}
+body.detective-case-mode .case-modal-sheet{max-height:88dvh;overflow:auto}
+@media(max-width:360px){
+ body.detective-case-mode .clue-list{gap:6px}
+ body.detective-case-mode .evidence{min-height:105px;padding:10px 9px}
+ body.detective-case-mode .evidence-text>strong{font-size:11px}
+ body.detective-case-mode .case-section-nav button{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){body.detective-case-mode .evidence{transition:none}}
+</style>
+<style id="maomao-detective-v18-scene">.scene-art-tidal,.scene-art-hotel,.scene-art-train{height:auto;aspect-ratio:280/348;min-height:350px;max-height:520px;background:#171715}.scene-art-tidal .scene-real-image,.scene-art-hotel .scene-real-image,.scene-art-train .scene-real-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}.scene-art-tidal>:not(.scene-hotspot):not(.scene-real-image),.scene-art-hotel>:not(.scene-hotspot):not(.scene-real-image),.scene-art-train>:not(.scene-hotspot):not(.scene-real-image){display:none!important}.scene-art-tidal .scene-hotspot,.scene-art-hotel .scene-hotspot,.scene-art-train .scene-hotspot{z-index:5}@media(max-width:360px){.scene-art-tidal,.scene-art-hotel,.scene-art-train{min-height:320px}}</style>
+
+<!-- ============================================ -->
+<!-- MAOMAO DETECTIVE · CLEAN REDESIGN v1.0       -->
+<!-- 统一视觉系统：清透编辑风，白底细黑线          -->
+<!-- ============================================ -->
+<style id="maomao-detective-clean-redesign">
+
+/* ===== 全局变量重置 ===== */
+body.detective-case-mode{
+  --dp-paper:#ffffff;
+  --dp-ink:#1a1a1a;
+  --dp-muted:#8a8a8a;
+  --dp-line:#e8e8e8;
+  --dp-soft:#f7f7f5;
+  --dp-accent:#1a1a1a;
+  --dp-radius:4px;
+  --dp-gap:12px;
+}
+
+/* ===== 页面容器 ===== */
+body.detective-case-mode #gameContent{
+  padding-bottom:100px!important;
+  background:var(--dp-paper)!important;
+}
+body.detective-case-mode .board-panel{
+  padding:0 0 24px!important;
+  border:0!important;
+  box-shadow:none!important;
+  background:transparent!important;
+}
+
+/* ===== 顶部导航栏 ===== */
+body.detective-case-mode .case-nav-line{
+  padding:8px 0 14px!important;
+  margin:0 0 16px!important;
+  border-bottom:1px solid var(--dp-line)!important;
+  background:transparent!important;
+}
+body.detective-case-mode .case-nav-line .back-text{
+  font-size:12px!important;
+  padding:4px 0!important;
+}
+body.detective-case-mode .case-nav-line .game-code{
+  font-size:9px!important;
+  letter-spacing:.15em!important;
+  color:var(--dp-muted)!important;
+  margin:0!important;
+}
+body.detective-case-mode .case-theme-toggle{
+  border:1px solid var(--dp-line)!important;
+  background:var(--dp-paper)!important;
+  color:var(--dp-muted)!important;
+  border-radius:99px!important;
+  padding:5px 11px!important;
+  font-size:10px!important;
+}
+
+/* ===== 案件标题区 ===== */
+body.detective-case-mode .board-panel>.panel-kicker{
+  font-size:9px!important;
+  letter-spacing:.18em!important;
+  color:var(--dp-muted)!important;
+  margin:0 0 8px!important;
+}
+body.detective-case-mode .prompt-title{
+  font-family:var(--serif)!important;
+  font-size:clamp(26px,7vw,34px)!important;
+  line-height:1.15!important;
+  letter-spacing:-.03em!important;
+  font-weight:400!important;
+  margin:0 0 10px!important;
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .prompt-copy{
+  font-size:12px!important;
+  line-height:1.8!important;
+  color:var(--dp-muted)!important;
+  margin:0 0 18px!important;
+  max-width:100%!important;
+}
+
+/* ===== 现场勘查图 ===== */
+body.detective-case-mode .case-scene-stage{
+  margin:0 0 20px!important;
+  border-radius:var(--dp-radius)!important;
+  overflow:hidden;
+  box-shadow:0 4px 20px rgba(0,0,0,.08)!important;
+}
+body.detective-case-mode .scene-stage-top{
+  padding:12px 14px 6px!important;
+  font-size:8px!important;
+  letter-spacing:.14em!important;
+}
+body.detective-case-mode .scene-location{
+  padding:0 14px 12px!important;
+  font-size:17px!important;
+}
+body.detective-case-mode .scene-stage-foot{
+  padding:11px 14px!important;
+}
+
+/* ===== 实时调查动态 ===== */
+body.detective-case-mode .detective-livebar{
+  margin:0 0 12px!important;
+  padding:12px 0!important;
+  border-top:1px solid var(--dp-line)!important;
+  border-bottom:1px solid var(--dp-line)!important;
+}
+body.detective-case-mode .detective-livebar .panel-kicker{
+  font-size:8px!important;
+}
+body.detective-case-mode .detective-livebar strong{
+  font-size:12px!important;
+  font-weight:600!important;
+}
+body.detective-case-mode .live-dot{
+  width:6px!important;
+  height:6px!important;
+}
+body.detective-case-mode .detective-livefeed{
+  margin:0 0 20px!important;
+  padding:0!important;
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  max-height:none!important;
+}
+body.detective-case-mode .livefeed-item{
+  grid-template-columns:36px 1fr!important;
+  gap:10px!important;
+  padding:10px 0!important;
+  border-bottom:1px solid #f0f0f0!important;
+}
+body.detective-case-mode .livefeed-time{
+  font-size:9px!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .livefeed-item p{
+  font-size:11px!important;
+  line-height:1.7!important;
+  color:#555!important;
+}
+
+/* ===== 调查队 ===== */
+body.detective-case-mode .case-team-presence{
+  margin:0 0 20px!important;
+  padding:14px!important;
+  background:var(--dp-soft)!important;
+  border:0!important;
+  border-radius:var(--dp-radius)!important;
+}
+body.detective-case-mode .case-team-presence>.panel-kicker{
+  font-size:8px!important;
+  letter-spacing:.14em!important;
+  color:var(--dp-muted)!important;
+  margin:0 0 10px!important;
+}
+body.detective-case-mode .case-team-avatars{
+  gap:14px!important;
+  margin:0 0 10px!important;
+}
+body.detective-case-mode .case-team-member{
+  gap:6px!important;
+}
+body.detective-case-mode .case-team-member .role-avatar{
+  width:32px!important;
+  height:32px!important;
+  min-width:32px!important;
+  flex:0 0 32px!important;
+}
+body.detective-case-mode .case-team-member small{
+  font-size:10px!important;
+  color:#555!important;
+}
+body.detective-case-mode .case-team-presence>p{
+  font-size:10px!important;
+  line-height:1.7!important;
+  color:var(--dp-muted)!important;
+  margin:0 0 12px!important;
+}
+body.detective-case-mode .case-team-presence .secondary-btn{
+  font-size:11px!important;
+  padding:6px 0!important;
+}
+
+/* ===== 调查工具箱 ===== */
+body.detective-case-mode .detective-toolkit{
+  margin:0 0 20px!important;
+  padding:14px!important;
+  background:var(--dp-soft)!important;
+  border:0!important;
+  border-radius:var(--dp-radius)!important;
+}
+body.detective-case-mode .detective-toolkit-head{
+  margin-bottom:10px!important;
+}
+body.detective-case-mode .detective-toolkit-head strong{
+  font-size:12px!important;
+  font-weight:600!important;
+}
+body.detective-case-mode .detective-toolkit-head span{
+  font-size:8px!important;
+  letter-spacing:.12em!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .detective-tool-buttons{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:6px!important;
+}
+body.detective-case-mode .detective-tool-buttons button{
+  min-height:38px!important;
+  border:1px solid var(--dp-line)!important;
+  background:var(--dp-paper)!important;
+  border-radius:var(--dp-radius)!important;
+  font-size:11px!important;
+  text-align:left!important;
+  padding:8px 10px!important;
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .detective-tool-note{
+  font-size:10px!important;
+  color:var(--dp-muted)!important;
+  margin-top:10px!important;
+}
+
+/* ===== 自由调查输入区 ===== */
+body.detective-case-mode .investigation-console>.prompt-copy{
+  font-size:11px!important;
+  line-height:1.7!important;
+  color:var(--dp-muted)!important;
+  margin:0 0 16px!important;
+}
+body.detective-case-mode .investigation-action-desk{
+  margin:0 0 20px!important;
+  padding:14px!important;
+  background:var(--dp-soft)!important;
+  border:0!important;
+  border-radius:var(--dp-radius)!important;
+}
+body.detective-case-mode .action-desk-title{
+  margin-bottom:10px!important;
+}
+body.detective-case-mode .action-desk-title .panel-kicker{
+  font-size:8px!important;
+}
+body.detective-case-mode .action-desk-title strong{
+  font-family:var(--serif)!important;
+  font-size:16px!important;
+  font-weight:400!important;
+}
+body.detective-case-mode .investigation-actions{
+  grid-template-columns:1fr auto!important;
+  gap:8px!important;
+}
+body.detective-case-mode .investigation-actions input{
+  height:44px!important;
+  padding:0 12px!important;
+  font-size:12px!important;
+  border:1px solid var(--dp-line)!important;
+  border-radius:var(--dp-radius)!important;
+  background:var(--dp-paper)!important;
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .investigation-actions button{
+  min-width:72px!important;
+  height:44px!important;
+  border-radius:var(--dp-radius)!important;
+  font-size:12px!important;
+}
+
+/* ===== 调查记录簿 ===== */
+body.detective-case-mode .case-notebook{
+  margin:0 0 20px!important;
+  border:1px solid var(--dp-line)!important;
+  border-radius:var(--dp-radius)!important;
+  background:var(--dp-paper)!important;
+  box-shadow:none!important;
+  overflow:hidden;
+}
+body.detective-case-mode .notebook-cover{
+  padding:16px 16px 14px!important;
+  background:var(--dp-soft)!important;
+  border-bottom:1px solid var(--dp-line)!important;
+}
+body.detective-case-mode .notebook-cover:before{
+  display:none!important;
+}
+body.detective-case-mode .notebook-kicker{
+  font-size:8px!important;
+  letter-spacing:.14em!important;
+  color:var(--dp-muted)!important;
+  margin-bottom:6px!important;
+}
+body.detective-case-mode .notebook-cover strong{
+  font-family:var(--serif)!important;
+  font-size:20px!important;
+  font-weight:400!important;
+  letter-spacing:0!important;
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .notebook-cover small{
+  font-size:9px!important;
+  color:var(--dp-muted)!important;
+  margin-top:4px!important;
+}
+body.detective-case-mode .notebook-tabs{
+  padding:0 12px!important;
+  background:var(--dp-paper)!important;
+  border-bottom:1px solid var(--dp-line)!important;
+  gap:2px!important;
+}
+body.detective-case-mode .notebook-tab{
+  padding:10px 8px!important;
+  font-size:10px!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .notebook-tab.active{
+  color:var(--dp-ink)!important;
+  border-bottom-color:var(--dp-ink)!important;
+  font-weight:600!important;
+}
+body.detective-case-mode .investigation-log{
+  max-height:320px!important;
+  padding:8px 14px!important;
+  background:transparent!important;
+}
+body.detective-case-mode .investigation-entry{
+  padding:12px 0 12px 20px!important;
+  border-bottom:1px solid #f0f0f0!important;
+  background:transparent!important;
+  border-left:0!important;
+  border-radius:0!important;
+}
+body.detective-case-mode .investigation-entry:before{
+  left:0!important;
+  top:16px!important;
+  width:5px!important;
+  height:5px!important;
+}
+body.detective-case-mode .investigation-entry .record-index{
+  font-size:8px!important;
+  letter-spacing:.1em!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .investigation-entry strong{
+  font-size:12px!important;
+  margin:4px 0 6px!important;
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .investigation-entry p{
+  font-size:11px!important;
+  line-height:1.8!important;
+  color:#444!important;
+}
+body.detective-case-mode .investigation-entry small{
+  font-size:9px!important;
+  color:var(--dp-muted)!important;
+}
+
+/* ===== 进度条 ===== */
+body.detective-case-mode .case-progress-strip{
+  margin:0 0 12px!important;
+  padding:10px 0!important;
+  border-top:1px solid var(--dp-line)!important;
+  border-bottom:1px solid var(--dp-line)!important;
+  background:transparent!important;
+  border-radius:0!important;
+  font-size:11px!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .case-progress-strip strong{
+  color:var(--dp-ink)!important;
+  font-weight:600!important;
+}
+body.detective-case-mode .detective-progress{
+  margin:0 0 20px!important;
+}
+body.detective-case-mode .detective-progress-head{
+  font-size:10px!important;
+  color:var(--dp-muted)!important;
+  margin-bottom:6px!important;
+}
+body.detective-case-mode .detective-progress-head strong{
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .detective-progress-track{
+  height:3px!important;
+  background:#f0f0f0!important;
+  border-radius:0!important;
+}
+body.detective-case-mode .detective-progress-track span{
+  background:var(--dp-ink)!important;
+}
+
+/* ===== 分隔标签 ===== */
+body.detective-case-mode .divider-label{
+  display:flex!important;
+  align-items:center!important;
+  gap:10px!important;
+  margin:24px 0 12px!important;
+  font-size:9px!important;
+  letter-spacing:.14em!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .divider-label:after{
+  content:"";
+  height:1px;
+  background:var(--dp-line);
+  flex:1;
+}
+
+/* ===== 证物卡片 ===== */
+body.detective-case-mode .clue-list{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;
+}
+body.detective-case-mode .evidence{
+  min-height:100px!important;
+  padding:12px!important;
+  border:1px solid var(--dp-line)!important;
+  border-radius:var(--dp-radius)!important;
+  background:var(--dp-paper)!important;
+  box-shadow:none!important;
+  transition:border-color .15s,background .15s;
+}
+body.detective-case-mode .evidence-num{
+  font-size:9px!important;
+  letter-spacing:.12em!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .evidence-text>strong{
+  font-size:12px!important;
+  line-height:1.5!important;
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .evidence-text [id^="evidenceDetail"]{
+  display:none!important;
+}
+body.detective-case-mode .evidence-mark{
+  font-size:14px!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .evidence.revealed{
+  background:var(--dp-soft)!important;
+  border-color:#c8c8c8!important;
+}
+body.detective-case-mode .evidence.revealed .evidence-num:after{
+  content:" · 已确认";
+  font-size:8px!important;
+  color:#666!important;
+}
+
+/* ===== 证词卡片 ===== */
+body.detective-case-mode .interview-list{
+  display:grid!important;
+  grid-template-columns:1fr!important;
+  gap:8px!important;
+  margin-bottom:20px!important;
+}
+body.detective-case-mode .interview-item{
+  padding:14px 12px!important;
+  border:1px solid var(--dp-line)!important;
+  border-radius:var(--dp-radius)!important;
+  background:var(--dp-paper)!important;
+  box-shadow:none!important;
+  grid-template-columns:32px 1fr 16px!important;
+  gap:10px!important;
+  min-height:0!important;
+  transition:border-color .15s,background .15s;
+}
+body.detective-case-mode .interview-item:active{
+  background:var(--dp-soft)!important;
+}
+body.detective-case-mode .interview-number{
+  font-family:var(--serif)!important;
+  font-size:20px!important;
+  color:#c0c0c0!important;
+  line-height:1!important;
+}
+body.detective-case-mode .interview-item>span:nth-child(2){
+  display:block!important;
+}
+body.detective-case-mode .interview-item strong{
+  font-size:13px!important;
+  font-weight:600!important;
+  color:var(--dp-ink)!important;
+  margin:0!important;
+}
+body.detective-case-mode .interview-item small{
+  font-size:10px!important;
+  color:var(--dp-muted)!important;
+  margin:2px 0 0!important;
+}
+body.detective-case-mode .interview-text{
+  display:block!important;
+  margin-top:6px!important;
+  font-size:10px!important;
+  line-height:1.6!important;
+  color:var(--dp-muted)!important;
+  min-height:0!important;
+}
+body.detective-case-mode .interview-mark{
+  font-size:14px!important;
+  color:var(--dp-muted)!important;
+}
+body.detective-case-mode .interview-item.revealed{
+  background:var(--dp-soft)!important;
+  border-color:#c8c8c8!important;
+}
+body.detective-case-mode .interview-followups{
+  grid-column:1/-1!important;
+  display:flex!important;
+  flex-wrap:wrap!important;
+  gap:6px!important;
+  margin-top:8px!important;
+}
+body.detective-case-mode .interview-followups button{
+  min-height:28px!important;
+  padding:0 10px!important;
+  font-size:10px!important;
+}
+
+/* ===== 指认嫌疑人 ===== */
+body.detective-case-mode .suspect-list{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin-bottom:16px;
+}
+body.detective-case-mode .suspect{
+  min-height:72px!important;
+  padding:12px 8px!important;
+  border:1px solid var(--dp-line)!important;
+  border-radius:var(--dp-radius)!important;
+  background:var(--dp-paper)!important;
+  text-align:center!important;
+}
+body.detective-case-mode .suspect:disabled{
+  opacity:.45;
+}
+body.detective-case-mode .suspect-name{
+  font-size:13px!important;
+  font-weight:600!important;
+  color:var(--dp-ink)!important;
+}
+body.detective-case-mode .suspect-role{
+  font-size:10px!important;
+  color:var(--dp-muted)!important;
+  margin-top:4px!important;
+}
+body.detective-case-mode .suspect.correct{
+  border-color:var(--dp-ink)!important;
+  background:var(--dp-soft)!important;
+}
+
+/* ===== 反馈区 ===== */
+body.detective-case-mode .feedback{
+  margin:16px 0!important;
+  padding:14px!important;
+  background:var(--dp-soft)!important;
+  border-radius:var(--dp-radius)!important;
+  font-size:11px!important;
+  line-height:1.8!important;
+  color:#444!important;
+}
+body.detective-case-mode .feedback strong{
+  color:var(--dp-ink)!important;
+}
+
+/* ===== 底部操作按钮 ===== */
+body.detective-case-mode .btn-row{
+  display:flex;
+  gap:12px;
+  margin-top:16px;
+}
+body.detective-case-mode .btn-row .secondary-btn{
+  font-size:11px!important;
+}
+
+/* ===== 底部 Tab 导航 ===== */
+body.detective-case-mode .case-section-nav{
+  position:fixed!important;
+  bottom:calc(12px + env(safe-area-inset-bottom))!important;
+  left:50%!important;
+  transform:translateX(-50%)!important;
+  width:min(calc(100% - 32px),400px)!important;
+  z-index:80!important;
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:2px!important;
+  margin:0!important;
+  padding:4px!important;
+  border:1px solid var(--dp-line)!important;
+  border-radius:99px!important;
+  background:rgba(255,255,255,.96)!important;
+  backdrop-filter:blur(16px)!important;
+  box-shadow:0 4px 24px rgba(0,0,0,.08)!important;
+}
+body.detective-case-mode .case-section-nav button{
+  min-height:38px!important;
+  padding:8px 4px!important;
+  border:0!important;
+  border-radius:99px!important;
+  font-size:11px!important;
+  color:var(--dp-muted)!important;
+  background:transparent!important;
+  transition:all .15s;
+}
+body.detective-case-mode .case-section-nav button.active{
+  color:#fff!important;
+  background:var(--dp-ink)!important;
+  font-weight:500!important;
+}
+
+/* ===== 阶段进度条 ===== */
+body.detective-case-mode .case-phase-track{
+  display:none!important;
+}
+
+/* ===== 审讯弹窗 ===== */
+body.detective-case-mode .case-modal-sheet{
+  border-radius:16px 16px 0 0!important;
+  padding:20px 16px calc(20px + env(safe-area-inset-bottom))!important;
+}
+body.detective-case-mode .case-modal-head{
+  padding-bottom:14px!important;
+  margin-bottom:16px!important;
+}
+body.detective-case-mode .case-modal-head h2{
+  font-family:var(--serif)!important;
+  font-size:22px!important;
+  font-weight:400!important;
+}
+body.detective-case-mode .case-modal-close{
+  width:32px!important;
+  height:32px!important;
+  border-radius:50%!important;
+  border:1px solid var(--dp-line)!important;
+  font-size:20px!important;
+}
+body.detective-case-mode .case-modal-testimony{
+  padding:14px!important;
+  border-radius:var(--dp-radius)!important;
+  background:var(--dp-soft)!important;
+  border:0!important;
+}
+body.detective-case-mode .case-modal-testimony h3{
+  font-size:14px!important;
+  margin:6px 0!important;
+}
+body.detective-case-mode .case-modal-testimony p{
+  font-size:12px!important;
+  line-height:1.8!important;
+}
+body.detective-case-mode .case-modal-evidence-card{
+  padding:12px!important;
+  border-radius:var(--dp-radius)!important;
+  border:1px solid var(--dp-line)!important;
+  transition:border-color .15s,background .15s;
+}
+body.detective-case-mode .case-modal-evidence-card.selected{
+  border-color:var(--dp-ink)!important;
+  background:var(--dp-soft)!important;
+  box-shadow:inset 3px 0 var(--dp-ink)!important;
+}
+body.detective-case-mode .case-modal-feedback{
+  border-left:3px solid var(--dp-line)!important;
+  background:var(--dp-soft)!important;
+  padding:12px!important;
+  border-radius:0 var(--dp-radius) var(--dp-radius) 0!important;
+  font-size:11px!important;
+  line-height:1.8!important;
+}
+body.detective-case-mode .case-modal-foot{
+  margin-top:16px!important;
+  gap:8px!important;
+}
+body.detective-case-mode .case-modal-foot button{
+  border-radius:var(--dp-radius)!important;
+  min-height:42px!important;
+  padding:0 18px!important;
+  font-size:12px!important;
+}
+
+/* ===== 证物详情弹窗 ===== */
+body.detective-case-mode .case-evidence-card{
+  border-radius:16px!important;
+  padding:24px 20px 20px!important;
+}
+body.detective-case-mode .case-evidence-card h2{
+  font-size:24px!important;
+}
+body.detective-case-mode .case-evidence-detail{
+  font-size:13px!important;
+  line-height:1.9!important;
+}
+
+/* ===== 暗色主题微调 ===== */
+body.detective-case-mode[data-case-theme="black"]{
+  --dp-paper:#1a1a1a;
+  --dp-ink:#f0f0f0;
+  --dp-muted:#999;
+  --dp-line:#333;
+  --dp-soft:#252525;
+}
+body.detective-case-mode[data-case-theme="black"] .case-section-nav{
+  background:rgba(26,26,26,.96)!important;
+  border-color:#333!important;
+}
+body.detective-case-mode[data-case-theme="black"] .case-section-nav button.active{
+  background:#f0f0f0!important;
+  color:#1a1a1a!important;
+}
+
+/* ===== 小屏适配 ===== */
+@media(max-width:360px){
+  body.detective-case-mode .clue-list{
+    gap:6px!important;
+  }
+  body.detective-case-mode .evidence{
+    min-height:90px!important;
+    padding:10px!important;
+  }
+  body.detective-case-mode .evidence-text>strong{
+    font-size:11px!important;
+  }
+  body.detective-case-mode .case-section-nav button{
+    font-size:10px!important;
+  }
+  body.detective-case-mode .suspect-list{
+    gap:6px!important;
+  }
+}
+
+@media(prefers-reduced-motion:reduce){
+  body.detective-case-mode .evidence,
+  body.detective-case-mode .interview-item,
+  body.detective-case-mode .case-section-nav button{
+    transition:none!important;
+  }
+}
+
+/* ===== 多人侦探社 · 杂志风重构 ===== */
+body.detective-case-mode .detective-bureau-page{
+ animation:caseFadeIn .4s ease-out;
+ padding:16px 14px!important;
+}
+@keyframes caseFadeIn{
+ from{opacity:0;transform:translateY(8px)}
+ to{opacity:1;transform:translateY(0)}
+}
+
+body.detective-case-mode .detective-bureau-page .prompt-title{
+ font-size:28px!important;
+ font-weight:600!important;
+ letter-spacing:-.03em!important;
+ margin:10px 0 6px!important;
+ color:#111!important;
+}
+
+body.detective-case-mode .detective-bureau-page .case-progress-strip{
+ display:flex!important;
+ align-items:center!important;
+ justify-content:space-between!important;
+ padding:12px 0!important;
+ border-bottom:1px solid #e5e5e5!important;
+ margin:16px 0!important;
+ font-size:12px!important;
+ color:#666!important;
+}
+body.detective-case-mode .detective-bureau-page .case-progress-strip strong{
+ font-size:18px!important;
+ color:#111!important;
+}
+
+body.detective-case-mode .detective-bureau-page .divider-label{
+ font-size:10px!important;
+ letter-spacing:.15em!important;
+ color:#999!important;
+ margin:24px 0 12px!important;
+ text-transform:uppercase!important;
+}
+
+body.detective-case-mode .detective-bureau-page .detective-team-picker{
+ display:flex!important;
+ gap:10px!important;
+ overflow-x:auto!important;
+ padding-bottom:8px!important;
+ margin:0 -14px!important;
+ padding-left:14px!important;
+ padding-right:14px!important;
+ border:0!important;
+ background:transparent!important;
+}
+body.detective-case-mode .detective-bureau-page .detective-team-chip{
+ flex:0 0 auto!important;
+ width:80px!important;
+ padding:10px 6px!important;
+ border:1px solid #e5e5e5!important;
+ border-radius:8px!important;
+ text-align:center!important;
+ transition:all .15s!important;
+}
+body.detective-case-mode .detective-bureau-page .detective-team-chip.selected{
+ border-color:#111!important;
+ background:#111!important;
+ color:#fff!important;
+}
+body.detective-case-mode .detective-bureau-page .detective-team-chip .role-avatar{
+ width:40px!important;
+ height:40px!important;
+ margin:0 auto 6px!important;
+}
+body.detective-case-mode .detective-bureau-page .detective-team-chip span{
+ font-size:11px!important;
+ display:block!important;
+}
+body.detective-case-mode .detective-bureau-page .detective-team-chip small{
+ font-size:9px!important;
+ opacity:.6!important;
+}
+
+body.detective-case-mode .detective-bureau-page .case-archive-heading{
+ margin:28px 0 12px!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-list{
+ display:flex!important;
+ flex-direction:column!important;
+ gap:0!important;
+ border-top:1px solid #e5e5e5!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-item{
+ display:grid!important;
+ grid-template-columns:50px 1fr!important;
+ grid-template-rows:auto auto!important;
+ gap:2px 12px!important;
+ padding:18px 0!important;
+ border:0!important;
+ border-bottom:1px solid #e5e5e5!important;
+ border-radius:0!important;
+ text-align:left!important;
+ background:transparent!important;
+ transition:padding-left .15s!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-item:active{
+ padding-left:6px!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-no{
+ grid-row:1/3!important;
+ font-size:11px!important;
+ color:#999!important;
+ letter-spacing:.1em!important;
+ padding-top:3px!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-item strong{
+ font-size:16px!important;
+ font-weight:500!important;
+ letter-spacing:-.01em!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-desc{
+ font-size:12px!important;
+ color:#777!important;
+ line-height:1.6!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-status{
+ font-size:10px!important;
+ color:#aaa!important;
+ margin-top:4px!important;
+}
+body.detective-case-mode .detective-bureau-page .case-archive-item[disabled]{
+ opacity:.4!important;
+}
+
+body.detective-case-mode .detective-bureau-page .case-ai-create{
+ margin:24px 0!important;
+ padding:16px!important;
+ background:#f8f8f8!important;
+ border-radius:8px!important;
+}
+
+/* ===== 多人侦探社 · 探案主页面 · 聊天式重构 ===== */
+body.detective-case-mode .detective-chat-mode .case-scene-stage,
+body.detective-case-mode .detective-chat-mode .detective-livebar,
+body.detective-case-mode .detective-chat-mode .detective-livefeed,
+body.detective-case-mode .detective-chat-mode .case-team-presence,
+body.detective-case-mode .detective-chat-mode .detective-toolkit,
+body.detective-case-mode .detective-chat-mode .case-phase-track,
+body.detective-case-mode .detective-chat-mode .detective-progress,
+body.detective-case-mode .detective-chat-mode .divider-label,
+body.detective-case-mode .detective-chat-mode .clue-list,
+body.detective-case-mode .detective-chat-mode .interview-list,
+body.detective-case-mode .detective-chat-mode .suspect-list,
+body.detective-case-mode .detective-chat-mode .case-progress-strip,
+body.detective-case-mode .detective-chat-mode .case-section-nav{
+ display:none!important;
+}
+
+body.detective-case-mode .detective-chat-mode .prompt-title{
+ font-size:24px!important;
+ font-weight:600!important;
+ letter-spacing:-.02em!important;
+ margin:8px 0 4px!important;
+}
+
+body.detective-case-mode .detective-chat-mode .prompt-copy{
+ font-size:13px!important;
+ line-height:1.7!important;
+ color:#666!important;
+ margin-bottom:20px!important;
+}
+
+/* 调查笔记做成杂志风 */
+body.detective-case-mode .detective-chat-mode .case-notebook{
+ background:transparent!important;
+ border:0!important;
+ padding:0!important;
+ margin:0 0 20px!important;
+}
+body.detective-case-mode .detective-chat-mode .notebook-cover{
+ display:none!important;
+}
+body.detective-case-mode .detective-chat-mode .notebook-tabs{
+ display:none!important;
+}
+body.detective-case-mode .detective-chat-mode .investigation-log{
+ gap:12px!important;
+ margin:0!important;
+ max-height:none!important;
+ overflow:visible!important;
+}
+body.detective-case-mode .detective-chat-mode .investigation-entry{
+ border-left:2px solid #111!important;
+ background:#f8f8f8!important;
+ border-radius:0 8px 8px 0!important;
+ padding:12px 14px!important;
+}
+body.detective-case-mode .detective-chat-mode .investigation-entry strong{
+ font-size:13px!important;
+ display:block!important;
+ margin-bottom:4px!important;
+}
+body.detective-case-mode .detective-chat-mode .investigation-entry p{
+ font-size:13px!important;
+ line-height:1.7!important;
+ color:#333!important;
+}
+
+/* 聊天输入框 */
+body.detective-case-mode .detective-chat-mode .investigation-action-desk{
+ position:sticky!important;
+ bottom:0!important;
+ background:#fff!important;
+ padding:12px 0 0!important;
+ border-top:1px solid #e5e5e5!important;
+ margin:20px -14px -14px!important;
+ padding-left:14px!important;
+ padding-right:14px!important;
+}
+body.detective-case-mode .detective-chat-mode .action-desk-title{
+ display:none!important;
+}
+body.detective-case-mode .detective-chat-mode .investigation-actions{
+ display:flex!important;
+ gap:8px!important;
+}
+body.detective-case-mode .detective-chat-mode .investigation-actions input{
+ flex:1!important;
+ height:44px!important;
+ border:1px solid #e5e5e5!important;
+ border-radius:22px!important;
+ padding:0 16px!important;
+ font-size:14px!important;
+}
+body.detective-case-mode .detective-chat-mode .investigation-actions button{
+ border-radius:22px!important;
+ height:44px!important;
+ padding:0 20px!important;
+}
+
+</style>
+
+<script src="js/interrogation-v20.js?v=20"></script>
+<script src="js/immersive-v21.js?v=49"></script>
+</body>
+</html>).test(input)){byId('codeFeedback').textContent='请输入恰好'+codeLen+'位数字。';return;}
+  if(new Set(input.split('')).size!==codeLen){byId('codeFeedback').textContent=codeLen+'个数字不能重复，换一个组合试试。';return;}
   gameState.attempts++;
   var exact=0,common=0;
-  for(var i=0;i<3;i++)if(input[i]===gameState.secret[i])exact++;
-  for(var j=0;j<3;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
+  for(var i=0;i<codeLen;i++)if(input[i]===gameState.secret[i])exact++;
+  for(var j=0;j<codeLen;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
   var misplaced=common-exact;
   gameState.history.unshift({guess:input,exact:exact,misplaced:misplaced});
   byId('codeRemaining').textContent=gameState.maxAttempts-gameState.attempts;
@@ -1535,7 +3432,7 @@ function submitCodeGuess(){
     return '<div class="code-attempt"><span><strong>'+esc(h.guess.split('').join(' '))+'</strong><span style="display:block;font-size:9px;color:#929292;margin-top:4px">尝试 '+String(gameState.attempts-i).padStart(2,'0')+'</span></span><span>位置正确 '+h.exact+' · 数字正确 '+h.misplaced+'</span></div>';
   }).join('');
   byId('codeInput').value='';
-  if(exact===3){
+  if(exact===codeLen){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>密码破解成功。</strong> 答案是 '+esc(gameState.secret)+'，用了 '+gameState.attempts+' 次。';
     saveStat('code','win');byId('submitCode').disabled=true;
     var codeWinTaunts=gameState.attempts<=3?[
@@ -1548,7 +3445,7 @@ function submitCodeGuess(){
       '可以啊，最后还是被你破解了。'
     ];
     var codeWinTaunt=codeWinTaunts[Math.floor(Math.random()*codeWinTaunts.length)];
-    roleLine('玩家破解了三位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
+    roleLine('玩家破解了'+codeLen+'位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
     addChatAfterGame('win','code');
   }else if(gameState.attempts>=gameState.maxAttempts){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>机会用完了。</strong> 正确密码是 '+esc(gameState.secret)+'。';
@@ -1559,7 +3456,7 @@ function submitCodeGuess(){
       '没关系啦，这个密码确实有点难。再来一局？'
     ];
     var codeLoseTaunt=codeLoseTaunts[Math.floor(Math.random()*codeLoseTaunts.length)];
-    roleLine('玩家没有在七次内破解密码。正确答案是 '+gameState.secret+'。请用角色语气安慰并鼓励再来一局。',codeLoseTaunt);
+    roleLine('玩家没有在'+gameState.maxAttempts+'次内破解密码。正确答案是 '+gameState.secret+'。请用角色语气安慰并鼓励再来一局。',codeLoseTaunt);
     addChatAfterGame('lose','code');
   }else{
     byId('codeFeedback').textContent='位置正确 '+exact+' 位；数字正确但位置不对 '+misplaced+' 位。继续推理。';
