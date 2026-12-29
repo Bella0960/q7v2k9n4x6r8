@@ -17,14 +17,17 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
       const log=page.locator('#view-log');
       await page.locator('#menuList button[data-target="log"]').click();
       await log.waitFor({state:'visible'});
-      const [latest,previous,older,...allTitles]=await log.locator('.acc-title').allTextContents();
+      const [newest,latest,previous,older,...allTitles]=await log.locator('.acc-title').allTextContents();
+      assert.equal(newest,'2026-12-29 12:37 · 内测更新 · 聊天与设置流畅度');
       assert.equal(latest,'2026-12-29 10:10 · 内测更新 · 聊天与体验优化');
       assert.equal(previous,'2026-12-29 08:19 · 内测更新 · 记忆空间与角色消息');
       assert.equal(older,'2026-12-29 04:15 · 内测更新 · 聊天回复与翻译');
       const notices=await log.locator('.acc-item').evaluateAll(els=>els.map(e=>[e.querySelector('.acc-title').textContent,e.querySelector('.step-text').textContent]));
       for(const [title,body] of notices.filter(([title])=>/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(title))){assert.ok(!body.includes(title.slice(0,16)));assert.doesNotMatch(body,/更新时间：|北京时间/);}
-      assert.match(notices[0][1],/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
-      assert.match(notices[1][1],/记忆空间.*角色资料.*主动联系/);
+      assert.ok(notices[0][1].includes('优化聊天页面切换，减少未打开页面造成的额外卡顿。优化进入设置、切换设置页面及返回桌面的流畅度，原界面设计不变。同步更新说明。'));
+      assert.equal(notices.filter(([t])=>/^2026-12-29 /.test(t)).length,4);
+      assert.match(notices[1][1],/朋友圈.*群聊资料.*字体大小.*角色心声.*颗粒纹理/);
+      assert.match(notices[2][1],/记忆空间.*角色资料.*主动联系/);
       assert.ok(allTitles.slice(0,3).every(v=>v.startsWith('2026-12-26 20:05')));
       assert.deepEqual(allTitles.slice(0,3).map(v=>v.slice(19)).sort(),["聊天 · 角色独白、回复分段与拍一拍","气泡 · 全部恢复还是只还原一个角色","聊天与角色页面 · 输入、返回和档案"].sort());
       const titles=allTitles.slice(3);
