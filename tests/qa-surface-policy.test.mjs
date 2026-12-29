@@ -26,8 +26,8 @@ test('real conversation layout carries group, contact, settings and composer che
 });
 test('local filtering and focus only, not history eligibility or ownership',()=>{
   const path='chat/chat/chat-search.html', before=read(path);
-  for(const after of [before.replace('input.focus();','input.focus({preventScroll:true});'),
-    before.replace('var kwLower = kw.toLowerCase()', 'var kwLower = kw.toLocaleLowerCase()')]){
+  for(const after of [before.replace(/input\.focus\((?:\{preventScroll:(?:true|false)\})?\);/,s=>s==='input.focus();'?'input.focus({preventScroll:true});':'input.focus();'),
+    before.replace(/var kwLower = kw\.to(?:Locale)?LowerCase\(\)/,s=>s.includes('Locale')?'var kwLower = kw.toLowerCase()':'var kwLower = kw.toLocaleLowerCase()')]){
     const change=edit(path,before,after);
     const plan=scopedEntries([change]);
     assert.equal(plan.mode,'module');
@@ -47,4 +47,14 @@ test('style, inline handlers and scripts cannot gain behavior through local pres
     ['<script>let x="<p>A</p>"</script>','<script>let x="<p>B</p>"</script>'],
     ['<button onclick="a()">A</button>','<button onclick="b()">B</button>']])
     assert.equal(scopedEntries([edit('chat/v21/r21.html',a,b)]).mode,'standard');
+});
+
+test('controller flags cannot change the scope of nested fixture processes',async()=>{
+  const {spawnSync}=await import('node:child_process');
+  const runner=read('scripts/qa-direct-release.mjs');
+  const body=runner.slice(runner.indexOf('function run(command'),runner.indexOf('function assertQaCandidate('));
+  const script="const {spawnSync}=require('node:child_process');"+body+
+    "run(process.execPath,['-e','if(process.env.QA_TRUSTED_SCOPE||process.env.QA_REQUIRE_FULL)process.exit(19)']);";
+  const result=spawnSync(process.execPath,['-e',script],{env:{...process.env,QA_TRUSTED_SCOPE:'1',QA_REQUIRE_FULL:'1'}});
+  assert.equal(result.status,0,result.stderr.toString());
 });

@@ -125,6 +125,9 @@ function gateTelemetry(number, total, status, elapsedMs) {
 function run(command, args, quiet = false) {
   const env = {...process.env};
   delete env.SEALED_QA_GATE_FD;
+  // Only the release process may select scope. Child tests use independent fixtures.
+  delete env.QA_TRUSTED_SCOPE;
+  delete env.QA_REQUIRE_FULL;
   if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=2') {
     args=[...args,'--test-reporter=./scripts/qa-timings.mjs'];
   }
