@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { installLifeFixture } from './life-browser-scope.mjs';
 
 const port = Number(process.env.INSPECT_QA_PORT || 4182);
 const origin = 'http://127.0.0.1:' + port;
@@ -16,7 +17,7 @@ const server = spawn(process.execPath,
   [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
   { stdio: 'ignore' });
 let browser;
-const KEY = 'inspect_story_v1_role-1';
+const KEY = 'inspect_story_v2:MAO-TEST0000000001:role-1';
 
 async function unlock(page) {
   await page.locator('#lock').tap();
@@ -30,6 +31,9 @@ async function unlock(page) {
       if (await all.count()) await all.tap();
     }
     await start.tap();
+  } else {
+    const close = page.locator('[data-action="close"]');
+    if (await close.count()) await close.tap();
   }
   await page.locator('#appLayer.open').waitFor({ state: 'hidden' });
 }
@@ -82,6 +86,7 @@ try {
     const pageErrors = [];
     page.on('pageerror', e => pageErrors.push(String(e)));
     try {
+      await installLifeFixture(context);
       await context.addInitScript(() => {
         localStorage.setItem('ai_custom_characters', JSON.stringify([
           { id: 'role-1', name: '小叶', description: '大学生，花钱谨慎', affection: 60 }
