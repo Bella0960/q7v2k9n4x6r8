@@ -49,6 +49,17 @@
   <div class="scenehead"><p id="sceneGenre" class="meta"></p><h1 id="sceneTitle"></h1><p id="sceneActor"></p>
     <div class="scene-tools"><button id="older" hidden>更早剧情</button><button id="newer" hidden>较新剧情</button><details id="missionPanel"><summary>任务与进度</summary><div id="playerInfo" class="mission"></div><div id="missions"></div><div id="causalEvents"></div><button id="travel" hidden class="primary">进入下一世界</button><p id="worldProgress"></p></details></div>
   </div>
+  <details class="memory-panel" id="directorPanel"><summary id="modeLabel">入局 · 切换视角</summary>
+    <button id="switchMode" type="button">进入编导模式</button>
+    <label id="timelineRow" hidden>世界与时间线<select id="timeline"></select></label>
+    <button id="selectLine" hidden>切换并继续此线</button>
+    <div id="direction" hidden>
+      <button id="branchHere">从这里分出新时间线</button>
+      <label>在场角色都能感知的变化<textarea id="sceneNote" maxlength="1000" placeholder="窗外响起三声钟，渡船提前离岸。"></textarea></label>
+      <div class="actions"><button id="directScene">写入场景</button><button id="directChapter">开启新章</button></div>
+      <div id="unsealList"></div>
+    </div>
+  </details>
   <details id="memoryPanel" class="memory-panel"><summary>关键记忆</summary>
     <label>固定记忆<textarea id="memoryText" rows="2" maxlength="1000" placeholder="发生过的关键事实、承诺或伏笔"></textarea></label>
     <label>记忆归属<select id="memoryAudience"></select></label>
@@ -58,6 +69,10 @@
   </details>
   <div id="transcript" class="transcript" role="log" aria-label="剧情记录"></div>
   <form id="chatForm" class="composer">
+    <div class="pair" id="partners" hidden>
+      <label>对话对象<select id="partner"></select></label>
+      <label>知情范围<select id="visibility"><option value="private">私下交流</option><option value="scene">在场公开</option></select></label>
+    </div>
     <label class="sr" for="utterance">你的动作或对白</label>
     <div class="composer-line"><textarea id="utterance" rows="2" maxlength="6000" placeholder="写下你的动作或对白…" required></textarea><button id="send" type="submit">[ SEND ]</button></div>
     <button id="autonomous" type="button" hidden>[ 角色自行推进 ]</button>
@@ -83,11 +98,11 @@
     <div class="pair"><label>你的名字<input data-field="playerName" maxlength="100"></label><label>你的公开身份<input data-field="cover" maxlength="1000" placeholder="外来者…"></label></div>
     <label>你独自知道的事<textarea data-field="privateKnowledge" rows="2" maxlength="4000"></textarea></label>
     <details><summary>任务设定（可选）</summary><label>你的任务<textarea data-field="quest" rows="2" maxlength="1000"></textarea></label><label>可公开给角色的提示<input data-field="hint" maxlength="1000" placeholder="留空则角色不知道任务"></label></details>
-    <div class="sectionline"><h3>角色选角</h3><span class="cast-status" aria-live="polite">待确认</span></div>
+    <section class="casting"><div class="sectionline"><h3>角色选角</h3><span class="cast-status" aria-live="polite">待确认</span></div>
     <label>已有角色<select data-field="roleId"></select></label>
     <label>期望身份<input data-field="desiredIdentity" maxlength="1000" placeholder="例如 世子、侦探、医生"></label>
     <label>记忆方式<select data-field="policy">
-      <option value="relationship-reset">保留人格 · 重置关系</option><option value="isolated">隔离原世界记忆</option><option value="world-native">当前世界原生记忆</option><option value="inherit">继承我指定的记忆</option>
+      <option value="relationship-reset">保留人格 · 重置关系</option><option value="isolated">隔离原世界记忆</option><option value="world-native">当前世界原生记忆</option><option value="inherit">继承我指定的记忆</option><option value="sealed">封存记忆 · 编导可解封</option>
     </select></label>
     <label class="memory-field" hidden>授权继承的记忆（每行一条）<textarea data-field="memories" rows="3"></textarea></label>
     <div class="actions"><button type="button" data-action="manual">手动设定</button><button type="button" data-action="suggest" class="primary">AI 身份转译</button></div>
@@ -101,6 +116,9 @@
       <label>在此世界的目标（每行一条）<textarea data-field="goals" rows="2"></textarea></label>
       <button type="button" data-action="approve" class="primary">确认此世界选角</button>
     </div>
+    <button type="button" data-action="removeActor" hidden>移除此角色</button>
+    </section>
+    <button type="button" class="text-action" data-action="addActor">[ + 添加同场角色 ]</button>
   </article>
 </template>
 <script type="module" src="./studio.js"></script>
