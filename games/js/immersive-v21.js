@@ -169,6 +169,8 @@
     accusation: -1,
     accused: false,
     currentHotspot: -1,
+    ownerKey: '',
+    accountId: '',
     corkOpen: false,
     sceneAutoTimer: null,
     sceneAdvanced: false
@@ -186,9 +188,74 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  /* 调查进度按角色+案件落盘：重进不重置线索/证词/对话，跨角色不串档 */
+  function immersiveStateSlot(all, create) {
+    var key = IMM.ownerKey || detectiveProgressKey();
+    var progress = all[key] && typeof all[key] === 'object' ? all[key] : null;
+    if (!progress) { if (!create) return null; progress = all[key] = {}; }
+    if (!progress.caseStates || typeof progress.caseStates !== 'object') {
+      if (!create) return null; progress.caseStates = {};
+    }
+    var title = c() && c().title;
+    if (!title) return null;
+    var slot = progress.caseStates[title] && typeof progress.caseStates[title] === 'object'
+      ? progress.caseStates[title] : null;
+    if (!slot) { if (!create) return null; slot = progress.caseStates[title] = {}; }
+    return slot;
+  }
+  function frozenAccountId() { var sc = window.__MAO_ACCOUNT_SCOPE__; return sc && sc.ready && sc.accountId ? String(sc.accountId) : ''; }
+  function saveImmersiveState() {
+    if (IMM.accountId !== undefined && frozenAccountId() !== String(IMM.accountId || '')) return;
+    try {
+      var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
+      var slot = immersiveStateSlot(all, true);
+      if (!slot) return;
+      slot.immersive = {
+        ownerKey: IMM.ownerKey || detectiveProgressKey(),
+        accountId: IMM.accountId || '',
+        caseTitle: c() && c().title,
+        updatedAt: new Date().toISOString(),
+        step: IMM.step, revealed: IMM.revealed, interviewed: IMM.interviewed,
+        asked: IMM.asked, dialogue: (IMM.dialogue || []).slice(-60),
+        accusation: IMM.accusation, accused: !!IMM.accused
+      };
+      var payload = JSON.stringify(all);
+      localStorage.setItem('maomao_detective_progress_v1', payload);
+      if (localStorage.getItem('maomao_detective_progress_v1') !== payload) throw new Error('readback mismatch');
+    } catch (e) { warnImmersiveStorage(); }
+  }
+  var immersiveStorageWarned = false;
+  function warnImmersiveStorage() {
+    if (immersiveStorageWarned) return;
+    immersiveStorageWarned = true;
+    var toast = document.getElementById('toast');
+    if (toast) { toast.textContent = '本机存储空间不足，侦探进度没能保存，刷新后会丢失'; toast.classList.add('show'); }
+    console.warn('[immersive-v21] detective progress could not be saved');
+  }
+  function restoreImmersiveState() {
+    try {
+      var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
+      var slot = immersiveStateSlot(all, false);
+      var saved = slot && slot.immersive;
+      if (!saved || saved.accused) return;
+      if (saved.ownerKey && IMM.ownerKey && String(saved.ownerKey) !== String(IMM.ownerKey)) return;
+      if (saved.accountId !== undefined && String(saved.accountId || '') !== String(IMM.accountId || '')) return;
+      if (saved.caseTitle && c() && saved.caseTitle !== c().title) return;
+      var plain = function (v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+      IMM.revealed = plain(saved.revealed);
+      IMM.interviewed = plain(saved.interviewed);
+      IMM.asked = plain(saved.asked);
+      IMM.dialogue = Array.isArray(saved.dialogue) ? saved.dialogue.slice(-60) : [];
+      IMM.accusation = Number.isInteger(saved.accusation) ? saved.accusation : -1;
+      IMM.step = Number.isInteger(saved.step) ? Math.max(0, Math.min(STEPS.length - 2, saved.step)) : 0;
+    } catch (e) {}
+  }
+
   /* ---------- 入口：从档案室打开沉浸式 ---------- */
   function openImmersive(idx) {
     try {
+      IMM.ownerKey = detectiveProgressKey();
+      IMM.accountId = frozenAccountId();
       IMM.caseIndex = idx;
       IMM.step = 0;
       IMM.revealed = {};
@@ -203,6 +270,7 @@
       IMM.corkOpen = false;
       clearSceneAutoTimer();
       IMM.sceneAdvanced = false;
+      restoreImmersiveState();
       document.body.classList.add('detective-case-mode');
       // 隐藏旧游戏外壳元素（标题/搭档行/底部按钮/角色台词）
       ['detectiveVersionBadge','roleQuote','gameHeadingWrap','partnerLineWrap'].forEach(function(id){
@@ -320,6 +388,7 @@
   }
 
   function render() {
+    saveImmersiveState();
     var root = document.createElement('div');
     root.id = 'immRoot';
     // A viewport-fixed scroll owner keeps the case full-screen even when
@@ -995,6 +1064,8 @@
         all[key] = progress;
         localStorage.setItem('maomao_detective_progress_v1', JSON.stringify(all));
       }
+      // 全局标记没有角色归属：迁移后必须清除，否则会串到其他角色档案。
+      localStorage.removeItem('immCasesDone');
       localStorage.setItem(marker, '1');
     } catch (e) {
       console.warn('[immersive-v21] legacy progress migration failed', e);
@@ -1003,18 +1074,12 @@
 
   // 只有正确指认才记为结案，并同步到档案列表使用的进度存储。
   function recordSolvedCaseInArchive() {
+    if (frozenAccountId() !== String(IMM.accountId || '')) return false;
     var cc = c();
     var today = new Date().toISOString().slice(0, 10);
     try {
-      var done = JSON.parse(localStorage.getItem('immCasesDone') || '[]');
-      if (!Array.isArray(done)) done = [];
-      if (done.indexOf(IMM.caseIndex) < 0) done.push(IMM.caseIndex);
-      localStorage.setItem('immCasesDone', JSON.stringify(done));
-    } catch (e) {}
-
-    try {
       var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
-      var key = detectiveProgressKey();
+      var key = IMM.ownerKey || detectiveProgressKey();
       var progress = all[key] && typeof all[key] === 'object' ? all[key] : {};
       if (!Array.isArray(progress.completed)) progress.completed = [];
       if (progress.completed.indexOf(IMM.caseIndex) < 0) progress.completed.push(IMM.caseIndex);
@@ -1028,17 +1093,24 @@
       if (!Array.isArray(progress.campaign.threads)) progress.campaign.threads = [];
       if (!Array.isArray(progress.campaign.choices)) progress.campaign.choices = [];
       var suspect = cc.suspects && cc.suspects[IMM.accusation] ? cc.suspects[IMM.accusation].name : '';
-      progress.notes[cc.title] = {
+      var prevNote = progress.notes[cc.title] && typeof progress.notes[cc.title] === 'object' ? progress.notes[cc.title] : {};
+      progress.notes[cc.title] = Object.assign({}, prevNote, {
         result: 'solved',
         day: today,
         suspect: suspect,
         evidence: Object.keys(IMM.revealed || {}).length,
         source: 'immersive'
-      };
+      });
+      progress.updatedAt = new Date().toISOString();
       all[key] = progress;
-      localStorage.setItem('maomao_detective_progress_v1', JSON.stringify(all));
+      var payload = JSON.stringify(all);
+      localStorage.setItem('maomao_detective_progress_v1', payload);
+      if (localStorage.getItem('maomao_detective_progress_v1') !== payload) throw new Error('readback mismatch');
+      return true;
     } catch (e) {
       console.warn('[immersive-v21] archive progress sync failed', e);
+      warnImmersiveStorage();
+      return false;
     }
   }
 
@@ -1209,13 +1281,17 @@
       var list = document.getElementById('caseArchiveList');
       if (!list) return;
       var done = [];
-      try { done = JSON.parse(localStorage.getItem('immCasesDone') || '[]'); } catch (e) {}
+      try {
+        if (typeof window.caseSolvedIndexes === 'function') done = window.caseSolvedIndexes().map(Number);
+      } catch (e) {}
       var items = list.querySelectorAll('.case-archive-item');
       items.forEach(function (item) {
         $all('.case-imm-mode-tag', item).forEach(function (tag) { tag.remove(); });
         if (item.disabled) return;
         var idx = Number(item.getAttribute('data-open-case'));
-        if (done.indexOf(idx) >= 0 && !item.querySelector('.imm-done-badge')) {
+        if (done.indexOf(idx) < 0) {
+          $all('.imm-done-badge', item).forEach(function (tag) { tag.remove(); });
+        } else if (!item.querySelector('.imm-done-badge')) {
           item.style.position = item.style.position || 'relative';
           var badge = document.createElement('span');
           badge.className = 'imm-done-badge';

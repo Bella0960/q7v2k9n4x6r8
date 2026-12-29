@@ -147,7 +147,7 @@ test('01 用户实际数据：案件02 解锁、案件01 显示已结案', () =>
   assert.equal(cards[2].locked, true, '案件03 仍应保持锁定（案件02 未破）');
 });
 
-test('02 角色 key 漂移：沉浸式把进度写进 default-partner 时仍能解锁', () => {
+test('02 跨角色隔离：default-partner 槽与全局标记不得串到当前角色', () => {
   // immersive-v21.js 曾因跨 IIFE 读不到 activeRole，永远把结案写进 'default-partner' 槽。
   const seed = {
     maomao_game_role: 'role_3',
@@ -161,8 +161,10 @@ test('02 角色 key 漂移：沉浸式把进度写进 default-partner 时仍能�
   };
   const { api } = buildProgressScope({ seed, roleId: 'role_3' });
   const solved = api.caseSolvedIndexes();
-  assert.ok(solved.indexOf(0) >= 0, '应通过 immCasesDone 合并把案件01 记为已结案');
-  assert.equal(computeCards(solved, api.CASES.length)[1].disabled, false);
+  // 旧全局 immCasesDone 只由 immersive 一次性迁移归入迁移当刻角色并清除；
+  // heal/read 路径不再合并，否则任一角色都会继承他人结案状态。
+  assert.equal(solved.indexOf(0), -1, '他人槽位/全局标记不得记为当前角色已结案');
+  assert.equal(computeCards(solved, api.CASES.length)[1].disabled, true);
 });
 
 test('03 notes 自愈：结案记录只在 notes 里、completed 为空时也能解锁', () => {
