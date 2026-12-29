@@ -1,0 +1,14 @@
+{
+ "uid": 0,
+ "user": "root",
+ "docker_socket_exists": false,
+ "docker_socket_writable": false,
+ "nobody_control_read_denied": true,
+ "nobody_uid_env": "65534 ['LC_CTYPE', 'PATH']",
+ "child_killed_rc": -9,
+ "gates_covered": 51,
+ "gates_all_zero": true,
+ "sealed_sha256": "7dd9e4877ea992c104bb4850e6d63b17760f03263cfea6f0183f049093c9d9d1",
+ "sealed_len": 2400,
+ "tamper_detected": true
+}

@@ -1,0 +1,38 @@
+{
+ "correct_reuse": [],
+ "wrong_sha": [
+  "candidate_sha_mismatch"
+ ],
+ "stale_cache": [
+  "cache_manifest_hash_mismatch"
+ ],
+ "artifact_changed": [
+  "artifact_hash_mismatch"
+ ],
+ "baseline_changed": [
+  "baseline_sha_mismatch"
+ ],
+ "permission_changed": [
+  "permission_scope_mismatch"
+ ],
+ "target_changed": [
+  "target_mismatch"
+ ],
+ "test_manifest_changed": [
+  "test_manifest_hash_mismatch"
+ ],
+ "gates_incomplete": [
+  "gates_not_all_passed"
+ ],
+ "has_uncovered": [
+  "has_uncovered"
+ ],
+ "expired": [
+  "expired"
+ ],
+ "tamper_no_rehash": [
+  "receipt_hash_mismatch",
+  "candidate_sha_mismatch"
+ ]
+}
+CORRECT REUSED; ALL FORGERIES REJECTED 11 / 11

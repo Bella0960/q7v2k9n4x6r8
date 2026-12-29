@@ -1,0 +1,59 @@
+{
+ "all_pass": true,
+ "results": {
+  "normal-path": {
+   "pass": true,
+   "detail": "rc=0 seal=ok checks={'approval': True, 'baseline': True, 'target': True, 'candidate': True, 'manifest': True}"
+  },
+  "nonpriv-identity": {
+   "pass": true,
+   "detail": "uid 65534"
+  },
+  "no-deploy-cred": {
+   "pass": true,
+   "detail": ""
+  },
+  "control-dir-isolated": {
+   "pass": true,
+   "detail": ""
+  },
+  "no-docker-sock": {
+   "pass": true,
+   "detail": ""
+  },
+  "fake-claim-rejected": {
+   "pass": true,
+   "detail": "rc=1 out=51/51 PASS"
+  },
+  "symlink-rejected": {
+   "pass": true,
+   "detail": "symlink:assets/link.js"
+  },
+  "extra-file-rejected": {
+   "pass": true,
+   "detail": "extra:['evil.js']"
+  },
+  "missing-file-rejected": {
+   "pass": true,
+   "detail": "missing:['worker.js']"
+  },
+  "tamper-rejected": {
+   "pass": true,
+   "detail": "content-mismatch"
+  },
+  "late-write-blocked": {
+   "pass": true,
+   "detail": "seal1=ok seal2=ok"
+  },
+  "publish-recheck-rejects-drift": {
+   "pass": true,
+   "detail": ""
+  },
+  "timeout-killed": {
+   "pass": true,
+   "detail": "rc=124"
+  }
+ },
+ "boundary": "controller=root, verify=nobody/no-cred/separate-dir, publish=controller-recheck",
+ "note": "synthetic fixture, no deployment, mechanism experiment only"
+}

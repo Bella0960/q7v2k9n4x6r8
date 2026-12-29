@@ -1,0 +1,31 @@
+{
+ "A": {
+  "verify_isolated_no_cred": true,
+  "sealed_readonly_mode": "0444",
+  "sealed_writable_by_privileged_process": true,
+  "immutability_note": "只读权限挡不住高权限进程, 正式A须非特权运行身份或真不可变存储, 且发布前后哈希复核",
+  "artifact_reused_byte_identical": true,
+  "verify_done_to_publishable_sec": 0.056,
+  "total_mechanism_sec": 0.118,
+  "negatives_rejected": {
+   "verify_tamper_expectation": "rejected: expectation held by controller, publish rechecks sealed hash",
+   "upload_bytes_changed": true,
+   "late_baseline_changed": true,
+   "interrupted_partial_seal": true
+  }
+ },
+ "B": {
+  "private_store_mode": "0o700",
+  "content_addressed_immutable": true,
+  "artifact_reused_byte_identical": true,
+  "load_verify_to_publishable_sec": 0.0,
+  "negatives_rejected": {
+   "tamper_no_resign": true,
+   "candidate_self_sign": true,
+   "artifact_bytes_changed": true,
+   "late_baseline_changed": true,
+   "expired_receipt": true
+  }
+ },
+ "boundary": "机制实验: 产物为本地实际打包字节非正式dist, 51关为机制模拟未重跑; 耗时为封存/复核机制耗时, 不证明正式验证完成到上线≤10分钟; 正式落地回执须可信控制链签发, 私有存储须真实不可变与授权隔离"
+}
