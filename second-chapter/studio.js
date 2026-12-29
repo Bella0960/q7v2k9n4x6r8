@@ -1,3 +1,4 @@
+import {playerFromFields} from './player.js';
 import {createMAORoleAdapter} from './mao-role-adapter.js';
 import {createMAOApiAdapter} from './mao-api-adapter.js';
 import {IndexedCampaignStore} from './persistence.js';
@@ -21,8 +22,8 @@ function errorText(error){
 }
 function lock(on){
   busy=on;
-  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer','importBackup','refreshProfiles','connectSaved','pinMemory','memoryNewer','memoryOlder','autonomous','switchMode','branchHere','selectLine','directScene','directChapter'])$(id).disabled=on;
-  for(const n of all($('studio'),'nav button, #profileForm button, [data-action], input, select, textarea, #campaigns button, #missions button, #causalEvents button, #unsealList button'))n.disabled=on;
+  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer','importBackup','refreshProfiles','connectSaved','pinMemory','memoryNewer','memoryOlder','autonomous','switchMode','branchHere','selectLine','directScene','directChapter','savePlayer','resetPlayer'])$(id).disabled=on;
+  for(const n of all($('studio'),'nav button, .identity-options button, #profileForm button, [data-action], input, select, textarea, #campaigns button, #missions button, #causalEvents button, #unsealList button'))n.disabled=on;
   // Stop remains available while the paid request is pending.
   $('cancelReply').disabled=false;
 }
@@ -74,9 +75,32 @@ function fillProposal(w,proposal){
   for(const key of ['name','identity','personality','values','speech','nativeHistory','goals'])field(w,key).value=Array.isArray(proposal[key])?proposal[key].join('\n'):proposal[key]??'';
   w.querySelector('.cast-editor').hidden=false;invalidate(w);
 }
+function mountPlayer(box){
+  box.append($('playerTemplate').content.cloneNode(true));
+  for(const b of all(box,'.identity-options button'))b.addEventListener('click',()=>{
+    if(busy)return;
+    const cover=field(box,'cover');cover.value=b.textContent;
+    cover.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
+mountPlayer($('livePlayer'));
+function loadPlayer(){
+  const p=controller.view().player;
+  for(const input of all($('livePlayer'),'[data-field]')){
+    const key=input.dataset.field;input.value=key==='playerName'?p.name:p[key]??'';
+  }
+}
+$('editPlayer').addEventListener('toggle',()=>{if($('editPlayer').open&&activeTab==='play')loadPlayer()});
+$('resetPlayer').addEventListener('click',loadPlayer);
+$('savePlayer').addEventListener('click',()=>run(async()=>{
+  const player=playerFromFields(readFields($('livePlayer')));
+  await controller.direct({action:'player',player});
+  $('editPlayer').open=false;renderPlay();message('身份已保存，仅当前时间线生效。');
+}));
 function addWorld(){
   if($('worlds').children.length>=20){message('当前候选最多编排20个世界。');return}
   const w=$('worldTemplate').content.firstElementChild.cloneNode(true);
+  mountPlayer(w.querySelector('.player-sheet'));
   let serial=0;
   function setup(card){
     card.dataset.actor=serial++?'actor-'+serial:'actor';
@@ -85,8 +109,9 @@ function addWorld(){
     card.querySelector('[data-action=removeActor]').hidden=serial===1;
   }
   setup(w.querySelector('.casting'));
-  w.addEventListener('input',ev=>invalidate(ev.target.closest('.casting')??w));
+  w.addEventListener('input',ev=>{if(!ev.target.closest('.player-sheet'))invalidate(ev.target.closest('.casting')??w)});
   w.addEventListener('change',ev=>{
+    if(ev.target.closest('.player-sheet'))return;
     const card=ev.target.closest('.casting');invalidate(card??w);if(!card)return;
     card.querySelector('.memory-field').hidden=!['inherit','sealed'].includes(field(card,'policy').value);
     if(ev.target.dataset.field==='roleId'){
@@ -146,6 +171,7 @@ function renderPlay(reset=false){
   $('timeline').replaceChildren(...v.timelines.map((t,i)=>new Option((i+1)+' · '+t.title+' · 第 '+t.tick+' 回合'+(t.active?'（当前）':''),t.id,false,t.active)));
   $('timelineRow').hidden=$('selectLine').hidden=v.timelines.length<2;
   const director=v.mode==='director';
+  if(!director)$('editPlayer').open=false;
   $('direction').hidden=!director;$('modeLabel').textContent=director?'编导 · 场景与记忆':'入局 · 切换视角';
   $('switchMode').textContent=director?'回到入局模式':'进入编导模式';
   $('unsealList').replaceChildren();
@@ -170,7 +196,7 @@ function renderPlay(reset=false){
     box.append(node);
   }
   $('usage').textContent='已使用 '+v.budget.used+' / 剩余 '+v.budget.remaining+' token';
-  $('playerInfo').replaceChildren(e('p',v.player.name+' · '+v.player.cover),e('p',v.player.privateKnowledge?'仅你知道：'+v.player.privateKnowledge:'','meta'),e('p',v.originalEnding?'原定命运：'+v.originalEnding:'','meta'));
+  $('playerInfo').replaceChildren(e('p',v.player.name+' · '+v.player.cover),...['address','background','skills'].filter(k=>v.player[k]).map(k=>e('p',v.player[k],'meta')),...['trueIdentity','intention','privateKnowledge'].filter(k=>v.player[k]).map(k=>e('p','仅你知道：'+v.player[k],'meta')),e('p',v.originalEnding?'原定命运：'+v.originalEnding:'','meta'));
   $('missions').replaceChildren();
   for(const objective of v.objectives){
     const line=e('div',null,'mission');line.append(e('p',objective.text),e('p',objective.done?'已完成':'待确认','meta'));
@@ -254,6 +280,9 @@ $('startStory').addEventListener('click',()=>run(async()=>{
   $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
 },'正在创建剧本…'));
 function clearScene(){
+  $('editPlayer').open=false;
+  for(const n of all($('livePlayer'),'[data-field]'))n.value='';
+  for(const n of all($('livePlayer'),'details'))n.open=false;
   $('partner').replaceChildren();$('visibility').value='private';$('memoryAudience').replaceChildren();
   $('memoryText').value='';$('memoryPanel').open=false;$('memoryList').replaceChildren();
   $('directorPanel').open=false;$('sceneNote').value='';$('utterance').value='';$('missionPanel').open=false;
