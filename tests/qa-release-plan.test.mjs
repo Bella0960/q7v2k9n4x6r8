@@ -445,3 +445,130 @@ test('scoped plans passing the core veto are normal, never express; vetoed scope
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test('risk lanes: single-chat container layout moves hit targets and runs hit test', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const hit='chat-composer-button-boundary.browser.mjs';
+  for(const decl of ['justify-content:flex-start','align-items:stretch',
+      'align-content:start','justify-items:stretch','place-items:start',
+      'place-content:start','flex-direction:row','flex-wrap:nowrap',
+      'flex-flow:row nowrap','grid-template-columns:1fr',
+      'grid-template-rows:auto','grid-template-areas:"a"',
+      'grid-auto-flow:row','grid-auto-columns:auto','grid-auto-rows:auto',
+      'direction:ltr','writing-mode:horizontal-tb','text-align:left']){
+    const [name]=decl.split(':');
+    const changed=name+':'+({ 'justify-content':'flex-end','align-items':'center',
+      'align-content':'end','justify-items':'center','place-items':'center',
+      'place-content':'end','flex-direction':'column','flex-wrap':'wrap',
+      'flex-flow':'column wrap','grid-template-columns':'1fr 1fr',
+      'grid-template-rows':'1fr','grid-template-areas':'"b"',
+      'grid-auto-flow':'column','grid-auto-columns':'1fr','grid-auto-rows':'1fr',
+      direction:'rtl','writing-mode':'vertical-rl','text-align':'right' }[name]);
+    const p=risk([c('chat/v21/r21.html',
+      '<style>.bar{'+decl+'}</style><p>A</p>',
+      '<style>.bar{'+changed+'}</style><p>A</p>')]);
+    assert.equal(p.lane,'express',decl);
+    assert.ok(p.tests.includes(hit),decl+' must run hit test');
+  }
+  // Container layout via a feeding variable also runs the hit test.
+  const v=risk([c('chat/v21/r21.html',
+    '<style>:root{--j:flex-start}.bar{justify-content:var(--j)}</style><p>A</p>',
+    '<style>:root{--j:flex-end}.bar{justify-content:var(--j)}</style><p>A</p>')]);
+  assert.equal(v.lane,'express');
+  assert.ok(v.tests.includes(hit));
+});
+
+test('scoped core paths veto to core; scoped games geometry adds geometry test', async () => {
+  const {scopedEntries, riskVetoReason} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  // Wallet is a core path: geometry-only scoped edit is vetoed, not normal.
+  for(const path of ['wallet/wallet.html','wallet/takeout.html']){
+    assert.deepEqual(scopedEntries([c(path,
+      '<style>.a{margin:2px}</style><p>A</p>',
+      '<style>.a{margin:6px}</style><p>A</p>')]),
+      {mode:'standard',tests:[]},path);
+    assert.match(riskVetoReason([c(path,'<p>A</p>','<p>B</p>')]),/core path/,path);
+  }
+  // Games scoped geometry keeps scoped tests and adds the geometry test.
+  const g=scopedEntries([c('games/games.html',
+    '<style>.a{margin:2px}</style><p>A</p>',
+    '<style>.a{margin:6px}</style><p>A</p>')]);
+  assert.equal(g.mode,'presentation');
+  assert.ok(g.tests.includes('games-storage.browser.mjs'));
+  assert.ok(g.tests.includes('games-remediation.browser.mjs'));
+  const cook=scopedEntries([c('games/css/cooking.css','.a{gap:2px}','.a{gap:6px}')]);
+  assert.equal(cook.mode,'presentation');
+  assert.ok(cook.tests.includes('cooking-interaction.browser.mjs'));
+});
+
+test('risk lanes: text metrics, interaction killers and media breakpoints run hit test', async () => {
+  const {classifyRiskChanges:risk, scopedEntries} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const hit='chat-composer-button-boundary.browser.mjs';
+  for(const [a,b] of [['font-size:14px','font-size:28px'],['line-height:1.2','line-height:2'],
+      ['letter-spacing:0','letter-spacing:4px'],['border:1px solid #000','border:20px solid #000'],
+      ['border-width:1px','border-width:9px'],['font:14px sans-serif','font:28px sans-serif'],
+      ['grid:1fr/1fr','grid:2fr/1fr'],['-webkit-transform:none','-webkit-transform:translateY(-80px)'],
+      ['white-space:normal','white-space:nowrap'],['text-indent:0','text-indent:40px'],
+      ['content-visibility:visible','content-visibility:hidden']]){
+    const p=risk([c('chat/chat/chat-detail.html',
+      '<style>.a{'+a+'}</style><p>A</p>','<style>.a{'+b+'}</style><p>A</p>')]);
+    assert.ok(p.tests.includes(hit),a);
+  }
+  for(const [a,b] of [['display:block','display:none'],['visibility:visible','visibility:hidden'],
+      ['pointer-events:auto','pointer-events:none'],['opacity:1','opacity:0'],
+      ['z-index:1','z-index:-1'],['clip-path:none','clip-path:inset(50%)'],
+      ['all:initial','all:unset']]){
+    const p=risk([c('chat/v21/r21.html',
+      '<style>.a{'+a+'}</style><p>A</p>','<style>.a{'+b+'}</style><p>A</p>')]);
+    assert.equal(p.lane,'normal',a);
+    assert.ok(p.tests.includes(hit),a+' must run hit test in normal');
+  }
+  const media=risk([c('chat/v21/r21.html',
+    '<style>@media (max-width:400px){.a{color:#111}}</style><p>A</p>',
+    '<style>@media (max-width:900px){.a{color:#111}}</style><p>A</p>')]);
+  assert.ok(media.tests.includes(hit),'media breakpoint');
+  const js=risk([c('chat/v21/r21.html','<script>el.style.top="0px"</script>',
+    '<script>el.style.top="80px"</script>')]);
+  assert.equal(js.lane,'normal'); assert.ok(js.tests.includes(hit),'JS geometry');
+  // Fragmented storage-name construction is core.
+  for(const after of ["<script>const s=['loc','al','Stor','age'].join('');Reflect.get(globalThis,s).clear()</script>",
+      "<script>const s=`loc${'alStorage'}`;window[s].clear()</script>"])
+    assert.equal(risk([c('chat/moments/moments.html','<p>A</p>',after)]).lane,'core',after);
+  // Scoped diary geometry carries its mapped geometry test.
+  const d=scopedEntries([c('diary/diary.html',
+    '<style>.a{margin:2px}</style><p>A</p>','<style>.a{margin:6px}</style><p>A</p>')]);
+  assert.equal(d.mode,'presentation');
+  assert.ok(d.tests.includes('diary-actions.browser.mjs'));
+});
+
+test('risk lanes: unknown CSS property runs hit test, paint-only does not', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const hit='chat-composer-button-boundary.browser.mjs';
+  for(const [a,b] of [['scroll-margin-top:0','scroll-margin-top:80px'],
+      ['font-weight:400','font-weight:900'],['font-family:serif','font-family:monospace'],
+      ['background-position:0 0','background-position:40px 0'],
+      ['unknown-future-prop:1','unknown-future-prop:2']]){
+    const p=risk([c('chat/v21/r21.html','<style>.a{'+a+'}</style><p>A</p>',
+      '<style>.a{'+b+'}</style><p>A</p>')]);
+    assert.ok(p.tests.includes(hit),a);
+  }
+  const paint=risk([c('chat/v21/r21.html','<style>.a{color:#111}</style><p>A</p>',
+    '<style>.a{color:#222}</style><p>A</p>')]);
+  assert.equal(paint.lane,'express');
+  assert.ok(paint.tests.includes(hit),'hit test always runs in fast lanes');
+  const js=risk([c('chat/v21/r21.html',"<script>el.className='a'</script>",
+    "<script>el.className='b shifted'</script>")]);
+  assert.ok(js.tests.includes(hit),'className geometry');
+});
+
+test('risk lanes: compound storage helper names fail closed to core', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  for(const fn of ['saveChat','loadHistory','persistDraft','syncNow','apiRequest',
+      'fetchMessages','deleteMessage','clearCache','writeStore','readDb'])
+    assert.equal(risk([c('chat/v21/r21.html','<script>'+fn+'(a)</script>',
+      '<script>'+fn+'(b)</script>')]).lane,'core',fn);
+});

@@ -68,7 +68,25 @@ const CSS_GEOMETRY_PROPERTIES = new Set([
   'flex', 'flex-basis', 'flex-grow', 'flex-shrink', 'order',
   'align-self', 'justify-self', 'place-self', 'gap', 'row-gap', 'column-gap',
   'grid-area', 'grid-column', 'grid-column-start', 'grid-column-end',
-  'grid-row', 'grid-row-start', 'grid-row-end', 'float', 'clear', 'vertical-align'
+  'grid-row', 'grid-row-start', 'grid-row-end', 'float', 'clear', 'vertical-align',
+  // Container layout: alignment/distribution/direction moves every child
+  // hit target even when no child declaration changes.
+  'justify-content', 'align-items', 'align-content', 'justify-items',
+  'place-items', 'place-content', 'flex-direction', 'flex-wrap', 'flex-flow',
+  'grid-template', 'grid-template-columns', 'grid-template-rows',
+  'grid-template-areas', 'grid-auto-flow', 'grid-auto-columns',
+  'grid-auto-rows', 'direction', 'writing-mode', 'text-align',
+  // Text/box metrics resize hit targets too.
+  'font-size', 'font', 'line-height', 'letter-spacing', 'word-spacing',
+  'border', 'border-width', 'border-top', 'border-right', 'border-bottom',
+  'border-left', 'border-block', 'border-inline', 'outline', 'outline-width',
+  'grid', '-webkit-transform', 'white-space', 'text-indent',
+  'content-visibility', 'contain-intrinsic-size',
+  // Interaction-killing declarations must run the hit test in normal too.
+  'display', 'visibility', 'pointer-events', 'opacity', 'z-index',
+  'clip', 'clip-path', 'all', 'overflow', 'overflow-x', 'overflow-y',
+  'touch-action', 'user-select', '-webkit-user-select', 'cursor', 'mask',
+  'mask-image', 'content', 'position'
 ]);
 function cssDeclarations(css) {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -86,9 +104,19 @@ function cssDeclarations(css) {
   }
   return declarations;
 }
+const CSS_PAINT_ONLY_PROPERTIES = new Set([
+  'color', 'background-color', 'border-color', 'border-top-color',
+  'border-right-color', 'border-bottom-color', 'border-left-color',
+  'outline-color', 'text-decoration-color', 'caret-color', 'accent-color',
+  'box-shadow', 'text-shadow', '-webkit-text-fill-color', 'fill', 'stroke',
+  'stop-color', 'flood-color', 'lighting-color', 'scrollbar-color'
+]);
 function cssGeometrySignature(css) {
   const declarations = cssDeclarations(css);
-  const geometry = declarations.filter(d => CSS_GEOMETRY_PROPERTIES.has(d.property));
+  // Principle, not enumeration: every declaration except a narrow paint-only
+  // whitelist can move/resize/kill a hit target (known or future property),
+  // so it runs the hit test. Unknown properties fail toward testing.
+  const geometry = declarations.filter(d => !CSS_PAINT_ONLY_PROPERTIES.has(d.property));
   // Custom properties feeding geometry, followed transitively through other
   // custom-property definitions (var(--a) where --a: var(--b)).
   const referenced = new Set();
@@ -104,7 +132,9 @@ function cssGeometrySignature(css) {
   const variables = declarations.filter(d => referenced.has(d.property) ||
     [...referenced].some(name => name.toLowerCase() === d.property));
   const line = d => d.selector + '{' + d.property + ':' + d.value + '}';
-  return JSON.stringify({ geometry: geometry.map(line), variables: variables.map(line) });
+  const conditional = [...css.matchAll(/@(media|supports|container|layer|scope|starting-style)\b[^{}]*\{/gi)]
+    .map(m => m[0].replace(/\s+/g, ' ').trim());
+  return JSON.stringify({ geometry: geometry.map(line), variables: variables.map(line), conditional });
 }
 function cssGeometryChanged(path, before, after) {
   const extract = source => path.endsWith('.css') ? source : [
@@ -266,7 +296,7 @@ const CORE_REFERENCED_CSS = /^(?:desktop|settings)\/css\//;
 // including relative script/link loading, inline handlers, programmatic
 // navigation and concatenated/escaped storage names ('local'+'Storage',
 // window[...], ['local','Storage'].join, `local${'Storage'}`, \x.. escapes).
-const CORE_SIGNAL = /localStorage|sessionStorage|indexedDB|\bIDB\b|\b(?:setItem|getItem|removeItem)\b|navigator\.storage|openDatabase|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|BroadcastChannel|MessageChannel|serviceWorker|caches\.|crypto\.|Authorization|api[_-]?key|password|token|migration|schema|storageKey|accountId|ownerId|document\.cookie|\beval\s*\(|new\s+Function|import\s*\(|new\s+Worker|location\s*(?:\.\w+)?\s*=|location\.(?:assign|replace|reload)\s*\(|history\.(?:pushState|replaceState)\s*\(|window\.open\s*\(|innerHTML|outerHTML|insertAdjacentHTML|document\.write|<(?:iframe|object|embed|form|base)\b|<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|<meta\b[^>]*http-equiv\s*=\s*["']?refresh|createElement\s*\(\s*['"]script|\.src\s*=|\bon[a-z]+\s*=|\.on[a-z]+\s*=|setAttribute\s*\(\s*['"]on|(?:href|src|action)\s*=\s*["']https?:|['"`](?:local|session|indexed|Storage|setItem|getItem|removeItem|DB)['"`]\s*[+,]|\+\s*['"`](?:Storage|Item|DB|local|session)\b|\b(?:window|globalThis|self|document)\s*\[|\[\s*['"`][^'"`]{0,40}['"`]\s*\+|(?:local|session)\s*\$\{|\$\{[^}]*\}\s*(?:Storage|Item)\b|String\.fromCharCode|\batob\s*\(|\bbtoa\s*\(|\\(?:x[0-9a-f]{2}|u[0-9a-f]{4})/i;
+const CORE_SIGNAL = /localStorage|sessionStorage|indexedDB|\bIDB\b|\b(?:setItem|getItem|removeItem)\b|navigator\.storage|openDatabase|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|BroadcastChannel|MessageChannel|serviceWorker|caches\.|crypto\.|Authorization|api[_-]?key|password|token|migration|schema|storageKey|accountId|ownerId|document\.cookie|\beval\s*\(|new\s+Function|import\s*\(|new\s+Worker|location\s*(?:\.\w+)?\s*=|location\.(?:assign|replace|reload)\s*\(|history\.(?:pushState|replaceState)\s*\(|window\.open\s*\(|innerHTML|outerHTML|insertAdjacentHTML|document\.write|<(?:iframe|object|embed|form|base)\b|<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|<meta\b[^>]*http-equiv\s*=\s*["']?refresh|createElement\s*\(\s*['"]script|\.src\s*=|\bon[a-z]+\s*=|\.on[a-z]+\s*=|setAttribute\s*\(\s*['"]on|(?:href|src|action)\s*=\s*["']https?:|['"`](?:local|session|indexed|Storage|setItem|getItem|removeItem|DB)['"`]\s*[+,]|\+\s*['"`](?:Storage|Item|DB|local|session)\b|\b(?:window|globalThis|self|document)\s*\[|\[\s*['"`][^'"`]{0,40}['"`]\s*\+|(?:local|session)\s*\$\{|\$\{[^}]*\}\s*(?:Storage|Item)\b|String\.fromCharCode|\batob\s*\(|\bbtoa\s*\(|\b\w*(?:save|load|persist|store|sync|upload|download|auth|session|cookie|cache|backup|restore|migrat|delete|remove|clear|write|read|fetch|request|api)\w*\s*\(|Reflect\.(?:get|apply|construct)\s*\(|['"`][a-z0-9_-]*(?:_history|history_|storage|_key\b|api\/)[^'"`]*['"`]|\[\s*['"`][^'"`]{1,16}['"`](?:\s*,\s*['"`][^'"`]{1,16}['"`]){2,}\s*\]\s*\.\s*join\s*\(|(?:loc|al|stor|index|sess)\$\{|\$\{[^}]*\}\s*(?:alStorage|Storage|Item)\b|\\(?:x[0-9a-f]{2}|u[0-9a-f]{4})/i;
 
 // Multiset diff: an added/removed duplicate copy of an existing line is a
 // change (a Set diff would hide a second localStorage line, for example).
@@ -310,6 +340,8 @@ export function riskVetoReason(changes) {
         path === 'tests/chat-file-legacy-label.browser.test.mjs') continue;
     if (typeof path === 'string' && CORE_REFERENCED_CSS.test(path))
       return path + ': CSS referenced by core pages, veto to core';
+    if (typeof path === 'string' && CORE_PATH.test(path))
+      return path + ': core path, scoped/risk fast lane veto to core';
     if (status !== 'M' || typeof before !== 'string' || typeof after !== 'string')
       continue;
     if (before.includes('\u0000') || after.includes('\u0000'))
@@ -356,12 +388,11 @@ export function classifyRiskChanges(changes) {
     const presentation = path.endsWith('.html')
       ? htmlCompatible(before, after, true)
       : path.endsWith('.css') && cssCompatible(before, after, true);
-    const geometry = cssGeometryChanged(path, before, after);
-    if (geometry) tests.add(mod.hitTest);
+    // Always run the module hit/geometry test in express and normal alike:
+    // guessing which edits move hit targets is exactly what leaked before.
+    tests.add(mod.hitTest);
     if (presentation) {
-      reasons.push(path + (geometry
-        ? ': copy/position-only -> express + hit test, not core'
-        : ': copy/color-only -> express'));
+      reasons.push(path + ': copy/position-only -> express + hit test, not core');
       continue;
     }
     // Logic, markup or interaction-CSS change confined to a common module:
@@ -613,6 +644,38 @@ function fileTicketEdit(change) {
     digest(change.after)==='13963d638c8517d1d0e9c66dd45534d88cbca119ace18a40bd03437624bb43fd';
 }
 
+const SCOPED_GEOMETRY_TESTS = Object.freeze({
+  'chat/v21/r21.html':'chat-composer-button-boundary.browser.mjs',
+  'chat/chat/chat-search.html':'chat-composer-button-boundary.browser.mjs',
+  'chat/v21/home.html':'home-indicator-hit-area.test.mjs',
+  'desktop/widgets.html':'desktop-icon-geometry.browser.mjs',
+  'games/games.html':'games-remediation.browser.mjs',
+  'games/cooking.html':'cooking-interaction.browser.mjs',
+  'games/css/cooking.css':'cooking-interaction.browser.mjs',
+  'couple/couple.html':'couple-mobile-fit-1227.browser.mjs',
+  'chat/moments/moments.html':'moments-nine-grid.browser.mjs',
+  'chat/moments/my-moments.html':'moments-nine-grid.browser.mjs',
+  'chat/chat/chat-settings.html':'chat-r21-settings.browser.mjs',
+  'chat/chat/group-play.html':'group-settings-alignment.browser.test.mjs',
+  'settings/settings.html':'settings-visible-viewport.browser.mjs',
+  'worldbook/worldbook/worldbook.html':'worldbook-regex-editor.browser.test.mjs',
+  'forum/forum.html':'forum-mobile-nav-viewport.browser.mjs',
+  'forum/forum-detail.html':'forum-detail-viewport.browser.mjs',
+  'chat/footprint/footprint.html':'footprint-persona-mobile.browser.test.mjs',
+  'inspect-phone/phone.html':'inspect-visible-viewport.browser.mjs',
+  'inspect-phone/select.html':'inspect-visible-viewport.browser.mjs',
+  'chat/date/date.html':'date-viewport-keyboard.browser.mjs',
+  'chat/date/journey.html':'date-viewport-keyboard.browser.mjs',
+  'chat/call/voice-call.html':'r21-call-persona.browser.mjs',
+  'chat/call/video-call.html':'r21-call-persona.browser.mjs',
+  'beauty/beauty.html':'beauty-workbench-shell.browser.mjs',
+  'theme-studio/workbench.html':'theme-studio-browser.mjs',
+  'theme-store/theme-store.html':'theme-store-bottom-clearance.browser.mjs',
+  'novel/workshop.html':'novel-visible-viewport.browser.mjs',
+  'music/music.html':'music-mobile-browser.mjs',
+  'library/library.html':'library-visible-viewport.browser.mjs',
+  'diary/diary.html':'diary-actions.browser.mjs'
+});
 export function scopedEntries(changes) {
   const full={mode:'standard',tests:[]};
   if(!Array.isArray(changes)||!changes.length||changes.length>4)return full;
@@ -636,6 +699,12 @@ export function scopedEntries(changes) {
   for(const {path,status,before,after} of business){
     if(!Object.hasOwn(surfaceChecks,path)||status!=='M'||typeof before!=='string'||typeof after!=='string'||
        before===after||before.includes('\0')||after.includes('\0'))return full;
+    // Core paths (wallet/account/shared/shell/release/test...) never take
+    // the scoped lane, even for geometry-only edits.
+    if(CORE_PATH.test(path)||CORE_REFERENCED_CSS.test(path))return full;
+    // Always run the mapped geometry/hit test; unmapped surface vetoes.
+    if(!SCOPED_GEOMETRY_TESTS[path])return full;
+    tests.add(SCOPED_GEOMETRY_TESTS[path]);
     const css=path.endsWith('.css');
     const shape=visualShape(before,css);
     const switchCopy=literalSwitchCopy(path,before,after);
