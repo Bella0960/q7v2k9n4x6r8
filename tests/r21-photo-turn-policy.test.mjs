@@ -12,3 +12,14 @@ test('select only intentionally referenced images from the bounded local convers
  assert.deepEqual(ids(a.map(p=>({...p,recalled:true})),'看看刚发的照片'),[]);
  assert.deepEqual(ids([...a,{role:'user',type:'text',mid:'u',text:'换个话题'}],'好看吗？'),[]);
 });
+test('natural follow-ups right after a fresh picture still reach the pixels',()=>{
+ const a=[pic(1)];
+ for(const t of ['好看吗？','给你看看','怎么样？','收到没？','你觉得呢？','看看这个','这张照片呢？','你看到我发的图了吗？','能看清吗？'])
+  assert.deepEqual(ids(a,t),['p1'],t);
+ // Unrelated, declined, or topic-changed follow-ups never revive the picture.
+ assert.deepEqual(ids(a,'晚饭吃什么？'),[]);
+ assert.deepEqual(ids(a,'不要看我刚发的照片。'),[]);
+ assert.deepEqual(ids([...a,{role:'user',mid:'u',type:'text',text:'换个话题，聊聊天气。'}],'好看吗？'),[]);
+ assert.deepEqual(ids([{...pic(1),accountId:'foreign'}],'好看吗？'),[]);
+ assert.deepEqual(ids([{...pic(1),ownerRoleId:'B'}],'好看吗？'),[]);
+});
