@@ -22,6 +22,7 @@ import { createAdminCloud, createAdminGuard } from './admin-cloud/index.js';
 import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 import { qaMockAllowed, qaMockLocallyAuthorized, verifyQaMockAuthorization } from './qa-mock-scope.js';
 import { PUSH_FAILURE_DISABLE_THRESHOLD } from './store.js';
+import { classifyRoute, ROUTE_ACCESS } from './route-policy.js';
 
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const DEVICE_SECRET_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -2362,7 +2363,51 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     }
   }
 
-  return async function handleApi(request) {
+  // Unified default-deny gate: classification lives in route-policy.js.
+  // Handlers still re-verify their exact session/device/admin rights at
+  // the write boundary; this gate only guarantees no route is reachable
+  // by an identity class that must never see it.
+  async function assertRouteAuthorization(request, path, method) {
+    const access = classifyRoute(path, method);
+    if (access === ROUTE_ACCESS.INTERNAL || access === ROUTE_ACCESS.ENROLL) return null;
+    if (access === ROUTE_ACCESS.PUBLIC) {
+      // A stale/disabled cookie must never block credential entry. Resolve
+      // the session opportunistically (health counts) and ignore failures.
+      try {
+        const session = await accountAuth.getAuthenticatedAccount(request);
+        return session?.status === 'active' ? session : null;
+      } catch {
+        return null;
+      }
+    }
+    const session = await accountAuth.getAuthenticatedAccount(request);
+    if (!session) {
+      // Pre-bootstrap legacy owner devices authenticate by device credential
+      // alone; once a super admin exists every device route needs a session.
+      if (access === ROUTE_ACCESS.DEVICE &&
+          typeof store.hasMaoSuperAdminAccount === 'function' &&
+          !store.hasMaoSuperAdminAccount()) return null;
+      throw new ApiError(401,
+        access === ROUTE_ACCESS.ADMIN || access === ROUTE_ACCESS.DEVICE
+          ? 'ACCOUNT_SESSION_REQUIRED' : 'LOGIN_REQUIRED',
+        '请先登录 MAO 账号');
+    }
+    if (access === ROUTE_ACCESS.PENDING) {
+      if (!['active', 'pending_invite'].includes(session.status)) {
+        throw new ApiError(403, 'INVITE_REQUIRED', '账号尚未获得 MAO 使用授权');
+      }
+      return session;
+    }
+    if (session.status !== 'active') {
+      throw new ApiError(403, 'INVITE_REQUIRED', '账号尚未获得 MAO 使用授权');
+    }
+    if (access === ROUTE_ACCESS.ADMIN && session.role !== 'super_admin') {
+      throw new ApiError(403, 'ADMIN_ONLY', '仅超级管理员可以使用此功能');
+    }
+    return session;
+  }
+
+  async function dispatchApi(request, gateSession) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '');
     const method = request.method.toUpperCase();
@@ -2393,14 +2438,15 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       }
 
       if (path === '/api/health' && method === 'GET') {
-        const counts = await store.counts();
         const vapid = vapidSummary(env);
         return ok({
           service: 'maomao-cloud',
           milestone: MILESTONE,
           storage: 'durable-object-sqlite',
           vapidConfigured: vapid.configured,
-          counts,
+          // Aggregate counts are account-area data: anonymous probes only
+          // learn that the service is up.
+          ...(gateSession ? { counts: await store.counts() } : {}),
           time: now()
         });
       }
@@ -2561,5 +2607,29 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       console.error('[cloud-api]', error?.code || 'INTERNAL', error?.message || String(error));
       return fail(500, 'INTERNAL_ERROR', '云端处理失败');
     }
+  }
+
+  return async function handleApi(request) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '');
+    const method = request.method.toUpperCase();
+    let gateSession = null;
+    try {
+      assertSameOriginMutation(request);
+      gateSession = await assertRouteAuthorization(request, path, method);
+    } catch (error) {
+      if (error instanceof ApiError) return fail(error.status, error.code, error.message);
+      console.error('[cloud-api]', error?.code || 'INTERNAL', error?.message || String(error));
+      return fail(500, 'INTERNAL_ERROR', '云端处理失败');
+    }
+    const response = await dispatchApi(request, gateSession);
+    if (gateSession && typeof accountAuth.maybeRotateSession === 'function') {
+      try {
+        return await accountAuth.maybeRotateSession(request, response, gateSession);
+      } catch {
+        return response;
+      }
+    }
+    return response;
   };
 }

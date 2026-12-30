@@ -122,8 +122,8 @@ test('账号审计时间线展示邀请码生成与撤销事件，但不显示�
   assert.match(adminScript, /invite_create: '生成专属邀请码'/);
   assert.match(adminScript, /invite_redeem: '用户核销邀请码'/);
   assert.match(adminScript, /invite_revoke: '撤销专属邀请码'/);
-  assert.ok(adminScript.includes("const actorLabel = record.action === 'invite_redeem' || record.action === 'account_register'"),
-    '邀请码核销和账号注册应标记为账号操作者');
+  assert.ok(adminScript.includes("'invite_redeem', 'account_register', 'login_success'"),
+    '邀请码核销、账号注册与会话事件应标记为账号操作者');
   assert.match(adminScript, /record\.action === 'admin_bootstrap'\s*\?\s*'系统 '\s*:\s*'管理员 '/,
     '管理员初始化应标记为系统，其他管理操作应标记为管理员');
   assert.match(adminScript, /if \(record\.inviteId\) subline\.push\('邀请码记录 '/);
@@ -276,7 +276,7 @@ test('全局操作审计视图使用服务器搜索、类别筛选和游标分�
   assert.match(adminScript, /查看账号详情/);
   assert.match(adminScript, /account_register: '账号注册创建'/);
   assert.match(adminScript, /admin_bootstrap: '创作者首次初始化'/);
-  assert.match(adminScript, /record\.action === 'account_register'/);
+  assert.match(adminScript, /'account_register', 'login_success'/);
   assert.match(adminScript, /record\.action === 'admin_bootstrap'/);
   assert.match(adminScript, /record\.actorType === 'system'/);
   assert.match(adminScript, /record\.actorType === 'system' \? '自动记录' : '未知'/);

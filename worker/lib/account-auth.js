@@ -9,6 +9,9 @@ import {
 } from './identity-bridge.js';
 import { buildMaoVerificationEmail } from './mao-email-template.js';
 import { qaIsolatedSetupEnabled, isolatedQaAuthorityFounderId, resolveQaAuthorityFounderId, initializeIsolatedQaAuthority } from './qa-identity-bootstrap.js';
+import {
+  SESSION_IDLE_TIMEOUT_MS, SESSION_ROTATION_INTERVAL_MS
+} from './store.js';
 
 const SESSION_COOKIE = 'MAO_SESSION';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -181,6 +184,14 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     }
   }
 
+  function audit(action, targetAccountId, detail = {}, actorAccountId = targetAccountId) {
+    // Audit is part of the security transition; only synthetic mock stores
+    // in unit tests may omit it. Real stores always implement it.
+    if (typeof store.insertMaoAccountAudit === 'function') {
+      store.insertMaoAccountAudit({ actorAccountId, targetAccountId, action, detail, now: now() });
+    }
+  }
+
   async function createSession(account, request, centralToken = null) {
     // The existing account authority supplies the token only through a
     // server-only Worker binding. Never accept a browser-selected token.
@@ -191,7 +202,9 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       accountId: account.id,
       tokenHash: await sha256Hex(token),
       now: timestamp,
-      expiresAt: timestamp + SESSION_TTL_MS
+      expiresAt: timestamp + SESSION_TTL_MS,
+      auditAction: 'login_success',
+      auditDetail: { delegated: Boolean(centralToken) }
     });
     if (!inserted) {
       const latest = store.getMaoAccountById(account.id);
@@ -206,8 +219,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   async function getAuthenticatedAccount(request) {
     const token = cookieValue(request);
     if (!token) return null;
-    const session = store.getMaoAccountSession(await sha256Hex(token));
     const timestamp = now();
+    const session = store.getMaoAccountSession(await sha256Hex(token), timestamp);
     if (!session) return null;
     // Keep the user-facing disabled notice even after all sessions are revoked.
     if (session.status === 'disabled' || session.status === 'revoked') {
@@ -217,6 +230,21 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     // into an indefinitely valid one (NaN <= now is false).
     const expiresAt = Number(session.expires_at);
     if (session.session_revoked_at || !Number.isSafeInteger(expiresAt) || expiresAt <= timestamp) return null;
+    // Idle timeout: a session unused beyond the window is revoked, not
+    // merely ignored, so its push consent cascades away with it. Rows from
+    // the real store always carry last_used_at (NOT NULL).
+    const lastUsedAt = Number(session.session_last_used_at);
+    if (Number.isSafeInteger(lastUsedAt) && lastUsedAt <= timestamp - SESSION_IDLE_TIMEOUT_MS) {
+      if (typeof store.revokeMaoSessionsCascade === 'function') {
+        store.revokeMaoSessionsCascade({
+          accountId: session.account_id, onlySessionId: session.session_id,
+          actorAccountId: session.account_id, action: 'session_idle_expire', now: timestamp
+        });
+      } else if (typeof store.revokeMaoAccountSession === 'function') {
+        store.revokeMaoAccountSession(session.session_id, timestamp);
+      }
+      return null;
+    }
     // Preview cookies are local and never authorize a founder on their own.
     // Revalidate the real account role/status with the central issuer on every
     // authenticated preview request; failures fail closed.
@@ -237,6 +265,34 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     // Only the final conditional database write may authorize this request.
     if (store.touchMaoAccountSession(session.session_id, now()) !== true) return null;
     return session;
+  }
+
+  // Age-based token rotation for cookie sessions. Bearer/internal and
+  // delegated (central-token) sessions are never rotated here: their token
+  // is owned by the calling service / identity authority. The previous
+  // token stays valid for the store grace window, so concurrent requests
+  // do not log the user out; responses that already set a session cookie
+  // (login/logout/revoke-current) are left untouched.
+  async function maybeRotateSession(request, response, session) {
+    if (delegated || !session || !response?.ok) return response;
+    if (request.headers.get('authorization')) return response;
+    if (response.headers.get('set-cookie')) return response;
+    const rotatedAt = Number(session.session_rotated_at ?? session.session_created_at);
+    const timestamp = now();
+    if (!Number.isSafeInteger(rotatedAt) ||
+        timestamp - rotatedAt < SESSION_ROTATION_INTERVAL_MS) return response;
+    if (typeof store.rotateMaoAccountSessionToken !== 'function') return response;
+    const currentToken = cookieValue(request);
+    if (!currentToken || session.via_prev_token) return response;
+    const nextToken = randomToken(32);
+    const rotated = store.rotateMaoAccountSessionToken({
+      sessionId: session.session_id,
+      currentTokenHash: await sha256Hex(currentToken),
+      nextTokenHash: await sha256Hex(nextToken),
+      now: timestamp
+    });
+    if (!rotated) return response;
+    return withSessionCookie(response, nextToken, request);
   }
 
   async function requireActiveAdmin(request) {
@@ -261,7 +317,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/(detail|active-invite|audit)$/.test(path);
     const supportedPost =
       path === '/api/admin/invites' ||
-      /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/action$/.test(path) ||
+      /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/(action|force-offline)$/.test(path) ||
+      /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/sessions\/[A-Za-z0-9_-]{16,64}\/revoke$/.test(path) ||
       /^\/api\/admin\/invites\/[A-Za-z0-9_-]{16,64}\/revoke$/.test(path);
     if (!((method === 'GET' && supportedGet) || (method === 'POST' && supportedPost)) ||
         !usesExistingAccountAuthority(env) ||
@@ -820,6 +877,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     }
     const actual = await passwordDigest(password, account.password_salt);
     if (!timingSafeEqualHex(actual, account.password_hash)) {
+      audit('login_failed', account.id, { reason: 'bad_password' }, null);
       if (recordLoginFailure()) {
         throw new ApiError(429, 'LOGIN_RATE_LIMITED', '登录尝试过多，请 15 分钟后再试');
       }
@@ -829,6 +887,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     // The shared IP aggregate deliberately survives until its window expires.
     store.clearMaoLoginRateLimit(accountIpRateLimitKey);
     if (account.status === 'disabled' || account.status === 'revoked') {
+      audit('login_failed', account.id, { reason: 'account_disabled' }, null);
       throw new ApiError(403, 'ACCOUNT_DISABLED', '您的账号已被禁用');
     }
     return account;
@@ -914,6 +973,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     const expiresAt = Number(session?.expires_at);
     if (!session || session.account_id !== body.accountId || session.session_revoked_at != null ||
         session.status !== 'active' || !Number.isSafeInteger(expiresAt) || expiresAt <= now() ||
+        !(Number(session.session_last_used_at) > now() - SESSION_IDLE_TIMEOUT_MS) ||
         (session.role !== 'super_admin' && session.authorized_at == null)) {
       return ok({ active: false });
     }
@@ -951,7 +1011,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         expiresAt: Number(session.expires_at),
         lastUsedAt: Number(session.last_used_at),
         revokedAt: session.revoked_at == null ? null : Number(session.revoked_at),
-        expired: session.revoked_at == null && (!Number.isSafeInteger(Number(session.expires_at)) || Number(session.expires_at) <= timestamp),
+        expired: session.revoked_at == null && (!Number.isSafeInteger(Number(session.expires_at)) || Number(session.expires_at) <= timestamp ||
+          !(Number(session.last_used_at) > timestamp - SESSION_IDLE_TIMEOUT_MS)),
         current: session.id === actor.session_id
       }))
     });
@@ -959,7 +1020,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
 
   async function revokeOwnSession(request, sessionId) {
     const actor = await getAuthenticatedAccount(request);
-    if (!actor || actor.status !== 'active') {
+    if (!actor || !['active', 'pending_invite'].includes(actor.status)) {
       throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     }
     if (!store.revokeMaoAccountSessionForAccount(actor.account_id, sessionId, now())) {
@@ -967,6 +1028,15 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     }
     const response = ok({ revoked: true, current: sessionId === actor.session_id });
     return sessionId === actor.session_id ? clearSessionCookie(response, request) : response;
+  }
+
+  async function revokeOtherSessions(request) {
+    const actor = await getAuthenticatedAccount(request);
+    if (!actor || !['active', 'pending_invite'].includes(actor.status)) {
+      throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+    }
+    const revoked = store.revokeMaoAccountSessionsExcept(actor.account_id, actor.session_id, now());
+    return ok({ revoked: true, revokedSessions: Number(revoked || 0) });
   }
 
   async function revokeOwnDevice(request, deviceId) {
@@ -1029,6 +1099,24 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       throw new ApiError(409, 'PASSWORD_UPDATE_FAILED', '密码修改没有成功');
     }
     store.clearMaoLoginRateLimit(rateLimitKey);
+    // Rotate the surviving session token as part of the credential change;
+    // the previous token keeps only the short grace window.
+    if (!delegated && typeof store.rotateMaoAccountSessionToken === 'function' &&
+        !request.headers.get('authorization')) {
+      const currentToken = cookieValue(request);
+      if (currentToken) {
+        const nextToken = randomToken(32);
+        const rotated = store.rotateMaoAccountSessionToken({
+          sessionId: actor.session_id,
+          currentTokenHash: await sha256Hex(currentToken),
+          nextTokenHash: await sha256Hex(nextToken),
+          now: now()
+        });
+        if (rotated) {
+          return withSessionCookie(ok({ changed: true, sessionsRevoked: true, tokenRotated: true }), nextToken, request);
+        }
+      }
+    }
     return ok({ changed: true, sessionsRevoked: true });
   }
 
@@ -1036,8 +1124,11 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   async function logout(request) {
     const token = cookieValue(request);
     if (token) {
-      const session = store.getMaoAccountSession(await sha256Hex(token));
-      if (session) store.revokeMaoAccountSession(session.session_id, now());
+      const session = store.getMaoAccountSession(await sha256Hex(token), now());
+      if (session && !session.session_revoked_at) {
+        store.revokeMaoAccountSession(session.session_id, now());
+        audit('logout', session.account_id, {});
+      }
       if (usesExistingAccountAuthority(env)) {
         // Local logout succeeds even if the authority is unavailable.
         // Never claim global revocation when it wasn't confirmed.
@@ -1272,7 +1363,10 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         id: String(record.id),
         actorAccountId: record.actor_account_id == null ? null : String(record.actor_account_id),
         actorUsername: record.actor_username == null ? '' : String(record.actor_username),
-        actorType: record.action === 'invite_redeem' || record.action === 'account_register'
+        actorType: ['invite_redeem', 'account_register', 'login_success', 'login_failed',
+            'logout', 'session_revoke', 'sessions_revoke_others', 'session_cap_evict',
+            'session_rotate', 'session_idle_expire', 'password_change', 'device_revoke']
+            .includes(record.action)
           ? 'account'
           : (record.action === 'admin_bootstrap' ? 'system' : 'admin'),
         targetAccountId: record.target_account_id == null ? null : String(record.target_account_id),
@@ -1286,6 +1380,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         expiresAt: detail.expiresAt == null ? null : Number(detail.expiresAt),
         maxUses: detail.maxUses == null ? null : Number(detail.maxUses),
         usedCount: detail.usedCount == null ? null : Number(detail.usedCount),
+        revokedSessions: detail.revokedSessions == null ? null : Number(detail.revokedSessions),
         createdAt: Number(record.created_at)
       };
     });
@@ -1326,6 +1421,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         expiresAt: detail.expiresAt == null ? null : Number(detail.expiresAt),
         maxUses: detail.maxUses == null ? null : Number(detail.maxUses),
         usedCount: detail.usedCount == null ? null : Number(detail.usedCount),
+        revokedSessions: detail.revokedSessions == null ? null : Number(detail.revokedSessions),
         createdAt: Number(record.created_at)
       };
     });
@@ -1367,6 +1463,59 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     });
   }
 
+  // Force-offline: revoke sessions without changing account status, so the
+  // account can sign in again but every existing session (and its push
+  // consent/dispatch) dies immediately. For the founder target only other
+  // sessions are revoked — the acting founder session is always kept, so
+  // this can never lock the sole administrator out.
+  async function adminForceOffline(request, accountId) {
+    const actor = await requireActiveAdmin(request);
+    const target = store.getMaoAccountById(accountId);
+    if (!target) throw new ApiError(404, 'ACCOUNT_NOT_FOUND', '账号不存在');
+    const body = await readJsonBody(request).catch(() => ({}));
+    const isFounderTarget = target.role === 'super_admin';
+    if (isFounderTarget && actor.account_id !== accountId) {
+      throw new ApiError(403, 'FOUNDER_SESSION_PROTECTED', '创始人会话只能由创始人本人撤销');
+    }
+    const revoked = store.revokeMaoSessionsCascade({
+      accountId,
+      keepSessionId: isFounderTarget ? actor.session_id : null,
+      actorAccountId: actor.account_id,
+      actorSessionId: actor.session_id,
+      requireAdminActor: true,
+      action: isFounderTarget ? 'founder_sessions_revoke' : 'admin_force_offline',
+      reason: String(body?.reason || '').trim(),
+      now: now()
+    });
+    if (revoked === 'actor_session_invalid') {
+      throw new ApiError(403, 'ADMIN_SESSION_REVOKED', '管理员会话已失效，请重新登录后再操作');
+    }
+    return ok({ forcedOffline: true, revokedSessions: Number(revoked || 0), founder: isFounderTarget });
+  }
+
+  async function adminRevokeSession(request, accountId, sessionId) {
+    const actor = await requireActiveAdmin(request);
+    const target = store.getMaoAccountById(accountId);
+    if (!target) throw new ApiError(404, 'ACCOUNT_NOT_FOUND', '账号不存在');
+    if (target.role === 'super_admin' &&
+        (actor.account_id !== accountId || sessionId === actor.session_id)) {
+      throw new ApiError(403, 'FOUNDER_SESSION_PROTECTED', '不能撤销创始人当前会话');
+    }
+    const revoked = store.revokeMaoSessionsCascade({
+      accountId, onlySessionId: sessionId,
+      actorAccountId: actor.account_id,
+      actorSessionId: actor.session_id,
+      requireAdminActor: true,
+      action: 'admin_session_revoke',
+      now: now()
+    });
+    if (revoked === 'actor_session_invalid') {
+      throw new ApiError(403, 'ADMIN_SESSION_REVOKED', '管理员会话已失效，请重新登录后再操作');
+    }
+    if (revoked == null) throw new ApiError(404, 'SESSION_NOT_FOUND', '登录会话不存在或已经退出');
+    return ok({ revoked: true });
+  }
+
   async function revokeInvite(request, inviteId) {
     const actor = await requireActiveAdmin(request);
     const revoked = store.revokeMaoInvite(
@@ -1387,6 +1536,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   return {
     getAuthenticatedAccount,
     requireActiveAdmin,
+    maybeRotateSession,
     handle: async (request, path, method) => {
       // This same-origin, read-only POST probe checks the path used by the
       // founder form without accepting or logging any credentials.
@@ -1460,6 +1610,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       if (path === '/api/accounts/password/change' && method === 'POST') return await changePassword(request);
       if (path === '/api/accounts/invites/redeem' && method === 'POST') return await redeemInvite(request);
 
+      if (path === '/api/accounts/sessions/revoke-others' && method === 'POST') return await revokeOtherSessions(request);
       const sessionMatch = /^\/api\/accounts\/sessions\/([A-Za-z0-9_-]{16,64})\/revoke$/.exec(path);
       if (sessionMatch && method === 'POST') return await revokeOwnSession(request, sessionMatch[1]);
       const deviceMatch = /^\/api\/accounts\/devices\/([A-Za-z0-9_-]{16,64})\/revoke$/.exec(path);
@@ -1478,6 +1629,10 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       if (auditMatch && method === 'GET') return await adminAccountAudit(request, auditMatch[1]);
       const actionMatch = /^\/api\/admin\/accounts\/(MAO-[A-Z0-9]{12,24})\/action$/.exec(path);
       if (actionMatch && method === 'POST') return await accountAction(request, actionMatch[1]);
+      const forceOfflineMatch = /^\/api\/admin\/accounts\/(MAO-[A-Z0-9]{12,24})\/force-offline$/.exec(path);
+      if (forceOfflineMatch && method === 'POST') return await adminForceOffline(request, forceOfflineMatch[1]);
+      const adminSessionMatch = /^\/api\/admin\/accounts\/(MAO-[A-Z0-9]{12,24})\/sessions\/([A-Za-z0-9_-]{16,64})\/revoke$/.exec(path);
+      if (adminSessionMatch && method === 'POST') return await adminRevokeSession(request, adminSessionMatch[1], adminSessionMatch[2]);
       const inviteMatch = /^\/api\/admin\/invites\/([A-Za-z0-9_-]{16,64})\/revoke$/.exec(path);
       if (inviteMatch && method === 'POST') return await revokeInvite(request, inviteMatch[1]);
       return null;

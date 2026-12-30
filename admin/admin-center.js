@@ -775,28 +775,36 @@
       const descriptions = {
         disable: '账号将暂时无法使用，所有登录设备和会话凭据会失效；关联的有效邀请码也会自动撤销。',
         restore: '系统会按账号停用前保存的授权状态恢复，不能借此跳过邀请码验证。',
-        revoke: '这是不可逆操作。账号将永久失去使用资格，相关设备、会话和有效邀请码会失效。'
+        revoke: '这是不可逆操作。账号将永久失去使用资格，相关设备、会话和有效邀请码会失效。',
+        'force-offline': '账号状态不变，但全部登录会话立即失效、推送停止，对方需要重新登录。'
       };
       const titles = {
         disable: '确认临时停用账号？',
         restore: '确认恢复账号？',
-        revoke: '确认永久撤销账号？'
+        revoke: '确认永久撤销账号？',
+        'force-offline': '确认强制下线该账号？'
       };
-      const confirmLabels = { disable: '确认停用', restore: '确认恢复', revoke: '确认永久撤销' };
+      const confirmLabels = { disable: '确认停用', restore: '确认恢复', revoke: '确认永久撤销', 'force-offline': '确认强制下线' };
       openAdminConfirmation({
         title: titles[action] || ('确认' + label + '？'),
         description: (descriptions[action] || '请核对账号及本次操作影响。') + ' 目标账号：' + targetAccountId,
         confirmLabel: confirmLabels[action] || '确认操作',
-        danger: action === 'disable' || action === 'revoke',
+        danger: action === 'disable' || action === 'revoke' || action === 'force-offline',
         requiresReason,
         onConfirm: async reason => {
           if (selectedAccountId !== targetAccountId) {
             throw new Error('当前查看的账号已变化，操作已取消。请重新打开详情核对。');
           }
-          await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/action', 'POST', {
-            action,
-            reason: String(reason || '').trim()
-          });
+          if (action === 'force-offline') {
+            await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/force-offline', 'POST', {
+              reason: String(reason || '').trim()
+            });
+          } else {
+            await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/action', 'POST', {
+              action,
+              reason: String(reason || '').trim()
+            });
+          }
           await refreshAll();
         }
       });
@@ -932,8 +940,10 @@
         }));
         actions.appendChild(inviteButton);
       }
+      createActionButton('强制下线', 'danger', 'force-offline', true);
       createActionButton('停用账号', 'danger', 'disable', true);
     } else if (currentAccount.status === 'active') {
+      createActionButton('强制下线', 'danger', 'force-offline', true);
       createActionButton('停用账号', 'danger', 'disable', true);
     } else if (currentAccount.status === 'disabled') {
       createActionButton('恢复授权', 'primary', 'restore', true);
@@ -982,9 +992,25 @@
           revoke: '永久撤销',
           invite_create: '生成专属邀请码',
           invite_redeem: '用户核销邀请码',
-          invite_revoke: '撤销专属邀请码'
+          invite_revoke: '撤销专属邀请码',
+          login_success: '登录成功',
+          login_failed: '登录失败',
+          logout: '退出登录',
+          session_revoke: '退出单个会话',
+          sessions_revoke_others: '退出其他会话',
+          session_cap_evict: '会话上限淘汰旧会话',
+          session_rotate: '会话令牌轮换',
+          session_idle_expire: '会话空闲过期',
+          password_change: '修改密码',
+          device_revoke: '移除设备',
+          admin_force_offline: '管理员强制下线',
+          admin_session_revoke: '管理员退出单个会话',
+          founder_sessions_revoke: '创始人其他会话撤销'
         })[record.action] || record.action;
-        const actorLabel = record.action === 'invite_redeem' || record.action === 'account_register'
+        const actorLabel = ['invite_redeem', 'account_register', 'login_success', 'login_failed',
+            'logout', 'session_revoke', 'sessions_revoke_others', 'session_cap_evict',
+            'session_rotate', 'session_idle_expire', 'password_change', 'device_revoke']
+            .includes(record.action)
           ? '账号 '
           : (record.action === 'admin_bootstrap' ? '系统 ' : '管理员 ');
         const actorId = record.actorAccountId ||
@@ -1047,7 +1073,20 @@
       revoke: '永久撤销账号',
       invite_create: '生成专属邀请码',
       invite_redeem: '用户核销邀请码',
-      invite_revoke: '撤销专属邀请码'
+      invite_revoke: '撤销专属邀请码',
+      login_success: '登录成功',
+      login_failed: '登录失败',
+      logout: '退出登录',
+      session_revoke: '退出单个会话',
+      sessions_revoke_others: '退出其他会话',
+      session_cap_evict: '会话上限淘汰旧会话',
+      session_rotate: '会话令牌轮换',
+      session_idle_expire: '会话空闲过期',
+      password_change: '修改密码',
+      device_revoke: '移除设备',
+      admin_force_offline: '管理员强制下线',
+      admin_session_revoke: '管理员退出单个会话',
+      founder_sessions_revoke: '创始人其他会话撤销'
     })[action] || String(action || '未知操作');
   }
 
