@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 701, taskId: 'DATE-OWN-MESSAGE-ACTIONS-1230',
+      guideIds: ['chat-offline-scene'], title: '赴约 · 本人消息操作', status: 'qa-pending',
+      highlights: ['长按自己发出的剧情消息可删除或撤回；撤回会把原文放回输入框，方便修改，不会自动发送。']
+    },
+    {
       date: '2026-12-30', pr: 700, taskId: 'CHAT-FILE-LEGACY-UTF8-1230',
       guideIds: ['group-album-1229'], title: '聊天文件 · 旧文件大小', status: 'qa-pending',
       highlights: ['已有文本文件气泡和详情按实际下载大小显示，旧记录和下载正文保留，未知大小显示为未知。']
