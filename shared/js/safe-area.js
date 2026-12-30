@@ -13,6 +13,8 @@
   var lastBottom, lastTop;
   var appliedHeight = 0, appliedWidth = 0;
   var pending = false, orientationTimer = 0;
+  var lastTextBlurAt = 0, blurTimers = [];
+  var blurFrozenHeight = 0, blurGuardBlocked = false, blurScrollResetArmed = false;
 
   function isTouch() {
     try {
@@ -46,13 +48,16 @@
     }
   }
 
-  function textInputFocused() {
-    var node = document.activeElement;
-    // Settings renders its editable controls in open shadow hosts.
+  function isTextInput(node) {
     while (node && node.shadowRoot && node.shadowRoot.activeElement) node = node.shadowRoot.activeElement;
     if (!node || node.disabled || node.readOnly) return false;
     if (node.isContentEditable || node.tagName === 'TEXTAREA') return true;
     return node.tagName === 'INPUT' && /^(?:text|search|url|tel|email|password|number)$/.test(node.type || 'text');
+  }
+
+  function textInputFocused() {
+    // Settings renders its editable controls in open shadow hosts.
+    return isTextInput(document.activeElement);
   }
 
   // Fixed background stays at its last unobstructed height while a soft
@@ -75,6 +80,21 @@
     if (widthChanged && inner - visible > 72 && isTouch() && textInputFocused()) visible = inner;
     if (!widthChanged && appliedHeight > 0 && isTouch() && textInputFocused() &&
         visible < appliedHeight - 72) return;
+    // Search Enter blurs first, then the keyboard animates away: during that
+    // window the shrunk innerHeight is the keyboard, not the real viewport.
+    // Writing it would lift the whole shell (music tab bar floated mid-page).
+    // Compare against the height frozen at blur, not the moving applied one,
+    // so a step-by-step animation cannot ratchet the shell shorter. The
+    // guard ends once the height recovers, or after 1500ms for slow devices;
+    // a genuine same-width resize is only delayed until then.
+    if (!widthChanged && blurFrozenHeight > 0 && isTouch() &&
+        Date.now() - lastTextBlurAt < 1500 && visible < blurFrozenHeight - 2) {
+      blurGuardBlocked = true;
+      return;
+    }
+    // Only a blocked shrink that has recovered ends the guard early; before
+    // any shrink arrives the frozen height must stay armed for latecomers.
+    if (blurFrozenHeight > 0 && blurGuardBlocked && visible >= blurFrozenHeight - 2) blurFrozenHeight = 0;
     appliedWidth = width;
     if (Math.abs(visible - appliedHeight) < 2) return;
     appliedHeight = visible;
@@ -94,8 +114,43 @@
     else window.setTimeout(measure, 16);
   }
 
+  function onTextBlur(event) {
+    // focusout retargets shadow-DOM inputs to their host; composedPath keeps
+    // the real target so settings' shadow inputs are recognised too.
+    var target = event.target;
+    if (event.composedPath) {
+      var path = event.composedPath();
+      if (path && path.length) target = path[0];
+    }
+    if (!isTextInput(target)) return;
+    lastTextBlurAt = Date.now();
+    blurFrozenHeight = appliedHeight;
+    blurGuardBlocked = false;
+    // Only a keyboard dismissal (no related target tapped) may reset scroll,
+    // and only on touch devices; tapping a button below keeps its place.
+    blurScrollResetArmed = isTouch() && !event.relatedTarget;
+    blurTimers.forEach(function (timer) { window.clearTimeout(timer); });
+    blurTimers = [150, 500, 900, 1600].map(function (delay) {
+      return window.setTimeout(function () {
+        schedule();
+        // Keyboard dismissal can leave the shell scrolled up. Reset only
+        // when the guard actually blocked a keyboard shrink, nothing is
+        // focused now, and the user has not scrolled in the meantime.
+        if ((delay === 500 || delay === 900) && blurScrollResetArmed && blurGuardBlocked &&
+            !textInputFocused() && document.body &&
+            document.body.classList && document.body.classList.contains('shell-page') &&
+            window.scrollY > 0) window.scrollTo(0, 0);
+      }, delay);
+    });
+  }
+
+  function cancelScrollReset() { blurScrollResetArmed = false; }
+
   // Initial values are available synchronously before the first paint.
   measure();
+  document.addEventListener('focusout', onTextBlur, true);
+  window.addEventListener('touchstart', cancelScrollReset, { passive: true });
+  window.addEventListener('wheel', cancelScrollReset, { passive: true });
   window.addEventListener('resize', schedule);
   window.addEventListener('orientationchange', function () {
     window.clearTimeout(orientationTimer);
