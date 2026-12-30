@@ -53,13 +53,32 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     try {
       await page.goto(new URL('settings/settings.html', base).href, { waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(400);
+      // Condition waits, not fixed sleeps: under load page scripts and
+      // the V9 shadow mount can outlast 400ms/1200ms. Assertions below
+      // are unchanged.
+      await page.waitForFunction(() =>
+        typeof enterPage === 'function' &&
+        Boolean(document.querySelector('.lp-item[data-idx="1"]')),
+        null, { timeout: 15000 });
       // 进入 V9 正式界面 02 屏（AI 与连接）
       await page.evaluate(() => {
         const item = document.querySelector('.lp-item[data-idx="1"]');
         if (typeof enterPage === 'function' && item) enterPage(1, item);
       });
-      await page.waitForTimeout(1200);
+      await page.waitForFunction(() => {
+        const host = document.querySelector('.v9-shadow-host[data-v9-page="02"]');
+        if (!host || !host.shadowRoot) return false;
+        const find = root => {
+          const el = root.querySelector && root.querySelector('#baseUrl');
+          if (el) return el;
+          for (const node of root.querySelectorAll ? root.querySelectorAll('*') : []) {
+            if (node.shadowRoot) { const hit = find(node.shadowRoot); if (hit) return hit; }
+          }
+          return null;
+        };
+        const field = find(document);
+        return Boolean(field && field.value);
+      }, null, { timeout: 15000 });
       await page.locator('.v9-shadow-host[data-v9-page="02"]').waitFor({ state: 'attached' });
       assert.equal(await page.evaluate(() => {
         const host = document.querySelector('.v9-shadow-host[data-v9-page="02"]');
