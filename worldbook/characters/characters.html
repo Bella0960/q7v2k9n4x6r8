@@ -694,8 +694,8 @@
         .form-textarea.tone { min-height:92px; }
         #editorView .editor-text-label { display:flex; align-items:center; justify-content:space-between; gap:10px; }
         #editorView .editor-text-label .field-label { margin:0; }
-        #editorView .editor-text-expand { border:0; padding:4px 0 4px 12px; min-height:26px; background:none; color:#777; font:inherit; font-size:11px; cursor:pointer; flex:none; }
-        #editorView .form-textarea { resize:vertical; }
+        #editorView .editor-text-expand { border:0; padding:4px 0 4px 12px; min-height:44px; min-width:44px; background:none; color:#777; font:inherit; font-size:11px; cursor:pointer; flex:none; }
+        #editorView .form-textarea { resize:none; }
         #editorView .form-textarea.is-editor-expanded { height:clamp(240px,60vh,520px); height:clamp(240px,60dvh,520px); }
         #editorView .editor-text-resize-handle { display:flex; align-items:center; justify-content:center; width:100%; height:44px; margin-top:2px; padding:0; border:0; background:transparent; color:#999; cursor:ns-resize; touch-action:none; -webkit-tap-highlight-color:transparent; }
         #editorView .editor-text-resize-handle::before { content:""; width:44px; height:4px; border-top:1px solid #C9C9C4; border-bottom:1px solid #C9C9C4; }
@@ -1524,7 +1524,9 @@
             var handle = document.createElement('button');
             handle.type = 'button';
             handle.className = 'editor-text-resize-handle';
-            handle.setAttribute('aria-label', '拖动调整' + field[1] + '输入框高度，双击展开或收起');
+            handle.setAttribute('role', 'slider');
+            handle.setAttribute('aria-orientation', 'vertical');
+            handle.setAttribute('aria-label', '拖动调整' + field[1] + '输入框高度，双击或回车展开收起，方向键微调');
             handle.setAttribute('aria-controls', field[0]);
             textarea.insertAdjacentElement('afterend', handle);
 
@@ -1536,6 +1538,9 @@
                     toggle.textContent = expanded ? '收起' : '展开';
                 }
                 handle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                handle.setAttribute('aria-valuemin', String(Math.round(lim.min)));
+                handle.setAttribute('aria-valuemax', String(Math.round(lim.max)));
+                handle.setAttribute('aria-valuenow', String(Math.round(textarea.getBoundingClientRect().height)));
             }
             function setHeight(height) {
                 var lim = limits(textarea);
@@ -1544,7 +1549,8 @@
                 sync();
             }
             function toggleExpanded() {
-                if (textarea.classList.contains('is-editor-expanded')) {
+                var lim = limits(textarea);
+                if (textarea.classList.contains('is-editor-expanded') || textarea.getBoundingClientRect().height > lim.min + 8) {
                     textarea.classList.remove('is-editor-expanded');
                     textarea.style.height = '';
                 } else {
@@ -1573,17 +1579,20 @@
                 if (handle.setPointerCapture) {
                     try { handle.setPointerCapture(event.pointerId); } catch (_) {}
                 }
-                function move(moveEvent) { setHeight(startHeight + moveEvent.clientY - startY); }
-                function finish() {
+                function move(moveEvent) { if (moveEvent.pointerId !== event.pointerId) return; setHeight(startHeight + moveEvent.clientY - startY); }
+                function finish(finishEvent) { if (finishEvent && finishEvent.pointerId !== event.pointerId) return;
                     handle.classList.remove('is-dragging');
                     handle.removeEventListener('pointermove', move);
                     handle.removeEventListener('pointerup', finish);
                     handle.removeEventListener('pointercancel', finish);
+                    handle.removeEventListener('lostpointercapture', finish);
                 }
                 handle.addEventListener('pointermove', move);
                 handle.addEventListener('pointerup', finish);
                 handle.addEventListener('pointercancel', finish);
+                handle.addEventListener('lostpointercapture', finish);
             });
+            window.addEventListener('resize', function () { var lim = limits(textarea); if (textarea.style.height && textarea.getBoundingClientRect().height > lim.max) setHeight(lim.max); else sync(); });
             sync();
         });
     })();
