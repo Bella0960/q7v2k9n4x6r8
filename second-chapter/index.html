@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="folio">
-<header class="masthead"><a href="../index.html" class="desktop">返回桌面</a><span>第二序章</span><button id="leave" hidden>退出剧本</button></header>
+<header class="masthead"><a href="../index.html" class="desktop">返回桌面</a><span id="mastTitle">第二序章</span><button id="menuBook" hidden aria-label="剧本馆">☰</button><button id="leave" hidden>退出剧本</button></header>
 <main>
 <section id="gate" class="page">
   <div class="opening"><h1>第二序章</h1><p>独立开发候选，存档尚未纳入系统备份。需要已认证的小手机账号才能进入。</p></div>
@@ -17,7 +17,34 @@
   <p id="gateMessage" role="status">当前未开放正式入口。</p>
 </section>
 <div id="studio" hidden>
-<nav id="navigation" aria-label="第二序章导航"><button data-tab="library" aria-current="page">剧本档案</button><button data-tab="compose">创作</button><button data-tab="connection">独立 API</button></nav>
+<section id="home" class="pane" hidden>
+  <div class="landscape"><h1>第二序章<small>叙事</small></h1><i>The Second Chapter</i></div>
+  <div class="shelfBody">
+    <article id="featured"></article>
+    <div class="sectionline"><h2>另一些人生</h2><button data-go="compose">＋　新建剧本</button></div>
+    <div id="spines"></div>
+    <div class="sectionline"><button data-go="library">全部存档</button><button data-go="catalog">浏览剧本</button></div>
+  </div>
+</section>
+<section id="catalog" class="page pane" hidden>
+  <div class="opening"><h1>剧本馆</h1><p>挑一个开篇，改写身份，再选这一次相遇的人。</p></div>
+  <div id="seedList"></div><button data-go="compose">从空白剧本开始</button>
+</section>
+<section id="synopsis" class="page pane" hidden>
+  <button data-go="catalog">全部剧本</button><div id="seedInfo"></div>
+</section>
+<section id="volume" class="page pane" hidden>
+  <div id="volumeInfo"></div>
+</section>
+<section id="people" class="page pane" hidden>
+  <div class="opening"><h1>人物志</h1><p>按已进入的世界和时间线查看本世身份。</p></div>
+  <label>选择剧本<select id="castBook"></select></label><div id="castIndex"></div>
+</section>
+<section id="lines" class="page pane" hidden>
+  <div class="opening"><h1>时间线</h1><p>沿着发生过的选择，回到其中一段人生。</p></div>
+  <label>选择剧本<select id="lineBook"></select></label><div id="lineIndex"></div>
+</section>
+<nav id="navigation" aria-label="第二序章导航"><button data-tab="home">书架</button><button data-tab="library">剧本档案</button><button data-tab="compose">创作</button><button data-tab="connection">独立 API</button></nav>
 <section id="library" class="page pane">
   <div class="opening"><h1>另一段人生<span class="period">.</span></h1><p>继续尚未结束的故事，或开始新的剧本。</p></div>
   <div class="sectionline"><h2>我的剧本</h2><button id="newStory">[ + 新建 ]</button></div>
@@ -103,6 +130,7 @@
 </section>
 </div>
 </main>
+<nav id="shelfNav" aria-label="书架导航" hidden><button data-go="home">书架</button><button data-go="people">人物</button><button data-go="lines">时间线</button><button data-go="connection" aria-label="独立 API">设置</button></nav>
 <p id="status" class="status" role="status" aria-live="polite"></p>
 </div>
 <template id="playerTemplate">

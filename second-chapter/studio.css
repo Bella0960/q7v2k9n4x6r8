@@ -99,3 +99,38 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 .sceneSheet .pair>*{min-width:0}
 .sceneSheet select{max-width:100%}
 .sceneSheet p{white-space:pre-wrap}
+
+/* The shelf is a paper spread. Only the landscape is raster art. */
+.folio[data-screen]{--paper:#f7f6f1;background:var(--paper);display:flex;flex-direction:column}
+.folio[data-screen] main{flex:1}
+.folio[data-screen=home] .masthead{position:absolute;z-index:1;width:min(100%,660px);display:flex;justify-content:space-between;border:0}
+#menuBook{font-size:19px;min-width:44px}
+.landscape{background:url('./ridge.webp') center bottom/100% 100% no-repeat;aspect-ratio:411/359;position:relative}
+.landscape h1,.landscape i{position:absolute;left:6.3%;top:21%;font-size:clamp(27px,7.8vw,43px);letter-spacing:.12em}
+.landscape small{display:inline-block;vertical-align:middle;writing-mode:vertical-rl;background:#883e32;color:ivory;font:10px var(--serif);padding:4px 2px;letter-spacing:1px}
+.landscape i{top:36%;font:italic clamp(13px,3.6vw,19px) Georgia,serif;letter-spacing:.05em;color:#58554e}
+.shelfBody{padding:0 6.25% 14px}
+#featured{position:relative;padding:8px 20% 0 0;min-height:205px}
+#featured .meta:first-child,.leaf .meta:first-child{color:#884335;letter-spacing:.09em}
+.featuredTitle{font-size:clamp(24px,7vw,32px);letter-spacing:.08em;text-align:left;overflow-wrap:anywhere}
+.shelfQuote{margin:16px 0 12px;white-space:pre-line;line-height:1.85;font-size:16px;letter-spacing:.045em;overflow-wrap:anywhere}
+#featured .shelfQuote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ribbon{position:absolute;right:5%;top:-10px;width:44px;height:130px;isolation:isolate;writing-mode:vertical-rl;font-size:15px;letter-spacing:.4em;color:#fff0d9;padding:0 0 11px;display:grid;place-items:center}
+.ribbon:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#73322c 6%,#be8864 7%,#86382f 10% 90%,#be8864 93%,#73322c 94%);clip-path:polygon(0 0,100% 0,100% 100%,50% 89%,0 100%)}
+.ribbon:after{content:"";position:absolute;top:89%;left:12px;width:20px;height:84px;background:radial-gradient(circle at 50% 43%,#d6a16d 1px,#863628 2px 6px,transparent 7px),radial-gradient(circle at 50% 29%,#bd935d 4px,transparent 5px),linear-gradient(#87372b,#87372b) center top/1px 46% no-repeat,repeating-linear-gradient(90deg,#9a4537 0 1px,#d2956e 1px 2px) center bottom/100% 50% no-repeat;clip-path:polygon(0 0,100% 0,100% 49%,65% 50%,95% 100%,5% 100%,35% 50%,0 49%)}
+.spine{display:grid;grid-template-columns:15% minmax(0,1fr) auto;align-items:center;text-align:left;width:100%;min-height:57px;padding:8px 5% 8px 0;margin:5px 0;border-radius:4px;background:linear-gradient(#415457,#263a3f 45%,#34494b 90%,#263438);color:#e8dbbf;box-shadow:inset 0 0 0 4px #0001,inset 0 0 0 5px #c9b48966,0 4px 8px #33271525}
+.spine:nth-child(even){background:linear-gradient(#ded2ba,#ccc0a9 14%,#e0d4bf 80%,#bfaf95);color:#433a31}
+.spine i{text-align:center;font:italic 16px Georgia;border-right:3px double currentColor}
+.spine span{font-size:17px;padding:0 12px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spine small{max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shelfNav{position:sticky;bottom:0;padding:0 7% max(4px,env(safe-area-inset-bottom));background:var(--paper);border:0;border-top:1px solid #766e5924}
+#shelfNav button{position:relative;font-size:14px;min-width:44px;letter-spacing:.15em}
+#shelfNav button[aria-current]{color:#8a4132;border:0}
+#shelfNav button[aria-current]:before{content:"◆";position:absolute;top:0;left:42%;font-size:7px}
+#seedInfo,#volumeInfo,.leaf,#castIndex,#lineIndex{overflow-wrap:anywhere;line-height:1.85}
+#seedInfo h2,#volumeInfo h2,#castIndex h2{margin-top:20px}
+#seedInfo p,.leaf p{white-space:pre-line}
+#seedInfo .primary,#volumeInfo .primary{margin-top:24px;display:block;width:100%}
+#volumeInfo button:not(.primary),.leaf button,#castIndex>button{display:block;width:100%;text-align:left;border-bottom:1px solid var(--line);color:#883e32;font-size:15px}
+.leaf{border-top:1px solid var(--line);padding:22px 0}
+.folio[data-screen]:not([data-screen=play]) #status:not(:empty){position:sticky;bottom:58px;background:var(--paper);padding:10px 24px}

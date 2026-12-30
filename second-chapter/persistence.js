@@ -1,3 +1,4 @@
+import {shelfLabel} from './shelf.js';
 // Candidate v1 IndexedDB storage. Do not activate in production until MAO backup/restore registration
 // and authenticated page routing are coordinated. All writes use a single-transaction CAS.
 import { QuickTravel } from './quick-travel.js';
@@ -69,7 +70,9 @@ export class IndexedCampaignStore {
         try{
           this.#assert(a);const cursor=req.result;if(!cursor)return;
           const row=validateRow(cursor.value,a,cursor.value.campaignId);
-          rows.push({campaignId:row.campaignId,title:row.checkpoint.spec.title,profileRef:row.checkpoint.profile.profileRef,
+          let label={};
+          try{label=shelfLabel(row.checkpoint)}catch{/* Legacy or damaged entry: defer validation to open. */}
+          rows.push({...label,updated:safe(row.updated)?row.updated:0,campaignId:row.campaignId,title:row.checkpoint.spec.title,profileRef:row.checkpoint.profile.profileRef,
             pending:row.pending!==null,revision:row.revision});
           cursor.continue();
         }catch(e){why=e.message;tx.abort()}
@@ -80,7 +83,7 @@ export class IndexedCampaignStore {
     if(expected!==null&&!safe(expected))fail('invalid expected revision');
     return this.#transaction(a,c,'readwrite',(row,store)=>{
       if((row?.revision??null)!==expected)fail('save conflict; reopen campaign');
-      const next=validateRow({accountId:a,campaignId:c,revision:(expected??0)+1,checkpoint:copy(checkpoint),pending:copy(pending)},a,c);
+      const next=validateRow({updated:Date.now(),accountId:a,campaignId:c,revision:(expected??0)+1,checkpoint:copy(checkpoint),pending:copy(pending)},a,c);
       store.put(next);return next;
     });
   }

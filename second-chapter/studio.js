@@ -1,3 +1,4 @@
+import {seeds} from './shelf.js';
 import {oldLetter,scriptScenes} from './script.js';
 import {playerFromFields} from './player.js';
 import {createMAORoleAdapter} from './mao-role-adapter.js';
@@ -42,15 +43,128 @@ async function loadPhoneStorage(){
 function showCost(){
   try{const c=controller?.connection();$('castingCost').textContent=c?'当前草稿选角费用 '+c.used+' token（创建后计入剧本）':''}catch{$('castingCost').textContent=''}
 }
+let libraryRows=[],selectedBook='';
 function tab(name){
   activeTab=name;
+  const reading=name==='play',home=name==='home';
+  document.querySelector('.folio').dataset.screen=name;
   for(const n of all($('studio'),'.pane'))n.hidden=n.id!==name;
-  $('navigation').hidden=name==='play';$('leave').hidden=name!=='play';
-  for(const b of all($('navigation'),'button')){if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
-  if(name!=='play')window.scrollTo({top:0,behavior:'auto'});
+  $('navigation').hidden=!['library','compose','connection'].includes(name);
+  $('shelfNav').hidden=reading||!$('navigation').hidden;
+  $('leave').hidden=!reading;$('menuBook').hidden=reading;
+  $('mastTitle').hidden=home;
+  for(const b of document.querySelectorAll('nav button')){
+    if((b.dataset.tab??b.dataset.go)===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  }
+  if(!reading)window.scrollTo({top:0,behavior:'auto'});
 }
+function resume(row,line,actor){
+  return run(async()=>{
+    if(!controller.connection()){tab('connection');message('请先选择这份存档的独立 API 方案，再从书架进入。');return}
+    await controller.open(row.campaignId,line);clearScene();tab('play');renderPlay(true);
+    if(actor&&[...$('partner').options].some(o=>o.value===actor)){
+      $('partner').value=actor;refreshCast();$('castPanel').open=true;
+    }
+    message('');
+  },'正在恢复存档…');
+}
+function spine(title,genre,index,fn){
+  const b=button('',fn);b.className='spine';
+  b.append(e('i',String(index+1).padStart(2,'0')),e('span',title),e('small',genre));return b;
+}
+function renderShelf(){
+  const [first,...rest]=libraryRows,seed=seeds[0],hero=$('featured');
+  const go=()=>first?openVolume(first):synopsis(seed);
+  const title=button(first?.title??seed.title,go);title.className='featuredTitle';
+  const mark=button(first?'继续入局':'翻开序章',()=>first?resume(first):go());mark.className='ribbon';
+  hero.replaceChildren(e('p',first?'第 '+(first.worldNumber??1)+' 世界　 ──　 '+(first.genre??'快穿'):'剧本选读　 ──　 古代','meta'),title,
+    e('p',first?[first.worldTitle,'第 '+(first.chapter??1)+' 章'].filter(Boolean).join('　/　'):'第一章　/　旧信','meta'),
+    e('p',first?first.excerpt||'故事停在这里，等你落笔。':seed.opening,'shelfQuote'),mark);
+  const spines=$('spines');spines.replaceChildren();
+  for(const r of rest.slice(0,3))spines.append(spine(r.title,r.genre??'存档',spines.children.length+1,()=>openVolume(r)));
+  for(const s of seeds.slice(1)){
+    if(spines.children.length>=2)break;
+    spines.append(spine(s.title,'选读',spines.children.length+1,()=>synopsis(s)));
+  }
+}
+function synopsis(s){
+  if(busy)return;
+  const more=button('用这个开篇创作',()=>run(async()=>{
+    const worlds=$('worlds');
+    if(worlds.children.length>=20)throw Error('当前草稿已满');
+    if(worlds.children.length&&!confirm('保留已有草稿，把这个开篇追加为新世界？'))return;
+    addWorld();const w=worlds.lastElementChild;
+    for(const k of ['title','genre','opening','scene','rules','playerName','cover','quest'])field(w,k).value=s[k];
+    field(w,'intention').value=s.intent;
+    if(s===seeds[0])w.querySelector('.beat-example').onclick();
+    if(!$('campaignTitle').value.trim())$('campaignTitle').value=s.title;
+    tab('compose');w.scrollIntoView();message('开篇已写入，可修改身份并自行选角。');
+  }));
+  more.className='primary';
+  $('seedInfo').replaceChildren(e('p',s.genre+'　/　'+s.scene,'meta'),e('h1',s.title),e('p',s.opening,'shelfQuote'),
+    e('h2','此生，我是'),e('p',s.playerName+'　·　'+s.cover),e('h2','相遇的人'),e('p',s.cast),
+    e('h2','世界规则'),e('p',s.rules),e('h2','第一件事'),e('p',s.quest),more);
+  tab('synopsis');
+}
+const policyLabel={isolated:'记忆独立',inherit:'继承记忆',sealed:'记忆封存','relationship-reset':'重新相识','world-native':'本世原生'};
+function openVolume(row){
+  return run(async()=>{
+    const book=await controller.browse(row.campaignId),line=book.lines.find(x=>x.active);selectedBook=row.campaignId;
+    const next=button('继续入局',()=>resume(row));next.className='primary';
+    $('volumeInfo').replaceChildren(e('p','第 '+line.worldNumber+' 世界　/　'+line.genre,'meta'),e('h1',book.title),
+      e('p',line.title+'　·　第 '+line.chapter+' 章　·　'+line.tick+' 回合'),e('p',line.excerpt,'shelfQuote'),
+      e('h2','这一世的我'),e('p',line.player.name+'　·　'+line.player.cover),
+      e('p',line.total?'已完成 '+line.done+' / '+line.total+' 项任务':'自由探索','meta'),
+      button('人物志　·　'+line.cast.length+' 位',()=>chooseTab('people')),
+      button('时间线　·　'+book.lines.length+' 条',()=>chooseTab('lines')),next);
+    tab('volume');
+  },'正在翻阅存档…');
+}
+async function directory(name){
+  const people=name==='people',sel=$(people?'castBook':'lineBook'),box=$(people?'castIndex':'lineIndex');
+  const row=libraryRows.find(r=>r.campaignId===selectedBook)??libraryRows[0];
+  sel.replaceChildren(...libraryRows.map((r,i)=>new Option((i+1)+' · '+r.title,r.campaignId)));
+  sel.parentElement.hidden=!row;box.replaceChildren();
+  if(!row){
+    box.append(e('p',people?'入局后，这里会按世界收录你遇见的人。':'第一条时间线会从入局那一刻开始。'),button('挑选开篇',()=>chooseTab('catalog')));
+    if(people){
+      box.append(e('h2','可邀请的人'));
+      for(const r of controller.listRoles())box.append(button(r.name+'　·　选入草稿',()=>run(async()=>{
+        if(!$('worlds').children.length)addWorld();
+        const w=$('worlds').lastElementChild;
+        const target=all(w,'.casting').find(c=>!field(c,'roleId').value&&!approvals.has(c));
+        tab('compose');
+        if(!target){message('请先添加一位同场角色，再选择人物。');return}
+        const select=field(target,'roleId');select.value=r.id;select.dispatchEvent(new Event('change',{bubbles:true}));select.focus();
+      })));
+    }
+    return;
+  }
+  sel.value=selectedBook=row.campaignId;
+  if(row.pending){box.append(button('此剧本有待确认记录，前往存档',()=>chooseTab('library')));return}
+  const book=await controller.browse(row.campaignId);
+  const numbers=new Map(book.lines.map((l,i)=>[l.id,i+1]));
+  for(const l of book.lines){
+    const node=e('article',null,'leaf');
+    node.append(e('p',(l.active?'当前　':'')+'卷 '+l.worldNumber+'　/　线 '+numbers.get(l.id)+(l.parent?'　源自线 '+numbers.get(l.parent):''),'meta'),
+      e('h2',l.title),e('p',l.player.name+' · '+l.player.cover));
+    if(people){
+      for(const actor of l.cast){
+        const details=e('details');
+        details.append(e('summary',actor.name+'　·　'+actor.identity),e('p',[actor.relation,policyLabel[actor.policy]].filter(Boolean).join('　/　'),'meta'),
+          button('进入此线，查看同场',()=>resume(row,l.id,actor.id)));
+        node.append(details);
+      }
+    }else node.append(e('p',l.excerpt,'shelfQuote'),button('回到第 '+l.chapter+' 章　·　第 '+l.tick+' 回合',()=>resume(row,l.id)));
+    box.append(node);
+  }
+}
+for(const [i,s] of seeds.entries())$('seedList').append(spine(s.title,s.genre,i,()=>synopsis(s)));
+for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>chooseTab(b.dataset.go);
+$('menuBook').onclick=()=>chooseTab('catalog');
+$('castBook').onchange=$('lineBook').onchange=ev=>{selectedBook=ev.target.value;chooseTab(activeTab)};
 async function listCampaigns(){
-  const rows=await controller.listCampaigns(),box=$('campaigns');box.replaceChildren();
+  const rows=await controller.listCampaigns(),box=$('campaigns');libraryRows=rows;renderShelf();box.replaceChildren();
   if(!rows.length){box.append(e('p','还没有剧本。','meta'));return}
   for(const r of rows){
     const item=e('article',null,'story-row'),info=e('div');info.append(e('h3',r.title),e('p',r.pending?'有待确认的生成记录':'已保存'));
@@ -60,8 +174,8 @@ async function listCampaigns(){
       const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
       const a=document.createElement('a');a.href=url;a.download='第二序章-'+r.campaignId+'.json';document.body.append(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),1000);message('已生成剧本备份文件，请确认下载完成。');
-    },'正在验证并生成备份…')),button('继续阅读',()=>run(async()=>{await controller.open(r.campaignId);visibleFrom=0;tab('play');renderPlay(true);message('')},'正在恢复存档…')));
-    item.append(info,actions);
+    },'正在验证并生成备份…')),button('继续阅读',()=>resume(r)));
+    info.append(button('查看卷宗',()=>openVolume(r)));item.append(info,actions);
     box.append(item);
   }
 }
@@ -391,7 +505,7 @@ function renderPlay(reset=false){
   if(reset&&history.length)requestAnimationFrame(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'auto'}));
   $('travel').hidden=!v.canTravel;$('worldProgress').textContent=v.nextWorld?(v.canTravel?'下一世界：'+v.nextWorld:'完成当前任务后进入下一世界'):'已到最后一个世界，可继续当前剧情。';
 }
-function chooseTab(name){return run(async()=>{if(name==='library')await listCampaigns();if(name==='compose'&&!$('worlds').children.length)addWorld();tab(name)})}
+function chooseTab(name){return run(async()=>{if(['library','home','lines','people'].includes(name))await listCampaigns();if(['people','lines'].includes(name))await directory(name);if(name==='compose'&&!$('worlds').children.length)addWorld();tab(name)})}
 const candidate=new URLSearchParams(location.search).get('candidate')==='1';
 function gate(){
   const ready=globalThis.__MAO_ACCOUNT_SCOPE__?.ready===true;
@@ -404,7 +518,7 @@ $('activate').addEventListener('click',()=>run(async()=>{
   await loadPhoneStorage();const roles=createMAORoleAdapter();
   store=await IndexedCampaignStore.open({indexedDB,isCurrentAccount:roles.isCurrentAccount,accountId:roles.accountId});
   controller=new StudioController({roles,store,apiLibrary:createMAOApiAdapter()});await listCampaigns();populateProfiles();
-  $('gate').hidden=true;$('studio').hidden=false;tab('library');message('');
+  $('gate').hidden=true;$('studio').hidden=false;tab('home');message('');
 },'正在打开独立存档…'));
 for(const b of all($('navigation'),'[data-tab]'))b.addEventListener('click',()=>chooseTab(b.dataset.tab));
 $('newStory').addEventListener('click',()=>chooseTab('compose'));
@@ -474,7 +588,7 @@ for(const [id,action] of [['directScene','scene'],['directChapter','chapter']]){
     await controller.direct({action,text});$('sceneNote').value='';renderPlay(true);message('已写入本世界。');
   }));
 }
-$('leave').addEventListener('click',()=>run(async()=>{controller.leave();clearScene();await listCampaigns();tab('library');message('已退出剧本。')}));
+$('leave').addEventListener('click',()=>run(async()=>{controller.leave();clearScene();tab('home');await listCampaigns();message('已退出剧本。')}));
 $('chatForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
   const input=$('utterance').value;if(!input.trim())return;
   const actorId=$('partner').value;if(!actorId)throw Error('当前世界没有角色');

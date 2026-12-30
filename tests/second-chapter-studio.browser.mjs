@@ -10,8 +10,8 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const server=createServer(async(req,res)=>{
   try{
     const path=new URL(req.url,'http://localhost').pathname;
-    if(!/^\/second-chapter\/[a-z-]+\.(html|js|css)$/.test(path)){res.writeHead(404).end();return}
-    const ext=path.split('.').pop();res.writeHead(200,{'content-type':{html:'text/html',js:'text/javascript',css:'text/css'}[ext]});
+    if(!/^\/second-chapter\/[a-z-]+\.(html|js|css|webp)$/.test(path)){res.writeHead(404).end();return}
+    const ext=path.split('.').pop();res.writeHead(200,{'content-type':{html:'text/html',js:'text/javascript',css:'text/css',webp:'image/webp'}[ext]});
     res.end(await readFile(resolve(root,'.'+path)));
   }catch{res.writeHead(500).end()}
 });
@@ -36,7 +36,7 @@ try{
       });
       const p=await ctx.newPage();await p.goto(url);assert.equal(await p.locator('#activate').isDisabled(),true);
       async function connect(){
-        await p.locator('#activate').click();await p.locator('#studio').waitFor({state:'visible'});await p.getByRole('button',{name:'独立 API',exact:true}).click();
+        await p.locator('#activate').click();await p.locator('#studio').waitFor({state:'visible'});await p.locator('#home').waitFor();await p.locator('#shelfNav [data-go=connection]').click();
         await p.locator('#savedProfile').selectOption('story');await p.locator('#connectSaved').click();
         await p.getByText('独立配置已设置。',{exact:true}).waitFor();assert.equal(await p.locator('#key').inputValue(),'');
       }
@@ -106,7 +106,12 @@ try{
         await p.setViewportSize({width,height:818});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
       await p.locator('#leave').click();await p.reload();await connect();await p.getByRole('button',{name:'剧本档案',exact:true}).click();await p.getByRole('button',{name:'继续阅读'}).click();await p.getByText('第二世界',{exact:true}).waitFor();
-      await p.locator('#leave').click();await p.getByRole('button',{name:'剧本档案',exact:true}).click();
+      await p.locator('#leave').click();
+      await p.locator('.featuredTitle').click();await p.locator('#volumeInfo h1').waitFor();
+      await p.locator('#shelfNav [data-go=people]').click();await p.locator('#castIndex summary').first().waitFor();
+      await p.locator('#shelfNav [data-go=lines]').click();await p.locator('#lineIndex .leaf').first().waitFor();
+      assert.equal(await p.locator('#lineIndex .leaf').count(),3);
+      await p.locator('#shelfNav [data-go=home]').click();await p.locator('#home [data-go=library]').click();
       const downloaded=p.waitForEvent('download');await p.getByRole('button',{name:'备份',exact:true}).click();
       const file=await downloaded;const raw=await readFile(await file.path());
       assert.equal(raw.includes('fixture-secret'),false);

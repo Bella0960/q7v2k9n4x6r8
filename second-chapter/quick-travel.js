@@ -419,6 +419,22 @@ export class QuickTravel {
   }
   // The save contains sanitized initial world definitions and accepted commands, not raw
   // source cards or the untrusted model response. No derived engine state is accepted on restore.
+  // Called on demand for one selected archive. No raw cast records or sealed material.
+  atlas(){
+    this.#check();
+    const snap=this.#snapshot(),last=new Map();
+    for(const x of this.#journal)if(x.witnesses?.length&&x.aside!=='actor')last.set(x.timeline,x.dialogue||x.narration);
+    return {title:this.#spec.title,lines:snap.timelines.map(t=>{
+      const s=t.state,w=this.#spec.worlds.find(world=>world.id===t.worldId);
+      const player=this.#players.get(t.id)??w.player;
+      return {id:t.id,parent:t.parent,active:t.id===snap.active,title:w.title,genre:w.genre,chapter:s.chapter,tick:s.tick,
+        worldNumber:this.#spec.worlds.indexOf(w)+1,player:{name:player.name,cover:player.cover},
+        excerpt:(last.get(t.id)||w.rules.find(r=>r.startsWith('开篇：'))?.slice(3)||'').slice(0,180),
+        done:s.objectives.filter(o=>o.done).length,total:s.objectives.length,
+        cast:s.roles.map(r=>({id:r.id,name:r.name,identity:r.identity,policy:r.policy,
+          relation:w.roles.find(x=>x.casting.id===r.id)?.bond?.relation??''}))};
+    })};
+  }
   checkpoint(){
     this.#check();return copy({version:1,accountId:this.#account,campaignId:this.#campaign,
       spec:this.#spec,profile:this.#api,next:this.#next,commands:this.#commands,budget:this.#budget.checkpoint()});

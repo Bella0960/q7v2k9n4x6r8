@@ -1,3 +1,4 @@
+import {QuickTravel} from './quick-travel.js';
 import {readOpportunity} from './origins.js';
 import {playerFromFields} from './player.js';
 // UI-facing application controller; account, storage and fetch are injected. No global secrets.
@@ -86,7 +87,17 @@ export class StudioController{
   })}
   connection(){this.#check();return this.#config?{model:this.#config.credential.model,profileRef:this.#config.profile.profileRef,used:this.#budget.used,remaining:this.#budget.remaining}:null}
   listRoles(){this.#check();return this.#roles.list()}
-  async listCampaigns(){this.#check();return this.#store.list(this.#roles.accountId)}
+  async listCampaigns(){
+    this.#check();const rows=await this.#store.list(this.#roles.accountId);this.#check();
+    return rows.sort((a,b)=>(b.updated??0)-(a.updated??0));
+  }
+  browse(campaignId){return this.#op(async()=>{
+    const accountId=this.#roles.accountId,row=await this.#store.read(accountId,campaignId);this.#check();
+    if(!row||row.accountId!==accountId||row.campaignId!==campaignId)fail('找不到这本剧本');
+    if(row.pending)fail('此剧本有未确认的生成记录，请从剧本档案继续阅读');
+    return QuickTravel.restore({accountId,campaignId,checkpoint:row.checkpoint,isCurrentAccount:this.#roles.isCurrentAccount,
+      transport:async()=>fail('只读浏览不能请求模型')}).atlas();
+  })}
   exportBackup(campaignId){return this.#op(()=>exportCampaign({store:this.#store,accountId:this.#roles.accountId,campaignId,isCurrentAccount:this.#roles.isCurrentAccount}))}
   importBackup(raw,newCampaignId){return this.#op(()=>{
     if(this.#runtime)fail('请先退出当前剧本');
@@ -110,10 +121,12 @@ export class StudioController{
     // Casting spend is now in the campaign checkpoint. A new draft starts a new budget.
     this.#budget=new Budget(profile.tokenLimit);this.#seq=0;return this.#runtime.view();
   })}
-  async open(campaignId){return this.#op(async()=>{
+  async open(campaignId,timeline){return this.#op(async()=>{
     const profile=this.#connected();if(this.#runtime||this.#budget.used)fail('请先退出剧本或完成当前选角草稿');
-    this.#runtime=await DurableQuickTravel.open({store:this.#store,accountId:this.#roles.accountId,campaignId,profile,transport:this.#transport,isCurrentAccount:this.#roles.isCurrentAccount});
-    return this.#runtime.view();
+    const restored=await DurableQuickTravel.open({store:this.#store,accountId:this.#roles.accountId,campaignId,profile,transport:this.#transport,isCurrentAccount:this.#roles.isCurrentAccount});
+    if(timeline!==undefined&&!restored.view().timelines.some(x=>x.active&&x.id===timeline))await restored.selectTimeline(timeline);
+    this.#runtime=restored;
+    return restored.view();
   })}
   #playing(){this.#check();return this.#runtime??fail('未打开剧本')}
   view(){return this.#playing().view()}
