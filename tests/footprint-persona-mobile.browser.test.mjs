@@ -118,6 +118,11 @@ test('actual footprint page on Chromium 375/390/430px: two incompatible personas
           assert.ok(dates[0].every(x=>x.time&&x.action&&x.status&&x.thought));
         }
         await page.reload({waitUntil:'domcontentloaded'});
+        // Selected role persists across reload: re-entry restores the last
+        // selected role instead of defaulting to the first one.
+        assert.equal(await page.locator('.timeline .t-item').count(),3,'selected role records persist through reload');
+        assert.match(await page.locator('.timeline').innerText(),/祖师殿/);
+        await page.locator('#rolesScroll .role-item[data-role-id="coder-a"]').click();
         assert.equal(await page.locator('.timeline .t-item').count(),3,'first role records persist through reload');
         assert.match(await page.locator('.timeline').innerText(),/检查昨夜的构建日志/);
       } finally {await page.close();await context.close();}
