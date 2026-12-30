@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 710, taskId: 'DESKTOP-PAGE-RESTORE-1230',
+      guideIds: ['other-apps'], title: '桌面 · 返回原页', status: 'qa-pending',
+      highlights: ['在桌面第二页或第三页打开应用，退出后仍回到原来那一页，不再跳回第一页；重新打开应用也保持上次停留的桌面页。']
+    },
+    {
       date: '2026-12-30', pr: 705, taskId: 'FOOTPRINT-PHOTO-PERSIST-1230',
       guideIds: ['other-apps'], title: '角色足迹 · 图片保存', status: 'qa-pending',
       highlights: ['足迹会记住上次选中的角色，重新进入仍显示该角色的头图和详情照片，不必反复上传；照片恢复失败时会提示并可重试或重新上传。']
