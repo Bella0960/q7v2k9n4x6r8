@@ -46,7 +46,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) test('desktop wid
       };
       // The gate is desktop readiness, not the load event: load also waits
       // for subresources the widget geometry never reads, and under parallel
-      // load that alone timed out (30s) while the desktop was already up.
+      // load that alone timed out (30s) on a reload visit.
       // Readiness keeps the original combined 10s budget, split by step so
       // a failure names exactly what never arrived.
       await step('goto',()=>p.goto(srv.origin+'/index.html',{waitUntil:'domcontentloaded'}));
