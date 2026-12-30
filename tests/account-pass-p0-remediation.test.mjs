@@ -479,3 +479,33 @@ test('disable/restore/revoke audit: free text never persists, only reason code +
     assert.ok(!res.text.includes('"reason":'), path + ' must not return a reason field');
   }
 });
+
+test('0026 upgrade scrubs legacy free-text audit notes, keeps rows and codes', () => {
+  const db = new DatabaseSync(':memory:');
+  const exec = (sql, ...params) => db.prepare(sql).all(...params).map(row => ({ ...row }));
+  const before0026 = MIGRATIONS.filter(m => m.version !== '0026_account_session_hardening');
+  applyMigrations(exec, 1000, null, before0026);
+  const seed = (id, action, detail) => exec(
+    'INSERT INTO mao_account_audit (id, actor_account_id, target_account_id, action, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    id, 'MAO-ACTOR0000001', 'MAO-TARGET000001', action, detail, 1234
+  );
+  seed('audit_legacy_disable', 'disable', JSON.stringify({ reason: 'FREE-TEXT-SENTINEL-720', fromStatus: 'active', toStatus: 'disabled' }));
+  seed('audit_legacy_revoke', 'revoke', JSON.stringify({ reason: 'FREE-TEXT-SENTINEL-720', reasonCode: 'admin_action' }));
+  seed('audit_legacy_broken', 'restore', 'not json FREE-TEXT-SENTINEL-720');
+  seed('audit_legacy_invite', 'invite_revoke', JSON.stringify({ inviteId: 'inv-1', sourceAction: 'disable' }));
+
+  assert.deepEqual(applyMigrations(exec, 2000, null, MIGRATIONS),
+    ['0026_account_session_hardening']);
+  const rows = Object.fromEntries(exec(
+    'SELECT id, detail_json FROM mao_account_audit ORDER BY id'
+  ).map(r => [r.id, r.detail_json]));
+  assert.deepEqual(JSON.parse(rows.audit_legacy_disable),
+    { fromStatus: 'active', toStatus: 'disabled' });
+  assert.deepEqual(JSON.parse(rows.audit_legacy_revoke), { reasonCode: 'admin_action' });
+  // Invalid JSON cannot be scrubbed in place; it stays but read APIs mask it.
+  assert.equal(rows.audit_legacy_broken, 'not json FREE-TEXT-SENTINEL-720');
+  assert.deepEqual(JSON.parse(rows.audit_legacy_invite),
+    { inviteId: 'inv-1', sourceAction: 'disable' });
+  // Repeat start is a no-op and does not resurrect anything.
+  assert.deepEqual(applyMigrations(exec, 3000, null, MIGRATIONS), []);
+});
