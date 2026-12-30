@@ -32,7 +32,16 @@ test('footprint follows the local current date and keeps week, calendar and gene
   assert.match(footprint, /model\.prompts\(role,requestDate\)/);
   assert.match(footprint, /model\.writeDay\(localStorage,requestRoleId,requestDate,entries,originalFootprintRaw\)/);
   assert.match(footprint, /const stillSelected\s*=\s*currentRoleId\s*===\s*requestRoleId\s*&&\s*currentDate\s*===\s*requestDate\s*&&\s*window\.__MAO_ACCOUNT_SCOPE__\s*===\s*requestScope\s*&&\s*requestScope\?\.accountId\s*===\s*requestAccountId/);
-  assert.match(footprint, /if\s*\(!stillSelected[^{}]*\)\s*\{\s*throw new Error\([^{}]+\s*\}\s*const saved = model\.writeDay/);
+  // Guard must throw before any write; detail-photo preservation (705) sits
+  // between the guard and writeDay, so assert ordering, not adjacency.
+  assert.match(footprint, /if\s*\(!stillSelected \|\| !latest \|\| JSON\.stringify\(model\.context\(latest,requestDate\)\)!==fingerprint\)\s*\{\s*throw new Error\(/);
+  const guardAt = footprint.indexOf('if (!stillSelected');
+  const preserveAt = footprint.indexOf('const priorPhotos = itemsOf(requestRoleId,requestDate)');
+  const writeAt = footprint.indexOf('const saved = model.writeDay');
+  assert.ok(guardAt > -1 && preserveAt > guardAt && writeAt > preserveAt,
+    'selection/persona guard throws before photo preservation and writeDay');
+  assert.doesNotMatch(footprint.slice(guardAt, writeAt), /\bawait\b/,
+    'no await between guard and writeDay may reopen the switch race');
   assert.doesNotMatch(footprint, /generateDefaultFootprint|const DATA =/);
   const detailSource = footprint.slice(footprint.indexOf('function readDetail('),
     footprint.indexOf('function detailSelection('));
@@ -59,6 +68,41 @@ test('footprint follows the local current date and keeps week, calendar and gene
   assert.doesNotMatch(footprint, /currentDate = '2025-04-' \+/);
 });
 
+
+test('footprint late generation guard: switch/persona change writes nothing, normal saves', () => {
+  // Run the real guard snippet from the page, not a copy of its logic.
+  const guardSource = footprint.slice(footprint.indexOf('const stillSelected'),
+    footprint.indexOf('const priorPhotos'));
+  const run = (overrides = {}) => {
+    const scope = { accountId: 'one' };
+    let writes = 0;
+    const ctx = {
+      currentRoleId: 'a', currentDate: '2026-12-30',
+      requestRoleId: 'a', requestDate: '2026-12-30',
+      requestScope: scope, requestAccountId: 'one',
+      window: { __MAO_ACCOUNT_SCOPE__: scope },
+      loadRealRoles: () => [{ id: 'a', persona: 'p1' }],
+      roleIdOf: role => role.id,
+      model: { context: role => ({ persona: role.persona }) },
+      fingerprint: JSON.stringify({ persona: 'p1' }),
+      writeDay: () => { writes++; },
+      ...overrides,
+    };
+    if (overrides.windowScope) ctx.window = { __MAO_ACCOUNT_SCOPE__: overrides.windowScope };
+    let threw = false;
+    try {
+      runInNewContext(guardSource + '\nwriteDay();', ctx);
+    } catch { threw = true; }
+    return { threw, writes };
+  };
+  assert.deepEqual(run(), { threw: false, writes: 1 }, 'normal late result saves');
+  assert.deepEqual(run({ currentRoleId: 'b' }), { threw: true, writes: 0 }, 'role switch: zero write');
+  assert.deepEqual(run({ currentDate: '2026-12-29' }), { threw: true, writes: 0 }, 'date switch: zero write');
+  assert.deepEqual(run({ windowScope: { accountId: 'one' } }), { threw: true, writes: 0 }, 'account scope replaced: zero write');
+  assert.deepEqual(run({ loadRealRoles: () => [{ id: 'a', persona: 'p2' }] }),
+    { threw: true, writes: 0 }, 'persona changed mid-generation: zero write');
+  assert.deepEqual(run({ loadRealRoles: () => [] }), { threw: true, writes: 0 }, 'role deleted: zero write');
+});
 
 test('partner protocol settings edit only the global key', () => {
   assert.match(globalSettings, /data-integrated-page="07"/);
