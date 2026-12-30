@@ -35,10 +35,10 @@ async function uploadHero(page, buffer, name = 'hero.png') {
   await chooser.setFiles({ name, mimeType: 'image/png', buffer });
 }
 async function waitHeroSaved(page, role) {
-  await page.waitForFunction(r => Boolean(localStorage.getItem('footprint_hero_' + r)), role, { timeout: 8000 });
+  await page.waitForFunction(r => Boolean(localStorage.getItem('footprint_hero_' + r)), role, { timeout: 30000 });
   await page.waitForFunction(
     () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
-    null, { timeout: 8000 });
+    null, { timeout: 30000 });
 }
 
 try {
@@ -51,59 +51,74 @@ try {
     });
     await seed(page);
     await page.goto(server.origin + '/chat/footprint/footprint.html');
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() =>
+      document.querySelector('.role-item.active')?.dataset.roleId === 'role-a' &&
+      document.querySelector('.timeline')?.textContent.includes('甲的足迹'),
+    null, { timeout: 30000 });
     assert.equal(await heroSrc(page), null, 'hero must not load a demo image when unset');
     assert.deepEqual(external, [], 'no external demo image requests');
 
     // 条目 tap 打开详情（WebKit div click 合成回归）+ 底栏返回
     await page.locator('.t-item').first().tap();
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() =>
+      document.querySelector('.detail-title')?.textContent === '甲的足迹',
+    null, { timeout: 30000 });
     assert.equal(await page.evaluate(() => document.querySelector('.detail-title').textContent), '甲的足迹');
     await page.locator('.nav-btn[aria-label="足迹首页"]').tap();
-    await page.waitForTimeout(300);
 
     // 头图上传必须真保存（双内核正向），刷新恢复
     await uploadHero(page, png);
     await waitHeroSaved(page, 'role-a');
     const savedAsset = await heroKey(page, 'role-a');
     assert.ok(savedAsset, 'hero asset id persisted');
+    await page.waitForFunction(() =>
+      (document.querySelector('.toast')?.textContent || '').includes('已保存'),
+    null, { timeout: 30000 });
     assert.ok((await toastText(page)).includes('已保存'), 'success toast');
     await page.reload();
     await page.waitForFunction(
       () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
-      null, { timeout: 8000 });
+      null, { timeout: 30000 });
     assert.equal(await heroKey(page, 'role-a'), savedAsset, 'hero key survives reload');
 
     // 切角色不串：乙无头图、时间线只显乙；切回甲恢复甲头图
     await page.locator('.role-item[data-role-id="role-b"]').first().tap();
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() =>
+      document.querySelector('.role-item.active')?.dataset.roleId === 'role-b' &&
+      document.querySelector('.timeline')?.textContent.includes('乙的足迹') &&
+      !document.getElementById('footprintHero').getAttribute('src'),
+    null, { timeout: 30000 });
     assert.equal(await heroSrc(page), null, 'role-b must not inherit role-a hero');
     assert.ok(await page.evaluate(() => document.querySelector('.timeline').textContent.includes('乙的足迹')));
     assert.ok(!(await page.evaluate(() => document.querySelector('.timeline').textContent.includes('甲的足迹'))));
     await page.locator('.role-item[data-role-id="role-a"]').first().tap();
     await page.waitForFunction(
       () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
-      null, { timeout: 8000 });
+      null, { timeout: 30000 });
 
     if (width === 390) {
       // 日历日期 + 列表 tap 打开详情；键盘 Enter 激活条目
       await page.locator('.nav-btn[aria-label="足迹日历"]').tap();
-      await page.waitForTimeout(400);
+      await page.locator('.cal-day.active').first().waitFor({ state: 'visible', timeout: 30000 });
       await page.locator('.cal-day.active').first().tap();
-      await page.waitForTimeout(300);
+      await page.locator('.cal-list-item').first().waitFor({ state: 'visible', timeout: 30000 });
       await page.locator('.cal-list-item').first().tap();
-      await page.waitForTimeout(400);
+      await page.waitForFunction(() =>
+        document.querySelector('.detail-title')?.textContent === '甲的足迹',
+      null, { timeout: 30000 });
       assert.equal(await page.evaluate(() => document.querySelector('.detail-title').textContent), '甲的足迹',
         'calendar list tap opens detail');
       await page.locator('.nav-btn[aria-label="足迹首页"]').tap();
-      await page.waitForTimeout(300);
+      await page.locator('.t-item').first().waitFor({ state: 'visible', timeout: 30000 });
       await page.locator('.t-item').first().focus();
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(400);
+      await page.waitForFunction(() =>
+        document.querySelector('.detail-title')?.textContent === '甲的足迹',
+      null, { timeout: 30000 });
       assert.equal(await page.evaluate(() => document.querySelector('.detail-title').textContent), '甲的足迹',
         'keyboard Enter opens detail');
       await page.locator('.nav-btn[aria-label="足迹首页"]').tap();
-      await page.waitForTimeout(300);
+      await page.locator('.t-item').first().waitFor({ state: 'visible', timeout: 30000 });
 
       // 取消选图不改原头图
       {
@@ -125,7 +140,7 @@ try {
       await uploadHero(page, png2, 'hero2.png');
       await page.waitForFunction(
         () => (document.querySelector('.toast')?.textContent || '').includes('未保存'),
-        null, { timeout: 8000 });
+        null, { timeout: 30000 });
       await page.evaluate(() => {
         const media = window.PhoneStorage.repository.media();
         Object.getPrototypeOf(media).putBlob = window.__fpOrigPutBlob;
@@ -133,7 +148,7 @@ try {
       assert.equal(await heroKey(page, 'role-a'), savedAsset, 'failed save must not overwrite hero key');
       await page.waitForFunction(
         () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
-        null, { timeout: 8000 });
+        null, { timeout: 30000 });
 
       // 双账号负例：上传在途切账号（同角色 ID），不得串写 B 的头图键、不得假成功。
       // 真实切账号是新文档 + 命名空间存储；此处在同文档模拟作用域对象被替换且
@@ -153,7 +168,7 @@ try {
         };
       });
       await uploadHero(page, png2, 'hero2.png');
-      await page.waitForFunction(() => Boolean(window.__fpReleasePut), null, { timeout: 8000 });
+      await page.waitForFunction(() => Boolean(window.__fpReleasePut), null, { timeout: 30000 });
       const putOpts = await page.evaluate(() => window.__fpPutOpts);
       assert.equal(putOpts.ownerType, 'footprint-hero');
       assert.deepEqual(JSON.parse(putOpts.ownerId), ['MAO-AAAAAAAAAAAA', 'role-a'],
@@ -165,7 +180,7 @@ try {
       });
       await page.waitForFunction(
         () => (document.querySelector('.toast')?.textContent || '').includes('未保存'),
-        null, { timeout: 8000 });
+        null, { timeout: 30000 });
       assert.equal(await heroKey(page, 'role-a'), 'B-account-sentinel',
         'in-flight account switch must not overwrite other account hero');
       await page.evaluate(asset => {
@@ -177,7 +192,9 @@ try {
 
       // 恢复回填竞态：头图读取在途切账号，迟到结果不得画到新账号页面。
       await page.locator('.role-item[data-role-id="role-b"]').first().tap();
-      await page.waitForTimeout(400);
+      await page.waitForFunction(() =>
+        document.querySelector('.role-item.active')?.dataset.roleId === 'role-b',
+      null, { timeout: 30000 });
       await page.evaluate(() => {
         const media = window.PhoneStorage.repository.media();
         const proto = Object.getPrototypeOf(media);
@@ -190,7 +207,7 @@ try {
         };
       });
       await page.locator('.role-item[data-role-id="role-a"]').first().tap();
-      await page.waitForFunction(() => Boolean(window.__fpReleaseUrl), null, { timeout: 8000 });
+      await page.waitForFunction(() => Boolean(window.__fpReleaseUrl), null, { timeout: 30000 });
       await page.evaluate(() => {
         window.__MAO_ACCOUNT_SCOPE__ = { accountId: 'MAO-BBBBBBBBBBBB', ready: true };
         window.__fpReleaseUrl();
@@ -205,7 +222,80 @@ try {
       await page.reload();
       await page.waitForFunction(
         () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
-        null, { timeout: 8000 });
+        null, { timeout: 30000 });
+
+      // 选中角色持久化：给乙上传头图后重进，仍停在乙且头图恢复，
+      // 不再默认回到甲导致误以为图片丢了、反复上传。
+      await page.locator('.role-item[data-role-id="role-b"]').first().tap();
+      await page.waitForFunction(() =>
+        document.querySelector('.role-item.active')?.dataset.roleId === 'role-b',
+      null, { timeout: 30000 });
+      await uploadHero(page, png);
+      await waitHeroSaved(page, 'role-b');
+      const roleBAsset = await heroKey(page, 'role-b');
+      await page.reload();
+      await page.waitForFunction(
+        () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
+        null, { timeout: 30000 });
+      assert.equal(await page.evaluate(() =>
+        document.querySelector('.role-item.active')?.dataset.roleId), 'role-b',
+        're-entry restores last selected role');
+      assert.ok(await page.evaluate(() =>
+        document.querySelector('.timeline').textContent.includes('乙的足迹')));
+
+      // 资产悬空（元数据在、字节丢）：恢复必须露错可重试；
+      // 同一张图重新上传必须修好（转码/换格式绕开悬空 hash）。
+      await page.evaluate(async assetId => {
+        const names = (await indexedDB.databases()).map(d => d.name)
+          .filter(name => name && name.endsWith('assets'));
+        for (const name of names) {
+          await new Promise(resolve => {
+            const req = indexedDB.open(name);
+            req.onsuccess = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('blobs')) { db.close(); resolve(); return; }
+              const tx = db.transaction('blobs', 'readwrite');
+              tx.objectStore('blobs').delete(assetId);
+              tx.oncomplete = () => { db.close(); resolve(); };
+              tx.onerror = () => { db.close(); resolve(); };
+            };
+            req.onerror = () => resolve();
+          });
+        }
+      }, roleBAsset);
+      await page.reload();
+      await page.waitForFunction(() => {
+        const el = document.getElementById('footprintHeroStatus');
+        return el && !el.hidden && el.textContent.includes('恢复失败') &&
+          el.querySelector('[data-fp-retry="hero"]');
+      }, null, { timeout: 30000 });
+      assert.equal(await heroSrc(page), null, 'dangling hero must not paint');
+      await uploadHero(page, png);
+      await page.waitForFunction(
+        () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
+        null, { timeout: 30000 });
+      assert.notEqual(await heroKey(page, 'role-b'), roleBAsset,
+        're-upload repairs dangling asset with a fresh asset id');
+      await page.reload();
+      await page.waitForFunction(
+        () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
+        null, { timeout: 30000 });
+
+      // 不可解码的 HEIC 不得原样存入并假成功：明确报错、原头图不动。
+      const beforeHeic = await heroKey(page, 'role-b');
+      {
+        const [chooser] = await Promise.all([
+          page.waitForEvent('filechooser'), page.locator('#footprintHero').tap()]);
+        await chooser.setFiles({
+          name: 'photo.heic', mimeType: 'image/heic',
+          buffer: Buffer.from([0, 0, 0, 24, 102, 116, 121, 112, 104, 101, 105, 99])
+        });
+      }
+      await page.waitForFunction(
+        () => (document.querySelector('.toast')?.textContent || '').includes('未保存'),
+        null, { timeout: 30000 });
+      assert.equal(await heroKey(page, 'role-b'), beforeHeic,
+        'undecodable HEIC must not overwrite hero key');
     }
     await page.close();
     console.log('Footprint tap/hero pass:', engineName, width);

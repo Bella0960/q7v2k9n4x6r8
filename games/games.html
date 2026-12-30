@@ -740,23 +740,59 @@ function saveJSON(key,value,quiet){
    一律不写新账号、不显示旧台词。无 scope 的本地环境以空串为稳定值。 */
 function frozenAccountId(){var sc=window.__MAO_ACCOUNT_SCOPE__;return sc&&sc.ready&&sc.accountId?String(sc.accountId):'';}
 function accountScopeMatches(accountId){return frozenAccountId()===String(accountId||'');}
-function characterTraits(){
-  var r=activeRole||defaultRole;
+/* 人设注入：角色库真实字段是 persona（人设设定）+ tone（聊天语气），
+   旧字段 personality/speechStyle 等只作补充。全部去重后注入，缺一不可，
+   否则角色在游戏里会变成通用腔。只读当前角色，绝不混入其他角色资料。 */
+function personaText(r){
+  r=r||{};
+  var seen={},parts=[];
+  [r.persona,r.tone,r.personality,r.character,r.profile,r.description,r.bio,r.background,r.speechStyle,r.speech,r.style,r.prompt,r.systemPrompt,r.system_prompt,r.rolePrompt].forEach(function(v){
+    var t=String(v||'').trim();if(!t||seen[t])return;seen[t]=1;parts.push(t);
+  });
+  return parts.join('\n');
+}
+function characterTraits(role){
+  var r=role||activeRole||defaultRole;
+  var persona=String(r.persona||'').trim();
+  var tone=String(r.tone||r.speechStyle||r.speech||'').trim();
+  var restSeen={};if(persona)restSeen[persona]=1;if(tone)restSeen[tone]=1;var restParts=[];
+  var seenLines={};(persona+'\n'+tone).split('\n').forEach(function(l){var x=l.trim();if(x)seenLines[x]=1;});
+  [r.personality,r.character,r.profile,r.description,r.bio,r.background,r.speechStyle,r.speech,r.style,r.prompt,r.systemPrompt,r.system_prompt,r.rolePrompt].forEach(function(v){var t=String(v||'').trim();if(!t||restSeen[t])return;var lines=t.split('\n').filter(function(l){return l.trim()&&!seenLines[l.trim()];});if(!lines.length)return;restSeen[t]=1;lines.forEach(function(l){seenLines[l.trim()]=1;});restParts.push(lines.join('\n'));});
+  var rest=restParts.join('\n');
   return [
     '角色名称：'+roleName(r),
-    '角色简介：'+(r.description||r.bio||r.background||'未提供'),
-    '性格设定：'+(r.personality||r.character||r.profile||r.persona||'根据角色原有风格自然表达'),
-    '说话习惯：'+(r.speechStyle||r.speech||r.style||'自然简短'),
-    '原始人设：'+(r.prompt||r.systemPrompt||r.system_prompt||r.rolePrompt||'')
-  ].join('\n');
+    persona?'人设设定（最高优先，必须严格遵循）：'+persona.slice(0,3000):'',
+    tone?'聊天语气（说话方式必须照此）：'+tone.slice(0,800):'',
+    rest?'补充设定：'+rest.slice(0,2000):'',
+    '要求：说话、吐槽、鼓励、胜负反应和玩游戏的态度都必须符合上面的人设与语气；人设没写的不要编造经历；不要变成通用客服腔或路人腔。'
+  ].filter(Boolean).join('\n');
+}
+/* 无 API 时的兜底台词也按人设调味：冷淡收敛、活泼保留、温柔放软、好胜带劲。
+   只调整语气标点，不改台词原意，不串其他角色。 */
+function personaArchetype(role){
+  var t=personaText(role||activeRole||defaultRole).replace(/外冷内热/g,'温柔').replace(/(绝不|不是|并非|没有|不太|不|没)(冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇|活泼|开朗|热情|元气|调皮|话痨|搞笑|温柔|体贴|治愈|软糯|乖巧|害羞|内向|沉稳|成熟|理性|冷静|睿智|好胜|强势|霸道|自信|胜负欲|不服输|谨慎|敏锐|温和|倾听|行动派|黏人)/g,'').replace(/对陌生人[^，。；]*/g,'');
+  if(/冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇/.test(t)&&!/活泼|开朗|热情|温柔|黏人/.test(t))return 'cold';
+  if(/活泼|开朗|热情|元气|调皮|话痨|搞笑/.test(t))return 'lively';
+  if(/温柔|体贴|治愈|软糯|乖巧|害羞|内向/.test(t))return 'gentle';
+  if(/好胜|强势|霸道|自信|胜负欲|不服输/.test(t))return 'competitive';
+  if(/沉稳|成熟|理性|冷静|睿智/.test(t))return 'calm';
+  return 'natural';
+}
+function styledFallback(text,role){
+  var line=String(text||'').trim();if(!line)return line;
+  var kind=personaArchetype(role);
+  if(kind==='cold')return line.replace(/！+/g,'。').replace(/~+/g,'').replace(/哈哈+/g,'');
+  if(kind==='gentle')return line.replace(/！+/g,'。');
+  if(kind==='calm')return line.replace(/！+/g,'。').replace(/~+/g,'');
+  return line;
 }
 function roleLine(context,fallback){
   var reactionId=++reactionSequence;
   var ownerRoleId=String(activeRole&&activeRole.id||''),ownerGame=activeGame,ownerAccountId=frozenAccountId();
-  byId('roleQuote').textContent=fallback;
+  byId('roleQuote').textContent=styledFallback(fallback);
   var cfg=window.PhoneStorage&&window.PhoneStorage.getApiConfig?window.PhoneStorage.getApiConfig():{};
   if(!cfg||!String(cfg.apiKey||'').trim()||!window.PhoneAPI||typeof window.PhoneAPI.complete!=='function')return;
-  var system='你正在 MAOMAO 小手机中和用户玩小游戏。请严格扮演下面的角色，但不要声称真实存在。'+characterTraits()+'\n针对游戏场景，用简体中文回复一句自然、有角色个性的短台词，最多35个汉字。不要解释规则，不要用AI客服腔，不要输出引号。';
+  var system='你正在我的项目里和用户玩小游戏。请严格扮演下面的角色，但不要声称真实存在。'+characterTraits()+'\n针对游戏场景，用简体中文回复一句自然、有角色个性的短台词，最多35个汉字。不要解释规则，不要用AI客服腔，不要输出引号。';
   window.PhoneAPI.complete({system:system,user:context,temperature:0.85,timeoutMs:9000}).then(function(text){
     if(typeof text==='string'&&text.trim()&&activeGame&&activeGame===ownerGame&&String(activeRole&&activeRole.id||'')===ownerRoleId&&accountScopeMatches(ownerAccountId)&&reactionId===reactionSequence){byId('roleQuote').textContent=text.trim().replace(/^["“”' ]+|["“”' ]+$/g,'').slice(0,90);}
   }).catch(function(){});
@@ -1085,7 +1121,7 @@ function detectiveParty(customTeam){
 }
 function detectivePersona(r){
  if(r&&String(r.id).indexOf('npc_')===0)return r.name+'，身份：'+r.job+'；性格：'+r.personality+'；擅长：'+r.bio;
- return roleName(r)+'；性格：'+String(r.personality||r.description||r.bio||'待从角色资料中理解').slice(0,160)+'；说话方式：'+String(r.speechStyle||r.speech||'遵循原角色说话习惯').slice(0,100);
+ return roleName(r)+'；人设：'+String(r.persona||r.personality||r.description||r.bio||'待从角色资料中理解').slice(0,1200)+'；聊天语气：'+String(r.tone||r.speechStyle||r.speech||r.style||'遵循原角色说话习惯').slice(0,400);
 }
 function toggleDetectiveRole(id){var ids=detectiveTeamRoot().map(String),key=String(id);if(ids.indexOf(key)>=0)ids=ids.filter(function(x){return x!==key;});else ids.push(key);if(!ids.length)ids=[String(activeRole&&activeRole.id||roleList[0].id)];var teamSaved=saveJSON('maomao_detective_team_v1',ids,true);startCase();
  if(!teamSaved)showToast('调查队没能存到本机，刷新后会回到原来的队伍');}
@@ -1110,7 +1146,7 @@ function generateDetectiveCase(){
  var button=byId('generateDetectiveCase');if(button){button.disabled=true;button.textContent='正在构思…';}
  var team=detectiveTeam(),history=CASES.slice(-5).map(function(c){return c.title;}).join('、');
  var system='你是悬疑推理游戏编剧。创作适合青少年的非血腥推理案件，必须有可验证线索、逻辑闭环，不能靠猜测或超自然力量定案。只返回严格 JSON，不要 Markdown。结构：{"title":"标题","intro":"案情","evidence":[{"title":"证据名称","detail":"可核验线索"}],"suspects":[{"name":"人物","job":"身份"},{"name":"人物","job":"身份"},{"name":"人物","job":"身份"}],"answer":0,"explain":"逐条解释线索如何支持结论并排除其他人","chapter":"本案留下的主线伏笔"}。至少4条证据，恰好3名嫌疑人，answer是0到2整数。';
- var user='为 MAOMAO 长线侦探游戏生成新案件。调查队成员：'+team.map(detectivePersona).join('。')+'。不要重复这些已有案件：'+history+'。必须有唯一且逻辑闭合的真相，证据至少4条且至少两条能独立支持结论，三名嫌疑人都要有合理动机或机会，证词中至少一处可被已公开证据验证的矛盾。案件需与既有主线相连但不能改写旧案真相。跨案记忆：'+campaignBrief()+'。加入一条未来章节可以回收的主线伏笔。';
+ var user='为我的项目长线侦探游戏生成新案件。案件时代与世界观须贴合调查队成员人设，不得拿队员名字当嫌疑人或真凶。调查队成员：'+team.map(detectivePersona).join('。')+'。不要重复这些已有案件：'+history+'。必须有唯一且逻辑闭合的真相，证据至少4条且至少两条能独立支持结论，三名嫌疑人都要有合理动机或机会，证词中至少一处可被已公开证据验证的矛盾。案件需与既有主线相连但不能改写旧案真相。跨案记忆：'+campaignBrief()+'。加入一条未来章节可以回收的主线伏笔。';
  window.PhoneAPI.complete({system:system,user:user,temperature:0.75,timeoutMs:45000}).then(function(raw){
   var txt=String(raw||'').trim().replace(/^```(?:json)?s*/i,'').replace(/s*```$/,'');var a=txt.indexOf('{'),z=txt.lastIndexOf('}');if(a>=0&&z>a)txt=txt.slice(a,z+1);
   var c=JSON.parse(txt);if(!c.title||!c.intro||!Array.isArray(c.evidence)||c.evidence.length<4||!Array.isArray(c.suspects)||c.suspects.length!==3||![0,1,2].includes(Number(c.answer))||!c.explain)throw new Error('invalid case');
@@ -1271,7 +1307,7 @@ function openCase(index){reactionSequence++;document.body.classList.add("detecti
  if(draftInput){var savedDraft=readDetectiveInputDraft(draftOwner);if(savedDraft&&!draftInput.value)draftInput.value=savedDraft;
   draftInput.addEventListener('input',function(){saveDetectiveInputDraft(draftOwner,draftInput.value);});}
  byId('investigationInput').addEventListener('keydown',function(e){if(e.key==='Enter')submitFreeformInvestigation();});
- roleLine('侦探小队调查案件“'+c.title+'”。案情：'+c.intro+'。队员：'+investigators.map(function(r){return roleName(r)+'，性格：'+String(r.personality||r.description||'').slice(0,80);}).join('；')+'。请以队员不同个性给出一句讨论。','先不急着判断。我们把现场和每个人的说法都收进档案，再交叉核对。');
+ roleLine('你正在调查案件“'+c.title+'”。案情：'+c.intro+'。请以你本人的身份和语气，给出一句调查开场，不要替其他队员说话。','先不急着判断。我们把现场和每个人的说法都收进档案，再交叉核对。');
 }
 function caseProgressFor(ownerKey){
  var all=caseProgressRoot(),key=String(ownerKey||activeRoleKey());
@@ -1371,7 +1407,7 @@ function submitFreeformInvestigation(){
  }
  if(!apiReady){
   var opened=Object.keys(gameState.revealed).map(Number),hint=opened.length?c.evidence[opened[opened.length-1]].detail:'目前公开证据还不够，先选择一条现场证据展开。';
-  showAnswer('档案顾问沈砚：先把问题拆成可核对的事实。现场调查员林见秋：目前能确认的线索是「'+hint+'」。访谈顾问周予安：可以继续询问人物，找出说法之间的矛盾。此为基础反馈；配置 API 后才能对你的自由提问生成动态回应。','自动 NPC · 调查建议');return;
+  var party=detectiveParty(team);var speakers=party.slice(0,3).map(function(r,i){var kind=personaArchetype(r);var line=i===0?'先把问题拆成可核对的事实。':i===1?'目前能确认的线索是「'+hint+'」。':'可以继续询问人物，找出说法之间的矛盾。';if(kind==='cold')line=line.replace(/。$/,'，别急着下结论。');if(kind==='lively')line=line.replace(/。$/,'！');return roleName(r)+'：'+line;}).join('');showAnswer(speakers+'此为基础反馈；配置 API 后才能按人设生成动态回应。','调查队 · 基础建议');return;
  }
  var system='你是受约束的开放式推理引擎。真凶、时间线、证据含义以内部案件圣经为准，不能改写。绝不能泄露未查看证据或内部结案解释。嫌疑人只知道本人亲历或合理可知的事情，不得全知或为戏剧性捏造事实。追问要针对具体证词；对质必须引用已公开证据标题，没有明确冲突就承认证据不足。区分【已证实】【角色推测】【待核实】。最多三位队员分别发言并遵循人设；新方向不自动成为证物。输出简体中文纯文本，不要JSON，不超过500字。';
  var st=detectiveCaseState();
@@ -1387,14 +1423,14 @@ function generateTeamDiscussion(c,team){
  var discussionState=gameState,discussionRoleKey=activeRoleKey(),discussionAccountId=frozenAccountId();panel.innerHTML='<p class="team-discussion-loading">正在整理每位队员的调查意见……</p>';
  var cfg=window.PhoneStorage&&window.PhoneStorage.getApiConfig?window.PhoneStorage.getApiConfig():{};
  if(!cfg||!String(cfg.apiKey||'').trim()||!window.PhoneAPI||typeof window.PhoneAPI.complete!=='function'){
-  panel.innerHTML=team.map(function(r,i){var trait=String(r.personality||r.description||r.bio||'').toLowerCase(),line=trait.indexOf('冷')>=0?'先核对时间和记录，不要急着相信口头证词。':trait.indexOf('活泼')>=0||trait.indexOf('开朗')>=0?'我觉得有个细节不太对，我们再把线索翻一遍！':trait.indexOf('聪明')>=0||trait.indexOf('理性')>=0?'把每条证据放到同一条时间线上，矛盾就会显出来。':'我们先检查现场，再听完每个人的说法。';return '<div class="team-discussion-line"><span class="team-discussion-index">0'+(i+1)+'</span><div><strong>'+esc(roleName(r))+'</strong><p>'+esc(line)+'</p></div></div>';}).join('')+'<p class="team-discussion-note">配置 AI API 后，可生成更贴合角色人设的专属讨论。</p>';return;}
- var system='你是受约束的多角色推理引擎。只依据提供的案情与已公开材料发言，不准泄露凶手、结案解释或未公开证据。角色只能根据人设和当前已知材料推理，不得伪造秘密、经历、证物或证词；证据不足时表达不确定。只输出 JSON 数组，每项包含 name 和 line 两个字符串。每人一句，简体中文，每句不超过45字。';
- var user='案件：'+c.title+'。案情：'+c.intro+'。调查队角色：'+team.map(function(r){return {name:roleName(r),bio:String(r.description||r.bio||r.background||''),personality:String(r.personality||r.character||r.profile||''),speech:String(r.speechStyle||r.speech||'')};}).map(function(x){return x.name+'；简介 '+x.bio+'；性格 '+x.personality+'；说话方式 '+x.speech;}).join('\n')+'。当前已公开证据：'+c.evidence.map(function(e,i){return gameState&&gameState.item===c&&gameState.revealed[i]?'['+(i+1)+'] '+e.title+'：'+e.detail:'';}).filter(Boolean).join('；')+'。已公开证词：'+c.suspects.map(function(p,i){return gameState&&gameState.item===c&&gameState.interviewed[i]?p.name+'：'+((CASE_INTERVIEWS[c.caseIndex]||[])[i]||{}).text:'';}).filter(Boolean).join('；')+'。不得泄露结案答案或未公开证据。请严格按队员顺序每人给一句独立的调查意见。';
- window.PhoneAPI.complete({system:system,user:user,temperature:0.8,timeoutMs:30000}).then(function(raw){if(!panel.isConnected||gameState!==discussionState||activeRoleKey()!==discussionRoleKey||!accountScopeMatches(discussionAccountId))return;var txt=String(raw||'').trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'');var a=txt.indexOf('['),z=txt.lastIndexOf(']');if(a>=0&&z>a)txt=txt.slice(a,z+1);var arr=JSON.parse(txt);if(!Array.isArray(arr)||!arr.length)throw new Error('invalid discussion');panel.innerHTML=team.map(function(r,i){var item=arr.find(function(x){return x&&x.name===roleName(r);})||arr[i]||{};return '<div class="team-discussion-line"><span class="team-discussion-index">0'+(i+1)+'</span><div><strong>'+esc(roleName(r))+'</strong><p>'+esc(String(item.line||'我想再检查一下现有线索。').slice(0,120))+'</p></div></div>';}).join('');}).catch(function(){if(panel.isConnected&&gameState===discussionState&&activeRoleKey()===discussionRoleKey&&accountScopeMatches(discussionAccountId))panel.innerHTML='<p class="team-discussion-note">这次没能生成角色讨论，请检查 API 配置后重试。</p>';});
+  var usedLines={};panel.innerHTML=team.map(function(r,i){var t=personaText(r).replace(/(绝不|不是|并非|没有|不太|不|没)(冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇|活泼|开朗|热情|元气|调皮|话痨|搞笑|温柔|体贴|治愈|软糯|乖巧|害羞|内向|沉稳|成熟|理性|冷静|睿智|好胜|强势|霸道|自信|胜负欲|不服输|谨慎|敏锐|温和|倾听|行动派|黏人)/g,''),kind=personaArchetype(r);var pool=/谨慎|档案|记录|细节控/.test(t)?['先核对时间和记录，不要急着相信口头证词。','把日期和文书逐项对齐，矛盾会自己浮出来。']:/敏锐|现场|行动派|观察/.test(t)?['现场痕迹还没看完，我再复查一遍位置关系。','有个环境细节对不上，先记下来。']:/温和|倾听|访谈|共情/.test(t)?['先听完每个人的说法，再看谁在回避。','人物关系里藏着动机，我们慢慢梳理。']:kind==='cold'?['证据不足前，不下结论。','口头证词先放一边，看记录。']:kind==='lively'?['我觉得有个细节不太对，我们再把线索翻一遍！','走走走，现场再看一圈肯定有发现！']:kind==='gentle'?['我们先检查现场，再听完每个人的说法。','别急，把已知的一条条理清就好。']:['把每条证据放到同一条时间线上，矛盾就会显出来。','先分清已证实和待核实，再继续。'];var line=pool.find(function(x){return !usedLines[x];})||pool[0];usedLines[line]=1;return '<div class="team-discussion-line"><span class="team-discussion-index">0'+(i+1)+'</span><div><strong>'+esc(roleName(r))+'</strong><p>'+esc(line)+'</p></div></div>';}).join('')+'<p class="team-discussion-note">配置 AI API 后，可生成更贴合角色人设的专属讨论。</p>';return;}
+ var system='你是受约束的多角色推理引擎。只依据提供的案情与已公开材料发言，不准泄露凶手、结案解释或未公开证据。角色只能根据人设和当前已知材料推理，不得伪造秘密、经历、证物或证词；证据不足时表达不确定。只输出 JSON 数组，每项包含 id、name 和 line 三个字符串，id 必须原样回填给定角色 id。每人一句，简体中文，每句不超过45字。';
+ var user='案件：'+c.title+'。案情：'+c.intro+'。调查队角色：'+team.map(function(r){return {id:String(r.id),name:roleName(r),bio:String(r.description||r.bio||r.background||''),personality:String(r.persona||r.personality||r.character||r.profile||'').slice(0,1200),speech:String(r.tone||r.speechStyle||r.speech||r.style||'').slice(0,400)};}).map(function(x){return 'id '+x.id+'；'+x.name+'；简介 '+x.bio+'；性格 '+x.personality+'；说话方式 '+x.speech;}).join('\n')+'。当前已公开证据：'+c.evidence.map(function(e,i){return gameState&&gameState.item===c&&gameState.revealed[i]?'['+(i+1)+'] '+e.title+'：'+e.detail:'';}).filter(Boolean).join('；')+'。已公开证词：'+c.suspects.map(function(p,i){return gameState&&gameState.item===c&&gameState.interviewed[i]?p.name+'：'+((CASE_INTERVIEWS[c.caseIndex]||[])[i]||{}).text:'';}).filter(Boolean).join('；')+'。不得泄露结案答案或未公开证据。请严格按队员顺序每人给一句独立的调查意见。';
+ window.PhoneAPI.complete({system:system,user:user,temperature:0.8,timeoutMs:30000}).then(function(raw){if(!panel.isConnected||gameState!==discussionState||activeRoleKey()!==discussionRoleKey||!accountScopeMatches(discussionAccountId))return;var txt=String(raw||'').trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'');var a=txt.indexOf('['),z=txt.lastIndexOf(']');if(a>=0&&z>a)txt=txt.slice(a,z+1);var arr=JSON.parse(txt);if(!Array.isArray(arr)||!arr.length)throw new Error('invalid discussion');var usedItems={};panel.innerHTML=team.map(function(r,i){var item=arr.find(function(x){return x&&String(x.id)===String(r.id)&&!usedItems[arr.indexOf(x)];})||arr.find(function(x){return x&&!x.id&&x.name===roleName(r)&&!usedItems[arr.indexOf(x)];})||(arr[i]&&!usedItems[i]&&!arr[i].id&&!arr[i].name?arr[i]:{});if(item&&arr.indexOf(item)>=0)usedItems[arr.indexOf(item)]=1;return '<div class="team-discussion-line"><span class="team-discussion-index">0'+(i+1)+'</span><div><strong>'+esc(roleName(r))+'</strong><p>'+esc(String(item.line||'我想再检查一下现有线索。').slice(0,120))+'</p></div></div>';}).join('');}).catch(function(){if(panel.isConnected&&gameState===discussionState&&activeRoleKey()===discussionRoleKey&&accountScopeMatches(discussionAccountId))panel.innerHTML='<p class="team-discussion-note">这次没能生成角色讨论，请检查 API 配置后重试。</p>';});
 }
 function detectivePulse(title,detail){var feed=byId('detectiveLiveFeed'),status=byId('detectiveLiveStatus');if(!feed)return;if(status)status.textContent=title;var item=document.createElement('div');item.className='livefeed-item livefeed-enter';var time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});var t=document.createElement('span');t.className='livefeed-time';t.textContent=time;var p=document.createElement('p');p.textContent=detail||'调查队正在整理信息。';item.appendChild(t);item.appendChild(p);feed.insertBefore(item,feed.firstChild);while(feed.children.length>4)feed.removeChild(feed.lastChild);}
-function detectiveEvidenceReaction(e,i){var reactions=['沈砚把记录重新排了一遍：先记下能确认的部分，别急着下结论。','林见秋凑近看了看：这条线索值得继续查，先别忽略它的细节。','周予安提醒：线索本身不会说谎，但我们对它的解释仍可能出错。'];return reactions[i%reactions.length]+'【'+e.title+'】已加入公开调查材料。';}
-function detectiveInterviewReaction(p,it,i){var reactions=['沈砚低声补充：把这段证词和记录上的时间再对一下。','林见秋记下了现场细节：说法先保留，等其他线索来验证。','周予安没有急着评价：先听完每个人，再判断谁在回避问题。'];return p.name+'：'+String(it&&it.text||'证词已记录').slice(0,95)+'\\n'+reactions[i%reactions.length];}
+function detectiveEvidenceReaction(e,i){var party=detectiveParty();var r=party[i%party.length]||activeRole;var kind=personaArchetype(r);var line=kind==='cold'?'先记下能确认的部分，别急着下结论。':kind==='lively'?'这条线索值得继续查，细节别放过！':kind==='gentle'?'线索本身不会说谎，但我们的解释仍可能出错。':'把记录重新排一遍，再交叉核对。';return roleName(r)+'：'+line+'【'+e.title+'】已加入公开调查材料。';}
+function detectiveInterviewReaction(p,it,i){var party=detectiveParty();var r=party[i%party.length]||activeRole;var kind=personaArchetype(r);var line=kind==='cold'?'把这段证词和记录上的时间再对一下。':kind==='lively'?'说法先保留，等其他线索来验证！':kind==='gentle'?'先听完每个人，再判断谁在回避问题。':'记下细节，和已公开证据逐项核对。';return p.name+'：'+String(it&&it.text||'证词已记录').slice(0,95)+'\n'+roleName(r)+'：'+line;}
 function updateCaseProgress(){var c=gameState.item,ec=Object.keys(gameState.revealed).length,ic=Object.keys(gameState.interviewed).length,minEvidence=Math.min(2,c.evidence.length),minInterviews=Math.min(2,c.suspects.length),ready=ec>=minEvidence&&ic>=minInterviews;byId('caseStepCount').textContent=ec+' 条线索 · '+ic+' 份证词';byId('caseStepText').textContent=ready?'可以尝试指认，也可以继续调查':'至少查看 '+minEvidence+' 条线索、询问 '+minInterviews+' 位人物';byId('caseFeedback').textContent=ready?'已达到基本调查条件，可以尝试指认；若还不确定，可以继续查看线索和询问人物。':'先查看至少 '+minEvidence+' 条线索，再听取至少 '+minInterviews+' 位人物的证词，就能开始判断。';var meter=byId('detectiveProgressFill'),label=byId('detectiveProgressLabel');if(meter)meter.style.width=Math.round((ec+ic)/(c.evidence.length+c.suspects.length)*100)+'%';if(label)label.textContent=Math.round((ec+ic)/(c.evidence.length+c.suspects.length)*100)+'% 已完成';byId('suspectList').querySelectorAll('[data-suspect]').forEach(function(b){b.disabled=!ready;});if(ready){document.querySelectorAll('[data-phase-mark]').forEach(function(n){n.classList.add('complete');});byId('detectiveLiveStatus').textContent='材料齐全 · 可以推理指认';}}
 function chooseSuspect(i){
  if(gameState.ended)return;

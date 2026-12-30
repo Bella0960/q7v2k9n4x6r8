@@ -80,10 +80,12 @@ test('actual footprint page on Chromium 375/390/430px: two incompatible personas
       const page=await context.newPage();
       try {
         await page.goto(origin+'/chat/footprint/footprint.html',{waitUntil:'domcontentloaded'});
-        await page.waitForSelector('.role-item[data-role-id="coder-a"]');
+        await page.waitForSelector('.role-item[data-role-id="coder-a"]',{timeout:30000});
         assert.equal(await page.locator('.timeline .t-item').count(),0,'loading the page cannot auto-generate');
         await page.locator('.top-bar .icon-btn').click();
-        await page.waitForFunction(()=>document.querySelector('#footprintGenerationStatus')?.dataset.state==='success');
+        await page.waitForFunction(()=>['success','error'].includes(document.querySelector('#footprintGenerationStatus')?.dataset.state),null,{timeout:60000});
+        assert.equal(await page.evaluate(()=>document.querySelector('#footprintGenerationStatus')?.dataset.state),'success',
+          await page.evaluate(()=>document.querySelector('#footprintGenerationStatus')?.textContent||''));
         assert.equal(await page.locator('.timeline .t-item').count(),3);
         const first=await page.locator('.timeline').innerText();
         assert.match(first,/检查昨夜的构建日志/);
@@ -91,9 +93,13 @@ test('actual footprint page on Chromium 375/390/430px: two incompatible personas
         assert.match(first,/状态 ·/);
         assert.doesNotMatch(first,/祖师殿|御剑/);
         await page.locator('#rolesScroll .role-item[data-role-id="cult-b"]').click();
+        await page.waitForFunction(()=>document.querySelector('.role-item.active')?.dataset.roleId==='cult-b'&&
+          document.querySelectorAll('.timeline .t-item').length===0,null,{timeout:30000});
         assert.equal(await page.locator('.timeline .t-item').count(),0,'new role must not see previous role timeline');
         await page.locator('.top-bar .icon-btn').click();
-        await page.waitForFunction(()=>window.__requests.length===2&&document.querySelector('#footprintGenerationStatus')?.dataset.state==='success');
+        await page.waitForFunction(()=>window.__requests.length===2&&['success','error'].includes(document.querySelector('#footprintGenerationStatus')?.dataset.state),null,{timeout:60000});
+        assert.equal(await page.evaluate(()=>document.querySelector('#footprintGenerationStatus')?.dataset.state),'success',
+          await page.evaluate(()=>document.querySelector('#footprintGenerationStatus')?.textContent||''));
         assert.equal(await page.locator('.timeline .t-item').count(),3);
         const second=await page.locator('.timeline').innerText();
         assert.match(second,/祖师殿|御剑/);
@@ -118,6 +124,16 @@ test('actual footprint page on Chromium 375/390/430px: two incompatible personas
           assert.ok(dates[0].every(x=>x.time&&x.action&&x.status&&x.thought));
         }
         await page.reload({waitUntil:'domcontentloaded'});
+        // Selected role persists across reload: re-entry restores the last
+        // selected role instead of defaulting to the first one. Wait for
+        // the restored timeline to render before asserting (load-safe).
+        await page.waitForFunction(()=>document.querySelector('.role-item.active')?.dataset.roleId==='cult-b'&&
+          document.querySelectorAll('.timeline .t-item').length===3,null,{timeout:30000});
+        assert.equal(await page.locator('.timeline .t-item').count(),3,'selected role records persist through reload');
+        assert.match(await page.locator('.timeline').innerText(),/祖师殿/);
+        await page.locator('#rolesScroll .role-item[data-role-id="coder-a"]').click();
+        await page.waitForFunction(()=>document.querySelector('.role-item.active')?.dataset.roleId==='coder-a'&&
+          document.querySelectorAll('.timeline .t-item').length===3,null,{timeout:30000});
         assert.equal(await page.locator('.timeline .t-item').count(),3,'first role records persist through reload');
         assert.match(await page.locator('.timeline').innerText(),/检查昨夜的构建日志/);
       } finally {await page.close();await context.close();}
@@ -147,9 +163,10 @@ test('Chromium phone: malformed model JSON never overwrites existing day or inve
   const page=await context.newPage();
   try{
     await page.goto('http://127.0.0.1:'+server.address().port+'/chat/footprint/footprint.html',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>document.querySelectorAll('.timeline .t-item').length===1,null,{timeout:30000});
     assert.equal(await page.locator('.timeline .t-item').count(),1);
     await page.locator('.top-bar .icon-btn').click();
-    await page.waitForFunction(()=>document.querySelector('#footprintGenerationStatus')?.dataset.state==='error');
+    await page.waitForFunction(()=>document.querySelector('#footprintGenerationStatus')?.dataset.state==='error',null,{timeout:60000});
     assert.match(await page.locator('.timeline').innerText(),/旧足迹/);
     assert.doesNotMatch(await page.locator('.timeline').innerText(),/起床洗漱|按时吃饭|准备睡觉/);
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('footprint_coder-a')));
