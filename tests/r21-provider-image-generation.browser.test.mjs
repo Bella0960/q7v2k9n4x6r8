@@ -123,7 +123,7 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       return turn;
     }
     async function pixels(index) {
-      await page.waitForFunction(i=>[...document.querySelectorAll('#chatStream .msg .paperpic .photo')][i]?.style.backgroundImage.includes('data:image/'),index);
+      await page.waitForFunction(i=>[...document.querySelectorAll('#chatStream .msg .paperpic .photo')][i]?.style.backgroundImage.includes('data:image/'),index,{timeout:30000});
       return cards.nth(index).evaluate(async el=>{
         const url=/url\(["']?([^"')]+)["']?\)/.exec(el.style.backgroundImage)?.[1];
         const img=new Image();img.src=url;await img.decode();

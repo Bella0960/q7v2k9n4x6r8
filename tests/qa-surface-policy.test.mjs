@@ -10,7 +10,9 @@ test('every entry and all selected browser programs exist',()=>{
     const prefix=path.endsWith('.css')?'':'<style>';
     const suffix=prefix?'</style>':'';
     const plan=scopedEntries([edit(path,prefix+'button{gap:2px}'+suffix,prefix+'button{gap:4px}'+suffix)]);
-    assert.equal(plan.mode,'presentation',path);
+    // Core paths (wallet, core-referenced CSS) veto scoped to standard.
+    const core=/^(wallet\/|desktop\/css\/|settings\/css\/|shared\/|account\/|sw\.js$)/.test(path);
+    assert.equal(plan.mode,core?'standard':'presentation',path);
     for(const file of plan.tests)assert.ok(existsSync(new URL(file,import.meta.url)),file);
   }
 });
