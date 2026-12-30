@@ -19,7 +19,7 @@ function slice(from, to) {
   return page.slice(start, end);
 }
 
-const writeBlock = slice('function showToast(text){', 'function characterTraits(){');
+const writeBlock = slice('function showToast(text){', 'function personaText(r){');
 const statsBlock = slice('function statsRoot(){', 'function showToast(text){');
 const roleBlock = slice('function selectRole(id){', 'function renderPartner(){');
 const progressBlock = slice('function mergeCaseProgress(', 'function loadGeneratedDetectiveCases(');

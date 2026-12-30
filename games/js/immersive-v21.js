@@ -315,7 +315,7 @@
       if (!team || !team.length) return null;
       var p = team[0];
       var name = (typeof window.roleName === 'function') ? window.roleName(p) : (p.name || p.roleName || '搭档');
-      return { name: name, color: p.color || p.hex || '#e8c9a0' };
+      return { id: p.id, name: name, color: p.color || p.hex || '#e8c9a0', persona: p.persona||p.personality||'', tone: p.tone||p.speechStyle||p.speech||p.style||'' };
     } catch (e) { return null; }
   }
 
@@ -325,11 +325,18 @@
       var team = window.detectiveParty() || [];
       return team.slice(0, 3).map(function(p){
         var name = (typeof window.roleName === 'function') ? window.roleName(p) : (p.name || p.roleName || '队员');
-        return { name: name, color: p.color || p.hex || '#e8c9a0' };
+        return { id: p.id, name: name, color: p.color || p.hex || '#e8c9a0', persona: p.persona||p.personality||'', tone: p.tone||p.speechStyle||p.speech||p.style||'' };
       });
     } catch (e) { return []; }
   }
 
+  function immArchetype(p) {
+    var t = (String((p && p.persona) || '') + ' ' + String((p && p.tone) || '')).replace(/外冷内热/g,'温柔').replace(/(绝不|不是|并非|没有|不太|不|没)(冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇|活泼|开朗|热情|元气|调皮|话痨|搞笑|温柔|体贴|治愈|软糯|乖巧|害羞|内向|沉稳|成熟|理性|冷静|睿智|好胜|强势|霸道|自信|胜负欲|不服输|谨慎|敏锐|温和|倾听|行动派|黏人)/g,'');
+    if (/冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇|谨慎/.test(t)) return 'cold';
+    if (/活泼|开朗|热情|元气|调皮|话痨|敏锐|行动派/.test(t)) return 'lively';
+    if (/温柔|体贴|治愈|软糯|乖巧|害羞|温和|倾听/.test(t)) return 'gentle';
+    return 'calm';
+  }
   function partnerLine() {
     var cc = c();
     var found = Object.keys(IMM.revealed).length;
@@ -347,7 +354,11 @@
       5: '把时间线和人物对照着看，哪里对不上，就是突破口。',
       6: '想清楚再指认，证据链要闭合。'
     };
-    return lines[IMM.step] || '嗯。';
+    var base = lines[IMM.step] || '嗯。';
+    var kind = immArchetype(getPartner());
+    if (kind === 'cold') return base.replace(/咱们|我们/g, '先').replace(/吧。/g, '。');
+    if (kind === 'lively') return base.replace(/。$/, '！');
+    return base;
   }
 
   function renderPartnerBar() {
@@ -883,15 +894,25 @@
           m.name + '：我注意到时间对不上，先记下来。'
         ];
       } else {
-        // 所有线索齐了，队员指向真凶
-        var ans = cc.answer;
-        var ansName = cc.suspects[ans].name;
-        lines = [
-          m.name + '：把门禁、服务器、巡查记录放在一起，指向的只有' + ansName + '。',
-          m.name + '：其他人的时间线都说得通，唯独' + ansName + '的说法对不上。',
-          m.name + '：证据链闭合了，我同意——是' + ansName + '。'
+        // 线索齐了也只谈证据矛盾，不点名、不泄底，指认留给玩家
+        var kind = immArchetype(m);
+        lines = kind === 'cold' ? [
+          m.name + '：记录都齐了。逐项核对，谁的说法对不上，谁就有问题。',
+          m.name + '：别急着指认，证据链闭合再说。',
+          m.name + '：时间线排完了，矛盾点很清楚。'
+        ] : kind === 'lively' ? [
+          m.name + '：线索齐啦！把时间线拼起来，矛盾一下就看出来了！',
+          m.name + '：我已经有怀疑方向了，但先听听你的判断！',
+          m.name + '：证据都在这儿了，就差最后指认啦！'
+        ] : kind === 'gentle' ? [
+          m.name + '：线索都齐了，我们慢慢把每个人的说法对一遍。',
+          m.name + '：不用急，证据会替我们说话的。',
+          m.name + '：把人物关系和时间放在一起看，会更清楚。'
+        ] : [
+          m.name + '：把所有记录放在一起，矛盾集中在少数几处。',
+          m.name + '：证据链基本完整，可以准备指认了。',
+          m.name + '：逐项排除后，剩下的解释不多了。'
         ];
-        suspectSuspicion[ans] += 1;
       }
       var line = lines[mi % lines.length];
       return '<div style="display:flex;gap:10px;margin-bottom:10px;animation:immFadeUp .4s ease-out both;animation-delay:' + (mi * .1) + 's;">' +
@@ -904,7 +925,7 @@
     var peopleHtml = cc.suspects.map(function(s, i){
       var inter = IMM.interviewed[i];
       var susp = suspectSuspicion[i] || 0;
-      var highlight = revealedKeys.length === totalEv && i === cc.answer;
+      var highlight = false; // 不提前高亮真凶，避免泄底
       return '<button data-su-ask="' + i + '" style="flex:1;min-width:0;border:1px solid ' + (highlight ? '#e8c9a0' : (inter ? 'rgba(232,201,160,.35)' : 'rgba(255,255,255,.12)')) + ';background:' + (highlight ? 'rgba(232,201,160,.12)' : (inter ? 'rgba(232,201,160,.06)' : 'rgba(255,255,255,.04)')) + ';padding:12px 8px;text-align:center;box-sizing:border-box;cursor:pointer;color:inherit;font-family:inherit;">' +
         '<div style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#3a3540,#1a1a24);border:1px solid ' + (highlight ? '#e8c9a0' : 'rgba(232,201,160,.4)') + ';display:flex;align-items:center;justify-content:center;margin:0 auto 8px;font-family:Georgia,serif;font-size:16px;color:#e8c9a0;' + (highlight ? 'box-shadow:0 0 12px rgba(232,201,160,.4);' : '') + '">' + esc(s.name.charAt(0)) + '</div>' +
         '<div style="font-size:12px;font-weight:500;font-family:Georgia,serif;">' + esc(s.name) + '</div>' +
