@@ -41,7 +41,14 @@ const CSS_BEHAVIOR_PROPERTIES = new Set([
   'transition-duration', 'transition-delay', 'contain', 'isolation',
   'will-change'
 ]);
-function cssBehaviorSignature(css) {
+// Position-only CSS (moving a button/element) is presentation for the risk
+// lanes below, provided the module hit/geometry test also runs. It stays
+// behavior for the original presentation lane, which is unchanged.
+const CSS_POSITION_PROPERTIES = new Set([
+  'position', 'inset', 'inset-block', 'inset-inline',
+  'top', 'right', 'bottom', 'left', 'transform'
+]);
+function cssBehaviorSignature(css, allowPosition = false) {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => {
     const declarations = body.split(';').map(value => value.trim()).filter(Boolean);
@@ -55,6 +62,7 @@ function cssBehaviorSignature(css) {
       if (colon < 1) return false;
       const property = declaration.slice(0, colon).trim().toLowerCase();
       if (!CSS_BEHAVIOR_PROPERTIES.has(property)) return false;
+      if (allowPosition && CSS_POSITION_PROPERTIES.has(property)) return false;
       const value = declaration.slice(colon + 1);
       for (const match of value.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
         referencedVariables.add(match[1]);
@@ -78,9 +86,9 @@ function cssBehaviorSignature(css) {
     .map(match => match[0].replace(/\s+/g, ' ').trim());
   return JSON.stringify({ behaviorRules, variableRules, conditionalRules });
 }
-function cssCompatible(before, after) {
+function cssCompatible(before, after, allowPosition = false) {
   return cssResources(before) === cssResources(after) &&
-    cssBehaviorSignature(before) === cssBehaviorSignature(after) &&
+    cssBehaviorSignature(before, allowPosition) === cssBehaviorSignature(after, allowPosition) &&
     !/[\\\u0000]/.test(after.replace(/\/\*[\s\S]*?\*\//g, ''));
 }
 function htmlShape(html) {
@@ -99,14 +107,14 @@ function htmlShape(html) {
     (_, open, tag, content, close) => open + '\u0000TEXT\u0000' + close);
   return { shape, raw };
 }
-function htmlCompatible(before, after) {
+function htmlCompatible(before, after, allowPosition = false) {
   const a = htmlShape(before), b = htmlShape(after);
   if (!a || !b || a.shape !== b.shape || a.raw.length !== b.raw.length) return false;
   return a.raw.every((old, i) => {
     if (old === b.raw[i]) return true;
     const x = old.match(/^(<style\b[^>]*>)([\s\S]*)(<\/style\s*>)$/i);
     const y = b.raw[i].match(/^(<style\b[^>]*>)([\s\S]*)(<\/style\s*>)$/i);
-    return !!(x && y && x[1] === y[1] && x[3] === y[3] && cssCompatible(x[2], y[2]));
+    return !!(x && y && x[1] === y[1] && x[3] === y[3] && cssCompatible(x[2], y[2], allowPosition));
   });
 }
 export function classifyPresentationChanges(changes) {
@@ -130,6 +138,128 @@ export function classifyPresentationChanges(changes) {
   }
   return { mode: 'presentation', tests: [...selectedTests] };
 }
+
+// --- Risk lanes (express / normal / core) ---------------------------------
+// Three-lane triage for the common modules only. This layer never replaces
+// the existing presentation/module/standard plans: getReleasePlan consults
+// it only inside the already-trusted scope, core falls back to the full
+// standard suite (all 51 gates, unchanged), and anything unknown, unmapped,
+// added/deleted/renamed, oversized or carrying a storage/network/identity
+// signal fails closed to core. Express reuses the strict html/css
+// compatibility checks above (scripts, handlers, markup, resources and
+// interaction-killing CSS can never be express); the only widening is
+// position-only CSS, which must also run the module hit/geometry test and
+// is never, by itself, core. Normal is module-scoped logic plus one smoke
+// test per dependency module.
+export const COMMON_MODULES = Object.freeze([
+  { id:'single-chat', label:'单聊', match:/^chat\/(v21\/r21\.html|chat\/chat-detail\.html)$/,
+    deps:['group-chat','conv-settings'],
+    tests:['chat-light-surfaces-browser.mjs','chat-reply-bubbles-browser.mjs','chat-core-send-recovery.browser.mjs'],
+    hitTest:'chat-composer-button-boundary.browser.mjs' },
+  { id:'group-chat', label:'群聊', match:/^chat\/chat\/group-play\.html$/,
+    deps:['single-chat'],
+    tests:['chat-group-context.browser.mjs','chat-group-generation.browser.mjs','group-settings-runtime.browser.test.mjs'],
+    hitTest:'chat-composer-button-boundary.browser.mjs' },
+  { id:'chat-home', label:'聊天首页', match:/^chat\/(v21\/home\.html|chat\/chat\.html)$/,
+    deps:['single-chat','contacts'],
+    tests:['chat-home-workbench-detail.browser.mjs','chat-entry-bootstrap.browser.mjs'],
+    hitTest:'home-indicator-hit-area.test.mjs' },
+  { id:'conv-settings', label:'对话设置', match:/^chat\/chat\/chat-settings\.html$/,
+    deps:['single-chat'],
+    tests:['chat-r21-settings.browser.mjs','r8-chat-settings-persona.browser.test.mjs'],
+    hitTest:'chat-r21-settings.browser.mjs' },
+  { id:'contacts', label:'通讯录', match:/^chat\/contacts\/contacts\.html$/,
+    deps:['chat-home'],
+    tests:['r6-contacts-pinyin.browser.test.mjs'],
+    hitTest:'r6-contacts-pinyin.browser.test.mjs' },
+  { id:'moments', label:'朋友圈', match:/^chat\/moments\/(moments|my-moments)\.html$/,
+    deps:['contacts'],
+    tests:['moments-publication.browser.mjs','r6-moments.browser.test.mjs','moments-nine-grid.browser.mjs'],
+    hitTest:'moments-nine-grid.browser.mjs' },
+  { id:'desktop', label:'桌面', match:/^desktop\/(widgets\.html|css\/[a-zA-Z0-9_-]+\.css|widgets-workbench\.css)$/,
+    deps:[],
+    tests:['desktop-app-navigation.browser.mjs','desktop-icon-geometry.browser.mjs','desktop-personalization.browser.mjs'],
+    hitTest:'desktop-icon-geometry.browser.mjs' },
+  { id:'desktop-settings', label:'桌面/外观设置',
+    match:/^settings\/(appearance|font-settings|icon-settings|sound-settings)\.html$|^settings\/css\/[a-zA-Z0-9_-]+\.css$/,
+    deps:['desktop'],
+    tests:['ios-settings-landing.browser.mjs','settings-appearance-save-integrity.browser.mjs'],
+    hitTest:'ios-settings-landing.browser.mjs' },
+]);
+export const RISK_BUDGET_MIN = Object.freeze({ express:[1,3], normal:[3,5], core:[8,15] });
+// Core by dependency fan-out, whatever the diff size. Release/build/test
+// infrastructure is core too: a change to the gate itself never fast-lanes.
+const CORE_PATH = /^(shared\/|sw\.js$|worker|account\/|admin\/|wallet\/|index\.html$|vite\.config|package(-lock)?\.json$|\.github\/|scripts\/|tests\/|settings\/(backup|cloud-push|mcp|image-generation|storage-diagnostic)|settings\/js\/|chat\/contacts\/(real-|scan-friend|friend-qr))/;
+// Storage / network / identity / code-loading signals inside a common module.
+const CORE_SIGNAL = /localStorage|sessionStorage|indexedDB|\bIDB\b|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|BroadcastChannel|MessageChannel|serviceWorker|caches\.|crypto\.|Authorization|api[_-]?key|password|token|migration|schema|storageKey|accountId|ownerId|document\.cookie|\beval\s*\(|new\s+Function|import\s*\(|new\s+Worker|location\s*(?:\.href)?\s*=|innerHTML|outerHTML|insertAdjacentHTML|document\.write|<(?:iframe|object|embed|form)\b|(?:href|src|action)\s*=\s*["']https?:/i;
+const CSS_POSITION_CHANGE = /(?:^|[;{])\s*(?:position|top|left|right|bottom|inset(?:-block|-inline)?|transform|margin|padding|order|align-self|justify-self|gap)\s*:/i;
+
+function changedLines(before, after) {
+  const a = new Set(before.split('\n')), b = new Set(after.split('\n'));
+  return [...b].filter(l => !a.has(l)).concat([...a].filter(l => !b.has(l)));
+}
+
+export function classifyRiskChanges(changes) {
+  const modules = new Set(), tests = new Set(), reasons = [];
+  const core = why => ({ lane:'core', budgetMin:RISK_BUDGET_MIN.core,
+    modules:[...modules], tests:[], reasons:[...reasons, why] });
+  if (!Array.isArray(changes) || !changes.length || changes.length > 4)
+    return core('empty/oversized/unknown change set: fail closed');
+  let lane = 'express';
+  for (const change of changes) {
+    const { status, path, before, after } = change || {};
+    if (typeof path !== 'string' || !/^[a-zA-Z0-9/_.-]+$/.test(path) || path.includes('..'))
+      return core('invalid path: fail closed');
+    if (status !== 'M') return core(path + ': add/delete/rename');
+    if (CORE_PATH.test(path)) return core(path + ': shared/shell/account/data/release path');
+    const mod = COMMON_MODULES.find(m => m.match.test(path));
+    if (!mod) return core(path + ': unmapped module, fail closed');
+    if (typeof before !== 'string' || typeof after !== 'string' || before === after)
+      return core(path + ': missing before/after evidence, fail closed');
+    const diffLines = changedLines(before, after);
+    const diff = diffLines.join('\n');
+    if (diffLines.length > 300 || diff.length > 24000)
+      return core(path + ': oversized diff, fail closed');
+    if (CORE_SIGNAL.test(diff))
+      return core(path + ': storage/network/identity/code-loading signal');
+    modules.add(mod.id);
+    for (const file of mod.tests) tests.add(file);
+    const presentation = path.endsWith('.html')
+      ? htmlCompatible(before, after, true)
+      : path.endsWith('.css') && cssCompatible(before, after, true);
+    if (presentation) {
+      if (CSS_POSITION_CHANGE.test(diff)) {
+        tests.add(mod.hitTest);
+        reasons.push(path + ': copy/position-only -> express + hit test, not core');
+      } else {
+        reasons.push(path + ': copy/color/spacing-only -> express');
+      }
+      continue;
+    }
+    // Logic, markup or interaction-CSS change confined to a common module:
+    // module tests plus one smoke test per dependency module.
+    lane = 'normal';
+    reasons.push(path + ': ' + mod.label + ' logic/interaction, module-scoped -> normal');
+    for (const dep of mod.deps) {
+      const d = COMMON_MODULES.find(m => m.id === dep);
+      if (d) tests.add(d.tests[0]);
+    }
+  }
+  if (modules.size > 2) return core(modules.size + ' common modules in one batch');
+  if (tests.size > 10) return core('selected test set too large, fail closed');
+  return { lane, budgetMin:RISK_BUDGET_MIN[lane], modules:[...modules],
+    tests:[...tests], reasons };
+}
+
+// Attach the risk lane to a legacy plan without changing its mode/tests.
+function withLane(plan, reasons = []) {
+  if (plan.mode === 'standard')
+    return { mode:'standard', lane:'core', budgetMin:RISK_BUDGET_MIN.core, tests:[], reasons };
+  const lane = plan.lane || (plan.mode === 'presentation' ? 'express' : 'normal');
+  return { ...plan, lane, budgetMin:plan.budgetMin || RISK_BUDGET_MIN[lane],
+    reasons:plan.reasons || reasons };
+}
+
 export function getReleasePlan(base, head) {
   if (!safeSha.test(base) || !safeSha.test(head)) throw new Error('Invalid release baseline or candidate');
   // An unrelated or older candidate may not replace the current QA version.
@@ -148,12 +278,20 @@ export function getReleasePlan(base, head) {
   });
   if(process.env.QA_TRUSTED_SCOPE==='1') {
     const plan=scopedEntries(changes);
-    if(plan.mode!=='standard') return plan;
+    if(plan.mode!=='standard') return withLane(plan);
+    // Risk lanes live inside the same trusted scope; core (and every
+    // fail-closed case) keeps the full standard suite below.
+    const risk=classifyRiskChanges(changes);
+    if(risk.lane!=='core') return {
+      mode:risk.lane==='express'?'presentation':'module',
+      lane:risk.lane, budgetMin:risk.budgetMin, modules:risk.modules,
+      tests:risk.tests, reasons:risk.reasons
+    };
     // Preserve the original reviewed arithmetic exception only.
     const old=classifyImpact(changes);
-    return old.mode==='module'?old:{mode:'standard',tests:[]};
+    return withLane(old.mode==='module'?old:{mode:'standard',tests:[]}, risk.reasons);
   }
-  return classifyImpact(changes);
+  return withLane(classifyImpact(changes));
 }
 
 // Limit the functional lane to reviewed arithmetic inside one pure formatter.

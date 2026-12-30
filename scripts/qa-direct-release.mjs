@@ -795,7 +795,7 @@ async function main() {
   let qaBaseline = null;
   let coreBaseline = null;
   let baselineSource = null;
-  let releasePlan = {mode:'standard',tests:[]};
+  let releasePlan = {mode:'standard',lane:'core',budgetMin:[8,15],tests:[],reasons:[]};
   if (deploy) {
     assert.equal(process.env.MAOMAO_QA_DEPLOY_CONFIRM, QA,
       'Set MAOMAO_QA_DEPLOY_CONFIRM to the exact existing QA Worker name');
@@ -816,13 +816,30 @@ async function main() {
       'Candidate already deployed; refusing a duplicate release');
     if (process.env.QA_REQUIRE_FULL === '1' ||
         process.env.QA_TRUSTED_SCOPE !== '1') {
-      releasePlan = {mode:'standard',tests:[]};
+      // No trusted scope (or full explicitly required): core lane, all gates.
+      releasePlan = {mode:'standard',lane:'core',budgetMin:[8,15],tests:[],
+        reasons:['trusted scope absent or full required: core lane']};
+    }
+    // A scoped plan is only usable with a sane, non-empty test selection.
+    // Anything else fails closed to the full standard suite; the risk lane
+    // can narrow tests only inside the trusted scope, never delete gates
+    // from the core/standard plan.
+    if (releasePlan.mode !== 'standard' &&
+        (!Array.isArray(releasePlan.tests) || !releasePlan.tests.length ||
+         releasePlan.tests.some(file => !/^[a-zA-Z0-9._-]+\.mjs$/.test(file)) ||
+         !['express','normal'].includes(releasePlan.lane))) {
+      releasePlan = {mode:'standard',lane:'core',budgetMin:[8,15],tests:[],
+        reasons:['invalid scoped plan: fail closed to core lane']};
     }
     // Fail before spending time on tests if the existing QA target is not healthy.
     if (qaOnly) await cloudflarePreflight();
   }
   console.log('Validating original MAOMAO QA candidate; production is never targeted.');
   console.log('QA_TEST_PLAN:' + releasePlan.mode);
+  console.log('QA_TEST_LANE:' + (releasePlan.lane || 'core') +
+    ' budgetMin=' + (releasePlan.budgetMin || [8,15]).join('-'));
+  for (const reason of releasePlan.reasons || [])
+    console.log('QA_TEST_LANE_REASON:' + reason);
   const selected = releasePlan.mode === 'presentation' || releasePlan.mode === 'module'
     ? [
         ['npm',['ci','--no-audit','--no-fund']],

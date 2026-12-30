@@ -222,3 +222,64 @@ test('only reviewed music arithmetic gets module scope and every other edit esca
     assert.equal(classifyImpact([edit,risk]).mode,'standard',path);
   }
 });
+
+test('risk lanes: button position only is express, never core, with hit test', async () => {
+  const {classifyRiskChanges:risk, COMMON_MODULES} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const p=risk([c('desktop/css/styles.css','.dock{bottom:12px;left:8px}','.dock{bottom:20px;left:8px}')]);
+  assert.equal(p.lane,'express'); assert.deepEqual(p.budgetMin,[1,3]);
+  assert.ok(p.tests.includes('desktop-icon-geometry.browser.mjs'));
+  const q=risk([c('chat/v21/r21.html','<style>.send{transform:translateY(0)}</style><p>A</p>','<style>.send{transform:translateY(-6px)}</style><p>A</p>')]);
+  assert.equal(q.lane,'express');
+  assert.ok(q.tests.includes('chat-composer-button-boundary.browser.mjs'));
+  // Position plus an interaction-killing change is no longer express.
+  assert.equal(risk([c('desktop/css/styles.css','.dock{bottom:12px;pointer-events:auto}','.dock{bottom:20px;pointer-events:none}')]).lane,'normal');
+  const available=new Set(readdirSync(new URL('../tests/',import.meta.url)));
+  for(const m of COMMON_MODULES) for(const f of [...m.tests,m.hitTest])
+    assert.ok(available.has(f),m.id+' missing '+f);
+});
+
+test('risk lanes: copy selects own module tests; logic is normal with dependency smoke', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const p=risk([c('chat/contacts/contacts.html','<p>通讯录</p>','<p>联系人</p>')]);
+  assert.equal(p.lane,'express'); assert.deepEqual(p.tests,['r6-contacts-pinyin.browser.test.mjs']);
+  assert.equal(risk([c('settings/appearance.html','<p>外观</p>','<p>主题</p>')]).lane,'express');
+  const g=risk([c('chat/chat/group-play.html','<script>function send(){render()}</script>','<script>function send(){render();scroll()}</script>')]);
+  assert.equal(g.lane,'normal'); assert.deepEqual(g.budgetMin,[3,5]);
+  assert.ok(g.tests.includes('chat-group-generation.browser.mjs'));
+  assert.ok(g.tests.includes('chat-light-surfaces-browser.mjs'));
+  // Markup structure and interaction CSS are normal, never express.
+  assert.equal(risk([c('chat/moments/moments.html','<p>A</p>','<a>A</a>')]).lane,'normal');
+  assert.equal(risk([c('desktop/css/styles.css','.dock{pointer-events:auto}','.dock{pointer-events:none}')]).lane,'normal');
+});
+
+test('risk lanes: storage/identity/shared/release/test changes fail closed to core', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  for(const ch of [
+    c('chat/v21/r21.html',"<script>localStorage.setItem('a',x)</script>","<script>localStorage.setItem('b',x)</script>"),
+    c('chat/v21/r21.html','<p>A</p>','<p>A</p><script>localStorage.clear()</script>'),
+    c('chat/chat/group-play.html','<script>render()</script>','<script>fetch(url)</script>'),
+    c('shared/css/mobile-fit.css','a{margin:1px}','a{margin:2px}'),
+    c('settings/backup-center.html','<p>备份</p>','<p>云备份</p>'),
+    c('chat/contacts/real-chat.html','<p>A</p>','<p>B</p>'),
+    c('desktop/js/script.js','render()','render();scroll()'),
+    c('scripts/qa-release-plan.mjs','a','b'),
+    c('scripts/qa-direct-release.mjs','a','b'),
+    c('tests/qa-release-plan.test.mjs','a','b'),
+    c('sw.js','const V=1','const V=2'),
+    c('unknown/page.html','<p>A</p>','<p>B</p>'),
+    c('chat/moments/moments.html','','<p>new</p>','A'),
+    c('chat/moments/moments.html','<p>A</p>','<p>B</p>','D'),
+  ]){ const p=risk([ch]); assert.equal(p.lane,'core',ch.path);
+       assert.deepEqual(p.budgetMin,[8,15]); assert.deepEqual(p.tests,[]); }
+  assert.equal(risk([]).lane,'core');
+  assert.equal(risk(null).lane,'core');
+  assert.equal(risk([{path:'chat/moments/moments.html',status:'M'}]).lane,'core');
+  const three=risk([
+    c('chat/contacts/contacts.html','<p>A</p>','<p>B</p>'),
+    c('chat/moments/moments.html','<p>A</p>','<p>B</p>'),
+    c('desktop/widgets.html','<p>A</p>','<p>B</p>')]);
+  assert.equal(three.lane,'core');
+});
