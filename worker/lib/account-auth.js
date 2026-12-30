@@ -216,7 +216,10 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     return withSessionCookie(ok({ account: publicAccount(account) }), token, request);
   }
 
-  async function getAuthenticatedAccount(request) {
+  // touch=false is for passive identity probes (me/security heartbeat):
+  // validity is still proven, but idle time is not extended. Real
+  // activity (any other authenticated request) touches as before.
+  async function getAuthenticatedAccount(request, { touch = true } = {}) {
     const token = cookieValue(request);
     if (!token) return null;
     const timestamp = now();
@@ -263,7 +266,12 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     }
     // Revocation or account disable may race with the central issuer request.
     // Only the final conditional database write may authorize this request.
-    if (store.touchMaoAccountSession(session.session_id, now()) !== true) return null;
+    const stillLive = touch
+      ? store.touchMaoAccountSession(session.session_id, now()) === true
+      : (typeof store.validateMaoAccountSession === 'function'
+          ? store.validateMaoAccountSession(session.session_id, now()) === true
+          : store.touchMaoAccountSession(session.session_id, now()) === true);
+    if (!stillLive) return null;
     return session;
   }
 
@@ -985,14 +993,17 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     } });
   }
 
-  async function currentAccount(request) {
-    const account = await getAuthenticatedAccount(request);
+  async function currentAccount(request, gateSession = null) {
+    // Read-only: reuse the identity the unified gate already verified in
+    // this same request instead of re-authenticating (in delegated mode
+    // that is a second authority round-trip per probe).
+    const account = gateSession || await getAuthenticatedAccount(request, { touch: false });
     if (!account) throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     return ok({ account: publicAccount(account) });
   }
 
-  async function accountSecurity(request) {
-    const actor = await getAuthenticatedAccount(request);
+  async function accountSecurity(request, gateSession = null) {
+    const actor = gateSession || await getAuthenticatedAccount(request, { touch: false });
     if (!actor) throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     const timestamp = now();
     return ok({
@@ -1087,35 +1098,33 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (timingSafeEqualHex(await passwordDigest(newPassword, account.password_salt), account.password_hash)) {
       throw new ApiError(400, 'PASSWORD_REUSE', '新密码不能与当前密码相同');
     }
+    // Pre-compute every hash before the transaction, then commit the
+    // password, other-session revocation, surviving-token replacement
+    // (grace cleared) and audit atomically. If the credential version or
+    // session raced us, the store rolls back and we ask for a fresh login
+    // instead of reporting a change that only half happened.
     const salt = randomToken(16);
     const digest = await passwordDigest(newPassword, salt);
-    if (!store.updateMaoAccountPasswordAndRevokeOtherSessions({
+    const currentToken = cookieValue(request);
+    const rotateToken = !delegated && !request.headers.get('authorization') && Boolean(currentToken);
+    const nextToken = rotateToken ? randomToken(32) : null;
+    const result = store.updateMaoAccountPasswordAndRevokeOtherSessions({
       accountId: actor.account_id,
       keepSessionId: actor.session_id,
       passwordSalt: salt,
       passwordHash: digest,
+      expectedPasswordSalt: account.password_salt,
+      expectedPasswordHash: account.password_hash,
+      currentTokenHash: currentToken ? await sha256Hex(currentToken) : null,
+      nextTokenHash: nextToken ? await sha256Hex(nextToken) : null,
       now: now()
-    })) {
-      throw new ApiError(409, 'PASSWORD_UPDATE_FAILED', '密码修改没有成功');
+    });
+    if (!result) {
+      throw new ApiError(409, 'PASSWORD_UPDATE_FAILED', '账号状态已变化，请重新登录后再修改密码');
     }
     store.clearMaoLoginRateLimit(rateLimitKey);
-    // Rotate the surviving session token as part of the credential change;
-    // the previous token keeps only the short grace window.
-    if (!delegated && typeof store.rotateMaoAccountSessionToken === 'function' &&
-        !request.headers.get('authorization')) {
-      const currentToken = cookieValue(request);
-      if (currentToken) {
-        const nextToken = randomToken(32);
-        const rotated = store.rotateMaoAccountSessionToken({
-          sessionId: actor.session_id,
-          currentTokenHash: await sha256Hex(currentToken),
-          nextTokenHash: await sha256Hex(nextToken),
-          now: now()
-        });
-        if (rotated) {
-          return withSessionCookie(ok({ changed: true, sessionsRevoked: true, tokenRotated: true }), nextToken, request);
-        }
-      }
+    if (nextToken && result.tokenRotated) {
+      return withSessionCookie(ok({ changed: true, sessionsRevoked: true, tokenRotated: true }), nextToken, request);
     }
     return ok({ changed: true, sessionsRevoked: true });
   }
@@ -1125,9 +1134,16 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     const token = cookieValue(request);
     if (token) {
       const session = store.getMaoAccountSession(await sha256Hex(token), now());
-      if (session && !session.session_revoked_at) {
+      if (session && !session.session_revoked_at &&
+          typeof store.revokeMaoSessionsCascade === 'function') {
+        // Revocation, push-consent cascade and audit commit together;
+        // an already-revoked/expired session simply clears the cookie.
+        store.revokeMaoSessionsCascade({
+          accountId: session.account_id, onlySessionId: session.session_id,
+          actorAccountId: session.account_id, action: 'logout', now: now()
+        });
+      } else if (session && !session.session_revoked_at) {
         store.revokeMaoAccountSession(session.session_id, now());
-        audit('logout', session.account_id, {});
       }
       if (usesExistingAccountAuthority(env)) {
         // Local logout succeeds even if the authority is unavailable.
@@ -1473,6 +1489,13 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     const target = store.getMaoAccountById(accountId);
     if (!target) throw new ApiError(404, 'ACCOUNT_NOT_FOUND', '账号不存在');
     const body = await readJsonBody(request).catch(() => ({}));
+    // Audit keeps only a controlled reason code; any free-text note the
+    // client sends is deliberately not persisted.
+    const REASON_CODES = new Set([
+      'security_review', 'user_request', 'device_lost', 'admin_action'
+    ]);
+    const reasonCode = REASON_CODES.has(String(body?.reasonCode || ''))
+      ? String(body.reasonCode) : 'admin_action';
     const isFounderTarget = target.role === 'super_admin';
     if (isFounderTarget && actor.account_id !== accountId) {
       throw new ApiError(403, 'FOUNDER_SESSION_PROTECTED', '创始人会话只能由创始人本人撤销');
@@ -1484,7 +1507,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       actorSessionId: actor.session_id,
       requireAdminActor: true,
       action: isFounderTarget ? 'founder_sessions_revoke' : 'admin_force_offline',
-      reason: String(body?.reason || '').trim(),
+      reasonCode,
       now: now()
     });
     if (revoked === 'actor_session_invalid') {
@@ -1537,7 +1560,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     getAuthenticatedAccount,
     requireActiveAdmin,
     maybeRotateSession,
-    handle: async (request, path, method) => {
+    handle: async (request, path, method, gateSession = null) => {
       // This same-origin, read-only POST probe checks the path used by the
       // founder form without accepting or logging any credentials.
       if ((path === '/api/admin/bootstrap/status' && method === 'GET') ||
@@ -1605,8 +1628,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       if (path === '/api/accounts/register' && method === 'POST') return await register(request);
       if (path === '/api/accounts/login' && method === 'POST') return await login(request);
       if (path === '/api/accounts/logout' && method === 'POST') return await logout(request);
-      if (path === '/api/accounts/me' && method === 'GET') return await currentAccount(request);
-      if (path === '/api/accounts/security' && method === 'GET') return await accountSecurity(request);
+      if (path === '/api/accounts/me' && method === 'GET') return await currentAccount(request, gateSession);
+      if (path === '/api/accounts/security' && method === 'GET') return await accountSecurity(request, gateSession);
       if (path === '/api/accounts/password/change' && method === 'POST') return await changePassword(request);
       if (path === '/api/accounts/invites/redeem' && method === 'POST') return await redeemInvite(request);
 

@@ -796,8 +796,10 @@
             throw new Error('当前查看的账号已变化，操作已取消。请重新打开详情核对。');
           }
           if (action === 'force-offline') {
+            // Audit stores only a controlled reason code for force-offline;
+            // no free-text note is collected or persisted.
             await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/force-offline', 'POST', {
-              reason: String(reason || '').trim()
+              reasonCode: 'admin_action'
             });
           } else {
             await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/action', 'POST', {
@@ -940,10 +942,10 @@
         }));
         actions.appendChild(inviteButton);
       }
-      createActionButton('强制下线', 'danger', 'force-offline', true);
+      createActionButton('强制下线', 'danger', 'force-offline', false);
       createActionButton('停用账号', 'danger', 'disable', true);
     } else if (currentAccount.status === 'active') {
-      createActionButton('强制下线', 'danger', 'force-offline', true);
+      createActionButton('强制下线', 'danger', 'force-offline', false);
       createActionButton('停用账号', 'danger', 'disable', true);
     } else if (currentAccount.status === 'disabled') {
       createActionButton('恢复授权', 'primary', 'restore', true);

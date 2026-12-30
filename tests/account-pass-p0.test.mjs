@@ -178,7 +178,10 @@ test('token rotation: new cookie, previous-token grace, then previous dies', asy
   const { h, user } = await setup();
   h.exec('UPDATE mao_account_sessions SET rotated_at = ?, created_at = ? WHERE account_id = ?',
     h.clock.t - 25 * HOUR, h.clock.t - 25 * HOUR, user.accountId);
-  const rotated = await h.call('/api/accounts/me', { cookie: user.cookie, accountId: user.accountId });
+  // Passive probes (me) never rotate; the next real request does.
+  const probe = await h.call('/api/accounts/me', { cookie: user.cookie, accountId: user.accountId });
+  assert.equal(probe.headers.get('set-cookie'), null, 'me heartbeat must not rotate or extend idle');
+  const rotated = await h.call('/api/voice-license/status', { cookie: user.cookie, accountId: user.accountId });
   assert.equal(rotated.status, 200, rotated.text);
   const nextCookie = h.cookieFrom(rotated);
   assert.ok(nextCookie && nextCookie !== user.cookie, 'rotation must issue a new token');

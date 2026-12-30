@@ -2,8 +2,10 @@ export const VERSION = '0026_account_session_hardening';
 
 // Additive only: previous-token grace for session rotation and the exact
 // enrolling session for each account device (push revocation cascade).
-// Existing rows keep NULLs; NULL device session falls back to requiring an
-// active account session at push-dispatch time until the device re-enrolls.
+// Existing rows keep NULLs; a NULL device session keeps its subscription
+// row but push delivery stays paused until that exact device re-enrolls
+// under its current session and binds session_id. No other session of
+// the account can resume it.
 export const SQL = `
 ALTER TABLE mao_account_sessions ADD COLUMN prev_token_hash TEXT;
 ALTER TABLE mao_account_sessions ADD COLUMN prev_expires_at INTEGER;

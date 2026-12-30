@@ -370,13 +370,38 @@ class CloudStore {
   }
 
   insertMaoAccountAudit({ actorAccountId = null, targetAccountId = null, action, detail = {}, now }) {
+    // Session/security audit rows carry only controlled codes and counts:
+    // never free-text reasons, credentials, message bodies or personal
+    // input. The whitelist is enforced here so no caller can widen it.
+    const CONTROLLED_AUDIT_ACTIONS = new Set([
+      'login_success', 'login_failed', 'logout', 'session_revoke',
+      'sessions_revoke_others', 'session_cap_evict', 'session_rotate',
+      'session_idle_expire', 'password_change', 'device_revoke',
+      'admin_force_offline', 'admin_session_revoke', 'founder_sessions_revoke'
+    ]);
+    let safeDetail = detail;
+    if (CONTROLLED_AUDIT_ACTIONS.has(action)) {
+      safeDetail = {};
+      for (const key of ['revokedSessions', 'evicted', 'cap']) {
+        if (Number.isSafeInteger(detail?.[key])) safeDetail[key] = detail[key];
+      }
+      if (typeof detail?.delegated === 'boolean') safeDetail.delegated = detail.delegated;
+      if (typeof detail?.reasonCode === 'string' &&
+          /^[a-z][a-z0-9_]{0,63}$/.test(detail.reasonCode)) {
+        safeDetail.reasonCode = detail.reasonCode;
+      }
+      if (typeof detail?.reason === 'string' &&
+          /^[a-z][a-z0-9_]{0,63}$/.test(detail.reason)) {
+        safeDetail.reasonCode = detail.reason;
+      }
+    }
     this.exec(
       'INSERT INTO mao_account_audit (id, actor_account_id, target_account_id, action, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       'audit_' + crypto.randomUUID(),
       actorAccountId,
       targetAccountId,
       action,
-      serializeStoreJson(detail, 2048, 'account audit detail'),
+      serializeStoreJson(safeDetail, 2048, 'account audit detail'),
       now
     );
   }
@@ -569,16 +594,12 @@ class CloudStore {
     if (row.session_id) {
       return this.isActiveAccountDeviceSession(row.user_id, row.id, row.session_id, timestamp);
     }
-    // Legacy device enrolled before session binding: require some live
-    // session for the account until it re-enrolls and binds one.
-    return Boolean(this.exec(
-      `SELECT s.id FROM mao_account_sessions s
-       INNER JOIN mao_accounts a ON a.id = s.account_id AND a.status = 'active'
-       WHERE s.account_id = ? AND s.revoked_at IS NULL AND s.expires_at > ?
-         AND s.last_used_at > ?
-       LIMIT 1`,
-      row.user_id, timestamp, timestamp - SESSION_IDLE_TIMEOUT_MS
-    )[0]);
+    // Legacy device enrolled before session binding (session_id NULL): its
+    // subscription row is preserved, but delivery stays paused. Another
+    // session of the same account must never resurrect this device; only
+    // re-enrollment from this device, authenticated by its exact current
+    // session, binds session_id and resumes delivery.
+    return false;
   }
 
   disableSubscriptionByEndpoint(deviceId, endpoint, reason, now) {
@@ -2725,6 +2746,26 @@ class CloudStore {
     )[0]);
   }
 
+  // Read-only liveness proof for passive probes (me/security heartbeat):
+  // same validity conditions as touch, but last_used_at is not extended,
+  // so an unattended open page still idle-expires on schedule.
+  validateMaoAccountSession(sessionId, now) {
+    const timestamp = Number(now);
+    if (!sessionId || !Number.isSafeInteger(timestamp) || timestamp < 0) return false;
+    return Boolean(this.exec(
+      `SELECT id FROM mao_account_sessions
+       WHERE id = ? AND revoked_at IS NULL AND expires_at > ?
+         AND last_used_at > ?
+         AND EXISTS (
+           SELECT 1 FROM mao_accounts
+           WHERE mao_accounts.id = mao_account_sessions.account_id
+             AND mao_accounts.status IN ('active', 'pending_invite')
+         )
+       LIMIT 1`,
+      sessionId, timestamp, timestamp - SESSION_IDLE_TIMEOUT_MS
+    )[0]);
+  }
+
   touchMaoAccountSession(sessionId, now) {
     // The account may have been revoked after getMaoAccountSession() returned
     // (for example while waiting on an identity authority). This remains the
@@ -2826,7 +2867,7 @@ class CloudStore {
   revokeMaoSessionsCascade({
     accountId, keepSessionId = null, onlySessionId = null,
     actorAccountId = null, actorSessionId = null, requireAdminActor = false,
-    action, reason = '', now
+    action, reasonCode = '', now
   }) {
     return this.transaction(() => {
       if (requireAdminActor &&
@@ -2853,7 +2894,7 @@ class CloudStore {
         action,
         detail: {
           revokedSessions: revoked.length,
-          ...(reason ? { reason: String(reason).slice(0, 500) } : {})
+          ...(reasonCode ? { reasonCode } : {})
         },
         now
       });
@@ -3441,17 +3482,25 @@ class CloudStore {
   }
 
   updateMaoAccountPasswordAndRevokeOtherSessions({
-    accountId, keepSessionId, passwordSalt, passwordHash, now
+    accountId, keepSessionId, passwordSalt, passwordHash, now,
+    expectedPasswordSalt = null, expectedPasswordHash = null,
+    currentTokenHash = null, nextTokenHash = null
   }) {
     return this.transaction(() => {
-      // The handler performs asynchronous password hashing after it first
-      // authenticates the caller. Revalidate the account and exact current
-      // session in the same UPDATE that commits the new password, so a session
-      // revoked or an account disabled during hashing cannot finish the change.
+      // The handler pre-computes hashes asynchronously, then this single
+      // transaction revalidates everything that could have raced it:
+      // account still active, exact current session still live, and the
+      // credential version (salt+hash) is still the one the caller proved
+      // knowledge of. A concurrent password change therefore rolls this
+      // one back instead of silently overwriting it. The surviving
+      // session token is replaced in the same transaction and the
+      // rotation grace is cleared, so no pre-change token (current or
+      // previous) survives the credential change.
       const updated = this.exec(
         `UPDATE mao_accounts
          SET password_salt = ?, password_hash = ?, updated_at = ?
          WHERE id = ? AND status = 'active'
+           AND (? IS NULL OR (password_salt = ? AND password_hash = ?))
            AND EXISTS (
              SELECT 1 FROM mao_account_sessions s
              WHERE s.id = ?
@@ -3459,17 +3508,36 @@ class CloudStore {
                AND s.revoked_at IS NULL
                AND s.expires_at > ?
                AND s.last_used_at > ?
+               AND (? IS NULL OR s.token_hash = ?
+                    OR (s.prev_token_hash = ? AND s.prev_expires_at > ?))
            )
          RETURNING id`,
         passwordSalt,
         passwordHash,
         now,
         accountId,
+        expectedPasswordHash, expectedPasswordSalt, expectedPasswordHash,
         keepSessionId,
         now,
-        now - SESSION_IDLE_TIMEOUT_MS
+        now - SESSION_IDLE_TIMEOUT_MS,
+        currentTokenHash, currentTokenHash, currentTokenHash, now
       )[0];
       if (!updated) return false;
+      let tokenRotated = false;
+      if (nextTokenHash) {
+        const rotated = this.exec(
+          `UPDATE mao_account_sessions
+           SET token_hash = ?, prev_token_hash = NULL, prev_expires_at = NULL,
+               rotated_at = ?, last_used_at = ?
+           WHERE id = ? AND account_id = ? AND revoked_at IS NULL
+           RETURNING id`,
+          nextTokenHash, now, now, keepSessionId, accountId
+        );
+        if (!rotated.length) {
+          throw new Error('password change session token replacement failed');
+        }
+        tokenRotated = true;
+      }
 
       // Password rotation and revoking every other session are one atomic
       // security change. Never leave the new password active with old sessions.
@@ -3491,7 +3559,7 @@ class CloudStore {
         detail: { revokedSessions: revoked.length },
         now
       });
-      return true;
+      return { revokedSessions: revoked.length, tokenRotated };
     });
   }
 

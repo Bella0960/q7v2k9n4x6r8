@@ -2322,7 +2322,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     }
   }
 
-  async function assertAccountPageContext(request, path) {
+  async function assertAccountPageContext(request, path, gateSession = null) {
     const pageAccountId = String(request.headers.get('x-mao-account-context') || '').trim();
     const contextOptionalPaths = new Set([
       '/api/accounts/register',
@@ -2340,12 +2340,23 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       FOREIGN_VOICE_LICENSE_STATUS
     ]);
 
+    // Credential entry and logout must work with a stale page context and
+    // an expired session (logout still clears the cookie); they never
+    // expose account data. The me probe keeps context checking so an
+    // account switch is reported to the open page.
+    const contextExemptPaths = new Set([
+      '/api/accounts/login',
+      '/api/accounts/logout'
+    ]);
+    if (contextExemptPaths.has(path)) return;
     // Public account-entry and bootstrap calls must work before a page has an
     // authenticated account scope. Every other request carrying a valid MAO
     // session must prove which account namespace its page was opened for.
     if (!pageAccountId) {
       if (contextOptionalPaths.has(path)) return;
-      const session = await accountAuth.getAuthenticatedAccount(request);
+      // The gate already verified this request's identity; reuse it
+      // instead of authenticating a second time just to demand context.
+      const session = gateSession || await accountAuth.getAuthenticatedAccount(request);
       if (session) {
         throw new ApiError(409, 'ACCOUNT_CONTEXT_REQUIRED', '当前请求缺少 MAO 账号上下文，请重新进入页面');
       }
@@ -2354,7 +2365,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     if (!/^MAO-[A-Z0-9]{12,24}$/.test(pageAccountId)) {
       throw new ApiError(400, 'INVALID_ACCOUNT_CONTEXT', '页面账号标识无效');
     }
-    const session = await accountAuth.getAuthenticatedAccount(request);
+    const session = gateSession || await accountAuth.getAuthenticatedAccount(request);
     if (!session) {
       throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     }
@@ -2371,16 +2382,21 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const access = classifyRoute(path, method);
     if (access === ROUTE_ACCESS.INTERNAL || access === ROUTE_ACCESS.ENROLL) return null;
     if (access === ROUTE_ACCESS.PUBLIC) {
-      // A stale/disabled cookie must never block credential entry. Resolve
-      // the session opportunistically (health counts) and ignore failures.
+      // A stale/disabled cookie must never block credential entry, and
+      // credential entry must not pay an identity round-trip either.
+      // Only health resolves the session opportunistically (for counts).
+      if (path !== '/api/health') return null;
       try {
-        const session = await accountAuth.getAuthenticatedAccount(request);
+        const session = await accountAuth.getAuthenticatedAccount(request, { touch: false });
         return session?.status === 'active' ? session : null;
       } catch {
         return null;
       }
     }
-    const session = await accountAuth.getAuthenticatedAccount(request);
+    // Passive identity probes prove liveness without extending idle time.
+    const passiveProbe = method === 'GET' &&
+      (path === '/api/accounts/me' || path === '/api/accounts/security');
+    const session = await accountAuth.getAuthenticatedAccount(request, { touch: !passiveProbe });
     if (!session) {
       // Pre-bootstrap legacy owner devices authenticate by device credential
       // alone; once a super admin exists every device route needs a session.
@@ -2413,12 +2429,12 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const method = request.method.toUpperCase();
     try {
       assertSameOriginMutation(request);
-      await assertAccountPageContext(request, path);
+      await assertAccountPageContext(request, path, gateSession);
       // Place the dedicated, internally authorized /api/admin/cloud route before
       // accountAuth's delegated-preview blanket /api/admin/* handler.
       const adminCloudResponse = await adminCloud.handle(request, path, method);
       if (adminCloudResponse) return adminCloudResponse;
-      const accountResponse = await accountAuth.handle(request, path, method);
+      const accountResponse = await accountAuth.handle(request, path, method, gateSession);
       if (accountResponse) return accountResponse;
       const creatorMarketResponse = await creatorMarket.handle(request, path, method);
       if (creatorMarketResponse) return creatorMarketResponse;
@@ -2623,7 +2639,11 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       return fail(500, 'INTERNAL_ERROR', '云端处理失败');
     }
     const response = await dispatchApi(request, gateSession);
-    if (gateSession && typeof accountAuth.maybeRotateSession === 'function') {
+    // Passive probes never rotate (rotation would extend idle time);
+    // the next real request rotates instead.
+    const passiveProbe = method === 'GET' &&
+      (path === '/api/accounts/me' || path === '/api/accounts/security');
+    if (gateSession && !passiveProbe && typeof accountAuth.maybeRotateSession === 'function') {
       try {
         return await accountAuth.maybeRotateSession(request, response, gateSession);
       } catch {
