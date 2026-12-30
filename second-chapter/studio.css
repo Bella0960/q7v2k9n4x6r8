@@ -221,3 +221,54 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 #play .letterNotes button{color:var(--accent);font-size:14px;text-align:left}
 #play .letterNotes .proof button{margin:0;border-bottom:1px solid var(--line)}
 #play .letterNotes .propArt{margin:0}
+
+/* Inner leaves share the shelf paper. Keep the controls in the reading order. */
+.folio:not([data-screen=home]) #menuBook{font:13px var(--serif);color:#803b2e}
+:is(#people,#lines,#connection){--seal:#863d2e;--rule:#80684b42;padding:22px 6.25% 36px;overflow-wrap:anywhere}
+:is(#people,#lines,#connection) .opening{margin:0 0 14px}
+:is(#people,#lines,#connection) h1{position:relative;isolation:isolate;line-height:64px;letter-spacing:.16em;font-size:26px}
+:is(#people,#lines,#connection) h1:before{content:'';position:absolute;inset:0 -7% 0 32%;z-index:-1;background:linear-gradient(90deg,var(--paper),transparent 65%),url('./ridge.webp') center 74%/cover;opacity:.66;mask-image:linear-gradient(transparent,#000 27%,#000 76%,transparent)}
+#people h1:before{background-position:center,center 50%}
+#connection h1:before{background-position:center,center 86%}
+:is(#people,#lines,#connection) .opening p{font:14px/1.8 var(--serif);color:#534e46;margin:5px 0}
+:is(#people,#lines)>label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;margin:0;color:var(--seal)}
+:is(#people,#lines) select{font:15px var(--serif);border-color:var(--rule)}
+.bookCaption{padding:12px 0;border-block:1px solid var(--rule);font-size:15px;letter-spacing:.04em}
+.leaf .byline{font-size:14px;color:#615b50;margin:3px 0 12px}
+#castIndex .leaf h2,#lineIndex .leaf h2{font-size:21px;margin:6px 0 0;line-height:1.5}
+#castIndex .leaf{border:0;padding:18px 0}
+#castIndex details{padding:0;border-top:1px solid var(--rule)}
+#castIndex details:last-child{border-bottom:1px solid var(--rule)}
+#castIndex summary,.how summary{list-style:none;display:flex;align-items:center;gap:14px;padding:14px 0;font-size:15px}
+#castIndex summary::-webkit-details-marker,.how summary::-webkit-details-marker{display:none}
+#castIndex summary:after,.how summary:after{content:'展开';margin-left:auto;flex:none;font-size:13px;color:var(--seal)}
+#castIndex details[open] summary:after,.how[open] summary:after{content:'收起'}
+.seal{flex:none;display:grid;place-items:center;width:40px;height:40px;border:3px double currentColor;border-radius:48% 52% 46% 54%;font:21px var(--serif);color:var(--seal);transform:rotate(-5deg)}
+#castIndex summary strong{font:18px var(--serif);letter-spacing:.08em}
+#castIndex summary small{display:block;color:#645d54;font:13px/1.7 var(--serif)}
+#castIndex details p,.how p{margin:0 0 9px;font:14px/1.8 var(--serif);color:#554f47}
+#castIndex blockquote{margin:10px 0 12px;border-left:1px solid #b28b78;padding-left:14px}
+#castIndex details button,#lineIndex .leaf button,#castIndex>button:first-of-type,#lineIndex>button:first-of-type,#connection .primary,#returnStory,#seedInfo .primary{background:#803d31;color:#fff9ef;text-align:center;font:15px/1.6 var(--serif);width:100%;min-height:44px;padding:10px 12px;letter-spacing:.06em;border:none;margin:10px 0 16px;overflow-wrap:anywhere}
+#seedInfo .customize,#lineIndex>button,#firstBook{color:#843e31;min-height:44px;text-decoration:underline;text-underline-offset:5px}
+#lineIndex .leaf{position:relative;margin-left:6px;border:0;border-left:1px solid #b7a18e;padding:0 0 14px 22px}
+#lineIndex .leaf:first-of-type{margin-top:22px}
+#lineIndex .leaf:before{content:'';position:absolute;left:-6px;top:5px;width:9px;height:9px;border:1px solid var(--seal);background:var(--paper);transform:rotate(45deg)}
+#lineIndex .leaf[data-active=true]:before{background:var(--seal);box-shadow:0 0 0 3px var(--paper),0 0 0 4px #a05f4b73}
+#lineIndex .leaf[data-active=false] button,#returnStory{background:transparent;border:1px solid var(--rule);color:var(--seal)}
+.how{padding:0;border-bottom:1px solid var(--rule)}
+.how summary{min-height:44px;padding:10px 0}
+#connection h2{display:flex;align-items:center;gap:11px;margin:21px 0 12px}
+#connection h2 i{font:14px var(--serif);color:var(--seal);border:1px solid #985e4b;padding:2px 4px}
+#connection .methods{display:flex;border-bottom:1px solid var(--rule);margin-bottom:12px}
+#connection .methods button{width:50%;font-size:15px}
+#connection button[aria-pressed=true]{color:var(--seal);border-bottom:2px solid currentColor}
+#connection label{margin:10px 0;font-size:14px}
+#connection input,#connection select{font:16px/1.5 var(--serif);padding:7px 0 9px}
+#connection .sectionline{margin:0;border-bottom:1px solid var(--rule)}
+#connection .sectionline button{flex:none;color:var(--seal);font-size:14px}
+#connection .meta,#connectionState{font:13px/1.7 var(--sans)}
+#connection .primary{margin:16px 0 8px}
+#connectionState{scroll-margin-block:80px}
+#returnNote{padding:6px 12px;border-left:2px solid var(--seal);font:14px/1.7 var(--serif);color:var(--seal)}
+
+#manualFields{padding:0;border:0;margin:0;min-width:0}

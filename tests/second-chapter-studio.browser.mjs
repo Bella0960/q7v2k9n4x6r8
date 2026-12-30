@@ -132,6 +132,35 @@ try{
       await p.locator('#backupFile').setInputFiles({name:'story.json',mimeType:'application/json',buffer:raw});
       await p.getByText('已恢复为新副本，原剧本未覆盖。',{exact:true}).waitFor();
       assert.equal(await p.getByRole('button',{name:'继续阅读'}).count(),2);
+      // Enter from the book without an active profile, then return directly from settings.
+      await p.reload();await p.locator('#activate').click();await p.locator('#menuBook').click();
+      await p.locator('#seedList .spine').first().click();
+      await p.getByRole('button',{name:'用预设人物入局',exact:true}).click();
+      await p.locator('#returnNote').waitFor();
+      const widths=async()=>{
+        for(const width of [360,390,411,600,768]){
+          await p.setViewportSize({width,height:818});
+          assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+      };
+      await p.locator('#useManual').click();await p.locator('#key').fill('fixture-only');await widths();
+      await p.locator('#useSaved').click();assert.equal(await p.locator('#key').inputValue(),'');
+      await p.locator('#savedProfile').selectOption('story');
+      await p.locator('#budget').fill('0');await p.locator('#connectSaved').click();
+      assert.ok(await p.locator('#returnStory').isHidden());
+      await p.locator('#budget').fill('50000');await p.locator('#connectSaved').click();
+      await p.locator('#returnStory').click();await p.locator('#nextBeat .artifact').waitFor();
+      assert.match(await p.locator('#usage').textContent(),/50000/);
+      await p.reload();await p.locator('#activate').click();
+      await p.locator('#shelfNav [data-go=people]').click();
+      await p.locator('#castIndex summary').filter({hasText:'苏棠'}).first().click();await widths();
+      await p.getByRole('button',{name:'私下和苏棠说话'}).first().click();
+      await p.locator('#savedProfile').selectOption('story');await p.locator('#connectSaved').click();
+      await p.locator('#returnStory').click();await p.locator('#play').waitFor();
+      assert.equal(await p.locator('#whoListens').textContent(),'私下说给 苏棠');
+      await p.locator('#backShelf').click();await p.locator('#shelfNav [data-go=lines]').click();
+      await p.locator('#lineIndex .leaf').first().waitFor();await widths();
+      assert.doesNotMatch(await p.locator('#lineIndex').textContent(),/第 0 回合/);
       assert.equal(paid,5);console.log(name+': candidate UI / casting / two worlds / reload / mobile widths passed');await ctx.close();
     }finally{await browser.close()}
   }

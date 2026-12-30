@@ -532,8 +532,11 @@ export class QuickTravel {
   // Called on demand for one selected archive. No raw cast records or sealed material.
   atlas(){
     this.#check();
-    const snap=this.#snapshot(),last=new Map();
-    for(const x of this.#journal)if(x.witnesses?.length&&x.aside!=='actor')last.set(x.timeline,x.dialogue||x.narration);
+    const snap=this.#snapshot(),last=new Map(),spoken=new Map();
+    for(const x of this.#journal)if(x.witnesses?.length&&x.aside!=='actor'){
+      last.set(x.timeline,x.dialogue||x.narration);
+      if(!x.aside&&x.actorId&&x.dialogue)spoken.set(JSON.stringify([x.timeline,x.actorId]),Array.from(x.dialogue).slice(0,90).join(''));
+    }
     return {title:this.#spec.title,lines:snap.timelines.map(t=>{
       const s=t.state,w=this.#spec.worlds.find(world=>world.id===t.worldId);
       const player=this.#players.get(t.id)??w.player;
@@ -542,6 +545,7 @@ export class QuickTravel {
         excerpt:(last.get(t.id)||w.rules.find(r=>r.startsWith('开篇：'))?.slice(3)||'').slice(0,180),
         done:s.objectives.filter(o=>o.done).length,total:s.objectives.length,
         cast:s.roles.map(r=>({id:r.id,name:r.name,identity:r.identity,policy:r.policy,
+          present:r.location===s.location,publicLine:spoken.get(JSON.stringify([t.id,r.id]))??'',
           relation:w.roles.find(x=>x.casting.id===r.id)?.bond?.relation??''}))};
     })};
   }

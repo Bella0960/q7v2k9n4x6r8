@@ -1,3 +1,4 @@
+import {firstStory,describeLines,memoryGuide} from './guide.js';
 import {seeds} from './shelf.js';
 import {banquet,scriptScenes,objects,readerPalette,starterScenes} from './script.js';
 import {playerFromFields} from './player.js';
@@ -45,11 +46,14 @@ function showCost(){
 }
 let libraryRows=[],selectedBook='';
 function tab(name){
+  if(name!=='connection'){destination=null;$('key').value=''}
   activeTab=name;
+  $('menuBook').textContent=name==='home'?'☰':'剧本馆';
+  if(name==='connection')returnLink();
   const reading=name==='play',home=name==='home';
   document.querySelector('.folio').dataset.screen=name;
   for(const n of all($('studio'),'.pane'))n.hidden=n.id!==name;
-  $('navigation').hidden=!['library','compose','connection'].includes(name);
+  $('navigation').hidden=!['library','compose'].includes(name);
   $('shelfNav').hidden=reading||!$('navigation').hidden;
   $('leave').hidden=!reading;$('menuBook').hidden=reading;
   $('mastTitle').hidden=home;
@@ -58,15 +62,44 @@ function tab(name){
   }
   if(!reading)window.scrollTo({top:0,behavior:'auto'});
 }
+let destination=null,settingsDirty=false;
+function returnLink(){
+  const target=destination,c=controller.connection(),next=$('returnStory'),note=$('returnNote');
+  const match=c&&!settingsDirty&&(!target?.profileRef||target.profileRef===c.profileRef);
+  note.hidden=!target;
+  note.textContent=target?(match?'已准备好 · ':'待进入 · ')+target.label+(target.profileRef&&!match?'。请选择这本书原来的方案，手填时请用原地址和模型。':''):'';
+  next.hidden=!match;
+  next.textContent=target?.label??(libraryRows.length?'回到书架':'查看《雪落长安》');
+  next.onclick=target?.go??(()=>libraryRows.length?chooseTab('home'):synopsis(seeds[0]));
+}
 function resume(row,line,actor){
   return run(async()=>{
-    if(!controller.connection()){tab('connection');message('请先选择这份存档的独立 API 方案，再从书架进入。');return}
-    await controller.open(row.campaignId,line);clearScene();tab('play');renderPlay(true);
-    if(actor&&[...$('partner').options].some(o=>o.value===actor)){
-      $('partner').value=actor;refreshCast();showTools('castPanel');
+    const current=controller.connection();
+    if(!current||current.profileRef!==row.profileRef){
+      destination={profileRef:row.profileRef,label:'继续《'+row.title+'》'+(actor?' · 找'+actor.name+'说话':''),go:()=>resume(row,line,actor)};
+      tab('connection');message('');return;
     }
-    message('');
+    await controller.open(row.campaignId,line);selectedBook=row.campaignId;clearScene();tab('play');renderPlay(true);
+    if(actor&&[...$('partner').options].some(o=>o.value===actor.id)){
+      $('partner').value=actor.id;$('visibility').value='private';refreshCast();
+      message('已选好'+actor.name+'。写下对白，点「落笔」才会发送。');
+      requestAnimationFrame(() => {if(activeTab==='play')$('utterance').focus()});
+    }else message(actor?'对方已不在场，请点「同场」重新选择。':'');
   },'正在恢复存档…');
+}
+function beginSnow(){
+  return run(async()=>{
+    const c=controller.connection();
+    if(!c){
+      destination={label:'用预设人物进入《雪落长安》',go:beginSnow};
+      tab('connection');return;
+    }
+    if(c.used)throw Error('当前草稿已产生选角费用，请先在创作里完成或结束草稿。');
+    const campaignId='sc-'+crypto.randomUUID();
+    await controller.create({...firstStory(controller),campaignId});
+    selectedBook=campaignId;clearScene();tab('play');renderPlay(true);
+    message('点信封展开选项，选一个行动。也可以写对白，点「落笔」生成回复。');
+  });
 }
 function spine(title,genre,index,fn){
   const b=button('',fn);b.className='spine';
@@ -104,6 +137,11 @@ function synopsis(s){
   $('seedInfo').replaceChildren(e('p',s.genre+'　/　'+s.scene,'meta'),e('h1',s.title),e('p',s.opening,'shelfQuote'),
     e('h2','此生，我是'),e('p',s.playerName+'　·　'+s.cover),e('h2','相遇的人'),e('p',s.cast),
     e('h2','世界规则'),e('p',s.rules),e('h2','第一件事'),e('p',s.quest),more);
+  if(s===seeds[0]){
+    more.className='customize';more.textContent='改身份或自己选角';
+    const start=button('用预设人物入局',beginSnow);start.className='primary';
+    more.before(start,e('p','新建独立存档，与陆衡、苏棠从旧信开始。开局不请求模型。','meta'));
+  }
   tab('synopsis');
 }
 const policyLabel={isolated:'记忆独立',inherit:'继承记忆',sealed:'记忆封存','relationship-reset':'重新相识','world-native':'本世原生'};
@@ -124,9 +162,9 @@ async function directory(name){
   const people=name==='people',sel=$(people?'castBook':'lineBook'),box=$(people?'castIndex':'lineIndex');
   const row=libraryRows.find(r=>r.campaignId===selectedBook)??libraryRows[0];
   sel.replaceChildren(...libraryRows.map((r,i)=>new Option((i+1)+' · '+r.title,r.campaignId)));
-  sel.parentElement.hidden=!row;box.replaceChildren();
+  sel.parentElement.hidden=libraryRows.length<2;box.replaceChildren();
   if(!row){
-    box.append(e('p',people?'入局后，这里会按世界收录你遇见的人。':'第一条时间线会从入局那一刻开始。'),button('挑选开篇',()=>chooseTab('catalog')));
+    box.append(e('p',people?'入局后，这里会按世界收录你遇见的人。':'第一条时间线会从入局那一刻开始。'),button('第一次玩 · 查看《雪落长安》',()=>synopsis(seeds[0])),button('挑选其他开篇',()=>chooseTab('catalog')));
     if(people){
       box.append(e('h2','可邀请的人'));
       for(const r of controller.listRoles())box.append(button(r.name+'　·　选入草稿',()=>run(async()=>{
@@ -143,19 +181,36 @@ async function directory(name){
   sel.value=selectedBook=row.campaignId;
   if(row.pending){box.append(button('此剧本有待确认记录，前往存档',()=>chooseTab('library')));return}
   const book=await controller.browse(row.campaignId);
-  const numbers=new Map(book.lines.map((l,i)=>[l.id,i+1]));
-  for(const l of book.lines){
-    const node=e('article',null,'leaf');
-    node.append(e('p',(l.active?'当前　':'')+'卷 '+l.worldNumber+'　/　线 '+numbers.get(l.id)+(l.parent?'　源自线 '+numbers.get(l.parent):''),'meta'),
-      e('h2',l.title),e('p',l.player.name+' · '+l.player.cover));
+  const lines=describeLines(book.lines);
+  box.append(e('p','《'+book.title+'》　·　'+(people?'当前相遇在前':lines.length+' 条故事线'),'bookCaption'));
+  if(people)lines.sort((a,b)=>Number(b.active)-Number(a.active));
+  else{
+    const help=e('details',null,'how');
+    help.append(e('summary','想试另一个选择？'),e('p','在做选择前，点「续读」，再点底部「时间线」。进入编导模式后点「从这里分出新时间线」，原来的进度会保留。这里不能撤销已经做过的选择。'));
+    box.append(help);
+  }
+  for(const l of lines){
+    const node=e('article',null,'leaf');node.dataset.active=String(l.active);
+    node.append(e('p',(l.active?'当前 · ':'')+'第 '+l.number+' 条　/　'+l.origin,'meta'),
+      e('h2',l.title),e('p',people?'我 · '+l.player.name+'　'+l.player.cover:l.place+'　/　'+l.player.name,'byline'));
     if(people){
       for(const actor of l.cast){
-        const details=e('details');
-        details.append(e('summary',actor.name+'　·　'+actor.identity),e('p',[actor.relation,policyLabel[actor.policy]].filter(Boolean).join('　/　'),'meta'),
-          button('进入此线，查看同场',()=>resume(row,l.id,actor.id)));
+        const details=e('details'),head=e('summary'),label=e('span');
+        label.append(e('strong',actor.name),e('small',actor.identity+' · '+(actor.present?'同场':'不在场')));
+        const stamp=e('i',Array.from(actor.name)[0],'seal');stamp.setAttribute('aria-hidden','true');
+        head.append(stamp,label);
+        details.append(head);
+        if(actor.relation)details.append(e('p','与你的关系 · '+actor.relation));
+        details.append(e('p',policyLabel[actor.policy]+'　'+memoryGuide[actor.policy],'meta'));
+        if(actor.publicLine)details.append(e('p','最近的公开对白','meta'),e('blockquote',actor.publicLine));
+        details.append(actor.present?button('私下和'+actor.name+'说话',()=>resume(row,l.id,actor)):button('回到这段故事',()=>resume(row,l.id)));
         node.append(details);
       }
-    }else node.append(e('p',l.excerpt,'shelfQuote'),button('回到第 '+l.chapter+' 章　·　第 '+l.tick+' 回合',()=>resume(row,l.id)));
+    }else{
+      if(l.excerpt)node.append(e('p',l.excerpt,'shelfQuote'));
+      node.append(e('p',l.total?'任务完成 '+l.done+' / '+l.total:'自由探索','meta'),
+        button(l.active?'在这里续读':'切换到这条线续读',()=>resume(row,l.id)));
+    }
     box.append(node);
   }
 }
@@ -713,21 +768,47 @@ for(const b of all($('navigation'),'[data-tab]'))b.addEventListener('click',()=>
 $('newStory').addEventListener('click',()=>chooseTab('compose'));
 $('addWorld').addEventListener('click',()=>run(async()=>addWorld()));
 function populateProfiles(){
-  const sel=$('savedProfile'),previous=sel.value;sel.replaceChildren(new Option('不使用已有方案',''));
+  const sel=$('savedProfile'),previous=sel.value;sel.replaceChildren(new Option('点这里选择方案',''));
   try{
     const rows=controller.listSavedProfiles();
     for(const row of rows)sel.append(new Option(row.name+(row.model?' · '+row.model:''),row.id));
     if(rows.some(r=>r.id===previous))sel.value=previous;
-    $('savedProfilesState').textContent=rows.length?'明确选用后仅作用于第二序章。':'没有可选方案，可在下方手动填写。';
+    $('savedProfilesState').textContent=rows.length?'选好后，在下方确认。':'没有可选方案，点上方「手动填写」。';
   }catch{ $('savedProfilesState').textContent='无法读取已保存方案，可手动填写；未改动旧方案。'}
 }
 const limits=()=>({contextChars:$('context').value,maxOutputTokens:$('output').value,tokenLimit:$('budget').value});
 $('refreshProfiles').addEventListener('click',()=>run(async()=>populateProfiles()));
-$('connectSaved').addEventListener('click',()=>run(async()=>{
-  const id=$('savedProfile').value;if(!id)throw Error('请先选择已保存的 API 方案');
-  const c=await controller.connectSaved(id,limits());
-  $('key').value='';$('connectionState').textContent='第二序章当前模型：'+c.model+'。已明确选择保存方案，未发送请求。';message('独立配置已设置。');
-}));
+$('firstBook').onclick=()=>synopsis(seeds[0]);
+function method(manual){
+  if(busy)return;
+  $('manualFields').disabled=$('manualFields').hidden=!manual;$('savedFields').hidden=manual;
+  $('connectSaved').hidden=manual;$('connectManual').hidden=!manual;
+  $('useSaved').setAttribute('aria-pressed',String(!manual));$('useManual').setAttribute('aria-pressed',String(manual));
+  if(!manual)$('key').value='';
+  changed();
+}
+function changed(){
+  settingsDirty=true;
+  $('returnStory').hidden=true;
+  $('connectionState').textContent='尚未确认。修改不会自动生效。';
+}
+$('useSaved').onclick=()=>method(false);$('useManual').onclick=()=>method(true);
+$('savedProfile').onchange=changed;$('profileForm').oninput=changed;
+for(const id of ['context','output'])$(id).oninvalid=()=>{$('advanced').open=true};
+function connected(c){
+  settingsDirty=false;
+  $('key').value='';
+  $('connectionState').textContent='本页已选 '+c.model+' · 新剧本上限 '+c.remaining+' token。尚未测试连通性。';
+  returnLink();message('独立配置已设置。');
+  if(destination&&destination.profileRef&&destination.profileRef!==c.profileRef)message('方案与存档不符，请选择建书时的方案。');
+  $('connectionState').scrollIntoView({block:'center'});
+}
+$('connectSaved').addEventListener('click',()=>{
+  if(busy)return;
+  if(!$('savedProfile').value){message('请先选择已保存的 API 方案');$('savedProfile').focus();return}
+  for(const id of ['budget','context','output'])if(!$(id).reportValidity())return;
+  run(async()=>connected(await controller.connectSaved($('savedProfile').value,limits())));
+});
 $('importBackup').addEventListener('click',()=>{if(!busy)$('backupFile').click()});
 $('backupFile').addEventListener('change',()=>run(async()=>{
   const file=$('backupFile').files?.[0];if(!file)return;
@@ -737,16 +818,19 @@ $('backupFile').addEventListener('change',()=>run(async()=>{
     await listCampaigns();message('已恢复为新副本，原剧本未覆盖。');
   }finally{$('backupFile').value=''}
 },'正在校验并恢复副本…'));
-$('profileForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
+$('profileForm').addEventListener('submit',ev=>{ev.preventDefault();if($('manualFields').hidden){$('connectSaved').click();return}run(async()=>{
   const c=await controller.connect({endpoint:$('endpoint').value,model:$('model').value,key:$('key').value,
     contextChars:$('context').value,maxOutputTokens:$('output').value,tokenLimit:$('budget').value});
-  $('key').value='';$('connectionState').textContent='当前模型：'+c.model+'。配置已验证格式，尚未发送请求。';message('独立配置已设置。');
+  connected(c);
 })});
 $('discardDraft').addEventListener('click',()=>run(async()=>{
   if(!window.confirm('结束草稿？已产生的选角费用不会退回。'))return;
   controller.discardDraft();$('worlds').replaceChildren();$('campaignTitle').value='';addWorld();message('草稿已结束。');
 }));
 $('startStory').addEventListener('click',()=>run(async()=>{
+  if(!controller.connection()){
+    destination={label:'返回创作，继续编辑',go:()=>chooseTab('compose')};tab('connection');return;
+  }
   const worlds=all($('worlds'),'.world').map(w=>({...worldAt(w),scenes:scenesFrom(w),roles:all(w,'.casting').map(card=>approvals.get(card))}));if(!worlds.length||worlds.some(w=>w.roles.some(r=>!r)))throw Error('请先确认每个世界的选角');
   await controller.create({title:$('campaignTitle').value,worlds,campaignId:'sc-'+crypto.randomUUID()});
   $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
