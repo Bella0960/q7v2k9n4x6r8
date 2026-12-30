@@ -94,7 +94,7 @@
 </section>
 <section id="play" class="play pane" hidden>
   <div class="scenehead">
-    <div class="readerRail"><button id="backShelf">书架</button><button data-panel="missionPanel" aria-label="任务与行囊">☰</button></div>
+    <div class="readerRail"><button id="backShelf">书架</button><button data-panel="missionPanel" aria-label="任务、行囊与旧物">任务与行囊</button></div>
     <p id="sceneGenre"></p><h1 id="sceneTitle"></h1>
   </div>
   <div class="where"><span id="setting"></span><button id="participate">入局</button><button id="directNow">编导</button></div>
@@ -102,11 +102,24 @@
   <dialog id="readerTools" aria-labelledby="toolTitle">
     <div class="toolTop"><h2 id="toolTitle"></h2><button id="closeTools">合上</button></div>
     <p id="toolNotice" role="status"></p><p id="sceneActor"></p>
-    <details id="missionPanel"><summary>任务与进度</summary><div id="playerInfo" class="mission"></div><div id="missions"></div><div id="causalEvents"></div><button id="travel" hidden class="primary">进入下一世界</button><p id="worldProgress"></p></details>
-  <details class="memory-panel" id="directorPanel"><summary id="modeLabel">入局 · 切换视角</summary>
-    <button id="switchMode" type="button">进入编导模式</button>
-    <label id="timelineRow" hidden>世界与时间线<select id="timeline"></select></label>
-    <button id="selectLine" hidden>切换并继续此线</button>
+    <div id="logTabs" role="group" aria-label="本世记录" hidden>
+      <button data-log="missionPanel">任务</button>
+      <button data-log="possessions">身份与行囊</button>
+      <button data-log="objectPanel" id="objectTitle">旧物匣</button>
+    </div>
+    <details id="missionPanel"><summary>任务与进度</summary>
+      <p id="missionHint" class="meta"></p><div id="missions"></div>
+      <div id="causalEvents"></div><p id="worldProgress"></p><button id="travel" hidden class="primary">进入下一世界</button>
+    </details>
+    <details id="timelinePanel"><summary>时间线</summary>
+      <p id="lineHere"></p>
+      <label id="timelineRow" hidden>回到其他时间线<select id="timeline"></select></label>
+      <button id="selectLine" hidden>切换并继续此线</button>
+      <p class="meta">想试另一种选择？从此刻分出新线，原线会留在这里。切换前请先发出想保留的草稿。</p>
+      <button id="branchHere" class="primary">从这里分出新时间线</button>
+    </details>
+  <details class="memory-panel" id="directorPanel"><summary>编导</summary>
+    <p class="meta">改写身份只影响你。写入场景或开启新章，在场的人都能感知。合上后点「入局」回到角色视角。</p>
     <div id="direction" hidden>
       <details id="editPlayer"><summary>改写我的身份</summary>
         <section class="player-sheet" id="livePlayer"></section>
@@ -114,14 +127,15 @@
         <div class="actions"><button id="resetPlayer">撤销未保存修改</button><button id="savePlayer" class="primary">保存身份</button></div>
       </details>
       <div id="bondNotes"></div>
-      <button id="branchHere">从这里分出新时间线</button>
+
       <label>在场角色都能感知的变化<textarea id="sceneNote" maxlength="1000" placeholder="窗外响起三声钟，渡船提前离岸。"></textarea></label>
       <div class="actions"><button id="directScene">写入场景</button><button id="directChapter">开启新章</button></div>
       <div id="unsealList"></div>
     </div>
   </details>
-  <details id="objectPanel"><summary id="objectTitle">旧物匣</summary><div id="objectList"></div></details>
-  <details class="memory-panel" id="possessions"><summary>家世与行囊</summary>
+  <details id="objectPanel"><summary>旧物匣</summary><div id="objectList"></div></details>
+  <details class="memory-panel" id="possessions"><summary>身份与行囊</summary>
+    <div id="playerInfo" class="mission"></div>
     <div class="mission" id="inventory"></div><div id="routes"></div>
   </details>
   <details id="memoryPanel" class="memory-panel"><summary>关键记忆</summary>
@@ -138,6 +152,7 @@
       <label>对话对象<select id="partner"></select></label>
       <label>知情范围<select id="visibility"><option value="private">私下交流</option><option value="scene">在场公开</option></select></label>
     </div>
+    <button id="writeTo" class="primary" type="button"></button>
     <button type="button" id="relay"></button><button id="autonomous" type="button" hidden></button><input id="findSeen" type="search" maxlength="120" placeholder="搜索此人亲历的片段" aria-label="搜索亲历片段"><div id="seenLines"></div>
     </div></details>
     <details id="asidePanel"><summary>旁白</summary><div class="sceneSheet">
@@ -157,10 +172,10 @@
       <button type="button" data-panel="castPanel">同场</button>
       <button type="button" data-panel="asidePanel">旁白</button>
       <button type="button" data-panel="memoryPanel">关键记忆</button>
-      <button type="button" data-panel="directorPanel">时间线</button>
+      <button type="button" data-panel="timelinePanel">时间线</button>
     </div>
     <label class="sr" for="utterance">你的动作或对白</label>
-    <div class="composer-line"><button id="talkTo" type="button" data-panel="castPanel" aria-label="选择说话对象"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.4"><path d="M2 22L7 8l9-4 5 5-5 9zM2 22l9-9M14 6l5 5"/><circle cx="12" cy="12" r="1.7"/></svg></button>
+    <div class="composer-line">
     <textarea id="utterance" rows="1" maxlength="6000" placeholder="写下我的下一句…" required></textarea><button id="send" type="submit">落笔</button></div>
     <div class="readStatus"><button id="latestText" type="button" hidden>回到最新</button><span id="whoListens" class="meta"></span><button id="cancelReply" type="button" hidden>停止生成</button></div>
     <p id="chatStatus" role="status" aria-live="polite"></p>

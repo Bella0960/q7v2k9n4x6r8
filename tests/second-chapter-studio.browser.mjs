@@ -85,10 +85,16 @@ try{
       await panel('aside');await p.locator('#asideText').fill('河畔起雾了。');
       await p.locator('#writeAside').click();await p.locator('#transcript').getByText('河畔起雾了。').waitFor();
       await panel('cast');
-      await p.locator('#visibility').selectOption('scene');await close();await send('第一轮');
+      await close();await p.locator('#utterance').fill('私下草稿');
+      await panel('cast');await p.locator('#visibility').selectOption('scene');await p.locator('#writeTo').click();
+      assert.equal(await p.locator('#utterance').inputValue(),'');
+      await panel('cast');await p.locator('#visibility').selectOption('private');await close();
+      assert.equal(await p.locator('#utterance').inputValue(),'私下草稿');
+      await p.locator('#utterance').fill('');
+      await panel('cast');await p.locator('#visibility').selectOption('scene');await close();await send('第一轮');
       await panel('memory');await p.locator('#newMemory summary').click();await p.locator('#memoryAudience').selectOption('actor');await p.locator('#memoryText').fill('相约再见');await p.locator('#pinMemory').click();await p.getByText('关键记忆已固定。',{exact:true}).waitFor();await p.getByText('相约再见',{exact:true}).waitFor();await close();
       await panel('mission');await p.locator('#causalEvents input').fill('已妥善收好文书');await p.getByRole('button',{name:'确认改变原定事件'}).click();await p.getByText('因果状态已保存。',{exact:true}).waitFor();
-      await p.locator('#possessions summary').click();
+      await p.locator('[data-log="possessions"]').click();
       assert.ok(await p.locator('#routes button').first().isDisabled());
       p.once('dialog',dialog=>dialog.accept());await p.getByRole('button',{name:'支付 10 两',exact:true}).click();
       await p.getByText('选择已保存。',{exact:true}).waitFor();
@@ -112,8 +118,8 @@ try{
       await p.locator('#savePlayer').click();await p.getByText('身份已保存，仅当前时间线生效。',{exact:true}).waitFor();
       assert.match(await p.locator('#playerInfo').textContent(),/世家小姐/);
       await p.locator('#sceneNote').fill('夜雨停了');await p.locator('#directChapter').click();await p.getByText('夜雨停了',{exact:true}).waitFor();
-      await panel('director');await p.locator('#branchHere').click();await p.getByText('已进入新时间线，原线已保留。',{exact:true}).waitFor();
-      await panel('director');await p.locator('#timeline').selectOption('root');await p.locator('#selectLine').click();
+      await panel('timeline');await p.locator('#branchHere').click();await p.getByText('已进入新时间线，原线已保留。',{exact:true}).waitFor();
+      await panel('timeline');await p.locator('#timeline').selectOption('root');await p.locator('#selectLine').click();
       await p.getByText('已切换时间线。',{exact:true}).waitFor();await panel('mission');
       await p.getByRole('button',{name:'确认任务完成'}).click();await p.locator('#travel').waitFor({state:'visible'});await p.locator('#travel').click();await p.getByText('世界2',{exact:true}).waitFor();await send('第二世界');assert.doesNotMatch(await p.locator('#playerInfo').textContent(),/世家小姐/);
       for(const width of [360,375,390,430,600]){

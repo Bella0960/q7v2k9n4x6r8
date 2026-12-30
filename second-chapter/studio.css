@@ -149,7 +149,7 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 .readerRail,.where,.sceneBar,.toolTop,.readStatus{display:flex;align-items:center;justify-content:space-between}
 .readerRail{height:23%}
 .readerRail button{font-size:15px;min-width:44px;text-align:left}
-.readerRail button:last-child{text-align:right;font-size:19px}
+.readerRail button:last-child{text-align:right;font-size:15px}
 #sceneGenre{margin-top:2%;font-size:13px;letter-spacing:.12em;color:var(--accent)}
 #play .scenehead h1{font-size:clamp(23px,6.4vw,34px);letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 8px var(--paper)}
 .where{margin:0 var(--edge);gap:16px;font-size:13px}
@@ -189,7 +189,7 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 #readerTools::backdrop{background:#111a215c}
 .toolTop{position:sticky;top:0;padding:6px 0;border-bottom:1px solid var(--line);background:var(--paper);z-index:1}
 #readerTools>details{margin:0;border:none}
-#readerTools>details:not(#possessions)>summary{display:none}
+#readerTools>details>summary{display:none}
 #readerTools .sceneSheet{position:static;width:auto;max-height:none;padding:0;border:none;overflow:visible}
 #readerTools .sceneSheet button,#toolNotice,#closeTools{color:var(--accent)}
 #toolNotice,#usage{font-size:12px;line-height:1.8}
@@ -198,9 +198,13 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 #readerTools #usage{color:var(--muted)}
 #readerTools #livePlayer{padding:16px;border:3px double var(--line);background:linear-gradient(165deg,#bb955212,transparent)}
 
-#readerTools #objectPanel>summary{display:block;color:var(--accent);padding:10px 0;border-block:1px solid var(--line);font-size:15px}
-#objectTitle:after{content:'＋';float:right}
-#objectPanel[open] #objectTitle:after{content:'−'}
+#logTabs{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);gap:4px}
+#logTabs button{font:14px var(--serif);color:var(--muted);min-height:44px;padding:0 3px;border-bottom:2px solid transparent}
+#logTabs [aria-pressed=true]{color:var(--accent);border-color:currentColor}
+#readerTools #writeTo{color:var(--paper)}
+#timelinePanel button,#writeTo{width:100%;min-height:44px}
+#timelinePanel select{max-width:100%;min-width:0}
+#play #utterance{flex:1}
 .relic{padding:16px 0}
 .relic .propArt{margin:8px 0}
 .relic h3{color:var(--accent);margin-bottom:8px}
