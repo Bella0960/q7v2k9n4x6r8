@@ -16,6 +16,9 @@
   const labels={pending:'待代付',paid:'已代付',declined:'已婉拒',insufficient:'余额不足',expired:'已失效',legacy:'历史请求',processing:'待核对'};
   const price=n=>'¥'+Number(n).toFixed(2);
   const summary=o=>o.items.map(x=>x.name+' × '+x.qty).join('、');
+  function deliveryFee(shop){
+    return shop?.deliveryFee || 0;
+  }
   function snapshot(shop,items){
     if(!shop||!items.length)throw Error('请重新确认店铺和菜品');
     const lines=items.map(it=>{
@@ -25,7 +28,7 @@
     });
     const total=lines.reduce((sum,x)=>sum+Math.round(x.price*100)*x.qty,0);
     if(!Number.isSafeInteger(total)||total<=0)throw Error('订单金额无效');
-    return {shop:shop.name,shopId:shop.id,delivery:shop.delivery,items:lines,total:total/100};
+    return {shop:shop.name,shopId:shop.id,delivery:shop.delivery,items:lines,deliveryFee:deliveryFee(shop),total:total/100+deliveryFee(shop)};
   }
   function sameCart(record){
     return record.cart===w.localStorage.getItem('takeout_cart')&&
@@ -130,5 +133,5 @@
       return saved?.ok?status:false;
     });
   }
-  w.MaoTakeoutRequest=Object.freeze({send,view,target,decision,settle,price});
+  w.MaoTakeoutRequest=Object.freeze({deliveryFee,send,view,target,decision,settle,price});
 })(window);

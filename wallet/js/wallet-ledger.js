@@ -214,6 +214,7 @@
         projectFinance: input.projectFinance === true,
         txProjection: 'pending'
       };
+      if (input.conversationId) entry.conversationId = String(input.conversationId);
       wallet.balance = (balance + signed) / 100;
       wallet.history.unshift(entry);
       if (!save(storage, wallet)) return fail('wallet-unconfirmed');
@@ -283,6 +284,19 @@
     var pending = storage.getItem(key);
     var intent = pending === null ? null : JSON.parse(pending);
     var identity = JSON.stringify([accountIdentity(), cart, signature, method, total, party]);
+    // A crash after order persistence and cart clearing can leave only the
+    // marker. Retire it only with matching order and account evidence.
+    if (intent && typeof intent.id === 'string' && intent.identity !== identity) {
+      var old = JSON.parse(intent.identity);
+      if (Array.isArray(old) && old[0] === accountIdentity() &&
+          (old[1] === null || old[1] !== storage.getItem(app + '_cart')) &&
+          list(orderKey).some(function(o){return o && o.txnId === intent.id && o.total === old[4] && o.payMethod === old[3];})) {
+        if (!active() || storage.getItem(key) !== pending) throw Error('stale');
+        storage.removeItem(key);
+        if (storage.getItem(key) !== null) throw Error('pending');
+        pending = intent = null;
+      }
+    }
     if (pending !== null && (!intent || !intent.id || intent.identity !== identity)) throw Error('pending-order');
     list(orderKey);
     list(FINANCE_KEY);
@@ -309,6 +323,16 @@
         if (storage.getItem(key) !== null) throw Error('pending');
       }
     };
+  }
+
+  function normalPayUnderLock(storage, checkout, total, category, description) {
+    checkout.start();
+    var result = transactUnderLock(storage, {
+      id:checkout.id, kind:'spend', amount:total, now:Date.now(),
+      category:category, title:category + ' · ' + description, projectFinance:true
+    });
+    if (!result.ok && ['insufficient-balance','balance-invalid','balance-range'].includes(result.code)) checkout.cancel();
+    return result;
   }
 
   function closePayUnderLock(storage, checkout, cp, amount, note) {
@@ -341,5 +365,5 @@
     return storage.getItem('close_pay') === bytes;
   }
 
-  global.WalletLedger = Object.freeze({captureSession, checkoutUnderLock, closePayUnderLock, read:read, save:save, receiveUnderLock:receiveUnderLock, transactUnderLock:transactUnderLock});
+  global.WalletLedger = Object.freeze({normalPayUnderLock, captureSession, checkoutUnderLock, closePayUnderLock, read:read, save:save, receiveUnderLock:receiveUnderLock, transactUnderLock:transactUnderLock});
 })(window);

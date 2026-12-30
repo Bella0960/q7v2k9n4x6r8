@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const page=read('wallet/takeout.html'),chat=read('chat/v21/r21.html');
 const account='MAO-TEST00000001',id='宝宝';
 const roleWallet='workData:v2.'+account+':role.'+encodeURIComponent(id);
-function fixture(){
+function fixture(shopId='s4'){
   const data=new Map(),locks=new Map();
   const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
   const window={localStorage:storage,crypto,__MAO_ACCOUNT_SCOPE__:{ready:true,accountId:account},
@@ -17,7 +17,7 @@ function fixture(){
   for(const p of ['shared/js/phone/inspect_account_guard.js','shared/js/phone/chat-history-atomic.js','wallet/js/wallet-ledger.js','shared/js/phone/takeout-request.js']){
     vm.runInNewContext(read(p),{window});
   }
-  const shop=vm.runInNewContext(page.slice(page.indexOf('const SHOPS ='),page.indexOf('window.__MAO_TAKEOUT_PAGE__'))+';SHOPS.find(x=>x.id==="s4")');
+  const shop=vm.runInNewContext(page.slice(page.indexOf('const SHOPS ='),page.indexOf('window.__MAO_TAKEOUT_PAGE__'))+';SHOPS.find(x=>x.id==="'+shopId+'")');
   const dish=shop.dishes[0],items=[{dish,dishId:dish.id,qty:1}];
   const cart=JSON.stringify({[dish.id]:{dish,qty:1}});
   data.set('takeout_cart',cart);data.set('takeout_cart_shop_id',shop.id);
@@ -159,6 +159,38 @@ for(const first of ['user','role'])test('shop checkout and role payment race, fi
   assert.equal(orders.length,1);
   assert.equal(orders[0].payMethod,first==='user'?'normal':'role_proxy');
   assert.equal(data.has(roleWallet),first==='role');
+  assert.equal(JSON.parse(data.get('workData')).balance,first==='role'?123:95);
   data.set('takeout_cart',cart);data.set('takeout_cart_shop_id','s4');
   assert.equal(api.target(m,id),null);
+});
+
+test('paid delivery is included once in the same order used for proxy settlement',async()=>{
+  const {send}=fixture('s3');
+  const {order}=await send();
+  assert.equal(order.deliveryFee,3);
+  assert.equal(order.total,order.items[0].price+3);
+});
+
+for(const type of ['packet','transfer'])test('chat '+type+' serializes repeats, prevents overdraft and compensates failed history',async()=>{
+  const {window:w,data,readRows}=fixture();
+  w.__MAO_V21_R21_STATE__={page:'chat',contact:id,messages:{}};
+  w.setTimeout=(fn,ms)=>setTimeout(fn,ms).unref(); w.clearTimeout=clearTimeout;
+  w.document.getElementById=()=>null;
+  w.document.addEventListener=()=>{};
+  vm.runInNewContext(read('shared/js/chat-v21-chat-runtime.js'),{window:w,document:w.document,localStorage:w.localStorage,console,URLSearchParams,setTimeout,clearTimeout});
+  const api=w.MaoV21Chat;
+  api.open({id,name:id});
+  const message={mid:'mid_repeat123',amount:11,type,text:'test'};
+  const send=()=>api.appendOutgoing(message);
+  const pair=await Promise.all([send(),send()]);
+  assert.ok(pair.every(x=>x.ok),JSON.stringify(pair));
+  assert.equal(readRows().length,1);
+  const balance=()=>JSON.parse(data.get('workData')).balance;
+  assert.equal(balance(),112);
+  assert.equal(JSON.parse(data.get('finance_records')).length,1);
+  assert.equal((await api.appendOutgoing({...message,mid:'mid_overdraft',amount:113})).code,'insufficient-balance');
+  w.ChatHistoryAtomic={appendManyIf:async()=>({ok:false})};
+  assert.equal((await api.appendOutgoing({...message,mid:'mid_failed123'})).code,'refunded');
+  assert.equal(balance(),112);
+  assert.equal(readRows().length,1);
 });

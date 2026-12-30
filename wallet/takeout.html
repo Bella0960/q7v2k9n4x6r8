@@ -360,7 +360,7 @@
         { id:'d7', name:'芋圆波波', desc:'手工芋圆，Q弹', price:16, img:'../assets/takeout/d7-taro.webp' }
       ]},
     { id:'s3', name:'深夜烧烤摊', logo:'🍢', img:'../assets/takeout/s3-bbq.webp', cat:'bbq', rating:4.7, sales:'月售1800',
-      delivery:'40分钟', fee:'配送费¥3', tags:['烤肉串','烤茄子','啤酒'],
+      delivery:'40分钟', deliveryFee:3, fee:'配送费¥3', tags:['烤肉串','烤茄子','啤酒'],
       dishes:[
         { id:'d8', name:'羊肉串(5串)', desc:'现切现烤，孜然辣椒', price:25, img:'../assets/takeout/d8-skewer.webp' },
         { id:'d9', name:'烤茄子', desc:'蒜蓉茄子，葱花', price:12, img:'../assets/takeout/d9-eggplant.webp' },
@@ -638,7 +638,8 @@
     });
   }
   function cartTotal() {
-    return cartItems().reduce((s, it) => s + it.dish.price * it.qty, 0);
+    var subtotal = cartItems().reduce((s, it) => s + it.dish.price * it.qty, 0);
+    return subtotal ? subtotal + window.MaoTakeoutRequest.deliveryFee(getCartShop()) : 0;
   }
   function cartCount() {
     return cartItems().reduce((s, it) => s + it.qty, 0);
@@ -720,6 +721,7 @@
         '<div class="cart-row-price">¥' + (it.dish.price * it.qty) + '</div>' +
       '</div>'
     ).join('') +
+    (orderShop.deliveryFee ? '<div class="cart-row"><span>配送费</span><span>¥' + orderShop.deliveryFee + '</span></div>' : '') +
     '<div style="margin-top:12px;display:flex;justify-content:space-between;font-weight:700;">' +
       '<span>合计</span><span>¥' + total.toFixed(0) + '</span>' +
     '</div>';
@@ -864,10 +866,14 @@
         toast('支付未确认，请核对余额和额度，使用原订单重试');
         return;
       }
+    } else if (payMethod === 'normal') {
+      var payment = WalletLedger.normalPayUnderLock(localStorage, checkoutTxn, total, '外卖', itemsDesc);
+      if (!payment.ok) {
+        toast(payment.code === 'insufficient-balance' ? '钱包余额不足' : '账本未确认，请使用原订单重试');
+        return;
+      }
     } else {
-      // 普通/亲属卡支付不扣钱包余额，仅记账；用 txnId 去重防重复入账，
-      // 写后回读验证，失败如实提示而非假装记账成功。
-      if (!roleFamilyCard) checkoutTxn.start();
+      if (!roleFamilyCard) throw Error('invalid-method');
       var financeOk = true;
       try {
         var list = JSON.parse(localStorage.getItem('finance_records') || '[]');
@@ -878,6 +884,7 @@
               note: (roleFamilyCard ? roleFamilyCard.roleName + ' 亲属卡代付 · ' : '外卖 · ') + itemsDesc,
               time: timeStr });
           });
+          if (orderShop.deliveryFee) list.push({txnId,amount:orderShop.deliveryFee,type:'expense',category:'亲属卡',note:'配送费',time:timeStr});
           const bytes = JSON.stringify(list);
           localStorage.setItem('finance_records', bytes);
           financeOk = localStorage.getItem('finance_records') === bytes;
@@ -891,7 +898,7 @@
       localStorage.setItem('takeout_proxy_intent_v1',JSON.stringify(request));
     }
     checkoutTxn.finish({ items: items.map(it => ({name:it.dish.name, price:it.dish.price, qty:it.qty})),
-        total, shop: orderShop.name, shopId: orderShop.id, delivery: orderShop.delivery, payMethod, ts: Date.now() });
+        total, deliveryFee:orderShop.deliveryFee || 0, shop: orderShop.name, shopId: orderShop.id, delivery: orderShop.delivery, payMethod, ts: Date.now() });
     if (payMethod === 'close_pay' && cp.roleId) {
       chatNotices.push(appendChatHistoryMessage(cp.roleId, {
         role:'user', type:'text',

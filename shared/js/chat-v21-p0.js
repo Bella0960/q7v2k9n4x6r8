@@ -3684,41 +3684,7 @@
      * 名片：当前账号角色库；位置：手动虚拟地点（不调用 GPS）；语音：时长+文字（不启用麦克风）
      * 全部通过 runtime.appendOutgoing 写入正式聊天历史，刷新、退出重进后恢复。 */
     function r4WalletRead() {
-      try {
-        if (window.WalletLedger && typeof window.WalletLedger.read === 'function') {
-          var w = window.WalletLedger.read(localStorage);
-          if (w && typeof w.balance === 'number') return w;
-        }
-      } catch (_) {}
-      try {
-        var raw = localStorage.getItem('workData');
-        var data = raw ? JSON.parse(raw) : { balance: 1000, history: [] };
-        if (data && typeof data.balance === 'number') return data;
-      } catch (_) {}
-      return null;
-    }
-    function r4WalletSend(amount, kind, note) {
-      var wallet = r4WalletRead();
-      if (!wallet) return { ok: false, code: 'WALLET_UNREADABLE' };
-      var cents = Math.round(Number(amount) * 100);
-      var bal = Math.round(Number(wallet.balance || 0) * 100);
-      if (!Number.isFinite(cents) || cents <= 0) return { ok: false, code: 'INVALID_AMOUNT' };
-      if (bal < cents) return { ok: false, code: 'INSUFFICIENT_BALANCE' };
-      var txnId = 'chat_' + kind + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-      var entry = {
-        id: txnId, txnId: txnId, type: 'expense', category: kind === 'packet' ? '红包' : '转账',
-        title: (kind === 'packet' ? '发出红包' : '发起转账') + (note ? ' · ' + note : ''),
-        amount: cents / 100, time: Date.now(), conversationId: String((activeConversation() || {}).id || '')
-      };
-      wallet.balance = (bal - cents) / 100;
-      if (!Array.isArray(wallet.history)) wallet.history = [];
-      wallet.history.unshift(entry);
-      var saved = false;
-      try {
-        if (window.WalletLedger && typeof window.WalletLedger.save === 'function') saved = window.WalletLedger.save(localStorage, wallet);
-      } catch (_) {}
-      if (!saved) { try { localStorage.setItem('workData', JSON.stringify(wallet)); saved = true; } catch (_) {} }
-      return saved ? { ok: true, txnId: txnId, balance: wallet.balance } : { ok: false, code: 'SAVE_FAILED' };
+      try { return window.WalletLedger.read(localStorage); } catch (_) { return null; }
     }
     window.v21R4Money = function (type) {
       var kind = type === 'transfer' ? 'transfer' : 'packet';
@@ -3742,22 +3708,28 @@
         if (errEl) errEl.textContent = '请输入大于 0 且最多两位小数的金额。'; return;
       }
       var note = noteEl ? noteEl.value.trim() : '';
-      var res = r4WalletSend(n, kind === 'transfer' ? 'transfer' : 'packet', note);
-      if (!res.ok) {
-        if (errEl) errEl.textContent = res.code === 'INSUFFICIENT_BALANCE' ? '虚拟余额不足。' : '虚拟钱包保存失败，请重试。';
-        return;
-      }
-      runtime.appendOutgoing({
+      if (amountEl.dataset.sending) return;
+      amountEl.dataset.sending = '1';
+      var mid = amountEl.dataset.paymentMid || ('mid_' + window.crypto.randomUUID());
+      amountEl.dataset.paymentMid = mid;
+      return runtime.appendOutgoing({
+        mid: mid,
         type: kind === 'transfer' ? 'transfer' : 'packet', amount: Number((Math.round(n * 100) / 100).toFixed(2)),
         packetStatus: '待领取', text: note || (kind === 'transfer' ? '转账' : '红包')
       }).then(function (saved) {
-        if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '消息未保存，请重试。'; return; }
+        if (!saved || saved.ok === false) {
+          if (saved && saved.code === 'refunded') delete amountEl.dataset.paymentMid;
+          if (errEl) errEl.textContent = saved && saved.code === 'insufficient-balance' ? '虚拟余额不足。' :
+            saved && saved.code === 'refunded' ? '消息未保存，款项已退回。' : '支付未确认，请核对账单。';
+          return;
+        }
         var activeConv = activeConversation();
         if (kind === 'packet' && activeConv && activeConv.type === 'group' && runtime.scheduleGroupPacketClaims && saved.message) {
           try { runtime.scheduleGroupPacketClaims(activeConv.id, saved.message.mid); } catch (_) {}
         }
         closeOverlay(); toast(kind === 'transfer' ? '转账已发送' : '红包已发送');
-      }).catch(function () { if (errEl) errEl.textContent = '消息未保存，请重试。'; });
+      }).catch(function () { if (errEl) errEl.textContent = '支付未确认，请核对账单。'; })
+        .finally(function () { delete amountEl.dataset.sending; });
     };
     window.moneyOverlay = function (type) { closeMatrix(); window.v21R4Money(typeof type === 'string' ? type : 'packet'); };
 

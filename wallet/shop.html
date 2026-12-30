@@ -713,6 +713,7 @@
   let shopCart = loadCart();
   // 支付流程使用的商品快照（避免污染真实购物车）
   let payItems = [];
+  let _settledItems = null;
   let payFromCart = false;
   let payMethod = 'normal'; // 'normal' | 'close_pay'
 
@@ -1062,6 +1063,7 @@
   // 钱包唯一写锁：串行化跨标签支付，页面级 busy 挡连点；每笔订单一个幂等键。
   var _payBusy = false;
   function doPay() {
+    if (!payItems.length || _settledItems === payItems) return;
     if (_payBusy) { showToast('订单正在处理，请稍候'); return; }
     var ledger = window.WalletLedger;
     if (!ledger?.captureSession) { showToast('钱包账本不可用'); return; }
@@ -1124,10 +1126,14 @@
         showToast('支付未确认，请核对余额和额度，使用原订单重试');
         return;
       }
+    } else if (payMethod === 'normal') {
+      var payment = WalletLedger.normalPayUnderLock(localStorage, checkoutTxn, total, '购物', itemsDesc);
+      if (!payment.ok) {
+        showToast(payment.code === 'insufficient-balance' ? '钱包余额不足' : '账本未确认，请使用原订单重试');
+        return;
+      }
     } else {
-      // 普通/亲属卡支付不扣钱包余额，仅记账；用 txnId 去重防重复入账，
-      // 写后回读验证，失败如实提示而非假装记账成功。
-      if (!roleFamilyCard) checkoutTxn.start();
+      if (!roleFamilyCard) throw Error('invalid-method');
       var financeOk = true;
       try {
         const list = JSON.parse(localStorage.getItem('finance_records') || '[]');
@@ -1147,6 +1153,7 @@
     }
 
     checkoutTxn.finish({ roleName: '我', roleBg: '#111', items: payItems.map(c=>({cn:c.cn,price:c.price})), total, ts: Date.now(), payMethod });
+    _settledItems = payItems;
     if (payMethod === 'close_pay' && cp.roleId) {
       chatNotices.push(appendChatHistoryMessage(cp.roleId, {
         role: 'user', type: 'text',

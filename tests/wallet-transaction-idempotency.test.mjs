@@ -188,3 +188,30 @@ test('family card retry at the exact limit consumes once and detects a lost writ
   assert.equal(cards.usedThisMonth(cards.find('f')),50);
   assert.equal(cards.find('f').history.length,1);
 });
+
+test('ordinary checkout repairs a lost projection and a stranded completed order without charging twice',()=>{
+  const f=fixture(), ledger=f.scope.window.WalletLedger;
+  f.storage.removeItem=k=>f.data.delete(k);
+  const cart='[{"price":60}]';
+  f.data.set('shop_cart',cart);
+  const open=()=>ledger.checkoutUnderLock(f.storage,'shop',cart,cart,'normal',60,'');
+  const pay=c=>ledger.normalPayUnderLock(f.storage,c,60,'购物','测试');
+  const first=open();
+  f.mode('drop-finance');
+  assert.equal(pay(first).ok,false);
+  assert.equal(f.wallet().balance,940);
+  f.mode('');
+  const retry=open();
+  assert.equal(retry.id,first.id);
+  assert.equal(pay(retry).ok,true);
+  assert.equal(f.wallet().balance,940);
+  assert.equal(f.finance().length,1);
+  const marker=f.data.get('shop_checkout_pending_v1');
+  retry.finish({total:60,payMethod:'normal'});
+  f.data.set('shop_checkout_pending_v1',marker);
+  const next=ledger.checkoutUnderLock(f.storage,'shop',null,'buy','normal',1100,'');
+  assert.equal(ledger.normalPayUnderLock(f.storage,next,1100,'购物','测试').code,'insufficient-balance');
+  assert.equal(f.data.has('shop_checkout_pending_v1'),false);
+  assert.equal(f.wallet().balance,940);
+  assert.equal(JSON.parse(f.data.get('shop_orders')).length,1);
+});

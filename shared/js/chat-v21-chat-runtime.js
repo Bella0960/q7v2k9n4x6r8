@@ -6684,6 +6684,48 @@
         message.totalAmount = message.remainingAmount = amount;
       }
     }
+    if (message.type === 'packet' || message.type === 'transfer') {
+      var ledger = global.WalletLedger, locks = global.navigator.locks;
+      if (!ledger || !locks || !global.ChatHistoryAtomic?.appendManyIf) return {ok:false,code:'wallet-unavailable'};
+      var active = ledger.captureSession(), cid = String(owner.id);
+      var owns = function () { return active() && current === owner && accountIdNow() === account; };
+      message.paymentId = 'outgoing_' + message.mid;
+      var id = message.paymentId, category = message.type === 'packet' ? '红包' : '转账';
+      return locks.request('maomao-wallet-workData-v1', async function () {
+        if (!owns()) return {ok:false,code:'stale'};
+        var storage = global.localStorage;
+        var wallet = ledger.read(storage);
+        if (!wallet || wallet.history.some(function (row) { return row?.transactionId === id + '_refund'; }))
+          return {ok:false,code:'wallet-unavailable'};
+        var previous = wallet.history.find(function(row){return row?.transactionId === id;});
+        if (previous && (previous.conversationId !== cid || previous.category !== category || previous.amount !== message.amount))
+          return {ok:false,code:'transaction-conflict'};
+        if (previous?.txProjection === 'confirmed') {
+          var card = loadRaw(cid).find(function(row){return row.mid === message.mid && row.paymentId === id;});
+          return {ok:!!card,message:card,code:card?'duplicate':'uncertain'};
+        }
+        var debit = ledger.transactUnderLock(storage, {id:id,kind:'spend',conversationId:cid,amount:message.amount,
+          now:message.time,category:category,title:'发出' + category,note:message.text,projectFinance:true});
+        if (!debit.ok) return debit;
+        var saved;
+        try { saved = await global.ChatHistoryAtomic.appendManyIf(cid,[message],owns,[]); }
+        catch (_) { saved = null; }
+        if (!active()) return {ok:false,code:'stale'};
+        if (!saved?.ok) {
+          // Never refund an ambiguous write or a card already persisted.
+          var history = JSON.parse(storage.getItem(historyKey(cid)) || '[]');
+          if (!Array.isArray(history)) return {ok:false,code:'history-unreadable'};
+          var existing = history.find(function (row) { return row?.mid === message.mid; });
+          if (existing) return {ok:existing.paymentId === id && existing.amount === message.amount,message:existing};
+          if (debit.duplicate) return {ok:false,code:'uncertain'};
+          var refund = ledger.transactUnderLock(storage,{id:id+'_refund',kind:'refund',amount:message.amount,
+            now:Date.now(),category:category,title:category+'发送失败退回',projectFinance:true});
+          return {ok:false,code:refund.ok?'refunded':'uncertain'};
+        }
+        if (owns()) NS.refresh({append:true,follow:true});
+        return {ok:true,message:message};
+      });
+    }
     try {
       await appendMessages(owner.id, [message], true);
       if (current === owner && accountIdNow() === account) NS.refresh({ append: true, follow: true });

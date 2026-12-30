@@ -323,8 +323,8 @@
         <div class="card-amount" id="balanceNum">¥0.00</div>
         <div class="card-bottom">
           <div>
-            <div class="card-bank">日常账户</div>
-            <div class="card-no">5292 •••• •••• 3123</div>
+            <div class="card-bank">记账净收支</div>
+            <div class="card-no" id="walletBalance">钱包余额待读取</div>
           </div>
           <div class="card-logo"><div class="l1"></div><div class="l2"></div></div>
         </div>
@@ -405,10 +405,17 @@
     } catch (_) { return false; }
   }
 
+  function plain(value) {
+    const node = document.createElement('span');
+    node.textContent = String(value);
+    return node.innerHTML;
+  }
   function isFinanceIncome(type) { return type === 'income' || type === '收入'; }
 
   function render() {
     const list = loadRecords();
+    const wallet = window.WalletLedger?.read(localStorage);
+    document.getElementById('walletBalance').textContent = wallet ? '钱包余额 ¥' + wallet.balance.toFixed(2) : '钱包余额暂不可用';
     let balance = 0;
     list.forEach(r => { balance += isFinanceIncome(r.type) ? r.amount : -r.amount; });
     document.getElementById('balanceNum').textContent = '¥' + balance.toFixed(2);
@@ -432,8 +439,8 @@
       <div class="record-item">
         <div class="r-icon">${CAT_ICONS[r.category] || CAT_ICONS['其他']}</div>
         <div class="r-info">
-          <div class="r-name">${r.category}</div>
-          <div class="r-merchant">${r.note || '—'}</div>
+          <div class="r-name">${plain(r.category)}</div>
+          <div class="r-merchant">${plain(r.note || '—')}</div>
           ${ccHtml}
         </div>
         <div class="r-right">

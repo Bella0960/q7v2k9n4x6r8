@@ -55,8 +55,7 @@ import { createWalletLifeTimeline } from './life-timeline-runtime.js';
   }
 
   function feeAmount(shop) {
-    const matched = String(shop?.fee || '').match(/(\d+(?:\.\d+)?)/);
-    return matched ? Number(matched[1]) : 0;
+    return window.MaoTakeoutRequest.deliveryFee(shop);
   }
 
   function statusLabel(status) {
