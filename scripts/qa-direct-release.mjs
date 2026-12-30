@@ -135,6 +135,10 @@ function run(command, args, quiet = false) {
     // after every file verdict and aggregate count has been verified.
     args=['scripts/qa-full-regression.mjs'];
   }
+  if(process.platform==='linux' && command==='npx' && args.join(' ')==='playwright install --with-deps chromium'){
+    command='node';
+    args=['scripts/qa-install-webkit.mjs','chromium'];
+  }
   const result = spawnSync(command, args, {
     cwd: process.cwd(),
     env,

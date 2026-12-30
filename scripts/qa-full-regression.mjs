@@ -1,11 +1,11 @@
-// Preserve the original Node test runner's complete discovery and concurrency.
+// Preserve the original Node test runner's complete discovery with bounded concurrency.
 // Only an allowlisted failed *file* can be rerun once, and only when the
 // structured complete-file ledger and global summary account for every test.
 // A retry is recorded explicitly; no arbitrary failure, skip or cancellation
 // is converted to success. This runs within the existing sealed gate.
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {tmpdir,availableParallelism} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const retryable=new Set(['tests/animated-beauty.browser.test.mjs','tests/desktop-dock-global-style.browser.test.mjs','tests/workbench-complete-beauty.browser.test.mjs']);
@@ -63,14 +63,22 @@ export function runVerified(invoke){
  console.log('QA full regression verified after isolated failed-file retry; original failures retained in the sealed log.');
  return true;
 }
+export function workers(cpus=availableParallelism(),memory=process.constrainedMemory()){
+ return Math.max(1,Math.min(3,cpus,memory?Math.floor(memory/(2*1024**3)):3));
+}
 function main(){
  const dir=mkdtempSync(join(tmpdir(),'qa-file-verdicts-'));let n=0;
  try{
   const invoke=file=>{
    const receipt=join(dir,'attempt-'+(++n)+'.json');
-   const args=['--test',file?'--test-concurrency=1':'--test-concurrency=3','--test-reporter=./scripts/qa-timings.mjs',...(file?[file]:[])];
+   const args=['--test','--test-concurrency='+(file?1:workers()),'--test-reporter=./scripts/qa-timings.mjs',...(file?[file]:[])];
    const env={...process.env,QA_FILE_VERDICTS:receipt};delete env.SEALED_QA_GATE_FD;
-   const r=spawnSync(process.execPath,args,{env,stdio:'inherit',shell:false});
+   const grouped=process.platform!=='win32';
+   const r=spawnSync(process.execPath,args,{env,stdio:'inherit',shell:false,detached:grouped,
+     timeout:60*60*1000,killSignal:'SIGKILL'});
+   if(grouped && r.pid && (r.error||r.signal||r.status!==0)){
+     try{process.kill(-r.pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;}
+   }
    let ledger=null;try{ledger=JSON.parse(readFileSync(receipt,'utf8'));}catch{}
    return {status:r.error||r.signal?null:r.status,ledger};
   };

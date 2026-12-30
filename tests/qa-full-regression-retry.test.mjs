@@ -29,3 +29,10 @@ test('legacy script passes only with real completed wrapper and matching aggrega
  const only={version:1,ambiguous:false,aggregate:{success:true,counts:counts(1)},summaries:[],caseFiles:[],completedFiles:[{file:legacy,passed:true}]};
  assert.ok(validateLedger(only,0,legacy));assert.equal(validateLedger(only,0,known),null);
 });
+
+import {workers} from '../scripts/qa-full-regression.mjs';
+test('full suite caps parallel files by CPU and memory without altering discovery',()=>{
+ assert.equal(workers(8,0),3);
+ assert.equal(workers(2,8*1024**3),2);
+ assert.equal(workers(4,3*1024**3),1);
+});

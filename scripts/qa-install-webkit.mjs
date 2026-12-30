@@ -95,31 +95,83 @@ export async function provisionLinux(run,{audit=packageDbClean,now=()=>performan
   return true;
 }
 
+export function classify(error){
+  const message=String(error);
+  if(/EACCES|EPERM|permission denied/i.test(message))return 'permission';
+  if(/missing dependencies|missing libraries|shared libraries|cannot open shared object/i.test(message))return 'dependencies';
+  if(/executable doesn't exist|ENOENT/i.test(message))return 'path';
+  if(/timeout/i.test(message))return 'timeout';
+  return 'launch';
+}
+
+export async function probe(engine){
+  let browser;
+  try{
+    browser=await engine.launch({timeout:15000});
+    const page=await browser.newPage();
+    await page.setContent('<title>ready</title>',{timeout:5000});
+    if(await page.title()!=='ready')return 'launch';
+    return 'ready';
+  }catch(error){return classify(error);}
+  finally{await browser?.close();}
+}
+
 async function main(){
+  const name=process.argv[2]==='chromium'?'chromium':'webkit';
+  const engine=(await import('playwright'))[name];
+  const log=reason=>console.log('QA_ENGINE:'+name+':'+reason);
+  const deadline=performance.now()+LINUX_TOTAL_BUDGET_MS;
+  let state=await probe(engine);
+  if(state==='ready'){log('cache-ok');return;}
+  log(state);
+  if(!['dependencies','path'].includes(state))throw Error(state);
+
   // npm ci is a mandatory earlier gate. Use that exact installed Playwright,
   // not npx's fallback package download or an arbitrary browser binary.
   const cli=resolve(fileURLToPath(new URL('../node_modules/playwright/cli.js',import.meta.url)));
-  if(!existsSync(cli))throw new Error('Required pinned Playwright CLI unavailable');
+  if(!existsSync(cli)){log('path');throw new Error('Required pinned Playwright CLI unavailable');}
   const env={...process.env,PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT:'30000'};
   delete env.SEALED_QA_GATE_FD;
   let failedAttempts=0;
   const success=process.platform==='linux' ? await provisionLinux(async(phase,timeoutMs)=>{
-    if(phase==='dependencies')return runInstallCommand(process.execPath,[cli,'install-deps','webkit'],{env,timeoutMs});
+    if(phase==='dependencies'){
+      if(state!=='dependencies')return {ok:true,reason:'not-required'};
+      return runInstallCommand(process.execPath,name==='webkit'?[cli,'install-deps','webkit']:[cli,'install-deps','chromium'],{env,timeoutMs});
+    }
+    if(state!=='path')return {ok:true,reason:'not-required'};
+    log('download');
     // Per-attempt temp files only. Never delete system apt locks or shared
     // Playwright installations. Keep normal pinned browser discovery intact.
     const scratch=mkdtempSync(join(tmpdir(),'mao-webkit-download-'));
-    try{return await runInstallCommand(process.execPath,[cli,'install','webkit'],{env:{...env,TMPDIR:scratch},timeoutMs});}
+    try{return await runInstallCommand(process.execPath,name==='webkit'?[cli,'install','webkit']:[cli,'install','chromium'],{env:{...env,TMPDIR:scratch},timeoutMs});}
     finally{rmSync(scratch,{recursive:true,force:true});}
-  },{report:({phase,attempt,reason,ms})=>{
+  },{budgetMs:deadline-performance.now(),report:({phase,attempt,reason,ms})=>{
+    if(reason==='timeout'||reason==='package-state')log(reason);
+    else if(reason==='budget')log('timeout');
+    else if(reason==='nonzero-exit')log(phase==='browser'?'download':'dependencies');
+    if(name!=='webkit')return;
     console.log('QA_WEBKIT_PROVISION:'+phase+':'+attempt+':'+reason+':'+ms);
     if(['timeout','spawn-error','nonzero-exit'].includes(reason))console.log('QA_WEBKIT_INSTALL_ATTEMPT:'+(++failedAttempts)+':'+reason);
     else if(phase==='browser'&&reason==='success')console.log('QA_WEBKIT_INSTALL_ATTEMPT:'+(failedAttempts+1)+':success');
   }}) : await installWithRetry(
-    ()=>runInstallCommand(process.execPath,[cli,'install','--with-deps','webkit'],{env}),
+    ()=>runInstallCommand(process.execPath,name==='webkit'?[cli,'install','--with-deps','webkit']:[cli,'install','--with-deps','chromium'],{env}),
     {report:({attempt,reason})=>console.log('QA_WEBKIT_INSTALL_ATTEMPT:'+attempt+':'+reason)}
   );
-  if(!success)throw new Error('Required WebKit installation failed after bounded retries');
+  if(!success)throw new Error('Required browser provisioning failed');
+  const previous=state;
+  state=await probe(engine);
+  // Cold runner: absent binary masks missing host libraries until first launch.
+  if(previous==='path' && state==='dependencies' && process.platform==='linux'){
+    log(state);
+    const timeoutMs=Math.min(DEPENDENCY_LIMIT_MS,Math.floor(deadline-performance.now())-1000);
+    if(timeoutMs<=0){log('timeout');throw Error('budget');}
+    const deps=await runInstallCommand(process.execPath,[cli,'install-deps',name],{env,timeoutMs});
+    if(!deps.ok){if(deps.reason==='timeout')log('timeout');throw Error('dependencies');}
+    state=await probe(engine);
+  }
+  log(state);
+  if(state!=='ready')throw Error(state);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
-  main().catch(()=>{console.error('Required WebKit provisioning failed; QA will not proceed');process.exitCode=1;});
+  main().catch(()=>{console.error('Required browser provisioning failed; QA will not proceed');process.exitCode=1;});
 }
