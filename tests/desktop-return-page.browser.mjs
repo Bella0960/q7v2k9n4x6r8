@@ -29,13 +29,13 @@ try{
  const waitRendered=()=>p.waitForFunction(()=>{const root=document.documentElement,style=getComputedStyle(root);return !root.classList.contains('nf-enter')&&style.opacity==='1'&&style.transform==='none';},null,{polling:50});
  const waitPage=async n=>{
   await p.waitForURL('**/index.html');await waitRendered();await p.waitForFunction(n=>{const h=document.querySelector('#homeScreen'),d=document.querySelector('.page-dots .dot.active');return !!h&&h.clientWidth>0&&Math.abs(h.scrollLeft-h.clientWidth*n)<2&&d?.dataset.page===String(n)},n,{polling:50});
-  assert.equal(await p.evaluate(k=>sessionStorage.getItem(k),key),String(n));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),String(n));
  };
  const pick=async n=>{if(apple){
     const point=await p.waitForFunction(n=>{const el=document.querySelector('.page-dots [data-page="'+n+'"]');const box=el?.getBoundingClientRect();if(!box||!box.width||!box.height)return null;const x=box.x+box.width/2,y=box.y+box.height/2;return document.elementFromPoint(x,y)===el?{x,y}:null;},n,{polling:50});
     const {x,y}=await point.jsonValue();await p.touchscreen.tap(x,y);
  }else await p.locator('.page-dots [data-page="'+n+'"]').tap();
- try{await p.waitForFunction(n=>{const h=document.querySelector('#homeScreen');return Math.abs(h.scrollLeft-h.clientWidth*n)<2&&document.querySelector('.dot.active')?.dataset.page===String(n)},n,{polling:50});await p.waitForFunction(({key,n})=>sessionStorage.getItem(key)===String(n),{key,n},{polling:50});}catch(e){console.log('DOT FAILURE',n,JSON.stringify(await p.evaluate(k=>({trace:window.__dotTrace,active:document.querySelector('.dot.active')?.dataset.page,scroll:document.querySelector('#homeScreen')?.scrollLeft,memory:sessionStorage.getItem(k),layout:document.querySelector('#homeScreen')?.getBoundingClientRect().toJSON()}),key)));throw e;}};
+ try{await p.waitForFunction(n=>{const h=document.querySelector('#homeScreen');return Math.abs(h.scrollLeft-h.clientWidth*n)<2&&document.querySelector('.dot.active')?.dataset.page===String(n)},n,{polling:50});await p.waitForFunction(({key,n})=>localStorage.getItem(key)===String(n),{key,n},{polling:50});}catch(e){console.log('DOT FAILURE',n,JSON.stringify(await p.evaluate(k=>({trace:window.__dotTrace,active:document.querySelector('.dot.active')?.dataset.page,scroll:document.querySelector('#homeScreen')?.scrollLeft,memory:localStorage.getItem(k),layout:document.querySelector('#homeScreen')?.getBoundingClientRect().toJSON()}),key)));throw e;}};
  const app=async(id,n)=>{
   const tile=p.locator('.home-page[data-page="'+n+'"] [data-drag="'+id+'"]');
   const href=await tile.getAttribute('data-href');
@@ -65,14 +65,22 @@ try{
  if(await bar.count()){await tapActual(bar);await waitPage(2);}
  else {await p.goBack();await waitPage(2);}
  await p.reload();await waitPage(2);
+ // Reopening the installed app starts a fresh session: page must persist.
+ await p.evaluate(()=>sessionStorage.clear());await p.reload();await waitPage(2);
+ // Legacy session-only record migrates once into persistent storage.
+ await p.goto(server.origin+'/library/library.html');await p.evaluate(k=>{localStorage.removeItem(k);sessionStorage.setItem(k,'1');},key);await home();await waitPage(1);
+ assert.equal(await p.evaluate(k=>sessionStorage.getItem(k),key),null,'migrated legacy record must be dropped');
+ await pick(2);
+ // A legacy record seeded under account A must not leak into account B.
+ await p.goto(server.origin+'/library/library.html');await p.evaluate(k=>{localStorage.removeItem(k);sessionStorage.setItem(k,'2');},key);
  // Two accounts in the SAME browser context. Switching back restores own page.
- account='MAO-BBBBBBBBBBBB';await home();await waitPage(0);await pick(1);await p.waitForFunction(k=>sessionStorage.getItem(k)==='1',key,{polling:50});
- account='MAO-AAAAAAAAAAAA';await home();await waitPage(2);
+ account='MAO-BBBBBBBBBBBB';await home();await waitPage(0);await pick(1);await p.waitForFunction(k=>localStorage.getItem(k)==='1',key,{polling:50});
+ account='MAO-AAAAAAAAAAAA';await home();await waitPage(2);assert.equal(await p.evaluate(k=>sessionStorage.getItem(k),key),null,'account A legacy record migrated and dropped');
  // Already on the desktop, the original gesture bar deliberately takes you to page 1.
- if(apple){const point=await p.waitForFunction(()=>{const el=document.querySelector('.gesture-bar[data-maomao-home-indicator-ready="1"]'),r=el?.getBoundingClientRect();if(!r||!r.width||!r.height)return null;const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;});const {x,y}=await point.jsonValue();await p.touchscreen.tap(x,y);}else await p.locator('.gesture-bar[data-maomao-home-indicator-ready="1"]').tap();try{await p.waitForFunction(k=>sessionStorage.getItem(k)==='0',key);await waitPage(0);}catch(e){console.log('HOME BAR FAILURE',JSON.stringify(await p.evaluate(k=>({trace:window.__dotTrace,active:document.querySelector('.dot.active')?.dataset.page,scroll:document.querySelector('#homeScreen')?.scrollLeft,memory:sessionStorage.getItem(k)}),key)));throw e;}
+ if(apple){const point=await p.waitForFunction(()=>{const el=document.querySelector('.gesture-bar[data-maomao-home-indicator-ready="1"]'),r=el?.getBoundingClientRect();if(!r||!r.width||!r.height)return null;const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;});const {x,y}=await point.jsonValue();await p.touchscreen.tap(x,y);}else await p.locator('.gesture-bar[data-maomao-home-indicator-ready="1"]').tap();try{await p.waitForFunction(k=>localStorage.getItem(k)==='0',key);await waitPage(0);}catch(e){console.log('HOME BAR FAILURE',JSON.stringify(await p.evaluate(k=>({trace:window.__dotTrace,active:document.querySelector('.dot.active')?.dataset.page,scroll:document.querySelector('#homeScreen')?.scrollLeft,memory:localStorage.getItem(k)}),key)));throw e;}
  // A corrupt/out-of-range stored page cannot leave a blank desktop.
- await pick(2);await app('app_library',2);await p.evaluate(k=>sessionStorage.setItem(k,'3'),key);await tapActual(p.locator('.js-to-desktop:visible').first());await waitPage(2);
- await app('app_library',2);await p.evaluate(k=>sessionStorage.setItem(k,'999'),key);await tapActual(p.locator('.js-to-desktop:visible').first());await waitPage(0);
+ await pick(2);await app('app_library',2);await p.evaluate(k=>localStorage.setItem(k,'3'),key);await tapActual(p.locator('.js-to-desktop:visible').first());await waitPage(2);
+ await app('app_library',2);await p.evaluate(k=>localStorage.setItem(k,'999'),key);await tapActual(p.locator('.js-to-desktop:visible').first());await waitPage(0);
  assert.deepEqual(errors,[]);
  console.log('PASS actual settings/characters href return, reading own return and history, dock/chat return, refresh, same-context account isolation, original desktop home gesture and invalid-state clamp',apple?'WebKit':'Chromium');
  await ctx.close();

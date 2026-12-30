@@ -73,7 +73,8 @@ async function run(id,width,i,root) {
   const tile = '[data-drag="app_'+(nested?'chat':id)+'"]';
   const p = await browser.newPage({...devices[apple?'iPhone 13':'Pixel 7'],
     viewport:{width,height:844}, deviceScaleFactor:1, serviceWorkers:'block'});
-  p.setDefaultTimeout(8000);
+  // Navigation waits get load headroom; measured ms and p95 budgets below are unchanged.
+  p.setDefaultTimeout(20000);
   const errors = [];
   p.on('pageerror', e=>errors.push(e.message));
   const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release};
@@ -106,8 +107,17 @@ async function run(id,width,i,root) {
       return result.jsonValue();
     }
     async function tap(selector){
-      const {x,y}=await hit(selector);
-      await p.touchscreen.tap(x,y);
+      // Wait for the target to stop moving (desktop page restore / scroll
+      // animation on WebKit) so the tap does not land on stale coordinates
+      // and miss the navigation entirely. Budgets are unchanged.
+      let point=await hit(selector);
+      for(let i=0;i<20;i++){
+        await p.waitForTimeout(60);
+        const next=await hit(selector);
+        if(Math.abs(next.x-point.x)<2&&Math.abs(next.y-point.y)<2){point=next;break;}
+        point=next;
+      }
+      await p.touchscreen.tap(point.x,point.y);
     }
     async function measure(key,selector,start){
       await hit(selector);
