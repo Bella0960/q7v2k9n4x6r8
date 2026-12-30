@@ -1718,6 +1718,8 @@
         HTTP_429: '模型服务返回 429，但没说明是频率限制还是额度不足。请先查看服务商用量，不用反复重试。',
         CHAT_STICKER_UNAVAILABLE:'这一轮只有不可用的表情，没有发送图片。可以继续聊天或检查该角色的表情库。',
         CHAT_PHOTO_REJECTED:'当前模型没有接受这次看图请求。请检查所选模型是否支持图片；没有切换到其他模型。',
+        CHAT_STICKER_REJECTED:'当前模型没有接受这次表情图片请求。请检查所选模型是否支持图片；没有切换到其他模型。',
+        CHAT_STICKER_CHANGED:'表情发送期间账号或角色已切换，本轮已停止，没有把表情发给模型。',
         CHAT_PHOTO_CHANGED:'会话或图片已变化，本次看图已取消。',
         CHAT_PHOTO_UNAVAILABLE:'这张照片未能从当前聊天读出，没有发给模型。请重新发送图片。',
         CHAT_PHOTO_TOO_LARGE:'本次图片超过请求上限。请减少张数或压缩后重试。',
@@ -2355,7 +2357,7 @@
             if (!img.naturalWidth) return window.toast('图片尚未加载');
             btn.disabled = true;
             try {
-              var saved = await runtime.appendOutgoing({ type: 'sticker', stickerId: String(st.id), text: '[表情]', quote: quoteSnapshot() });
+              var saved = await runtime.appendOutgoing({ type: 'sticker', stickerId: String(st.id), stickerLibraryId: String(library.id), desc: String(st.desc || '').slice(0, 72), text: '[表情]', quote: quoteSnapshot() });
               if (!saved || saved.ok === false) throw Error();
               if (grid.isConnected) window.closeOverlay();
             } catch (_) { btn.disabled = false; window.toast('表情未保存'); }

@@ -3397,6 +3397,12 @@
         return;
       }
       var text = messagePlainText(m);
+      if (m.type === 'sticker') {
+        // The archive description is the only textual trace of a sticker;
+        // pixels for the current turn are attached separately below.
+        var stickerDesc = String(m.desc || '').replace(/[\r\n\[\]<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 72);
+        if (stickerDesc) text = '[表情包：' + stickerDesc + ']';
+      }
       if (m.paymentId && (m.type === 'packet' || m.type === 'transfer')) {
         text = '[' + (m.type === 'packet' ? '虚拟红包' : '虚拟转账') + ' ¥' + m.amount +
           (m.opened ? ' 已领取' : ' 待领取') + '] ' + text;
@@ -4219,7 +4225,7 @@
         try { obj = JSON.parse(trimmed); } catch (_) { return false; }
       } else obj = looseActionFromBlock(trimmed, hint);
       if (!obj) return false;
-      wires.push({ wire: obj, raw: trimmed });
+      wires.push({ wire: obj, raw: trimmed, start: start, end: end });
       ranges.push({ start: start, end: end });
       return true;
     }
@@ -4261,6 +4267,19 @@
       prose = prose.slice(0, range.start) + '\n' + prose.slice(range.end);
     });
     prose = prose.replace(/```(?:json|javascript|js)?\s*```/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+    // Preserve the model's own ordering: a wire written after spoken prose
+    // must land after that prose in history, not jump ahead of it.
+    wires.forEach(function (item) {
+      var before = source.slice(0, item.start);
+      ranges.slice().sort(function (a, b) { return b.start - a.start; }).forEach(function (range) {
+        if (range.end <= item.start) {
+          before = before.slice(0, range.start) + ' ' + before.slice(range.end);
+        }
+      });
+      item.afterText = !!before.replace(/```(?:json|javascript|js)?/gi, '').trim();
+      delete item.start;
+      delete item.end;
+    });
     return { text: prose, actions: wires };
   }
 
@@ -5072,6 +5091,129 @@
           question.content=[{type:'text',text:question.content}].concat(photoTurn.parts);
         }
       }
+      // User-sent stickers: history text alone is only "[表情]", so the role
+      // could not see what was sent. Attach the sticker pixels for this
+      // user-directed turn only, under the same exclusions as photos:
+      // automated/regen/transaction turns never acquire them, unrelated
+      // follow-ups do not retransmit them, and account/role ownership of
+      // the sticker row is verified before and after resolving.
+      var stickerTurn = { parts: [], rows: [], note: '' };
+      if (photoScope?.ready && generationAccountId && !regenTarget && !meal && !avatarPlan && !explicitPlan && !options.autoChat && !options.groupFollowup && !options.pokeMid) {
+        var stickerTrigger = options.retryMid ? promptHistory.find(m => m.mid === options.retryMid) : lastHistoryMessage;
+        var stickerText = batch ? batch.map(m => m.text || '').join('\n') : options.text || stickerTrigger?.text || '';
+        var stickerHistory = promptHistory.slice(-historyLimit(generationCid));
+        var stickerBound = stickerTrigger ? stickerHistory.findIndex(m => m && m.mid === stickerTrigger.mid) : -1;
+        var stickerDecline = /(?:不要|不用|别|禁止).{0,12}(?:看|发|分析).{0,8}(?:表情|贴纸)|(?:不要|不用|别).{0,2}(?:发送|上传|转发)/.test(stickerText);
+        var stickerNoun = /表情包|表情|贴纸|\bsticker\b/i.test(stickerText);
+        var stickerAsked = stickerNoun &&
+          /(?:我.{0,5}发|刚(?:刚|才)?|上面|那张|这张|这个|看到|看得见|收到)/.test(stickerText);
+        var stickerFreshAsk = /^(?:你)?(?:看到了?吗|看得见吗|能看清吗|你觉得怎么样|你觉得呢|觉得怎么样|怎么样|如何|好看吗|好看不|美吗|喜欢吗|这是什么|这是啥|收到没|收到了吗|给你看看|给你看|看看这个|看看这张|看看|瞧瞧|评价一下|点评一下|说说看|这张呢|这个呢|哈哈+|嘿嘿|嘻嘻|可爱|好可爱|笑死|哇+)[？?。！!~～ ]*$/.test(String(stickerText || '').trim());
+        function allowedUserSticker(m) {
+          return !!(m && m.mid && m.role === 'user' && m.type === 'sticker' && m.stickerId &&
+            !m.deleted && !m.recalled && !m.hiddenInV21 && !m.sendFailed && !m.isError &&
+            m.mode !== 'date' && m.dateStoryMemoryScope !== 'story-only' &&
+            [m.ownerAccountId, m.accountId].every(id => id == null || String(id) === generationAccountId) &&
+            [m.ownerRoleId, m.recipientRoleId, m.sourceRoleId].every(id => id == null || String(id) === String(generationCid)) &&
+            (m.groupId == null || (conversation.type === 'group' && String(m.groupId) === String(generationCid))));
+        }
+        var stickerCandidates = [];
+        var stickerWanted = false;
+        if (!stickerDecline && stickerBound >= 0) {
+          if (batch) {
+            var batchStickers = batch.filter(allowedUserSticker);
+            if (batchStickers.length) { stickerCandidates = batchStickers.slice(-2); stickerWanted = true; }
+          } else if (allowedUserSticker(stickerTrigger)) {
+            stickerCandidates = [stickerTrigger]; stickerWanted = true;
+          } else if (stickerTrigger?.quote?.mid) {
+            var quotedSticker = stickerHistory.slice(0, stickerBound).find(m => m?.mid === stickerTrigger.quote.mid);
+            if (quotedSticker?.type === 'sticker') {
+              stickerWanted = true;
+              if (allowedUserSticker(quotedSticker)) stickerCandidates = [quotedSticker];
+            }
+          }
+          if (!stickerCandidates.length && !stickerWanted && stickerBound > 0 &&
+              allowedUserSticker(stickerHistory[stickerBound - 1]) && (stickerFreshAsk || stickerAsked)) {
+            stickerWanted = true;
+            for (var si = stickerBound - 1; si >= 0 && stickerCandidates.length < 2; si--) {
+              if (!allowedUserSticker(stickerHistory[si])) break;
+              stickerCandidates.unshift(stickerHistory[si]);
+            }
+          }
+          if (!stickerCandidates.length && !stickerWanted && stickerAsked) {
+            stickerWanted = true;
+            for (var hi = stickerBound - 1; hi >= 0 && hi > stickerBound - 30; hi--) {
+              var past = stickerHistory[hi];
+              if (past && past.type === 'sticker' && past.role === 'user') {
+                if (allowedUserSticker(past)) stickerCandidates = [past];
+                break;
+              }
+            }
+          }
+        }
+        if (stickerWanted) {
+          var stickerLibraries = readJSON('sticker_libraries', []);
+          var stickerDescs = [];
+          for (var ci = 0; ci < stickerCandidates.length; ci++) {
+            var candidate = stickerCandidates[ci];
+            var matches = [];
+            if (Array.isArray(stickerLibraries)) stickerLibraries.forEach(function (lib) {
+              if (!lib || !Array.isArray(lib.stickers)) return;
+              if (candidate.stickerLibraryId != null && String(lib.id) !== String(candidate.stickerLibraryId)) return;
+              lib.stickers.forEach(function (st) {
+                if (st && String(st.id) === String(candidate.stickerId)) matches.push(st);
+              });
+            });
+            var desc = String(candidate.desc || (matches.length === 1 ? matches[0].desc : '') || '')
+              .replace(/[\r\n\[\]<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 72);
+            if (desc) stickerDescs.push(desc);
+            // A legacy row without a library id that matches several
+            // different stickers is ambiguous: never guess which image
+            // the user meant.
+            var sources = new Set(matches.map(st => String(st.mediaKey || st.img || '')));
+            if (matches.length !== 1 || sources.size !== 1) continue;
+            verifyPhotoScope();
+            var stickerUrl = await NS.stickerImage(matches[0]).catch(() => '');
+            verifyPhotoScope();
+            if (typeof stickerUrl === 'string' && stickerUrl.length <= 4 * 1024 * 1024 &&
+                /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+={0,2}$/i.test(stickerUrl)) {
+              stickerTurn.parts.push({ type: 'image_url', image_url: { url: stickerUrl } });
+              stickerTurn.rows.push(candidate);
+            }
+          }
+          if (stickerTurn.parts.length) {
+            stickerTurn.note = '【本轮表情】用户刚发了' + (stickerTurn.parts.length > 1 ? stickerTurn.parts.length + '张' : '一张') +
+              '表情包，图片已附在本轮消息中。看清表情内容后结合语境自然回应，不要声称没看到，也不要复述这段说明。' +
+              (stickerDescs.length ? '档案描述（仅供参考）：' + stickerDescs.join('；') + '。' : '');
+          } else if (stickerDescs.length) {
+            stickerTurn.note = '【本轮表情】用户刚发了一张表情包，档案描述是「' + stickerDescs.join('；') +
+              '」。本次没有图片像素，不要编造画面细节，结合描述和语境自然回应。';
+          } else {
+            stickerTurn.note = '【本轮无可读表情】本次请求没有表情图片像素。不能声称已看到或描述表情内容；用角色自己的话说明没有看到，请对方重新发一次。';
+          }
+          apiMessages[0].content += '\n' + stickerTurn.note;
+          if (stickerTurn.parts.length) {
+            var stickerQuestion = apiMessages.at(-1);
+            if (!stickerQuestion || stickerQuestion.role !== 'user') throw Error('CHAT_STICKER_UNAVAILABLE');
+            if (typeof stickerQuestion.content === 'string') {
+              stickerQuestion.content = [{ type: 'text', text: stickerQuestion.content }].concat(stickerTurn.parts);
+            } else if (Array.isArray(stickerQuestion.content)) {
+              stickerQuestion.content = stickerQuestion.content.concat(stickerTurn.parts);
+            } else throw Error('CHAT_STICKER_UNAVAILABLE');
+          }
+        }
+      }
+      function verifyStickerTurn() {
+        verifyPhotoScope();
+        var latest = loadRaw(generationCid);
+        for (var source of stickerTurn.rows) {
+          var still = latest.find(m => m.mid === source.mid);
+          if (!still || still.role !== 'user' || still.type !== 'sticker' || still.hiddenInV21 ||
+              still.recalled || still.deleted || String(still.stickerId) !== String(source.stickerId) ||
+              String(still.stickerLibraryId || '') !== String(source.stickerLibraryId || '')) {
+            throw Error('CHAT_STICKER_CHANGED');
+          }
+        }
+      }
       var fields = requestFields(config.model, config, generationCid);
       if (global.PhoneContext && typeof global.PhoneContext.fitChatMessages === 'function') {
         var fit = global.PhoneContext.fitChatMessages(apiMessages, fields,
@@ -5083,8 +5225,9 @@
       var beforeSend = diagnostic && typeof diagnostic.isEnabled === 'function' &&
         typeof diagnostic.beforeSend === 'function' && diagnostic.isEnabled()
         ? function (messages) { return diagnostic.beforeSend(messages); } : null;
-      var privacyVerify = privacy || options.pokeMid || batch || photoTurn?.parts.length ? function () {
+      var privacyVerify = privacy || options.pokeMid || batch || photoTurn?.parts.length || stickerTurn.parts.length ? function () {
         if(photoTurn?.parts.length){verifyPhotoTurn();var actualProfile=aiConfig();if(actualProfile.model!==config.model||actualProfile.baseUrl!==config.baseUrl||actualProfile.apiKey!==config.apiKey)throw Error('CHAT_PHOTO_CHANGED');}
+        if(stickerTurn.parts.length){verifyStickerTurn();var stickerProfile=aiConfig();if(stickerProfile.model!==config.model||stickerProfile.baseUrl!==config.baseUrl||stickerProfile.apiKey!==config.apiKey)throw Error('CHAT_STICKER_CHANGED');}
         if(batch && !batchLive())throw Error('BATCH_CHANGED');
         if (privacy) privacy.verify();
         // The diagnostic/asset preparation may await before the network call.
@@ -5116,7 +5259,7 @@
         apiMessages: apiMessages,
         requestFields: fields,
         apiConfig: config,
-        currentModelOnly:!!photoTurn?.parts.length,
+        currentModelOnly:!!photoTurn?.parts.length || stickerTurn.parts.length > 0,
         usageContext:{feature:conversation.type==='group'?'group-chat':'chat',roleId:speaker.id,conversationId:generationCid},
         connectMs: 60000,
         beforeSend: beforeSend,
@@ -5274,7 +5417,7 @@
         var validated = validateActionWire(item.wire);
         var type = validated.action ? (validated.action.type || validated.action.kind) : String(item.wire && item.wire.type || 'unknown').toLowerCase();
         if (type === 'redpacket') type = 'packet';
-        return { type: type, ok: validated.ok, action: validated.action, code: validated.code, wire: item.wire };
+        return { type: type, ok: validated.ok, action: validated.action, code: validated.code, wire: item.wire, afterText: item.afterText === true };
       });
       // A suffix edit must be the only autonomous wire in this turn. Do not
       // execute a second action smuggled alongside a harmless role setting.
@@ -5329,7 +5472,7 @@
             return;
           }
           seenActionKeys[key] = true;
-          actionSelections.push({ type: item.type, ok: item.ok, action: item.action, code: item.code, source: 'model' });
+          actionSelections.push({ type: item.type, ok: item.ok, action: item.action, code: item.code, source: 'model', afterText: item.afterText === true });
         });
       }
       var fullText = String(extraction.text || '');
@@ -5379,6 +5522,7 @@
       if (!streamResult.ok) {
         var streamError = streamResult.error || {};
         if(photoTurn?.parts.length && [400,415,422].includes(Number(streamError.status)))throw Error('CHAT_PHOTO_REJECTED');
+        if(stickerTurn.parts.length && [400,415,422].includes(Number(streamError.status)))throw Error('CHAT_STICKER_REJECTED');
         // 保留 HTTP 状态以便区分 401 改钥 / 404 模型不存在 / 429 限流或额度；
         // 只落错误码，不保存服务商响应体，避免把敏感细节或密钥写进聊天记录。
         var failureCode = streamError.category === 'quota' ? 'PROVIDER_QUOTA_EXHAUSTED' :
@@ -5456,6 +5600,7 @@
       var hadActionSuccess = false;
       var hadActionFailure = false;
       var hadPhotoFailure = false, pendingPokeSuffix = null;
+      var deferredPokes = [];
       for (var ai = 0; ai < actionSelections.length; ai++) {
         var sel = actionSelections[ai];
         var failType = sel.type || 'unknown';
@@ -5465,8 +5610,10 @@
           hadActionFailure = true;
           if (type === 'photo') hadPhotoFailure = true;
           actionJournal(generationCid, { actionId: actionId, type: type, status: 'failed', code: code });
-          replies.push({ mid: uid('mid_'), role: 'system', type: 'sys', text: failureNote(code, type),
-            time: replyMeta.time + ai + 1, turnId: turnId });
+          var failureRow = { mid: uid('mid_'), role: 'system', type: 'sys', text: failureNote(code, type),
+            time: replyMeta.time + ai + 1, turnId: turnId };
+          if (type === 'poke' && sel.afterText) deferredPokes.push(failureRow);
+          else replies.push(failureRow);
         };
         if (!sel.ok) { pushActionFailure(failType, sel.code || 'INVALID_ACTION'); continue; }
         var act = sel.action;
@@ -5582,7 +5729,8 @@
             var pokeMsg=createPoke(conversation,String(speaker.id||generationCid),act.targetId,act.verb);
             if(!pokeMsg)throw Error('POKE_TARGET_UNAVAILABLE');
             pokeMsg.time=replyMeta.time+ai;pokeMsg.turnId=turnId;pokeMsg.actionId=actionId;
-            replies.push(pokeMsg);hadActionSuccess=true;
+            if (sel.afterText) deferredPokes.push(pokeMsg); else replies.push(pokeMsg);
+            hadActionSuccess=true;
             actionJournal(generationCid,{actionId:actionId,type:failType,status:'succeeded'});
           } else if (act.kind === 'voice') {
             if (!streamResult.ok || regenTarget || !source || !source.mid || !actionKey ||
@@ -5744,6 +5892,17 @@
         var firstThoughtReply = replies.find(function (m) { return m && m.role === 'assistant' && (!m.type || m.type === 'text'); });
         if (firstThoughtReply) { firstThoughtReply.roleThoughtDisplay = true; firstThoughtReply.roleThoughtText = parsedHeartMarkers.thoughts.join('\n').slice(0, 200); }
       }
+      if (deferredPokes.length) replies = replies.concat(deferredPokes);
+      if (replies.some(function (item) { return item && item.type === 'poke'; })) {
+        // Keep this turn's stored order identical to its time order so a
+        // later time-based sort cannot flip speech and poke back around.
+        var pokeTimeFloor = 0;
+        replies.forEach(function (item) {
+          if (!item) return;
+          if (!(Number(item.time) > pokeTimeFloor)) item.time = pokeTimeFloor + 1;
+          pokeTimeFloor = Number(item.time);
+        });
+      }
       if (!regenTarget && parsedRoleSticker.stickers.length) {
         parsedRoleSticker.stickers.slice(0, 1).forEach(function (sticker) {
           if (!sticker || !sticker.stickerId) return;
@@ -5753,6 +5912,7 @@
             type: 'sticker',
             stickerId: String(sticker.stickerId),
             stickerLibraryId: String(sticker.libraryId),
+            desc: String(sticker.desc || '').slice(0, 72),
             turnId: turnId,
             name: group ? speakerName : undefined,
             memberId: group ? stickerSpeakerId : undefined,
@@ -6510,7 +6670,7 @@
     'type', 'text', 'duration', 'transcript', 'photo', 'photoAssetId', 'livePhoto', 'file', 'location', 'coord',
     'userName', 'userMaskId',
     'amount', 'packetStatus', 'opened', 'card', 'cardId', 'cardName', 'title', 'address',
-    'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'voiceDuration', 'call',
+    'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'stickerLibraryId', 'desc', 'voiceDuration', 'call',
     'options', 'entries', 'vote', 'closed', 'poll', 'chain', 'gift', 'anniversary',
     'accepted', 'date', 'daysText', 'due', 'note', 'done', 'author', 'excerpt', 'outcome',
     'music', 'trackName', 'artist', 'inviteId', 'status',
