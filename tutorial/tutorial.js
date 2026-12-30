@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 705, taskId: 'FOOTPRINT-PHOTO-PERSIST-1230',
+      guideIds: ['other-apps'], title: '角色足迹 · 图片保存', status: 'qa-pending',
+      highlights: ['足迹会记住上次选中的角色，重新进入仍显示该角色的头图和详情照片，不必反复上传；照片恢复失败时会提示并可重试或重新上传。']
+    },
+    {
       date: '2026-12-30', pr: 701, taskId: 'DATE-OWN-MESSAGE-ACTIONS-1230',
       guideIds: ['chat-offline-scene'], title: '赴约 · 本人消息操作', status: 'qa-pending',
       highlights: ['长按自己发出的剧情消息可删除或撤回；撤回会把原文放回输入框，方便修改，不会自动发送。']
