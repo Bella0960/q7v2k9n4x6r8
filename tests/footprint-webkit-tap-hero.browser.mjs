@@ -206,6 +206,77 @@ try {
       await page.waitForFunction(
         () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
         null, { timeout: 8000 });
+
+      // 选中角色持久化：给乙上传头图后重进，仍停在乙且头图恢复，
+      // 不再默认回到甲导致误以为图片丢了、反复上传。
+      await page.locator('.role-item[data-role-id="role-b"]').first().tap();
+      await page.waitForTimeout(400);
+      await uploadHero(page, png);
+      await waitHeroSaved(page, 'role-b');
+      const roleBAsset = await heroKey(page, 'role-b');
+      await page.reload();
+      await page.waitForFunction(
+        () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
+        null, { timeout: 8000 });
+      assert.equal(await page.evaluate(() =>
+        document.querySelector('.role-item.active')?.dataset.roleId), 'role-b',
+        're-entry restores last selected role');
+      assert.ok(await page.evaluate(() =>
+        document.querySelector('.timeline').textContent.includes('乙的足迹')));
+
+      // 资产悬空（元数据在、字节丢）：恢复必须露错可重试；
+      // 同一张图重新上传必须修好（转码/换格式绕开悬空 hash）。
+      await page.evaluate(async assetId => {
+        const names = (await indexedDB.databases()).map(d => d.name)
+          .filter(name => name && name.endsWith('assets'));
+        for (const name of names) {
+          await new Promise(resolve => {
+            const req = indexedDB.open(name);
+            req.onsuccess = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('blobs')) { db.close(); resolve(); return; }
+              const tx = db.transaction('blobs', 'readwrite');
+              tx.objectStore('blobs').delete(assetId);
+              tx.oncomplete = () => { db.close(); resolve(); };
+              tx.onerror = () => { db.close(); resolve(); };
+            };
+            req.onerror = () => resolve();
+          });
+        }
+      }, roleBAsset);
+      await page.reload();
+      await page.waitForFunction(() => {
+        const el = document.getElementById('footprintHeroStatus');
+        return el && !el.hidden && el.textContent.includes('恢复失败') &&
+          el.querySelector('[data-fp-retry="hero"]');
+      }, null, { timeout: 8000 });
+      assert.equal(await heroSrc(page), null, 'dangling hero must not paint');
+      await uploadHero(page, png);
+      await page.waitForFunction(
+        () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
+        null, { timeout: 8000 });
+      assert.notEqual(await heroKey(page, 'role-b'), roleBAsset,
+        're-upload repairs dangling asset with a fresh asset id');
+      await page.reload();
+      await page.waitForFunction(
+        () => (document.getElementById('footprintHero').getAttribute('src') || '').startsWith('blob:'),
+        null, { timeout: 8000 });
+
+      // 不可解码的 HEIC 不得原样存入并假成功：明确报错、原头图不动。
+      const beforeHeic = await heroKey(page, 'role-b');
+      {
+        const [chooser] = await Promise.all([
+          page.waitForEvent('filechooser'), page.locator('#footprintHero').tap()]);
+        await chooser.setFiles({
+          name: 'photo.heic', mimeType: 'image/heic',
+          buffer: Buffer.from([0, 0, 0, 24, 102, 116, 121, 112, 104, 101, 105, 99])
+        });
+      }
+      await page.waitForFunction(
+        () => (document.querySelector('.toast')?.textContent || '').includes('未保存'),
+        null, { timeout: 8000 });
+      assert.equal(await heroKey(page, 'role-b'), beforeHeic,
+        'undecodable HEIC must not overwrite hero key');
     }
     await page.close();
     console.log('Footprint tap/hero pass:', engineName, width);
