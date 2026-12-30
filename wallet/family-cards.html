@@ -140,7 +140,7 @@ button,a{font:inherit}
       </nav>
       <div class="card-list" id="cardList"></div>
     </section>
-    <div class="footnote">卡片额度为 MAOMAO 应用内虚拟额度，不是银行卡余额；仅记录模拟商店及外卖消费，不会触发真实支付。</div>
+    <div class="footnote">卡片额度为应用内虚拟额度，不是银行卡余额；仅记录模拟商店及外卖消费，不会触发真实支付。</div>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
@@ -230,7 +230,7 @@ button,a{font:inherit}
         '<div class="card-top">' +
           '<div class="card-monogram">' + esc(String(card.roleName || '角').slice(0, 1)) + '</div>' +
           '<div class="card-id"><div class="card-issuer">' + esc(card.roleName || '角色') + ' 赠予</div>' +
-            '<div class="card-type">' + kind + ' · MAOMAO BENEFIT</div></div>' +
+            '<div class="card-type">' + kind + ' · BENEFIT</div></div>' +
           '<span class="status ' + (card.status === 'active' ? 'active' : '') + '">' + statusLabel(card.status) + '</span>' +
         '</div>' +
         '<div class="card-limit"><div class="limit-value">¥' + money(monthly) + '<small> / 月</small></div>' +
