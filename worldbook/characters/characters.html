@@ -697,6 +697,11 @@
         #editorView .editor-text-expand { border:0; padding:4px 0 4px 12px; min-height:26px; background:none; color:#777; font:inherit; font-size:11px; cursor:pointer; flex:none; }
         #editorView .form-textarea { resize:vertical; }
         #editorView .form-textarea.is-editor-expanded { height:clamp(240px,60vh,520px); height:clamp(240px,60dvh,520px); }
+        #editorView .editor-text-resize-handle { display:flex; align-items:center; justify-content:center; width:100%; height:44px; margin-top:2px; padding:0; border:0; background:transparent; color:#999; cursor:ns-resize; touch-action:none; -webkit-tap-highlight-color:transparent; }
+        #editorView .editor-text-resize-handle::before { content:""; width:44px; height:4px; border-top:1px solid #C9C9C4; border-bottom:1px solid #C9C9C4; }
+        #editorView .editor-text-resize-handle:focus-visible { outline:1px solid #777; outline-offset:-4px; }
+        #editorView .editor-text-resize-handle.is-dragging { color:#555; }
+        #editorView .editor-text-resize-handle.is-dragging::before { border-color:#777; }
 
         .btn-save-fixed { margin-top:14px; min-height:48px; }
         .save-status { margin-top:9px; }
@@ -1498,6 +1503,91 @@
     <script src="js/character-ai-drafts.js?v=20261123-activeprofile-v1"></script>
     <script src="../../shared/js/nav.js"></script>
 <script src="../../shared/js/statusbar-control.js"></script>
+    <script>
+    (function initEditorTextareaResize() {
+        var fields = [
+            ['editRolePersona', '人设设定'],
+            ['editRoleTone', '聊天语气'],
+            ['editRoleAppearance', '固定外貌描述'],
+            ['editRoleStyleKeywords', '画风关键词']
+        ];
+        function limits(textarea) {
+            var min = parseFloat(getComputedStyle(textarea).minHeight) || 92;
+            var max = Math.max(min, Math.min(520, Math.round(window.innerHeight * 0.7)));
+            return { min: min, max: max };
+        }
+        fields.forEach(function (field) {
+            var textarea = document.getElementById(field[0]);
+            if (!textarea || textarea.dataset.resizeHandleReady === '1') return;
+            textarea.dataset.resizeHandleReady = '1';
+            var toggle = document.querySelector('.editor-text-expand[aria-controls="' + field[0] + '"]');
+            var handle = document.createElement('button');
+            handle.type = 'button';
+            handle.className = 'editor-text-resize-handle';
+            handle.setAttribute('aria-label', '拖动调整' + field[1] + '输入框高度，双击展开或收起');
+            handle.setAttribute('aria-controls', field[0]);
+            textarea.insertAdjacentElement('afterend', handle);
+
+            function sync() {
+                var lim = limits(textarea);
+                var expanded = textarea.classList.contains('is-editor-expanded') || textarea.getBoundingClientRect().height > lim.min + 8;
+                if (toggle) {
+                    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                    toggle.textContent = expanded ? '收起' : '展开';
+                }
+                handle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            }
+            function setHeight(height) {
+                var lim = limits(textarea);
+                textarea.classList.remove('is-editor-expanded');
+                textarea.style.height = Math.round(Math.min(lim.max, Math.max(lim.min, height))) + 'px';
+                sync();
+            }
+            function toggleExpanded() {
+                if (textarea.classList.contains('is-editor-expanded')) {
+                    textarea.classList.remove('is-editor-expanded');
+                    textarea.style.height = '';
+                } else {
+                    textarea.style.height = '';
+                    textarea.classList.add('is-editor-expanded');
+                }
+                sync();
+            }
+            if (toggle) toggle.addEventListener('click', toggleExpanded);
+            handle.addEventListener('dblclick', function (event) { event.preventDefault(); toggleExpanded(); });
+            handle.addEventListener('keydown', function (event) {
+                var lim = limits(textarea);
+                var current = textarea.getBoundingClientRect().height;
+                if (event.key === 'ArrowDown') { event.preventDefault(); setHeight(current + 24); }
+                else if (event.key === 'ArrowUp') { event.preventDefault(); setHeight(current - 24); }
+                else if (event.key === 'Home') { event.preventDefault(); textarea.classList.remove('is-editor-expanded'); textarea.style.height = ''; sync(); }
+                else if (event.key === 'End') { event.preventDefault(); setHeight(lim.max); }
+                else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleExpanded(); }
+            });
+            handle.addEventListener('pointerdown', function (event) {
+                if (event.button !== undefined && event.button !== 0) return;
+                event.preventDefault();
+                var startY = event.clientY;
+                var startHeight = textarea.getBoundingClientRect().height;
+                handle.classList.add('is-dragging');
+                if (handle.setPointerCapture) {
+                    try { handle.setPointerCapture(event.pointerId); } catch (_) {}
+                }
+                function move(moveEvent) { setHeight(startHeight + moveEvent.clientY - startY); }
+                function finish() {
+                    handle.classList.remove('is-dragging');
+                    handle.removeEventListener('pointermove', move);
+                    handle.removeEventListener('pointerup', finish);
+                    handle.removeEventListener('pointercancel', finish);
+                }
+                handle.addEventListener('pointermove', move);
+                handle.addEventListener('pointerup', finish);
+                handle.addEventListener('pointercancel', finish);
+            });
+            sync();
+        });
+    })();
+    </script>
 </body>
 </html>
 
