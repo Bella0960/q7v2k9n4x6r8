@@ -43,7 +43,7 @@ test('375-430px mobile layout keeps accessible input and action targets', () => 
     '.invite-revoke-button{justify-self:start;min-height:42px',
     '.copy-detail-id{flex:0 0 auto;min-height:40px',
     '.audit-open-account{justify-self:start;min-height:40px',
-    '@media(max-width:620px){.search-box input,.admin-confirm-reason textarea{font-size:16px}',
+    '@media(max-width:620px){.search-box input{font-size:16px}',
     '@media(max-width:380px)'
   ]) assert.ok(css.includes(needle), 'missing mobile interaction layout: ' + needle);
   for (const label of ['搜索账号', '搜索邀请码', '搜索审计记录']) {
@@ -181,24 +181,24 @@ test('a destructive account confirmation always targets its originally selected 
     async () => {},
     'MAO-AAAAAAAAAAAA'
   );
-  ui.createActionButton('停用账号', 'danger', 'disable', true);
+  ui.createActionButton('停用账号', 'danger', 'disable');
   buttons[0].click();
   const pending = confirmation;
   assert.match(pending.description, /MAO-AAAAAAAAAAAA/);
   ui.select('MAO-BBBBBBBBBBBB');
-  await assert.rejects(pending.onConfirm('reason'), /账号已变化，操作已取消/);
+  await assert.rejects(pending.onConfirm(), /账号已变化，操作已取消/);
   assert.equal(writes.length, 0);
   confirmation = null;
   buttons[0].click();
   assert.equal(confirmation, null, 'stale account button must be ignored');
-  ui.createActionButton('停用账号', 'danger', 'disable', true);
+  ui.createActionButton('停用账号', 'danger', 'disable');
   buttons[1].click();
   assert.match(confirmation.description, /MAO-BBBBBBBBBBBB/);
-  await confirmation.onConfirm('confirmed');
+  await confirmation.onConfirm();
   assert.deepEqual(writes, [{
     path: '/api/admin/accounts/MAO-BBBBBBBBBBBB/action',
     method: 'POST',
-    body: { action: 'disable', reason: 'confirmed' }
+    body: { action: 'disable', reasonCode: 'admin_action' }
   }]);
 });
 

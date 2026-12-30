@@ -151,8 +151,6 @@
     $('adminConfirmDescription').textContent = options.description || '请核对操作对象和影响范围。';
     $('adminConfirmSubmit').textContent = options.confirmLabel || '确认操作';
     $('adminConfirmSubmit').classList.toggle('danger', Boolean(options.danger));
-    $('adminConfirmReasonField').hidden = !options.requiresReason;
-    $('adminConfirmReason').value = '';
     dialog.showModal();
     $('adminConfirmCancel').focus();
     return true;
@@ -162,7 +160,6 @@
     const dialog = $('adminConfirmDialog');
     pendingConfirmation = null;
     if (dialog?.open) dialog.close();
-    $('adminConfirmReason').value = '';
   }
 
   function showError(message, retry) {
@@ -764,7 +761,7 @@
     $('accountDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function createActionButton(label, className, action, requiresReason = false) {
+  function createActionButton(label, className, action) {
     // Bind this button to the account whose verified detail created it.
     // Never let an asynchronous selection change retarget a destructive action.
     const targetAccountId = selectedAccountId;
@@ -790,21 +787,20 @@
         description: (descriptions[action] || '请核对账号及本次操作影响。') + ' 目标账号：' + targetAccountId,
         confirmLabel: confirmLabels[action] || '确认操作',
         danger: action === 'disable' || action === 'revoke' || action === 'force-offline',
-        requiresReason,
-        onConfirm: async reason => {
+        onConfirm: async () => {
           if (selectedAccountId !== targetAccountId) {
             throw new Error('当前查看的账号已变化，操作已取消。请重新打开详情核对。');
           }
+          // Audit stores only a controlled reason code; no free-text note
+          // is collected or sent for any account-state action.
           if (action === 'force-offline') {
-            // Audit stores only a controlled reason code for force-offline;
-            // no free-text note is collected or persisted.
             await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/force-offline', 'POST', {
               reasonCode: 'admin_action'
             });
           } else {
             await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/action', 'POST', {
               action,
-              reason: String(reason || '').trim()
+              reasonCode: 'admin_action'
             });
           }
           await refreshAll();
@@ -942,14 +938,14 @@
         }));
         actions.appendChild(inviteButton);
       }
-      createActionButton('强制下线', 'danger', 'force-offline', false);
-      createActionButton('停用账号', 'danger', 'disable', true);
+      createActionButton('强制下线', 'danger', 'force-offline');
+      createActionButton('停用账号', 'danger', 'disable');
     } else if (currentAccount.status === 'active') {
-      createActionButton('强制下线', 'danger', 'force-offline', false);
-      createActionButton('停用账号', 'danger', 'disable', true);
+      createActionButton('强制下线', 'danger', 'force-offline');
+      createActionButton('停用账号', 'danger', 'disable');
     } else if (currentAccount.status === 'disabled') {
-      createActionButton('恢复授权', 'primary', 'restore', true);
-      createActionButton('永久撤销', 'danger', 'revoke', true);
+      createActionButton('恢复授权', 'primary', 'restore');
+      createActionButton('永久撤销', 'danger', 'revoke');
     } else if (currentAccount.status === 'revoked') {
       actions.appendChild(el('p', 'empty-note', '该账号已永久撤销，不能恢复。'));
     }
@@ -1034,10 +1030,10 @@
         item.append(
           el('div', 'audit-title', actionLabel),
           el('div', 'audit-sub', subline.join(' · ')),
-          el('div', 'audit-reason', record.reason ? '备注：' + record.reason :
+          el('div', 'audit-reason', record.reasonCode ? '原因码：' + record.reasonCode :
             (['invite_create', 'invite_redeem', 'invite_revoke'].includes(record.action)
               ? '仅记录授权事件和邀请码元数据，不保存邀请码明文。'
-              : '未填写备注'))
+              : '仅记录动作、主体、目标与时间。'))
         );
         list.appendChild(item);
       });
@@ -1136,8 +1132,8 @@
         Number(record.usedCount || 0) + ' / ' + Number(record.maxUses || 1)
       ));
     }
-    if (record.reason) {
-      detail.append(el('p', 'global-audit-description', '管理员备注：' + record.reason));
+    if (record.reasonCode) {
+      detail.append(globalAuditDetailRow('原因码', record.reasonCode));
     }
     detail.append(el('p', 'global-audit-description',
       '审计仅包含授权事件和必要元数据，不保存邀请码明文、密码摘要或会话令牌。'));
@@ -1223,17 +1219,13 @@
   $('adminConfirmCancel').addEventListener('click', closeAdminConfirmation);
   $('adminConfirmDialog').addEventListener('cancel', () => {
     pendingConfirmation = null;
-    $('adminConfirmReason').value = '';
   });
   $('adminConfirmSubmit').addEventListener('click', async () => {
     const confirmation = pendingConfirmation;
     if (!confirmation || busy) return;
-    const reason = confirmation.requiresReason
-      ? String($('adminConfirmReason').value || '').trim()
-      : '';
     let completed = false;
     await run(async () => {
-      await confirmation.onConfirm(reason);
+      await confirmation.onConfirm();
       completed = true;
     });
     if (completed && pendingConfirmation === confirmation) closeAdminConfirmation();

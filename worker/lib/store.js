@@ -377,12 +377,19 @@ class CloudStore {
       'login_success', 'login_failed', 'logout', 'session_revoke',
       'sessions_revoke_others', 'session_cap_evict', 'session_rotate',
       'session_idle_expire', 'password_change', 'device_revoke',
-      'admin_force_offline', 'admin_session_revoke', 'founder_sessions_revoke'
+      'admin_force_offline', 'admin_session_revoke', 'founder_sessions_revoke',
+      'disable', 'restore', 'revoke'
+    ]);
+    // Account-state transitions accept only these reason codes; any other
+    // value (including free text smuggled in a legacy `reason` field) is
+    // replaced, never persisted.
+    const ACCOUNT_STATE_REASON_CODES = new Set([
+      'security_review', 'user_request', 'device_lost', 'admin_action'
     ]);
     let safeDetail = detail;
     if (CONTROLLED_AUDIT_ACTIONS.has(action)) {
       safeDetail = {};
-      for (const key of ['revokedSessions', 'evicted', 'cap']) {
+      for (const key of ['revokedSessions', 'revokedInvites', 'evicted', 'cap']) {
         if (Number.isSafeInteger(detail?.[key])) safeDetail[key] = detail[key];
       }
       if (typeof detail?.delegated === 'boolean') safeDetail.delegated = detail.delegated;
@@ -390,7 +397,10 @@ class CloudStore {
           /^[a-z][a-z0-9_]{0,63}$/.test(detail.reasonCode)) {
         safeDetail.reasonCode = detail.reasonCode;
       }
-      if (typeof detail?.reason === 'string' &&
+      if (['disable', 'restore', 'revoke'].includes(action)) {
+        safeDetail.reasonCode = ACCOUNT_STATE_REASON_CODES.has(detail?.reasonCode)
+          ? detail.reasonCode : 'admin_action';
+      } else if (typeof detail?.reason === 'string' &&
           /^[a-z][a-z0-9_]{0,63}$/.test(detail.reason)) {
         safeDetail.reasonCode = detail.reason;
       }
@@ -3227,7 +3237,8 @@ class CloudStore {
   }
 
   setMaoAccountState({
-    accountId, action, actorAccountId, actorSessionId = null, reason = '', now
+    accountId, action, actorAccountId, actorSessionId = null,
+    reasonCode = 'admin_action', now
   }) {
     return this.transaction(() => {
       // A non-null actor is always a human administrator. System/test callers
@@ -3268,6 +3279,8 @@ class CloudStore {
       }
       if (!changed) return null;
 
+      let revokedSessions = 0;
+      let revokedInviteCount = 0;
       if (action === 'disable' || action === 'revoke') {
         // Outstanding one-time codes are part of the target account's
         // authorization state. Revoke them in this same transaction so restore
@@ -3321,7 +3334,8 @@ class CloudStore {
             now
           );
         }
-        this.revokeMaoAccountSessions(accountId, now);
+        revokedSessions = this.revokeMaoAccountSessions(accountId, now);
+        revokedInviteCount = revokedInvites.length;
         this.deleteSocialPushConsent({ accountId });
         this.exec(
           "UPDATE push_subscriptions SET disabled_at = ?, disabled_reason = 'account_disabled' WHERE disabled_at IS NULL AND device_id IN (SELECT id FROM devices WHERE user_id = ?)",
@@ -3342,17 +3356,15 @@ class CloudStore {
           now, accountId
         );
       }
-      this.exec(
-        "INSERT INTO mao_account_audit (id, actor_account_id, target_account_id, action, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        'audit_' + crypto.randomUUID(),
-        actorAccountId, accountId, action,
-        serializeStoreJson({
-          reason: String(reason || '').slice(0, 500),
-          fromStatus: String(account.status),
-          toStatus: String(nextStatus)
-        }, 2048, 'audit detail'),
+      // Audit keeps only the controlled reason code and counts alongside
+      // action/actor/target/time; no free-text note is ever persisted.
+      this.insertMaoAccountAudit({
+        actorAccountId,
+        targetAccountId: accountId,
+        action,
+        detail: { reasonCode, revokedSessions, revokedInvites: revokedInviteCount },
         now
-      );
+      });
       return this.getMaoAccountById(accountId);
     });
   }

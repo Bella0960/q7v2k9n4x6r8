@@ -1388,15 +1388,20 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         targetAccountId: record.target_account_id == null ? null : String(record.target_account_id),
         targetUsername: record.target_username == null ? '' : String(record.target_username),
         action: String(record.action),
-        reason: String(detail.reason || ''),
-        fromStatus: detail.fromStatus == null ? null : String(detail.fromStatus),
-        toStatus: detail.toStatus == null ? null : String(detail.toStatus),
+        reasonCode: /^[a-z][a-z0-9_]{0,63}$/.test(String(detail.reasonCode || ''))
+          ? String(detail.reasonCode) : null,
+        fromStatus: ['pending_invite', 'active', 'disabled', 'revoked'].includes(detail.fromStatus)
+          ? detail.fromStatus : null,
+        toStatus: ['pending_invite', 'active', 'disabled', 'revoked'].includes(detail.toStatus)
+          ? detail.toStatus : null,
         inviteId: detail.inviteId == null ? null : String(detail.inviteId),
-        sourceAction: detail.sourceAction == null ? null : String(detail.sourceAction),
+        sourceAction: ['disable', 'restore', 'revoke'].includes(detail.sourceAction)
+          ? detail.sourceAction : null,
         expiresAt: detail.expiresAt == null ? null : Number(detail.expiresAt),
         maxUses: detail.maxUses == null ? null : Number(detail.maxUses),
         usedCount: detail.usedCount == null ? null : Number(detail.usedCount),
         revokedSessions: detail.revokedSessions == null ? null : Number(detail.revokedSessions),
+        revokedInvites: detail.revokedInvites == null ? null : Number(detail.revokedInvites),
         createdAt: Number(record.created_at)
       };
     });
@@ -1429,15 +1434,20 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         actorAccountId: record.actor_account_id,
         targetAccountId: record.target_account_id,
         action: record.action,
-        reason: String(detail.reason || ''),
-        fromStatus: detail.fromStatus == null ? null : String(detail.fromStatus),
-        toStatus: detail.toStatus == null ? null : String(detail.toStatus),
+        reasonCode: /^[a-z][a-z0-9_]{0,63}$/.test(String(detail.reasonCode || ''))
+          ? String(detail.reasonCode) : null,
+        fromStatus: ['pending_invite', 'active', 'disabled', 'revoked'].includes(detail.fromStatus)
+          ? detail.fromStatus : null,
+        toStatus: ['pending_invite', 'active', 'disabled', 'revoked'].includes(detail.toStatus)
+          ? detail.toStatus : null,
         inviteId: detail.inviteId == null ? null : String(detail.inviteId),
-        sourceAction: detail.sourceAction == null ? null : String(detail.sourceAction),
+        sourceAction: ['disable', 'restore', 'revoke'].includes(detail.sourceAction)
+          ? detail.sourceAction : null,
         expiresAt: detail.expiresAt == null ? null : Number(detail.expiresAt),
         maxUses: detail.maxUses == null ? null : Number(detail.maxUses),
         usedCount: detail.usedCount == null ? null : Number(detail.usedCount),
         revokedSessions: detail.revokedSessions == null ? null : Number(detail.revokedSessions),
+        revokedInvites: detail.revokedInvites == null ? null : Number(detail.revokedInvites),
         createdAt: Number(record.created_at)
       };
     });
@@ -1459,12 +1469,19 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (!['disable', 'restore', 'revoke'].includes(action)) {
       throw new ApiError(400, 'INVALID_ACCOUNT_ACTION', '不支持的账号操作');
     }
+    // Audit stores only a controlled reason code; any free-text note the
+    // client sends is deliberately not read or persisted.
+    const REASON_CODES = new Set([
+      'security_review', 'user_request', 'device_lost', 'admin_action'
+    ]);
+    const reasonCode = REASON_CODES.has(String(body?.reasonCode || ''))
+      ? String(body.reasonCode) : 'admin_action';
     const updated = store.setMaoAccountState({
       accountId,
       action,
       actorAccountId: actor.account_id,
       actorSessionId: actor.session_id,
-      reason: String(body.reason || '').trim().slice(0, 500),
+      reasonCode,
       now: now()
     });
     if (updated === 'actor_session_invalid') {

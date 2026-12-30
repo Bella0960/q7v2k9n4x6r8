@@ -410,3 +410,72 @@ test('0026 migration: stock rows, repeat start, interrupt rollback, old-code rol
   assert.equal(exec('SELECT COUNT(*) AS n FROM devices')[0].n, 1);
   assert.deepEqual(applyMigrations(exec, 4000, null, MIGRATIONS), []);
 });
+
+test('disable/restore/revoke audit: free text never persists, only reason code + counts', async () => {
+  const { h, admin, user } = await setup();
+  const SENTINEL = 'FREE-TEXT-SENTINEL-720-audit';
+  const act = (action, body) => h.call(`/api/admin/accounts/${user.accountId}/action`, {
+    method: 'POST', cookie: admin.cookie, accountId: admin.accountId,
+    body: { action, ...body }
+  });
+
+  // Bogus code + free text on disable: code falls back, text is dropped.
+  assert.equal((await act('disable', { reason: SENTINEL, reasonCode: 'not_a_code' })).status, 200);
+  // A whitelisted code on restore is kept; free text still dropped.
+  assert.equal((await act('restore', { reason: SENTINEL, reasonCode: 'security_review' })).status, 200);
+  // Snake-case lookalike is not a whitelisted code on revoke.
+  assert.equal((await act('revoke', { reason: SENTINEL, reasonCode: 'looks_like_a_code' })).status, 200);
+
+  const rows = h.exec(
+    `SELECT actor_account_id, target_account_id, action, detail_json, created_at
+     FROM mao_account_audit WHERE target_account_id = ?
+       AND action IN ('disable', 'restore', 'revoke') ORDER BY created_at ASC, rowid ASC`,
+    user.accountId
+  );
+  assert.deepEqual(rows.map(r => r.action), ['disable', 'restore', 'revoke']);
+  assert.deepEqual(rows.map(r => JSON.parse(r.detail_json).reasonCode),
+    ['admin_action', 'security_review', 'admin_action']);
+  for (const row of rows) {
+    assert.equal(row.actor_account_id, admin.accountId);
+    assert.equal(row.target_account_id, user.accountId);
+    assert.ok(Number(row.created_at) > 0);
+    const detail = JSON.parse(row.detail_json);
+    assert.deepEqual(Object.keys(detail).sort(),
+      ['reasonCode', 'revokedInvites', 'revokedSessions']);
+    assert.ok(Number.isSafeInteger(detail.revokedSessions));
+    assert.ok(Number.isSafeInteger(detail.revokedInvites));
+  }
+  // The sentinel appears nowhere in the audit table.
+  const leaked = h.exec(
+    'SELECT COUNT(*) AS n FROM mao_account_audit WHERE detail_json LIKE ?',
+    '%' + SENTINEL + '%'
+  )[0];
+  assert.equal(Number(leaked.n), 0);
+
+  // Storage-layer whitelist: even a direct caller cannot smuggle free text
+  // or an unlisted code into an account-state audit row.
+  h.store.insertMaoAccountAudit({
+    actorAccountId: admin.accountId, targetAccountId: user.accountId,
+    action: 'disable', now: h.clock.t,
+    detail: { reason: SENTINEL, reasonCode: SENTINEL, note: SENTINEL, revokedSessions: 2 }
+  });
+  const direct = h.exec(
+    "SELECT detail_json FROM mao_account_audit WHERE action = 'disable' ORDER BY rowid DESC LIMIT 1"
+  )[0];
+  assert.deepEqual(JSON.parse(direct.detail_json),
+    { revokedSessions: 2, reasonCode: 'admin_action' });
+
+  // Legacy rows written before this rule are not re-exposed by read APIs.
+  h.exec(
+    `INSERT INTO mao_account_audit (id, actor_account_id, target_account_id, action, detail_json, created_at)
+     VALUES (?, ?, ?, 'disable', ?, ?)`,
+    'audit_legacy720', admin.accountId, user.accountId,
+    JSON.stringify({ reason: SENTINEL }), h.clock.t
+  );
+  for (const path of ['/api/admin/audit', `/api/admin/accounts/${user.accountId}/audit`]) {
+    const res = await h.call(path, { cookie: admin.cookie, accountId: admin.accountId });
+    assert.equal(res.status, 200, res.text);
+    assert.ok(!res.text.includes(SENTINEL), path + ' must not expose legacy free text');
+    assert.ok(!res.text.includes('"reason":'), path + ' must not return a reason field');
+  }
+});

@@ -220,7 +220,13 @@ test('所有危险操作使用屏幕中央原生模态确认，不再使用浏�
   assert.match(adminHtml, /id="adminConfirmSubmit"/);
   assert.match(adminScript, /function openAdminConfirmation\(options\)/);
   assert.match(adminScript, /dialog\.showModal\(\)/);
-  assert.match(adminScript, /confirmation\.onConfirm\(reason\)/);
+  assert.match(adminScript, /confirmation\.onConfirm\(\)/);
+  // Account-state actions collect no free-text note: no reason field in the
+  // dialog and only a controlled reason code is sent.
+  assert.doesNotMatch(adminHtml, /adminConfirmReason/);
+  assert.doesNotMatch(adminScript, /requiresReason|adminConfirmReason/);
+  assert.doesNotMatch(adminScript, /reason: String\(/);
+  assert.match(adminScript, /action,\s*\n\s*reasonCode: 'admin_action'/);
   assert.match(adminScript, /adminConfirmDialog'\)\.addEventListener\('cancel'/);
   assert.doesNotMatch(adminScript, /window\.confirm\(/,
     '账号停用、永久撤销和邀请码撤销不能再使用浏览器默认确认框');
