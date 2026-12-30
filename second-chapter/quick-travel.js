@@ -306,13 +306,82 @@ export class QuickTravel {
       input:'',narration:text,dialogue:'',suggestions:[]});
     this.#commands.push({type:'aside',text,seq,scope,actorId});this.#next++;
   }
-  perspective({actorId,offset=0,limit=24}){
+  #entries(){return this.#journal.filter(x=>x.type==='chat'&&x.timeline===this.#active())}
+  #sourceProp(turnId){
+    id(turnId);
+    return this.#entries().find(x=>x.turnId===turnId&&x.beat&&x.prop)??fail('此线没有这件物品');
+  }
+  keepsakes(){
+    this.#check();
+    const s=this.#engine.state(),entries=this.#entries(),known=new Map(),list=[];
+    for(const [offset,x] of entries.entries()){
+      if(x.prop){
+        const record={turnId:x.turnId,prop:x.prop,beat:x.beat,offset,choice:x.input,result:x.narration,
+          known:[...x.witnesses],clueId:s.events.find(m=>m.id==='thread-'+x.turnId)?.id??null};
+        known.set(x.turnId,record);list.push(record);
+      }
+      if(x.shared)known.get(x.shared)?.known.push(x.actorId);
+    }
+    return copy(list.reverse());
+  }
+  collect({turnId,action,actorId=null}){
+    this.#idle();const source=this.#sourceProp(turnId),s=this.#engine.state(),seq=this.#next;
+    allowed(action,['trace','share']);
+    if(s.ending!==null)fail('world ended');
+    if(action==='trace'){
+      if(actorId!==null||s.events.some(m=>m.id==='thread-'+turnId))fail('这条伏笔已经收录');
+      this.#engine.pinMemory({id:'thread-'+turnId,kind:'clue',text:source.narration,importance:5,tags:[],audience:['player']},this.#rev());
+    }else{
+      id(actorId);
+      const role=s.roles.find(r=>r.id===actorId&&r.location===s.location&&r.status==='active');
+      if(!role)fail('此人不在场');
+      if(source.witnesses.includes(actorId)||this.#entries().some(x=>x.shared===turnId&&x.actorId===actorId))fail('此人已经知道');
+      const narration='你私下告知'+role.name+'的内容：'+source.narration;
+      // The visible excerpt is reconstructed from the chosen result, never from the caller.
+      this.#engine.pinMemory({id:'tell-'+seq,kind:'fact',text:source.narration,importance:5,tags:[],audience:['player',actorId]},this.#rev());
+      this.#journal.push({type:'chat',timeline:this.#active(),turnId:'tell-'+seq,location:s.location,actorId,
+        shared:turnId,aside:'actor',witnesses:[actorId],input:'',narration,dialogue:'',suggestions:[]});
+    }
+    this.#commands.push({type:'collect',seq,turnId,action,actorId});this.#next++;
+  }
+  // An annotation on a later passage. It changes neither the tick nor the knowledge of any character.
+  closeThread({clueId,proofId,answer}){
+    this.#idle();id(clueId);id(proofId);txt(answer,600);
+    const s=this.#engine.state(),proof=this.#entries().find(x=>x.turnId===proofId);
+    const clue=s.events.find(m=>m.id===clueId&&m.kind==='clue'&&m.audience.includes('player'));
+    if(!clue||!proof||!s.unresolved.includes(clueId))fail('此线没有对应的待解伏笔或原文');
+    const start=clueId.startsWith('thread-')?clueId.slice(7):clue.turnId;
+    const order=k=>Number(/(\d+)$/.exec(k)?.[1]);
+    if(!(order(proofId)>order(start)))fail('请选伏笔之后发生的片段');
+    const seq=this.#next;
+    this.#engine.closeThread(clueId,{id:'answer-'+seq,text:answer,kind:'consequence',tags:[],importance:5,audience:['player']},this.#rev());
+    this.#commands.push({type:'closeThread',seq,clueId,proofId,answer});this.#next++;
+  }
+  passages({query='',offset=0,limit=10,after=null}={}){
+    this.#check();
+    if(!int(offset,0,1000000)||!int(limit,1,100)||typeof query!=='string'||query.length>120)fail('invalid page');
+    const s=this.#engine.state(),key=query.trim().toLowerCase(),rows=[];
+    const entries=this.#entries();
+    for(let i=entries.length-1;i>=0;i--){
+      const x=entries[i];
+      if(after&&Number(/(\d+)$/.exec(x.turnId)?.[1])<=Number(/(\d+)$/.exec(after)?.[1]))continue;
+      const speaker=s.roles.find(r=>r.id===x.actorId)?.name??'';
+      const text=[x.input,x.narration,x.dialogue].filter(Boolean).join('　');
+      if(![speaker,text].join(' ').toLowerCase().includes(key))continue;
+      rows.push({offset:i,turnId:x.turnId,text,speaker});
+      if(rows.length===offset+limit)break;
+    }
+    return rows.slice(offset);
+  }
+  perspective({actorId,offset=0,limit=24,query=''}){
     this.#check();id(actorId);
     const s=this.#engine.state();
     if(!s.roles.some(r=>r.id===actorId&&r.location===s.location)||!int(offset,0,1000000)||!int(limit,1,100))fail('invalid perspective');
-    const rows=this.#journal.filter(x=>x.timeline===this.#active()&&(x.actorId===actorId||x.witnesses?.includes(actorId)));
+    if(typeof query!=='string'||query.length>120)fail('invalid query');
+    const rows=this.#entries().map((x,offset)=>({...x,offset})).filter(x=>(x.actorId===actorId||x.witnesses?.includes(actorId))&&
+      [x.input,x.dialogue,x.narration,x.actorId===actorId?x.thought:''].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
     return {total:rows.length,rows:rows.slice().reverse().slice(offset,offset+limit).map(x=>({
-      speaker:s.roles.find(r=>r.id===x.actorId)?.name??'场景',input:x.input,dialogue:x.dialogue,narration:x.narration,
+      offset:x.offset,turnId:x.turnId,speaker:x.shared?'私下告知':s.roles.find(r=>r.id===x.actorId)?.name??'场景',input:x.input,dialogue:x.dialogue,narration:x.narration,
       own:x.actorId===actorId,thought:x.actorId===actorId?x.thought??'':''
     }))};
   }
@@ -381,11 +450,27 @@ export class QuickTravel {
     this.#engine.pinMemory({id:'pin-'+seq,text,kind,importance:5,tags:[],audience:actorId==='player'?['player']:[actorId,'player']},this.#rev());
     this.#commands.push({type:'remember',seq,actorId,text,kind});
   }
-  memories({offset=0,limit=30}={}){
+  memories({offset=0,limit=30,filter='all',query=''}={}){
     this.#check();if(!int(offset,0,1000000)||!int(limit,1,100))fail('invalid page');
     const s=this.#engine.state(),unresolved=new Set(s.unresolved);
-    return copy(s.events.filter(m=>m.audience.length===0||m.audience.includes('player')).slice().reverse().slice(offset,offset+limit)
-      .map(m=>({id:m.id,text:m.text,kind:m.kind,importance:m.importance,audience:m.audience,at:m.at,pinned:m.id.startsWith('pin-'),unresolved:unresolved.has(m.id)})));
+    allowed(filter,['all','open','closed','promise','clue']);
+    if(typeof query!=='string'||query.length>120)fail('invalid query');
+    const entries=this.#entries(),offsets=new Map(entries.map((x,i)=>[x.turnId,i]));
+    const answers=new Map(s.events.filter(m=>m.resolves).map(m=>[m.resolves,m]));
+    const proofs=new Map(this.#commands.filter(c=>c.type==='closeThread').map(c=>['answer-'+c.seq,c.proofId]));
+    const list=[];
+    for(let i=s.events.length-1;i>=0;i--){
+      const m=s.events[i];
+      if(m.resolves||m.audience.length&&!m.audience.includes('player'))continue;
+      const answer=answers.get(m.id),open=unresolved.has(m.id);
+      if(filter==='open'&&!open||filter==='closed'&&!answer||['clue','promise'].includes(filter)&&m.kind!==filter)continue;
+      if(![m.text,answer?.text].join(' ').toLowerCase().includes(query.trim().toLowerCase()))continue;
+      const origin=m.id.startsWith('thread-')?m.id.slice(7):m.turnId;
+      list.push({id:m.id,text:m.text,kind:m.kind,importance:m.importance,audience:m.audience,at:m.at,pinned:m.id.startsWith('pin-'),
+        unresolved:open,origin,offset:offsets.get(origin)??null,...(answer?{answer:answer.text,proofOffset:offsets.get(proofs.get(answer.id))}:{})});
+      if(list.length===offset+limit)break;
+    }
+    return copy(list.slice(offset));
   }
   preventEvent(eventId,evidence){
     this.#idle();id(eventId);txt(evidence,1000);
@@ -449,7 +534,9 @@ export class QuickTravel {
     for(const c of arr(checkpoint.commands,10000)){
       obj(c);if(!int(c.seq,previous+1,checkpoint.next-1))fail('invalid command sequence');
       previous=c.seq;q.#next=c.seq;
-      if(c.type==='decide')q.decide(c);
+      if(c.type==='collect')q.collect(c);
+      else if(c.type==='closeThread')q.closeThread(c);
+      else if(c.type==='decide')q.decide(c);
       else if(c.type==='aside')q.aside(c);
       else if(c.type==='move')q.move(c.location);
       else if(c.type==='objective')q.confirmObjective(c.objectiveId,{evidence:c.evidence??undefined});

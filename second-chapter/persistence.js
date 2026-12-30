@@ -135,6 +135,10 @@ export class DurableQuickTravel {
       return result;
     }finally{this.#busy=false}
   }
+  keepsakes(args){this.#check();return this.#runtime.keepsakes(args)}
+  passages(args){this.#check();return this.#runtime.passages(args)}
+  collect(args){return this.#operation(()=>this.#runtime.collect(args))}
+  closeThread(args){return this.#operation(()=>this.#runtime.closeThread(args))}
   perspective(args){this.#check();return this.#runtime.perspective(args)}
   decide(args){return this.#operation(()=>this.#runtime.decide(args))}
   aside(args){return this.#operation(()=>this.#runtime.aside(args))}

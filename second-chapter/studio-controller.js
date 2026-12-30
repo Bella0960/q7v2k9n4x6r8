@@ -132,6 +132,10 @@ export class StudioController{
   view(){return this.#playing().view()}
   history(opts){return this.#playing().history(opts)}
   memories(opts){return this.#playing().memories(opts)}
+  keepsakes(args){return this.#playing().keepsakes(args)}
+  passages(args){return this.#playing().passages(args)}
+  collect(args){return this.#op(()=>this.#playing().collect(args))}
+  closeThread(args){return this.#op(()=>this.#playing().closeThread(args))}
   perspective(args){return this.#playing().perspective(args)}
   decide(args){return this.#op(()=>this.#playing().decide(args))}
   aside(args){return this.#op(()=>this.#playing().aside(args))}

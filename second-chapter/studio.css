@@ -197,3 +197,19 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 #readerTools option{background:var(--paper);color:var(--ink)}
 #readerTools #usage{color:var(--muted)}
 #readerTools #livePlayer{padding:16px;border:3px double var(--line);background:linear-gradient(165deg,#bb955212,transparent)}
+
+#readerTools #objectPanel>summary{display:block;color:var(--accent);padding:10px 0;border-block:1px solid var(--line);font-size:15px}
+#objectTitle:after{content:'＋';float:right}
+#objectPanel[open] #objectTitle:after{content:'−'}
+.relic{padding:16px 0}
+.relic .propArt{margin:8px 0}
+.relic h3{color:var(--accent);margin-bottom:8px}
+#readerTools .mission button,.turn>button{font:14px/1.6 var(--serif);color:var(--accent);margin-right:13px}
+.relicShare,.archiveFilters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px}
+.archiveFilters{grid-template-columns:minmax(0,1fr) 6em}
+#readerTools .proof{padding:6px 0}
+#readerTools .proof button{width:100%;text-align:left;overflow-wrap:anywhere}
+.proof textarea{min-height:5em}
+.proof summary,#newMemory summary{color:var(--accent)}
+#play .markedPassage{border-left:2px solid var(--accent);padding-left:14px;scroll-margin-block:50px 170px}
+#play #latestText{color:var(--accent);font-size:12px}

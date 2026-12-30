@@ -279,7 +279,7 @@ function showBeat(v){
 }
 function lens(offset=0){
   const actorId=$('partner').value;if(!actorId){$('seenLines').replaceChildren();return}
-  const box=$('seenLines'),page=controller.perspective({actorId,offset,limit:6});box.replaceChildren();
+  const box=$('seenLines'),page=controller.perspective({actorId,offset,limit:6,query:$('findSeen').value||''});box.replaceChildren();
   const v=controller.view(),role=v.roles.find(r=>r.id===actorId);
   box.append(e('p',[role.name,role.identity,role.relation].filter(Boolean).join(' · ')));
   box.append(e('p','亲历片段 · 从近到远　'+page.total+' 条','meta'));
@@ -288,6 +288,8 @@ function lens(offset=0){
     if(x.input)item.append(e('p','我　'+x.input));
     item.append(e('p',x.speaker+'　'+[x.narration,x.dialogue].filter(Boolean).join(' ')));
     if(x.thought)item.append(e('p','心声　'+x.thought,'meta'));
+    item.append(button('回到原文',()=>jumpTo(x.offset)));
+    if(x.own&&x.dialogue)item.append(button('私下追问',()=>followUp(actorId,x.dialogue)));
     box.append(item);
   }
   if(offset)box.append(button('较新片段',()=>lens(offset-6)));
@@ -302,7 +304,7 @@ function refreshCast(){
   if($('castPanel').open)lens();else $('seenLines').replaceChildren();
 }
 $('castPanel').addEventListener('toggle',()=>{if($('castPanel').open)lens();else $('seenLines').replaceChildren()});
-$('partner').onchange=()=>{ $('asideScope').value='self';refreshCast() };
+$('partner').onchange=()=>{ $('findSeen').value='';$('asideScope').value='self';refreshCast() };
 $('visibility').onchange=refreshCast;
 $('relay').onclick=()=>run(async()=>{
   if(!confirm('本轮将公开给所有在场角色，使用一次独立 API。继续吗？'))return;
@@ -406,19 +408,106 @@ function addWorld(){
   });
   $('worlds').append(w);renumber();
 }
+function jumpTo(offset){
+  if(busy||!Number.isInteger(offset))return;
+  const count=controller.view().historyCount;
+  if(offset<0||offset>=count)return;
+  hideTools();visibleFrom=Math.max(0,Math.min(offset-4,count-24));renderPlay();
+  const line=$('transcript').querySelector('[data-offset="'+offset+'"]');
+  if(!line)return;
+  $('latestText').hidden=false;line.classList.add('markedPassage');line.scrollIntoView({block:'center'});
+  message('已定位第 '+(offset+1)+' 段。');
+}
+function followUp(actorId,line){
+  if(busy)return;
+  const v=controller.view(),who=v.roles.find(r=>r.id===actorId&&r.location===v.location);
+  if(!who)return;
+  if($('utterance').value.trim()&&!confirm('替换尚未发出的草稿？'))return;
+  $('partner').value=actorId;$('visibility').value='private';$('asideScope').value='self';
+  hideTools();refreshCast();
+  const quote=Array.from(line).slice(0,100).join('');
+  $('utterance').value='你那时说「'+quote+'」，是什么意思？';
+  $('utterance').oninput();$('utterance').focus();message('只对'+who.name+'说。可修改后再落笔。');
+}
+function renderBox(){
+  const v=controller.view(),box=$('objectList'),items=controller.keepsakes();
+  box.replaceChildren();$('objectTitle').textContent='旧物匣　'+items.length;
+  if(!items.length)box.append(e('p','选定信件、照片或车票的处理方式后，结果会留在这条时间线里。','meta'));
+  const names={letter:'旧信',photo:'相片',ticket:'车票'};
+  for(const x of items){
+    const item=e('article',null,'mission relic'),art=e('span',null,'propArt');
+    art.dataset.prop=x.prop;
+    const known=v.roles.filter(r=>x.known.includes(r.id)).map(r=>r.name);
+    item.append(e('p','第 '+x.beat+' 幕　／　'+names[x.prop],'meta'),art,e('h3',x.choice),e('p',x.result),
+      e('p',known.length?'知情人　我、'+known.join('、'):'仅我知道','meta'),button('回到原文',()=>jumpTo(x.offset)));
+    if(!x.clueId)item.append(button('记作伏笔',()=>run(async()=>{
+      await controller.collect({turnId:x.turnId,action:'trace'});renderBox();message('已记在关键记忆里，仅自己可见。');
+    })));
+    else item.append(button('查看伏笔',()=>{if(busy)return;$('memoryFilter').value='clue';$('findMemory').value=x.result.slice(0,40);showTools('memoryPanel')}));
+    const choices=v.roles.filter(r=>r.location===v.location&&!x.known.includes(r.id));
+    if(choices.length){
+      const sel=e('select');sel.setAttribute('aria-label','选择私下告知的人');
+      sel.append(new Option('私下告诉…',''),...choices.map(r=>new Option(r.name+' · '+r.identity,r.id)));
+      const share=button('告知此人',()=>run(async()=>{
+        const role=choices.find(r=>r.id===sel.value);
+        if(!role)throw Error('请先选一位在场的人。');
+        if(!confirm('仅将下面的内容告诉'+role.name+'？这会写入本线记忆。\n\n'+x.result))return;
+        await controller.collect({turnId:x.turnId,actorId:role.id,action:'share'});
+        renderPlay(true);renderBox();message(role.name+'已知情。其他人没有收到这条记录。');
+      }));
+      const group=e('div',null,'relicShare');group.append(sel,share);item.append(group);
+    }
+    box.append(item);
+  }
+}
+function proofPicker(m){
+  const wrap=e('details',null,'proof'),query=e('input'),answer=e('textarea'),results=e('div');
+  query.type='search';query.maxLength=120;query.placeholder='在后续原文里搜索';query.setAttribute('aria-label','搜索后续片段');
+  answer.maxLength=600;answer.placeholder='写下这件事后来如何应验…';answer.setAttribute('aria-label','伏笔的答案');
+  let selected=null;
+  const label=e('p','先选一段后来的原文','meta');
+  function paint(offset=0){
+    results.replaceChildren();
+    const rows=controller.passages({after:m.origin,query:query.value,offset,limit:5});
+    if(!rows.length)results.append(e('p','还没有匹配的后续片段。','meta'));
+    for(const row of rows.slice(0,4)){
+      const choose=button('第 '+(row.offset+1)+' 段　'+row.text.slice(0,90),()=>{
+        selected=row.turnId;label.textContent='选中第 '+(row.offset+1)+' 段　'+row.text.slice(0,220);
+      });
+      results.append(choose);
+    }
+    if(offset)results.append(button('较新',()=>paint(offset-4)));
+    if(rows.length>4)results.append(button('更早',()=>paint(offset+4)));
+  }
+  query.oninput=()=>{selected=null;label.textContent='请选择原文';paint()};
+  wrap.ontoggle=()=>{if(wrap.open)paint()};
+  wrap.append(e('summary','关联后续原文'),query,results,label,answer,button('收束伏笔 · 仅自己可见',()=>run(async()=>{
+    if(!selected||!answer.value.trim())throw Error('请选择后续片段并写下答案。');
+    await controller.closeThread({clueId:m.id,proofId:selected,answer:answer.value.trim()});
+    $('memoryFilter').value='closed';$('findMemory').value='';renderMemories(true);message('已收束，可分别回看起因和后文。');
+  })));
+  return wrap;
+}
+$('findMemory').oninput=$('memoryFilter').onchange=()=>{if(!busy)renderMemories(true)};
+$('findSeen').oninput=()=>{if(!busy)lens()};
+$('latestText').onclick=()=>{if(!busy)renderPlay(true)};
+
 function renderMemories(reset=false){
   if(reset)memoryOffset=0;
   const v=controller.view(),sel=$('memoryAudience'),previous=sel.value;
   sel.replaceChildren(new Option('仅我知道','player'));
   for(const r of v.roles.filter(r=>r.location===v.location))sel.append(new Option(r.name+' 与我共同记得',r.id));
   if([...sel.options].some(o=>o.value===previous))sel.value=previous;
-  const rows=controller.memories({offset:memoryOffset,limit:11}),list=$('memoryList');list.replaceChildren();
+  const rows=controller.memories({offset:memoryOffset,limit:11,query:$('findMemory').value||'',filter:$('memoryFilter').value||'all'}),list=$('memoryList');list.replaceChildren();
   for(const m of rows.slice(0,10)){
     const line=e('div',null,'mission'),names=m.audience.map(id=>id==='player'?'我':v.roles.find(r=>r.id===id)?.name??'角色');
     const type={fact:'事实',promise:'承诺',clue:'伏笔',relationship:'关系',consequence:'后果'}[m.kind];
-    line.append(e('p',m.text),e('p',[m.pinned?'已固定':type,m.unresolved?'未解伏笔':'',names.join(' / ')||'公开'].filter(Boolean).join(' · '),'meta'));list.append(line);
+    line.append(e('p',m.text),e('p',[type,m.pinned?'已固定':'',m.unresolved?'未解':m.answer?'已收束':'',names.join(' / ')||'公开'].filter(Boolean).join(' · '),'meta'));list.append(line);
+    if(m.offset!==null)line.append(button('回到原文',()=>jumpTo(m.offset)));
+    if(m.unresolved)line.append(proofPicker(m));
+    if(m.answer)line.append(e('p','后记 · 仅我知道','meta'),e('p',m.answer),button('回看后文',()=>jumpTo(m.proofOffset)));
   }
-  if(!rows.length)list.append(e('p','还没有关键记忆。','meta'));
+  if(!rows.length)list.append(e('p','没有匹配的记忆。','meta'));
   $('memoryNewer').hidden=memoryOffset===0;$('memoryOlder').hidden=rows.length<=10;
 }
 function renderPossessions(v){
@@ -446,7 +535,7 @@ function hideTools(){
   const d=$('readerTools');
   if(d.open)d.close();
   for(const id of Object.keys(panels))$(id).open=false;
-  $('possessions').open=false;
+  $('possessions').open=false;$('objectPanel').open=false;
 }
 function showTools(id){
   const d=$('readerTools');
@@ -454,6 +543,8 @@ function showTools(id){
     $(key).hidden=key!==id;$(key).open=key===id;
   }
   $('possessions').hidden=id!=='missionPanel'||!hasBag;
+  $('objectPanel').hidden=id!=='missionPanel';
+  if(id==='missionPanel')renderBox();
   $('sceneActor').hidden=id!=='castPanel';
   $('toolTitle').textContent=panels[id];$('toolNotice').textContent='';
   if(id==='memoryPanel')renderMemories(true);
@@ -516,15 +607,16 @@ function renderPlay(reset=false){
   }
   if(reset)visibleFrom=Math.max(0,v.historyCount-24);
   visibleFrom=Math.min(visibleFrom,Math.max(0,v.historyCount-1));
-  $('older').hidden=visibleFrom===0;$('newer').hidden=visibleFrom+24>=v.historyCount;
+  $('latestText').hidden=true;$('older').hidden=visibleFrom===0;$('newer').hidden=visibleFrom+24>=v.historyCount;
   const history=controller.history({offset:visibleFrom,limit:24}),box=$('transcript');box.replaceChildren();
   showBeat(v);
   if(!visibleFrom&&v.opening)box.append(e('p',v.opening,'turn narration'));
   if(!history.length&&!v.opening&&!v.beat)box.append(e('p','故事尚未开始。写下你的第一个动作或对白。','meta'));
-  for(const turn of history){
-    const node=e('article',null,'turn');
+  for(const [localIndex,turn] of history.entries()){
+    const node=e('article',null,'turn');node.dataset.offset=visibleFrom+localIndex;
     const speaker=v.roles.find(r=>r.id===turn.actorId)?.name;
-    if(turn.aside)node.append(e('p','旁白 · '+(turn.aside==='self'?'仅自己':turn.aside==='scene'?'在场公开':speaker+' 与我'),'meta'));
+    if(turn.shared)node.append(e('p','私下告知 · '+speaker,'meta'));
+    else if(turn.aside)node.append(e('p','旁白 · '+(turn.aside==='self'?'仅自己':turn.aside==='scene'?'在场公开':speaker+' 与我'),'meta'));
     else if(turn.beat)node.append(e('p','第 '+turn.beat+' 幕 · '+(turn.witnesses.length?'公开':'仅自己'),'meta'),e('p',turn.prompt,'narration'));
     else if(turn.opportunity)node.append(e('p','剧情变化','meta'));
     else if(turn.director)node.append(e('p','编导 · 第 '+turn.chapter+' 章','meta'));
@@ -539,6 +631,12 @@ function renderPlay(reset=false){
     else if(speaker&&!turn.aside)node.append(e('p',speaker+'　·　'+(turn.witnesses?'同场':'私下'),'meta'));
     if(turn.dialogue)node.append(e('p',/^[「“『]/.test(turn.dialogue)?turn.dialogue:'「'+turn.dialogue+'」','dialogue'));
     if(turn.introduction)node.append(e('p',turn.introduction==='accept'?'已答应引荐 · 在家世与行囊中查看条件':'暂时拒绝引荐','meta'));
+    if(turn.prop)node.append(button('在旧物匣中查看',()=>{
+      if(busy)return;
+      showTools('missionPanel');$('objectPanel').open=true;
+      const target=controller.keepsakes().findIndex(x=>x.turnId===turn.turnId);
+      $('objectList').children[target]?.scrollIntoView({block:'center'});
+    }));
     box.append(node);
   }
   $('usage').textContent='已使用 '+v.budget.used+' / 剩余 '+v.budget.remaining+' token';
@@ -628,6 +726,7 @@ $('startStory').addEventListener('click',()=>run(async()=>{
 },'正在创建剧本…'));
 function clearScene(){
   hideTools();$('utterance').style.height='';
+  $('objectList').replaceChildren();$('newMemory').open=false;$('findSeen').value=$('findMemory').value='';$('memoryFilter').value='all';
   $('asideText').value='';$('asideScope').value='self';$('asidePanel').open=$('castPanel').open=false;
   $('seenLines').replaceChildren();$('nextBeat').replaceChildren();$('transcript').replaceChildren();
   $('bondNotes').replaceChildren();$('possessions').open=false;$('inventory').replaceChildren();$('routes').replaceChildren();
@@ -664,7 +763,7 @@ $('chatForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
 $('memoryPanel').addEventListener('toggle',()=>{if(!busy&&$('memoryPanel').open)renderMemories(true)});
 $('pinMemory').addEventListener('click',()=>run(async()=>{
   await controller.remember({actorId:$('memoryAudience').value,text:$('memoryText').value,kind:$('memoryKind').value});
-  $('memoryText').value='';renderMemories(true);message('关键记忆已固定。');
+  $('memoryText').value='';$('newMemory').open=false;$('memoryFilter').value='all';$('findMemory').value='';renderMemories(true);message('关键记忆已固定。');
 }));
 $('memoryNewer').addEventListener('click',()=>{if(!busy){memoryOffset=Math.max(0,memoryOffset-10);renderMemories()}});
 $('memoryOlder').addEventListener('click',()=>{if(!busy){memoryOffset+=10;renderMemories()}});

@@ -170,6 +170,15 @@ export class StoryEngine {
       s.events.push(m);if(m.kind==='clue')s.unresolved.push(m.id);
     });
   }
+  closeThread(id,answer,revision){
+    return this.#change(revision,(_,t)=>{
+      const s=t.state,index=s.unresolved.indexOf(requireId(id));
+      if(index<0)fail('unknown clue');
+      const m=validateMemory({...answer,kind:'consequence',audience:['player']},s,answer.id);
+      if(s.events.some(x=>x.id===m.id))fail('duplicate memory');
+      m.resolves=id;s.events.push(m);s.unresolved.splice(index,1);
+    });
+  }
   unseal(actorId,revision){
     return this.#change(revision,(_,t)=>{
       if(t.state.mode!=='director') fail('director permission required');

@@ -86,7 +86,7 @@ try{
       await p.locator('#writeAside').click();await p.locator('#transcript').getByText('河畔起雾了。').waitFor();
       await panel('cast');
       await p.locator('#visibility').selectOption('scene');await close();await send('第一轮');
-      await panel('memory');await p.locator('#memoryAudience').selectOption('actor');await p.locator('#memoryText').fill('相约再见');await p.locator('#pinMemory').click();await p.getByText('关键记忆已固定。',{exact:true}).waitFor();await p.getByText('相约再见',{exact:true}).waitFor();await close();
+      await panel('memory');await p.locator('#newMemory summary').click();await p.locator('#memoryAudience').selectOption('actor');await p.locator('#memoryText').fill('相约再见');await p.locator('#pinMemory').click();await p.getByText('关键记忆已固定。',{exact:true}).waitFor();await p.getByText('相约再见',{exact:true}).waitFor();await close();
       await panel('mission');await p.locator('#causalEvents input').fill('已妥善收好文书');await p.getByRole('button',{name:'确认改变原定事件'}).click();await p.getByText('因果状态已保存。',{exact:true}).waitFor();
       await p.locator('#possessions summary').click();
       assert.ok(await p.locator('#routes button').first().isDisabled());
@@ -96,6 +96,14 @@ try{
       await close();await panel('cast');await p.locator('#autonomous').click();await p.getByText('角色自主行动已保存。',{exact:true}).waitFor();await panel('cast');await p.locator('#partner').selectOption('actor-2');await p.locator('#visibility').selectOption('private');await close();await send('私下询问');
       p.once('dialog',dialog=>dialog.accept());await p.locator('#nextBeat .artifact').click();await p.locator('#nextBeat .decisions button').first().click();
       await p.getByText('已记下你的选择。',{exact:true}).waitFor();
+      await panel('mission');await p.locator('#objectTitle').click();
+      await p.locator('#objectList').getByText('记作伏笔',{exact:true}).click();
+      await p.locator('#objectList').getByText('查看伏笔',{exact:true}).click();
+      await p.locator('#memoryList .proof').waitFor({state:'attached'});await close();
+      await panel('cast');await p.locator('#findSeen').fill('私下询问');
+      await p.locator('#seenLines').getByText('私下追问',{exact:true}).click();
+      assert.match(await p.locator('#utterance').inputValue(),/你好/);assert.equal(await p.locator('#visibility').inputValue(),'private');
+      await p.locator('#utterance').fill('');
       await p.locator('#directNow').click();
       await p.locator('#editPlayer > summary').click();
       await p.locator('#livePlayer').getByRole('button',{name:'世家小姐',exact:true}).click();
