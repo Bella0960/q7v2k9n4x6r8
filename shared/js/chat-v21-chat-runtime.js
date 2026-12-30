@@ -1407,8 +1407,17 @@
   var mediaScrollRoot=null,mediaScrollFrame=0;
   function requestVisibleMedia(){
     if(!remainingVisibleMedia.size||mediaScrollFrame||global.document.hidden||global.__MAO_V21_R21_STATE__?.page!=='chat')return;
+    // A starved or occluded page may not deliver an animation frame for a
+    // long time; a visible card must not wait for one. Race the frame
+    // against a short timer and run the hydration exactly once.
+    var done=false;
+    var run=function(){
+      if(done)return;
+      done=true;mediaScrollFrame=0;hydrateChatMediaWindow(false);
+    };
     var raf=global.requestAnimationFrame||function(fn){return global.setTimeout(fn,16);};
-    mediaScrollFrame=raf.call(global,function(){mediaScrollFrame=0;hydrateChatMediaWindow(false);});
+    mediaScrollFrame=raf.call(global,run)||1;
+    global.setTimeout(run,150);
   }
   function visibleMediaViews(stream,views,range){
     var nodes=stream.children,box=stream.getBoundingClientRect(),h=stream.clientHeight;
@@ -1464,6 +1473,14 @@
       }
     }
     resolveChatMedia(views,part);
+    if(includeStickers&&remainingVisibleMedia.size){
+      // Scroll and layout can settle just after this render (for example a
+      // follow-scroll issued by the caller after hydration). Recheck the
+      // visible window once so a card that ends up on screen is loaded
+      // without waiting for another scroll; offscreen media stays lazy
+      // because the recheck only resolves the visible window again.
+      global.setTimeout(requestVisibleMedia,300);
+    }
   }
   NS.hydrateLoadedChatMedia=function(){hydrateChatMediaWindow(true);};
   if(global.document&&global.document.addEventListener)global.document.addEventListener('visibilitychange',function(){if(!global.document.hidden)NS.hydrateLoadedChatMedia();});

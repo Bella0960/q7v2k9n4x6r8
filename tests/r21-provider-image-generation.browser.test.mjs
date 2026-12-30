@@ -123,7 +123,9 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       return turn;
     }
     async function pixels(index) {
-      await page.waitForFunction(i=>[...document.querySelectorAll('#chatStream .msg .paperpic .photo')][i]?.style.backgroundImage.includes('data:image/'),index,{timeout:30000});
+      // Timer polling, not animation-frame polling: under load a starved
+      // frame must not hide pixels the product already painted.
+      await page.waitForFunction(i=>[...document.querySelectorAll('#chatStream .msg .paperpic .photo')][i]?.style.backgroundImage.includes('data:image/'),index,{timeout:30000,polling:100});
       return cards.nth(index).evaluate(async el=>{
         const url=/url\(["']?([^"')]+)["']?\)/.exec(el.style.backgroundImage)?.[1];
         const img=new Image();img.src=url;await img.decode();
@@ -226,6 +228,20 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
     assert.deepEqual(counts,requestsBeforeReload,'scrolling stored images must not contact either provider or re-download the JPEG');
     assert.equal(await cards.count(),2);
     assert.deepEqual(await footprint(),full);
+
+    // A visible card must load even when the page delivers no animation
+    // frame (starved or occluded rendering): scroll hydration may not
+    // depend on requestAnimationFrame alone.
+    await page.reload();
+    await cards.nth(0).waitFor({state:'attached'});
+    await page.evaluate(()=>{window.__rafOrig=window.requestAnimationFrame;window.requestAnimationFrame=()=>999999;});
+    await cards.nth(0).scrollIntoViewIfNeeded();
+    // Poll on a timer: the harness must not depend on the starved frame
+    // either. The product still has to paint the card by itself.
+    await page.waitForFunction(()=>document.querySelector('#chatStream .msg .paperpic .photo')?.style.backgroundImage.includes('data:image/'),null,{timeout:30000,polling:100});
+    await page.evaluate(()=>{window.requestAnimationFrame=window.__rafOrig;});
+    assert.deepEqual(await pixels(0),pngLook,'visible stored image loads without an animation frame');
+    assert.deepEqual(counts,requestsBeforeReload,'frame-starved reveal must not contact either provider');
 
     // The manual Settings generator shares the same image API and persistence gate.
     await page.goto(origin+'/settings/settings.html?page=02&sub=role-images');
