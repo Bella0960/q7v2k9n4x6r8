@@ -4033,7 +4033,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             appendSceneDivider(msg.scene);
             lastScene = msg.scene;
         }
-        if (msg.role === 'user' || msg.role === 'sent') appendYou(text);
+        if (msg.role === 'user' || msg.role === 'sent') appendYou(text, idx);
         else if (msg.role === 'assistant' || msg.role === 'received') appendAiParagraphs(text, idx);
     }
     // Mount the newest forty real story messages; all saved rows keep original IDs and order.
@@ -5199,27 +5199,30 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     if (btnDateContinue) btnDateContinue.addEventListener('click', actContinue);
     if (saveBtnTop) saveBtnTop.addEventListener('click', actSave);
 
-    /* ---------- 长按角色消息 → 锚定操作菜单（重写 / 编辑 / 删除） ---------- */
+    /* ---------- 长按剧情消息 → 锚定操作菜单（角色重写 / 编辑、我的撤回、删除） ---------- */
     var opsMenu = null;
 
     function closeOps() {
         if (opsMenu) { opsMenu.remove(); opsMenu = null; }
-        var marked = storyEl.querySelectorAll('.p-ai.ops-target');
+        var marked = storyEl.querySelectorAll('.msg-block.ops-target');
         for (var i = 0; i < marked.length; i++) marked[i].classList.remove('ops-target');
     }
 
     function openOps(p) {
         closeOps();
+        if (!p.isConnected || !p.hasAttribute('data-idx') || !historyReady || historyMutationPending || sending || generatingReplyOptions || !replyOwnerIsCurrent()) return;
         var idx = Number(p.getAttribute('data-idx'));
-        if (isNaN(idx) || idx < 0 || idx >= history.length) return;
+        if (!Number.isSafeInteger(idx) || idx < 0 || idx >= history.length) return;
         var m = history[idx];
         if(!storyMember(m))return;
-        if (!m || !(m.role === 'assistant' || m.role === 'received')) return;
+        var mine = ['user','sent'].includes(m.role);
+        if (!mine && !['assistant','received'].includes(m.role)) return;
+        if (mine !== p.classList.contains('p-you')) return;
         p.classList.add('ops-target');
 
         opsMenu = document.createElement('div');
         opsMenu.className = 'msg-ops';
-        var defs = [
+        var defs = mine ? [{ op: 'recall', label: '撤回' }, { op: 'delete', label: '删除' }] : [
             { op: 'reroll', label: '重写' },
             { op: 'edit', label: '编辑' },
             { op: 'delete', label: '删除' }
@@ -5231,9 +5234,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             b.addEventListener('click', function (e) {
                 e.stopPropagation();
                 closeOps();
+                if (history[idx] !== m || !replyOwnerIsCurrent()) return;
                 if (d.op === 'reroll') rerollMsg(idx);
                 else if (d.op === 'edit') editMsg(idx);
-                else if (d.op === 'delete') deleteMsg(idx);
+                else if (d.op === 'delete' || d.op === 'recall') deleteMsg(idx, m, d.op === 'recall');
             });
             opsMenu.appendChild(b);
         });
@@ -5318,34 +5322,45 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         setTimeout(function () { try { ta.focus(); } catch (e) {} }, 50);
     }
 
-    // 删除：从剧情与聊天记录中移除这条回复
-    async function deleteMsg(idx) {
-        if (!historyReady || historyMutationPending || sending || !replyOwnerIsCurrent()) return;
-        var target=history[idx];if(!storyMember(target))return;
-        if(!target || target.mode!=='date' || !['assistant','received'].includes(target.role))return;
-        if(!confirm('删除这条剧情回复？'))return;
-        if(!replyOwnerIsCurrent() || JSON.stringify(loadHistory())!==JSON.stringify(history)){renderAll();toast('聊天记录已更新，请确认后重试');return;}
-        if (history[idx]===target) {
-            var previousHistory = history.slice();
-            history.splice(idx, 1);
-            if (!await saveHistory(history, previousHistory)) {
-                renderAll();
-                scrollBottom();
-                return;
-            }
-            renderAll();
-            scrollBottom();
-            toast('已删除这条回复');
+    // Remove only the explicitly selected row in this story. A recall restores
+    // the original user text to the composer after the atomic save succeeds.
+    async function deleteMsg(idx, expected, recall) {
+        if (!historyReady || historyMutationPending || sending || generatingReplyOptions || !replyOwnerIsCurrent()) return;
+        var target = history[idx];
+        if (target !== expected || !storyMember(target)) return;
+        var mine = ['user','sent'].includes(target.role);
+        if (!mine && !['assistant','received'].includes(target.role)) return;
+        if (recall && (!mine || !input)) return;
+        if (recall && input.value.trim()) { toast('请先处理输入框中的草稿，再撤回这条消息'); return; }
+        if (!confirm(recall ? '撤回这条消息并返回输入框？' : (mine ? '删除这条我发出的剧情消息？' : '删除这条剧情回复？'))) return;
+        if (!replyOwnerIsCurrent() || history[idx] !== target || JSON.stringify(loadHistory()) !== JSON.stringify(history)) {
+            renderAll();toast('聊天记录已更新，请确认后重试');return;
         }
+        var previousHistory = history.slice(), next = previousHistory.slice();
+        next.splice(idx, 1);
+        if (!await saveHistory(next, previousHistory)) { renderAll();scrollBottom();return; }
+        if (!replyOwnerIsCurrent()) return;
+        closeReplyOptionsPanel();
+        renderAll();
+        if (storyLife) storyLife.refresh();
+        if (recall) {
+            var original = String(target.text || target.content || '');
+            // Preserve text typed during the asynchronous save, if any.
+            input.value = input.value ? input.value + '\n' + original : original;
+            input.dispatchEvent(new Event('input', {bubbles:true}));
+            toast('已撤回，原文已返回输入框');
+        } else toast(mine ? '已删除这条消息' : '已删除这条回复');
+        scrollBottom();
     }
 
     // 长按检测：移动端 touch 计时 450ms；桌面右键 contextmenu
     var longPressTimer = null;
     storyEl.addEventListener('touchstart', function (e) {
-        var p = e.target.closest ? e.target.closest('.p-ai') : null;
+        var p = e.target.closest ? e.target.closest('.msg-block.p-ai[data-idx], .msg-block.p-you[data-idx]') : null;
         if (!p) return;
         var idx = Number(p.getAttribute('data-idx'));
-        if (isNaN(idx)) return;
+        if (!Number.isSafeInteger(idx)) return;
+        if (longPressTimer) clearTimeout(longPressTimer);
         longPressTimer = setTimeout(function () {
             longPressTimer = null;
             if (e.cancelable) e.preventDefault();
@@ -5358,8 +5373,11 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     storyEl.addEventListener('touchend', function () {
         if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
     }, { passive: true });
+    storyEl.addEventListener('touchcancel', function () {
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+    }, { passive: true });
     storyEl.addEventListener('contextmenu', function (e) {
-        var p = e.target.closest ? e.target.closest('.p-ai') : null;
+        var p = e.target.closest ? e.target.closest('.msg-block.p-ai[data-idx], .msg-block.p-you[data-idx]') : null;
         if (!p) return;
         e.preventDefault();
         openOps(p);
