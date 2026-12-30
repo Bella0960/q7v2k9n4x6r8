@@ -572,3 +572,80 @@ test('risk lanes: compound storage helper names fail closed to core', async () =
     assert.equal(risk([c('chat/v21/r21.html','<script>'+fn+'(a)</script>',
       '<script>'+fn+'(b)</script>')]).lane,'core',fn);
 });
+
+test('risk lanes: noun-compound storage helpers and optional chains are core', async () => {
+  const {classifyRiskChanges:risk, riskVetoReason} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  const s=x=>'<script>'+x+'</script>';
+  // Noun compounds carry no storage verb: camel, snake, lowercase, acronym.
+  for(const fn of ['draftStorage','chatHistory','messageArchive','draftRepository',
+      'kvDatabase','storageHelper','historyManager','dataVault','chat_history',
+      'draft_storage','draftstorage','chathistory','localDb','msgDB','dataManager',
+      'draftBox','sessionCache','backupManager','offlineQueue','userPrefs'])
+    assert.equal(risk([c(page,s(fn+'(a)'),s(fn+'(b)'))]).lane,'core',fn);
+  // Member use, callback reference and definition body are core too.
+  for(const [before,after] of [
+    [s('draftStorage.current=a'),s('draftStorage.current=b')],
+    [s("el.addEventListener('click',draftStorage)"),
+     s("el.addEventListener('touchend',draftStorage)")],
+    [s('function draftStorage(){\n title=a\n}'),
+     s('function draftStorage(){\n title=b\n}')],
+    [s('const store={put(){\n title=a\n}}'),
+     s('const store={put(){\n title=b\n}}')],
+  ]) assert.equal(risk([c(page,before,after)]).lane,'core',before);
+  // Optional-chain calls of verb/noun helpers and storage objects.
+  for(const expr of ['saveDraft?.(a)','draftStorage?.(a)','store?.put(a)',
+      'db?.transaction(a)','helper?.saveDraft?.(a)','vault?.write(a)',
+      'helper?.draftStorage(a)','this.storage?.put(a)','api?.persistDraft?.(a)'])
+    assert.equal(risk([c(page,s(expr),s(expr.replace('(a)','(b)')))]).lane,
+      'core',expr);
+  assert.match(riskVetoReason([c(page,s('draftStorage(a)'),s('draftStorage(b)'))]),
+    /signal/);
+});
+
+test('risk lanes: multi-line call arguments inherit the callee signal', async () => {
+  const {classifyRiskChanges:risk, riskVetoReason} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  const s=x=>'<script>'+x+'</script>';
+  // Only the argument line changes; the callee line is unchanged context.
+  for(const [before,after] of [
+    [s('saveDraft(\n draftId,\n a)'),s('saveDraft(\n draftId,\n b)')],
+    [s('draftStorage(\n a)'),s('draftStorage(\n b)')],
+    [s('storage(\n a)'),s('storage(\n b)')],
+    [s("localStorage.setItem(\n k,\n a)"),s("localStorage.setItem(\n k,\n b)")],
+    [s('fetch(\n a)'),s('fetch(\n b)')],
+    [s('render(saveDraft(\n a))'),s('render(saveDraft(\n b))')],
+    [s('saveDraft({\n title:a\n})'),s('saveDraft({\n title:b\n})')],
+    [s('const x=draftStorage\n .put(\n a)'),s('const x=draftStorage\n .put(\n b)')],
+    [s('draftStorage\n .put(a)'),s('draftStorage\n .put(b)')],
+    [s('helper\n ?.saveDraft(a)'),s('helper\n ?.saveDraft(b)')],
+    [s('saveDraft\n (a)'),s('saveDraft\n (b)')],
+    [s('el.innerHTML =\n a'),s('el.innerHTML =\n b')],
+    [s('function saveDraft(){\n title=a\n}'),s('function saveDraft(){\n title=b\n}')],
+    // Inserted / deleted / closing-line argument changes.
+    [s('saveDraft(\n a)'),s('saveDraft(\n a,\n b)')],
+    [s('saveDraft(\n a,\n b)'),s('saveDraft(\n a)')],
+    [s('saveDraft(\n a)'),s('saveDraft(\n a,opts)')],
+  ]) assert.equal(risk([c(page,before,after)]).lane,'core',before);
+  assert.match(riskVetoReason([c(page,s('saveDraft(\n a)'),s('saveDraft(\n b)'))]),
+    /signal/);
+  // Ordinary multi-line logic stays normal; CSS selectors and copy that
+  // merely mention history/storage stay express with the hit test.
+  for(const [before,after] of [
+    [s('render(\n a)'),s('render(\n b)')],
+    [s('render(\n chatHistory,\n a)'),s('render(\n chatHistory,\n b)')],
+    [s('render({\n history:a\n})'),s('render({\n history:b\n})')],
+    [s("el.classList.add('x')"),s("el.classList.add('y')")],
+    [s('map.get(a)'),s('map.get(b)')],
+    [s("let draft='a'"),s("let draft='b'")],
+    [s('for(const m of messages){\n render(m)\n}'),
+     s('for(const m of messages){\n render(n)\n}')],
+  ]) assert.equal(risk([c(page,before,after)]).lane,'normal',before);
+  for(const [path,before,after] of [
+    ['desktop/widgets-workbench.css','.chat-history{margin:2px}','.chat-history{margin:6px}'],
+    ['desktop/widgets-workbench.css','.draftStorage{margin:2px}','.draftStorage{margin:6px}'],
+    ['chat/contacts/contacts.html','<p>history</p>','<p>archive</p>'],
+  ]) assert.equal(risk([c(path,before,after)]).lane,'express',path);
+});

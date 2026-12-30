@@ -296,7 +296,7 @@ const CORE_REFERENCED_CSS = /^(?:desktop|settings)\/css\//;
 // including relative script/link loading, inline handlers, programmatic
 // navigation and concatenated/escaped storage names ('local'+'Storage',
 // window[...], ['local','Storage'].join, `local${'Storage'}`, \x.. escapes).
-const CORE_SIGNAL = /localStorage|sessionStorage|indexedDB|\bIDB\b|\b(?:setItem|getItem|removeItem)\b|navigator\.storage|openDatabase|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|BroadcastChannel|MessageChannel|serviceWorker|caches\.|crypto\.|Authorization|api[_-]?key|password|token|migration|schema|storageKey|accountId|ownerId|document\.cookie|\beval\s*\(|new\s+Function|import\s*\(|new\s+Worker|location\s*(?:\.\w+)?\s*=|location\.(?:assign|replace|reload)\s*\(|history\.(?:pushState|replaceState)\s*\(|window\.open\s*\(|innerHTML|outerHTML|insertAdjacentHTML|document\.write|<(?:iframe|object|embed|form|base)\b|<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|<meta\b[^>]*http-equiv\s*=\s*["']?refresh|createElement\s*\(\s*['"]script|\.src\s*=|\bon[a-z]+\s*=|\.on[a-z]+\s*=|setAttribute\s*\(\s*['"]on|(?:href|src|action)\s*=\s*["']https?:|['"`](?:local|session|indexed|Storage|setItem|getItem|removeItem|DB)['"`]\s*[+,]|\+\s*['"`](?:Storage|Item|DB|local|session)\b|\b(?:window|globalThis|self|document)\s*\[|\[\s*['"`][^'"`]{0,40}['"`]\s*\+|(?:local|session)\s*\$\{|\$\{[^}]*\}\s*(?:Storage|Item)\b|String\.fromCharCode|\batob\s*\(|\bbtoa\s*\(|\b\w*(?:save|load|persist|store|sync|upload|download|auth|session|cookie|cache|backup|restore|migrat|delete|remove|clear|write|read|fetch|request|api)\w*\s*\(|Reflect\.(?:get|apply|construct)\s*\(|['"`][a-z0-9_-]*(?:_history|history_|storage|_key\b|api\/)[^'"`]*['"`]|\[\s*['"`][^'"`]{1,16}['"`](?:\s*,\s*['"`][^'"`]{1,16}['"`]){2,}\s*\]\s*\.\s*join\s*\(|(?:loc|al|stor|index|sess)\$\{|\$\{[^}]*\}\s*(?:alStorage|Storage|Item)\b|\\(?:x[0-9a-f]{2}|u[0-9a-f]{4})/i;
+const CORE_SIGNAL = /localStorage|sessionStorage|indexedDB|\bIDB\b|\b(?:setItem|getItem|removeItem)\b|navigator\.storage|openDatabase|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|BroadcastChannel|MessageChannel|serviceWorker|caches\.|crypto\.|Authorization|api[_-]?key|password|token|migration|schema|storageKey|accountId|ownerId|document\.cookie|\beval\s*\(|new\s+Function|import\s*\(|new\s+Worker|location\s*(?:\.\w+)?\s*=|location\.(?:assign|replace|reload)\s*\(|history\.(?:pushState|replaceState)\s*\(|window\.open\s*\(|innerHTML|outerHTML|insertAdjacentHTML|document\.write|<(?:iframe|object|embed|form|base)\b|<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|<meta\b[^>]*http-equiv\s*=\s*["']?refresh|createElement\s*\(\s*['"]script|\.src\s*=|\bon[a-z]+\s*=|\.on[a-z]+\s*=|setAttribute\s*\(\s*['"]on|(?:href|src|action)\s*=\s*["']https?:|['"`](?:local|session|indexed|Storage|setItem|getItem|removeItem|DB)['"`]\s*[+,]|\+\s*['"`](?:Storage|Item|DB|local|session)\b|\b(?:window|globalThis|self|document)\s*\[|\[\s*['"`][^'"`]{0,40}['"`]\s*\+|(?:local|session)\s*\$\{|\$\{[^}]*\}\s*(?:Storage|Item)\b|String\.fromCharCode|\batob\s*\(|\bbtoa\s*\(|\b\w*(?:save|load|persist|store|sync|upload|download|auth|session|cookie|cache|backup|restore|migrat|delete|remove|clear|write|read|fetch|request|api)\w*\s*(?:\?\.)?\s*\(|Reflect\.(?:get|apply|construct)\s*\(|['"`][a-z0-9_-]*(?:_history|history_|storage|_key\b|api\/)[^'"`]*['"`]|\[\s*['"`][^'"`]{1,16}['"`](?:\s*,\s*['"`][^'"`]{1,16}['"`]){2,}\s*\]\s*\.\s*join\s*\(|(?:loc|al|stor|index|sess)\$\{|\$\{[^}]*\}\s*(?:alStorage|Storage|Item)\b|\\(?:x[0-9a-f]{2}|u[0-9a-f]{4})/i;
 
 // Multiset diff: an added/removed duplicate copy of an existing line is a
 // change (a Set diff would hide a second localStorage line, for example).
@@ -329,6 +329,219 @@ function sequenceReordered(before, after) {
   return commonA.length !== commonB.length ||
     commonA.some((t, i) => t !== commonB[i]);
 }
+// Noun-compound storage helpers (draftStorage, chatHistory, messageArchive,
+// localDb, chat_history, draftstorage) carry no storage verb, so the verb
+// pattern above misses them, optional-chain calls (saveDraft?.(),
+// store?.put()) slip past a plain call pattern, and a changed argument line
+// inside a multi-line call (saveDraft(\n draftId,\n value)) contains no
+// signal at all. Fail closed on all three: a compound storage identifier in
+// script context is core wherever it appears (call, optional chain, member
+// access, callback reference, definition), and a changed line inherits the
+// signal of its enclosing call/scope header or of the statement it
+// continues. Copy and CSS selectors are not script context and stay
+// express/normal eligible.
+const STORAGE_SEGMENTS = new Set(('storage store history archive repository ' +
+  'database db vault cache cookie cookies session backup journal ledger ' +
+  'snapshot persistence keystore datastore localstorage sessionstorage ' +
+  'indexeddb idb kv dao draft memory offline prefs preferences save load ' +
+  'persist sync upload download restore migrate migration delete remove ' +
+  'clear write read fetch request auth login logout api token account ' +
+  'owner credential credentials password autosave').split(' '));
+const STORAGE_SUBSTRINGS = ['storage', 'history', 'archive', 'repository',
+  'database', 'vault', 'cache', 'cookie', 'backup', 'journal', 'ledger',
+  'snapshot', 'datastore', 'keystore', 'persist'];
+function identifierSegments(id) {
+  return id.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/).filter(Boolean)
+    .map(s => s.toLowerCase().replace(/\d+$/, ''));
+}
+function storageIdentifier(id, following, singleOk) {
+  const segments = identifierSegments(id);
+  const lower = id.toLowerCase();
+  const dataHelper = segments.includes('data') && segments.some(s =>
+    ['manager', 'helper', 'service', 'layer', 'access', 'hub'].includes(s));
+  if (!dataHelper && !segments.some(s => STORAGE_SEGMENTS.has(s)) &&
+      !STORAGE_SUBSTRINGS.some(s => lower.includes(s))) return false;
+  const compound = dataHelper || segments.length > 1 ||
+    STORAGE_SUBSTRINGS.some(s => id.length > s.length && lower.includes(s));
+  if (compound) return true;
+  // A lone storage noun/verb counts only in call/member position
+  // (storage(), draft.title, db?.put), not as a plain variable name.
+  return singleOk || /^\s*(?:\(|\?\.|\.)/.test(following);
+}
+function hasStorageIdentifier(text, singleOk = false) {
+  for (const m of text.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g))
+    if (storageIdentifier(m[0],
+        text.slice(m.index + m[0].length, m.index + m[0].length + 8), singleOk))
+      return true;
+  return false;
+}
+// Outside script context only an actual call/member use counts, so a CSS
+// selector (.draftStorage, .chat-history) or copy mentioning a helper name
+// is not vetoed, while draftStorage(a) / store?.put(a) anywhere is core.
+function hasStorageCall(text) {
+  for (const m of text.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)) {
+    const following = text.slice(m.index + m[0].length, m.index + m[0].length + 8);
+    if (/^\s*(?:\(|\?\.|\.)/.test(following) &&
+        storageIdentifier(m[0], following, false)) return true;
+  }
+  return false;
+}
+// Scan script text before the changed span, tracking the enclosing
+// paren/bracket/brace stack with the header text that opened each level
+// (callee chain, function/method/class/object header, condition). Strings,
+// comments, template literals and regex literals are skipped so braces in
+// them cannot forge or hide a scope.
+function enclosingContext(prefix) {
+  const stack = [], templates = [];
+  let segStart = 0, i = 0, lastSignificant = '';
+  const skipTemplate = () => {
+    while (i < prefix.length) {
+      if (prefix[i] === '\\') { i += 2; continue; }
+      if (prefix[i] === '`') { i++; lastSignificant = '`'; return; }
+      if (prefix[i] === '$' && prefix[i + 1] === '{') {
+        templates.push(0); i += 2; return;
+      }
+      i++;
+    }
+  };
+  while (i < prefix.length) {
+    const ch = prefix[i], next = prefix[i + 1] || '';
+    if (ch === '/' && next === '/') {
+      i = prefix.indexOf('\n', i); if (i < 0) break; continue;
+    }
+    if (ch === '/' && next === '*') {
+      const end = prefix.indexOf('*/', i + 2);
+      i = end < 0 ? prefix.length : end + 2; continue;
+    }
+    if (ch === "'" || ch === '"') {
+      i++;
+      while (i < prefix.length && prefix[i] !== ch && prefix[i] !== '\n') {
+        if (prefix[i] === '\\') i++;
+        i++;
+      }
+      i++; lastSignificant = ch; continue;
+    }
+    if (ch === '`') { i++; skipTemplate(); continue; }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i + 1;
+      while (j < prefix.length && /[A-Za-z0-9_$]/.test(prefix[j])) j++;
+      const word = prefix.slice(i, j);
+      lastSignificant = ['return', 'typeof', 'case', 'delete', 'void', 'in',
+        'of', 'new', 'yield', 'await', 'do', 'else'].includes(word) ? '' : 'x';
+      i = j; continue;
+    }
+    if (ch === '/' && next !== '=' &&
+        !/[A-Za-z0-9_$)\]}'"`]/.test(lastSignificant)) {
+      let j = i + 1, inClass = false, ok = false;
+      while (j < prefix.length && prefix[j] !== '\n') {
+        const c = prefix[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) { ok = true; break; }
+        j++;
+      }
+      if (ok) {
+        i = j + 1;
+        while (i < prefix.length && /[a-z]/i.test(prefix[i])) i++;
+        lastSignificant = '/'; continue;
+      }
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      if (ch === '{' && templates.length) templates[templates.length - 1]++;
+      stack.push({ ch, header: prefix.slice(segStart, i) });
+      if (ch === '{') segStart = i + 1;
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      if (ch === '}' && templates.length &&
+          templates[templates.length - 1] === 0) {
+        templates.pop(); i++; skipTemplate(); continue;
+      }
+      if (ch === '}' && templates.length) templates[templates.length - 1]--;
+      const open = ch === ')' ? '(' : ch === ']' ? '[' : '{';
+      for (let k = stack.length - 1; k >= 0; k--)
+        if (stack[k].ch === open) { stack.length = k; break; }
+      if (ch === '}') segStart = i + 1;
+    } else if (ch === ';') segStart = i + 1;
+    if (!/\s/.test(ch)) lastSignificant = ch;
+    i++;
+  }
+  return { stack, segment: prefix.slice(segStart) };
+}
+function headerSignal({ stack, segment }, changedText) {
+  for (const { ch, header } of stack) {
+    // Restore the opening paren so call patterns (fetch(, eval() match.
+    if (CORE_SIGNAL.test(ch === '(' ? header + '(' : header)) return true;
+    // Scope/object/array headers: even a lone storage noun taints the body
+    // (const store = { put() {...} }, if (draft) {...}). Call headers keep
+    // the call/member rule so render(history, changedArg) stays normal.
+    if (hasStorageIdentifier(ch === '(' ? header + '(' : header, ch !== '('))
+      return true;
+  }
+  // A changed line that continues the previous statement (leading . / ?. /
+  // ( / operator, or the previous line ends in an operator) inherits that
+  // statement's signal: draftStorage\n .put(a), el.innerHTML =\n html.
+  const continuation = /^(?:\?\.|\.|\(|,|&&|\|\||\?\?|\+|-|\*|\/|%|===?|!==?|<=?|>=?)/
+    .test(changedText.trimStart());
+  if (!stack.length && (continuation ||
+      /(?:=|\+|-|\*|\/|%|,|\?\.|\.|&&|\|\||\?\?|:|\?|=>)$/.test(segment.trimEnd())))
+    return CORE_SIGNAL.test(segment) || hasStorageIdentifier(segment);
+  return false;
+}
+function changedSpan(before, after) {
+  const a = before.split('\n'), b = after.split('\n');
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length, endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--; endB--;
+  }
+  return [[start, endA], [start, endB]];
+}
+function storageContextSignal(path, before, after) {
+  if (typeof path !== 'string') return false;
+  const spans = changedSpan(before, after);
+  for (const [source, [spanStart, spanEnd]] of
+       [[before, spans[0]], [after, spans[1]]]) {
+    const offsets = [0];
+    for (let i = 0; i < source.length; i++)
+      if (source[i] === '\n') offsets.push(i + 1);
+    const from = offsets[spanStart] ?? source.length;
+    const to = spanEnd < offsets.length ? offsets[spanEnd] : source.length;
+    const ranges = /\.(?:js|mjs|cjs)$/.test(path) ? [[0, source.length]]
+      : [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)]
+          .map(m => {
+            const start = m.index + m[0].indexOf('>') + 1;
+            return [start, start + m[1].length];
+          });
+    for (const [rangeStart, rangeEnd] of ranges) {
+      if (to < rangeStart || from > rangeEnd) continue;
+      const script = source.slice(rangeStart, rangeEnd);
+      const relFrom = Math.max(from, rangeStart) - rangeStart;
+      const relTo = Math.min(to, rangeEnd) - rangeStart;
+      const changedText = script.slice(relFrom, relTo);
+      if (hasStorageIdentifier(changedText)) return true;
+      if (headerSignal(enclosingContext(script.slice(0, relFrom)), changedText))
+        return true;
+      // Callee/object split from its call: helper\n ?.saveDraft(a),
+      // helper?.\n saveDraft(a), saveDraft\n (a) (last via identifier).
+      const suffix = script.slice(relTo).split('\n')
+        .find(line => line.trim()) || '';
+      if (/(?:\?\.|\.)\s*$/.test(changedText.trimEnd()) ||
+          /^\s*(?:\?\.|\.[A-Za-z_$]|\()/.test(suffix)) {
+        if (CORE_SIGNAL.test(suffix) || hasStorageIdentifier(suffix))
+          return true;
+      }
+    }
+  }
+  return false;
+}
+function hasCoreSignal(path, before, after) {
+  const diff = changedLines(before, after).join('\n');
+  return CORE_SIGNAL.test(diff) || hasStorageCall(diff) ||
+    storageContextSignal(path, before, after);
+}
 // Hard vetoes that no fast lane (risk, scoped or legacy presentation) may
 // bypass. The reviewed tutorial guide and its test wrapper are exempt here;
 // scopedEntries validates those byte-for-byte on its own path.
@@ -348,7 +561,7 @@ export function riskVetoReason(changes) {
       return path + ': NUL byte, fail closed';
     if (before !== after && sequenceReordered(before, after))
       return path + ': line reorder (script/cascade order), fail closed to core';
-    if (CORE_SIGNAL.test(changedLines(before, after).join('\n')))
+    if (hasCoreSignal(path, before, after))
       return path + ': storage/network/identity/code-loading signal';
   }
   return null;
@@ -381,7 +594,7 @@ export function classifyRiskChanges(changes) {
       return core(path + ': pure/mixed line reorder, fail closed to core');
     if (diffLines.length > 300 || diff.length > 24000)
       return core(path + ': oversized diff, fail closed');
-    if (CORE_SIGNAL.test(diff))
+    if (hasCoreSignal(path, before, after))
       return core(path + ': storage/network/identity/code-loading signal');
     modules.add(mod.id);
     for (const file of mod.tests) tests.add(file);
