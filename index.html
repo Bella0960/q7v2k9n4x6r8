@@ -743,7 +743,10 @@
 
 <script>
   // Remember only a small desktop page index in the existing account-scoped
-  // session storage. App pages keep their original return destinations.
+  // persistent storage, so leaving an app (or reopening the installed app,
+  // which starts a fresh session) returns to the page the app was opened
+  // from instead of the first page. App pages keep their original return
+  // destinations.
   const maoDesktopPageMemory = (function () {
     'use strict';
     var key = 'mao_desktop_page_return_v1', launchPending = false;
@@ -751,12 +754,26 @@
       // Private HTML must not read an unscoped fallback during invalidation.
       var meta = document.querySelector('meta[name="mao-account-id"]');
       if (meta && !window.__MAO_ACCOUNT_SCOPE__?.ready) return null;
-      try { return window.sessionStorage; } catch (_) { return null; }
+      try { return window.localStorage; } catch (_) { return null; }
     }
     function read() {
       try {
-        var raw = storage()?.getItem(key);
-        return typeof raw === 'string' && /^[0-3]$/.test(raw) ? Number(raw) : 0;
+        var store = storage();
+        if (!store) return 0;
+        var raw = store.getItem(key);
+        if (typeof raw === 'string' && /^[0-3]$/.test(raw)) return Number(raw);
+        // Migrate the previous session-only record once, then persist it.
+        var legacy = window.sessionStorage?.getItem(key);
+        if (typeof legacy === 'string' && /^[0-3]$/.test(legacy)) {
+          write(Number(legacy));
+          // Drop the legacy record once persisted so a later cleared or
+          // corrupt persistent value cannot resurrect a stale page.
+          if (store.getItem(key) === legacy) {
+            try { window.sessionStorage?.removeItem(key); } catch (_) {}
+          }
+          return Number(legacy);
+        }
+        return 0;
       } catch (_) { return 0; }
     }
     function write(page) {
