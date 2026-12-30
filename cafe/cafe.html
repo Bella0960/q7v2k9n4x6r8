@@ -1118,7 +1118,7 @@ renderPartner();bind();renderAll();cafeBindMotion();
     if(lastWidth===width&&(height<inner*.74||(editing&&lastHeight-height>72)))return;
     var computed=parseFloat(getComputedStyle(nav).bottom)||0;
     var naturalBottom=nav.getBoundingClientRect().bottom+computed;
-    var inset=Math.max(0,Math.round(naturalBottom-(vv.offsetTop+height)));
+    var inset=height>=inner-2?0:Math.min(96,Math.max(0,Math.round(naturalBottom-(vv.offsetTop+height))));
     if(!Number.isFinite(inset))return;
     lastHeight=height;lastWidth=width;
     if(inset!==lastInset){lastInset=inset;nav.style.setProperty('--cafe-nav-inset',inset+'px');}
@@ -1129,6 +1129,7 @@ renderPartner();bind();renderAll();cafeBindMotion();
   vv.addEventListener('scroll',schedule);
   window.addEventListener('resize',schedule);
   window.addEventListener('pageshow',schedule);
+  document.addEventListener('focusout',function(){setTimeout(schedule,80);});
 })();
 </script>
 </body>
