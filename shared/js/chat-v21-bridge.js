@@ -16,7 +16,7 @@
   if ((isR21 || isR34) && document.currentScript) {
     var base = document.currentScript.src;
     var clients = isR21 ? ['wallpaper-store','phone/chat-regex-policy','chat-prefs','haptics','sound-system','chat-beauty','message-card-style','beauty-css-live','chat-v21-beauty'] :
-      ['wallpaper-store','font-loader','appearance-runtime','beauty-css-live'];
+      ['wallpaper-store','appearance-runtime','beauty-css-live'];
     if (isR34) {
       var link = document.createElement('link');
       link.rel = 'stylesheet';
