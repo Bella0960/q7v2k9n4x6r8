@@ -1291,6 +1291,20 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           graceMs: presenceConfig.graceMs
         })
       : null;
+    // 就绪只认真实记录（调度近 15 分钟、生成/推送接受近 30 天），
+    // 无记录一律 false，绝不硬写 true；服务端接受不等于系统已显示。
+    const evidence = await store.getCloudReadinessEvidence({
+      userId,
+      deviceId: device.id,
+      now: timestamp
+    });
+    const globalAutonomyEnabled = globalAutonomy?.enabled === 1;
+    const autonomousMessageGenerationReady = cloudRoleGenerationConfigured
+      && evidence.cloudSchedulerRuntimeVerified
+      && evidence.cloudModelGenerationVerified;
+    const pushDeliveryReady = vapid.configured
+      && activeSubscriptions.length > 0
+      && evidence.cloudPushAcceptanceVerified;
     return ok({
       deviceAuthorized: true,
       deviceAuthConfigured: pepper.length >= 32,
@@ -1301,7 +1315,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       testPushReady: vapid.configured && activeSubscriptions.length > 0,
       presenceConfigured: Boolean(presenceConfig),
       presenceSummary,
-      globalAutonomyEnabled: globalAutonomy?.enabled === 1,
+      globalAutonomyEnabled,
       activityQueue,
       recentSchedulerReasons,
       schedulerDiagnosticsWindowMs: 86400000,
@@ -1316,11 +1330,33 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       serverModelConfigured: cloudRoleGenerationConfigured,
       ...(qaPilot ? {qaPilot:true,qaPilotUsed:cloudRolePilotUsed(store),qaPilotDescription:TRIAL_PERSONA} : {}),
       deviceLocalModelRequired: !cloudRoleGenerationConfigured,
-      autonomousMessageGenerationReady: false,
+      // 云端简介授权与上下文共享是两回事：如实恒 false，不产生 blocker。
+      contextSharingEnabled: false,
+      cloudSchedulerRuntimeVerified: evidence.cloudSchedulerRuntimeVerified,
+      cloudSchedulerLastRunAt: evidence.cloudSchedulerLastRunAt,
+      cloudSchedulerLastRunStatus: evidence.cloudSchedulerLastRunStatus,
+      cloudModelGenerationVerified: evidence.cloudModelGenerationVerified,
+      cloudModelLastGeneratedAt: evidence.cloudModelLastGeneratedAt,
+      cloudPushAcceptanceVerified: evidence.cloudPushAcceptanceVerified,
+      cloudPushLastAcceptedAt: evidence.cloudPushLastAcceptedAt,
+      recentPushReasons: evidence.recentPushReasons,
+      autonomousMessageGenerationReady,
+      pushDeliveryReady,
+      autonomousContactAndPushReady: autonomousMessageGenerationReady
+        && pushDeliveryReady
+        && globalAutonomyEnabled,
       autonomyExecutionBlockers: [
         ...(activityExecutorConfigured ? [] : ['activity_executor_config_missing']),
-        ...(cloudRoleGenerationConfigured ? ['cloud_model_generation_not_verified'] : ['server_model_credentials_missing']),
-        ...(contextVersionReady ? [] : ['context_version_unavailable'])
+        ...(cloudRoleGenerationConfigured ? [] : ['server_model_credentials_missing']),
+        ...(globalAutonomyEnabled ? [] : ['global_autonomy_not_enabled']),
+        ...(contextVersionReady ? [] : ['context_version_unavailable']),
+        ...(evidence.cloudSchedulerRuntimeVerified ? [] : ['cloud_model_scheduler_runtime_not_verified']),
+        ...(evidence.cloudModelGenerationVerified ? [] : ['cloud_model_generation_not_verified'])
+      ],
+      pushDeliveryBlockers: [
+        ...(vapid.configured ? [] : ['web_push_keys_not_configured']),
+        ...(activeSubscriptions.length > 0 ? [] : ['current_device_push_subscription_missing']),
+        ...(evidence.cloudPushAcceptanceVerified ? [] : ['cloud_push_provider_acceptance_not_verified'])
       ],
       note: cloudRoleGenerationConfigured ? '已配置独立云端角色生成。只有你在角色云端消息页手动填写、确认的简介可以用于一条问候；不上传聊天正文或本机 API Key。实际服务商和真机送达仍需确认。' : '独立云端模型、免费硬限确认或后台身份/调度尚未配置。仅保存简介不会生成消息；可以单独使用免费通知测试，不会调用 AI。'
     });

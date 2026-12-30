@@ -2218,6 +2218,90 @@ class CloudStore {
     }));
   }
 
+  /**
+   * 主动联系就绪证据（只读汇总）：只认真实记录，无记录一律未验证。
+   * 调度/生成按账号隔离，推送接受/异常按当前设备隔离。
+   * 注意：无到期任务时 tick 不写日志，近 15 分钟无记录只证明近期没有为
+   * 本账号处理过任务，不证明 cron 本身没跑。
+   */
+  getCloudReadinessEvidence({ userId = 'owner', deviceId = '', now = Date.now() } = {}) {
+    const timestamp = Number(now);
+    const empty = {
+      cloudSchedulerRuntimeVerified: false,
+      cloudSchedulerLastRunAt: null,
+      cloudSchedulerLastRunStatus: null,
+      cloudModelGenerationVerified: false,
+      cloudModelLastGeneratedAt: null,
+      cloudPushAcceptanceVerified: false,
+      cloudPushLastAcceptedAt: null,
+      recentPushReasons: []
+    };
+    if (!Number.isFinite(timestamp)) return empty;
+    const scheduler = this.exec(
+      `SELECT e.created_at, e.status
+       FROM execution_log e
+       INNER JOIN devices d ON d.id = e.device_id
+       WHERE d.user_id = ? AND e.kind = 'autonomy_tick'
+       ORDER BY e.created_at DESC
+       LIMIT 1`,
+      userId
+    )[0] || null;
+    // 只认云端任务完成入库的出站：activity_queue 已完成、结果消息对齐、
+    // payload 带 cloudContextRevision，且不是 qaPilot 试点任务。
+    const generation = this.exec(
+      `SELECT MAX(o.created_at) AS last_at
+       FROM outbound_messages o
+       INNER JOIN devices d ON d.id = o.device_id
+       INNER JOIN activity_queue q
+         ON q.result_server_message_id = o.server_message_id
+        AND q.status = 'completed'
+       WHERE d.user_id = ?
+         AND CASE WHEN json_valid(q.payload_json)
+               THEN json_extract(q.payload_json, '$.cloudContextRevision') IS NOT NULL
+                AND COALESCE(json_extract(q.payload_json, '$.qaPilot'), 0) != 1
+               ELSE 0 END`,
+      userId
+    )[0] || null;
+    const push = this.exec(
+      `SELECT MAX(COALESCE(p.updated_at, p.created_at)) AS last_at
+       FROM push_deliveries p
+       INNER JOIN push_subscriptions s ON s.id = p.subscription_id
+       WHERE s.device_id = ?
+         AND p.status = 'sent'
+         AND p.http_status BETWEEN 200 AND 299`,
+      deviceId
+    )[0] || null;
+    const recentPushReasons = this.exec(
+      `SELECT e.reason_code, COUNT(*) AS total
+       FROM execution_log e
+       WHERE e.device_id = ?
+         AND e.kind = 'outbound_push'
+         AND e.status IN ('failed', 'retry', 'skipped')
+         AND e.created_at >= ?
+       GROUP BY e.reason_code
+       ORDER BY total DESC, e.reason_code ASC
+       LIMIT 12`,
+      deviceId,
+      timestamp - 86400000
+    ).map(row => ({
+      reasonCode: String(row.reason_code || ''),
+      count: Number(row.total || 0)
+    }));
+    const schedulerAt = scheduler ? Number(scheduler.created_at) : null;
+    const generatedAt = generation?.last_at == null ? null : Number(generation.last_at);
+    const acceptedAt = push?.last_at == null ? null : Number(push.last_at);
+    return {
+      cloudSchedulerRuntimeVerified: schedulerAt != null && schedulerAt >= timestamp - 900000,
+      cloudSchedulerLastRunAt: schedulerAt,
+      cloudSchedulerLastRunStatus: scheduler ? String(scheduler.status || '') || null : null,
+      cloudModelGenerationVerified: generatedAt != null && generatedAt >= timestamp - 2592000000,
+      cloudModelLastGeneratedAt: generatedAt,
+      cloudPushAcceptanceVerified: acceptedAt != null && acceptedAt >= timestamp - 2592000000,
+      cloudPushLastAcceptedAt: acceptedAt,
+      recentPushReasons
+    };
+  }
+
   hasMaoSuperAdminAccount() {
     return Boolean(this.exec("SELECT id FROM mao_accounts WHERE role = 'super_admin' LIMIT 1")[0]);
   }
