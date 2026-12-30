@@ -4,6 +4,13 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-31 · NEXT-CANDIDATE · 722+723+Gate49
+
+- 以 722 exact d0856ec2 为基底组装下一候选，未发布、未合并，线上仍 716（a67ba4f6）。叠加 723 字体 exact 62a91432 三文件：home.html 与 722 同版直接接入；chat-v21-bridge.js 与 719 同文件逐段合并，仅移除 font-loader 注入项，719 表情修复保留；字体契约测试原样接入。
+- 接入控制仓 PR44 exact b8c8fda5 的 qa-gate49 五文件原样（product-local/fs/permit/proof/baseline，哈希一致）；发布脚本仅抽取 51 关循环为共用函数，formal validate 在原第 49 关 await runLocalGate49({plan})，其余 50 关原命令原断言不动，每关实际通过才记入 gate list，全部通过后 stamp QA receipt；preflight/publish 复用原版本、目标与回源保护，不新增跳测 CLI。试点仍关闭，普通发布路径不变。
+- 720 exact 7bf3867d 不混入本批：其 28 文件在 716→722 间基底未变、与本候选无同文件，待本候选批准发布确认线上 exact 后按顺序重堆叠、复测、登记新 exact。
+- 验证与未验证项见关联 PR 与总控登记；全量 51 关与真机未验，不宣称发布成功。
+
 ## 2026-12-31 · DESKTOP-ROWS-721 · Gate 49
 
 - 接手 721（41d469fe）正式运行 52791313969 第 49 关失败：desktop-ins-widget-rows 第 20 行把首页导航与等待桌面控件写在同一行，脱敏定位无法区分。线上仍 716（a67ba4f6），未上传。该测试文件与桌面 dist 在 716/721 逐字一致（dist 仅构建戳不同），非 721 引入。

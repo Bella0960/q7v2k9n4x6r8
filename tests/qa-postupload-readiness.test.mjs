@@ -84,7 +84,7 @@ test('real QA release keeps every sensitive guard before bounded GET retry',()=>
   const deploy=source.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);",raw);
   assert.ok(raw>0 && deploy>raw && last>deploy);
   for(const invariant of [
-    'assertReadyForUpload({ allowPinned: qaOnly });',
+    'assertReadyForUpload({ allowPinned });',
     'assert.equal(coreAfter.versionId, coreVersion.versionId,',
     "assert.deepEqual(secretNames(qa), originalQaSecrets,",
     "verifyQaRuntimeVars(qa.bindings,",
@@ -99,4 +99,8 @@ test('real QA release keeps every sensitive guard before bounded GET retry',()=>
   }
   assert.match(source,/const ready = await assertPostUploadQaHttpReady\(async \(\) => \{/);
   assert.match(source,/qaOnly\) \{/);
+  // The normal QA-only path still passes its pinned-snapshot permission
+  // into the shared publish tail; formal publish pins it explicitly.
+  assert.match(source,/originalQaSecrets, allowPinned: qaOnly/);
+  assert.match(source,/coreInitialized, originalQaSecrets, allowPinned: true/);
 });

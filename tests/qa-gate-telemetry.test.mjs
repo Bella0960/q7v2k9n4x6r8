@@ -13,6 +13,11 @@ test('QA gate telemetry only reaches dedicated FD; real run preserves output/exi
  const status=await new Promise((resolve,reject)=>{child.once('close',resolve);child.once('error',reject)});assert.equal(status,0,Buffer.concat(stdout).toString());assert.match(Buffer.concat(stdout).toString(),/fail:123/);assert.equal(Buffer.concat(pipe).toString(),'QA_GATE_PROGRESS:1:1:start:0\nQA_GATE_PROGRESS:1:1:pass:11\n');
 });
 test('gate reports observe every selected gate without changing original fail-closed decisions',()=>{
- assert.match(source,/for \(const \[command, args\] of selected\)\s*\{\s*gateNumber\+\+;\s*const gateStart = performance\.now\(\);\s*gateTelemetry\(gateNumber, selected\.length, 'start', 0\);\s*try \{\s*run\(command, args\);/);
- assert.match(source,/gateTelemetry\(gateNumber, selected\.length, 'pass',[^;]+;\s*\} catch \(error\) \{\s*gateTelemetry\(gateNumber, selected\.length, 'fail',[^;]+;\s*if \(!collectGates\) throw error;/);
+ // The shared gate loop observes every selected gate; without a formal
+ // plan each gate still runs its original command, and only gate 49 with
+ // a trusted plan runs the sharded proof instead.
+ assert.match(source,/async function runGateSequence\(selected, \{ plan = null, collectGates = false, standard = false \} = \{\}\)/);
+ assert.match(source,/for \(const entry of selected\)\s*\{\s*const \[command, args\] = entry;\s*gateNumber\+\+;\s*const gateStart = performance\.now\(\);\s*gateTelemetry\(gateNumber, selected\.length, 'start', 0\);\s*try \{\s*if \(plan && gateNumber === 49 && isGate49Entry\(entry\)\) \{\s*await runLocalGate49\(\{ plan \}\);\s*\} else \{\s*run\(command, args\);\s*\}/);
+ assert.match(source,/gateTelemetry\(gateNumber, selected\.length, 'pass',[^;]+;\s*gates\.push\(\{ number: gateNumber, total: selected\.length, status: 'pass' \}\);\s*\} catch \(error\) \{\s*gateTelemetry\(gateNumber, selected\.length, 'fail',[^;]+;\s*if \(!collectGates\) throw error;/);
+ assert.match(source,/await runGateSequence\(selected, \{\s*collectGates, standard: releasePlan\.mode === 'standard'\s*\}\);/);
 });
