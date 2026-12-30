@@ -252,3 +252,9 @@ input:focus {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Isolated account entry has no app compatibility script. */
+@supports (-webkit-touch-callout: none) {
+  html { touch-action: manipulation; }
+  .form input:focus { font-size: max(16px, 1rem); }
+}

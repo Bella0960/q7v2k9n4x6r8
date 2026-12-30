@@ -562,7 +562,10 @@
   var nav = root.navigator || {};
   if (/iPhone|iPad|iPod/.test(nav.userAgent || '') ||
       (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)) {
-    root.addEventListener('focus', function (event) {
+    // Enable ordinary pans and pinch zoom while removing double-tap zoom.
+    var html = root.document && root.document.documentElement;
+    if (html && html.style && !html.style.touchAction) html.style.touchAction = 'manipulation';
+    function fitEditor(event) {
       var field = event.composedPath ? event.composedPath()[0] : event.target;
       if (!field || !field.matches || field.readOnly || field.disabled) return;
       if (!field.isContentEditable && field.tagName !== 'TEXTAREA' &&
@@ -578,7 +581,9 @@
           field.style.setProperty('font-size', value, priority);
         }
       });
-    }, true);
+    }
+    root.addEventListener('focus', fitEditor, true);
+    root.addEventListener('focusin', fitEditor, true);
   }
 
   var scheduled = false;
