@@ -6,7 +6,7 @@ import {relative,resolve,sep} from 'node:path';
 import {writeFileSync} from 'node:fs';
 
 export default async function* timings(events) {
-  const files=[],cases=[],summaries=[],completedFiles=[];let aggregate=null,ambiguous=false;
+  const files=[],cases=[],summaries=[],completedFiles=[],caseFiles=new Set();let aggregate=null,ambiguous=false;
   async function* observe(){
     for await(const event of events) {
       yield event;
@@ -24,10 +24,11 @@ export default async function* timings(events) {
       const file=d.line===1 && resolve(d.name)===resolve(d.file);
       (file?files:cases).push({id,line:d.line||0,ms});
       if(file)completedFiles.push({file:path,passed:d.details?.passed});
+      else caseFiles.add(path);
     }
   }
   yield* tap(observe());
-  if(process.env.QA_FILE_VERDICTS)writeFileSync(process.env.QA_FILE_VERDICTS,JSON.stringify({version:1,ambiguous,aggregate,summaries,completedFiles}),{flag:'wx',mode:0o600});
+  if(process.env.QA_FILE_VERDICTS)writeFileSync(process.env.QA_FILE_VERDICTS,JSON.stringify({version:1,ambiguous,aggregate,summaries,completedFiles,caseFiles:[...caseFiles]}),{flag:'wx',mode:0o600});
   for(const [kind,rows,max] of [['FILE',files,files.length],['CASE',cases,30]]){
     for(const r of rows.sort((a,b)=>b.ms-a.ms).slice(0,max))
       yield '# QA_TIME:'+kind+':'+r.id+':'+r.line+':'+r.ms+'\n';
