@@ -12,6 +12,11 @@
   * { scrollbar-width: none; -ms-overflow-style: none; }
   *::-webkit-scrollbar { display: none; width: 0; height: 0; }
   html { background: #E8E8EC; }
+  /* 真机全屏时画布与页面同色，避免内容结束处露出共享样式的白底形成颜色分层。 */
+  @media (max-width: 480px) {
+    html { background: #F7F7F9 !important; }
+    body { min-height: 100vh !important; min-height: 100dvh !important; }
+  }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", sans-serif;
     background: #F7F7F9; color: #111;
