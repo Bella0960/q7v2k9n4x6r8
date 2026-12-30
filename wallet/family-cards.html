@@ -6,9 +6,13 @@
 <meta name="theme-color" content="#F7F7F9">
 <title>赠予卡包 · 小手机</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
-<script src="../shared/js/native-feel.js"></script>
+<script src="../shared/js/native-feel.js?v=20261118statusbar1"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
+<script src="../shared/js/phone/inspect_account_guard.js?v=1218v3"></script>
+<script src="./js/role-wallet-scope.js?v=1218v6"></script>
+<script src="./js/role-link.js?v=1218v6"></script>
 <style>
 :root{color-scheme:light;--ink:#111;--muted:#8e8e93;--line:#e5e5ea;--paper:#f7f7f9;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -19,7 +23,7 @@ button,a{font:inherit}
 .floating-nav{display:none!important}
 .stage{flex:1;min-height:0;overflow-y:auto;padding:0 16px 30px;scrollbar-width:none}
 .stage::-webkit-scrollbar{display:none}
-.topbar{display:flex;align-items:center;justify-content:space-between;margin:0 -16px;padding:calc(42px + env(safe-area-inset-top,0px)) 16px 14px}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin:0 -16px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 14px}
 .icon-button{width:32px;height:32px;border:0;border-bottom:1px solid #bdbdbd;background:none;display:grid;place-items:center;color:#333;cursor:pointer}
 .icon-button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .top-title{font-size:10px;letter-spacing:2px;color:#8e8e93;font-weight:650}
@@ -65,7 +69,6 @@ button,a{font:inherit}
 .card-actions{display:flex;gap:7px;margin-top:14px;flex-wrap:wrap}
 .action-btn{border:1px solid #dddde3;border-radius:10px;background:#fff;color:#444;padding:9px 12px;font-size:10px;cursor:pointer}
 .action-btn.primary{background:#111;border-color:#111;color:#fff}
-.action-btn:active{transform:scale(.98)}
 .history-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;border-top:1px solid #f0f0f2;background:#fafafa;padding:12px 15px;color:#666;font-size:10px;text-align:left;cursor:pointer}
 .history-toggle svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.5;transition:transform .18s}
 .history-toggle.open svg{transform:rotate(180deg)}
@@ -80,7 +83,14 @@ button,a{font:inherit}
 .footnote{font-size:9px;line-height:1.8;color:#999;text-align:center;padding:18px 10px 0}
 .toast{position:absolute;left:50%;bottom:28px;transform:translate(-50%,10px);opacity:0;pointer-events:none;transition:.2s;background:#111;color:#fff;border-radius:99px;padding:10px 15px;font-size:10px;white-space:nowrap;z-index:40;max-width:calc(100% - 30px);overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-@media(max-height:620px){.phone-mockup{height:calc(100dvh - 12px);border-radius:32px}.topbar{padding-top:calc(25px + env(safe-area-inset-top,0px))}.hero{padding:15px}.hero h1{font-size:26px}}
+@media(max-height:620px){.phone-mockup{height:calc(100dvh - 12px);border-radius:32px}.topbar{padding-top:calc(8px + env(safe-area-inset-top,0px))}.hero{padding:15px}.hero h1{font-size:26px}}
+/* Real phone/tablet viewport only. Desktop keeps the previous presentation. */
+@media(max-width:768px){
+  body{background:var(--paper)}
+  .phone-mockup{width:100%;height:100vh;height:100dvh;border:0;border-radius:0;box-shadow:none}
+  .stage{padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))}
+}
+
 </style>
 </head>
 <body>
@@ -130,7 +140,7 @@ button,a{font:inherit}
       </nav>
       <div class="card-list" id="cardList"></div>
     </section>
-    <div class="footnote">卡片额度为 MAOMAO 应用内虚拟额度，不是银行卡余额；仅记录模拟商店及外卖消费，不会触发真实支付。</div>
+    <div class="footnote">卡片额度为应用内虚拟额度，不是银行卡余额；仅记录模拟商店及外卖消费，不会触发真实支付。</div>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
@@ -220,7 +230,7 @@ button,a{font:inherit}
         '<div class="card-top">' +
           '<div class="card-monogram">' + esc(String(card.roleName || '角').slice(0, 1)) + '</div>' +
           '<div class="card-id"><div class="card-issuer">' + esc(card.roleName || '角色') + ' 赠予</div>' +
-            '<div class="card-type">' + kind + ' · MAOMAO BENEFIT</div></div>' +
+            '<div class="card-type">' + kind + ' · BENEFIT</div></div>' +
           '<span class="status ' + (card.status === 'active' ? 'active' : '') + '">' + statusLabel(card.status) + '</span>' +
         '</div>' +
         '<div class="card-limit"><div class="limit-value">¥' + money(monthly) + '<small> / 月</small></div>' +
@@ -271,43 +281,13 @@ button,a{font:inherit}
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
   }
-  function appendRoleNotice(card, message) {
-    if (!card || !card.roleId) return false;
-    try {
-      var storage = window.PhoneStorage;
-      var history = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(card.roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + card.roleId) || '[]');
-      if (!Array.isArray(history)) throw new Error('聊天记录格式无法识别');
-
-      var next = history.slice();
-      var notice = { role:'user', type:'text', text:message, time:Date.now() };
-      next.push(notice);
-      var saved = false;
-      if (storage && typeof storage.saveChatHistory === 'function') {
-        saved = storage.saveChatHistory(card.roleId, next) === true;
-      } else {
-        localStorage.setItem('chat_history_' + card.roleId, JSON.stringify(next));
-        saved = true;
-      }
-      if (!saved) throw new Error('聊天记录写入失败');
-
-      var verified = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(card.roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + card.roleId) || '[]');
-      var last = Array.isArray(verified) && verified.length ? verified[verified.length - 1] : null;
-      if (!Array.isArray(verified) || verified.length !== next.length ||
-          !last || last.role !== notice.role || last.type !== notice.type ||
-          last.time !== notice.time || last.text !== notice.text) {
-        throw new Error('聊天记录写入后校验失败');
-      }
-      return true;
-    } catch (error) {
-      console.error('[Wallet:family-cards] chat history persistence failed:', error);
-      return false;
-    }
+  async function appendRoleNotice(card, message) {
+    if (!card || !card.roleId || !window.ChatHistoryAtomic) return false;
+    var notice = { role:'user', type:'text', text:message, time:Date.now() };
+    var saved = await window.ChatHistoryAtomic.appendIf(card.roleId, notice, null, []);
+    return !!(saved && saved.ok);
   }
-  function runAction(action, id) {
+  async function runAction(action, id) {
     if (!api) return;
     var before = api.find(id);
     var result = api.update(id, action);
@@ -322,8 +302,8 @@ button,a{font:inherit}
       pause:'我先把你给我的卡暂停使用了。',
       resume:'我恢复使用你给我的卡了。'
     })[action];
-    var noticeSaved = !verb || appendRoleNotice(card, verb);
     render();
+    var noticeSaved = !verb || await appendRoleNotice(card, verb);
     toast(noticeSaved
       ? (({accept:'已领取，可以在商店和外卖结算使用',reject:'已婉拒这张卡',pause:'卡片已暂停',resume:'卡片已恢复使用'})[action] || '已更新')
       : '卡片操作已保存，但聊天通知未写入，请稍后在对应聊天中补发');
@@ -350,11 +330,45 @@ button,a{font:inherit}
   });
   document.getElementById('backBtn').addEventListener('click', function () {
     if (history.length > 1) history.back();
-    else location.href = 'wallet.html';
+    else if (window.MaoRoleLinks) MaoRoleLinks.go('wallet-satisfied-v1.html');
+    else location.href = 'wallet-satisfied-v1.html';
   });
-  document.getElementById('refreshBtn').addEventListener('click', function () {
+  // Explicit refresh is a recovery boundary, not a recurring history scan.
+  // A role-scoped wallet is the inspected role's wallet, never the user's
+  // incoming gifts. Only real persisted unclaimed R21 actions may be replayed.
+  document.getElementById('refreshBtn').addEventListener('click', async function () {
+    var scope = window.__MAO_ACCOUNT_SCOPE__;
+    if (!scope?.ready || window.MaoWalletScope?.scoped || !api) { render(); toast('卡包已刷新'); return; }
+    var btn = this;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var recovered = 0;
+    function ownerCurrent() { return window.__MAO_ACCOUNT_SCOPE__ === scope && scope.ready === true; }
+    try {
+      var roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+      if (!Array.isArray(roles)) roles = [];
+      for (var role of roles) {
+        if (!ownerCurrent()) return;
+        if (!role || !role.id) continue;
+        var rows;
+        try { rows = JSON.parse(localStorage.getItem('chat_history_' + String(role.id)) || '[]'); }
+        catch (_) { continue; }
+        if (!Array.isArray(rows)) continue;
+        for (var message of rows) {
+          if (!ownerCurrent()) return;
+          // A missing already-accepted ledger cannot safely reconstruct prior
+          // spending history. It must not be silently recreated as new funds.
+          if (message?.type !== 'family' || !message.familyWallet || message.accepted === true ||
+              api.linkedCard(role.id, message)) continue;
+          if (api.recordLinkedMessage(role.id, message)) recovered++;
+        }
+        await new Promise(function(resolve){setTimeout(resolve,0);});
+      }
+    } catch (_) {}
+    finally { btn.disabled = false; }
+    if (!ownerCurrent()) return;
     render();
-    toast('卡包已刷新');
+    toast(recovered ? '已恢复 ' + recovered + ' 张待领取卡片' : '卡包已刷新');
   });
   window.addEventListener('pageshow', render);
   render();
