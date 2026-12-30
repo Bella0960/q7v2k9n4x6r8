@@ -134,3 +134,66 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 #volumeInfo button:not(.primary),.leaf button,#castIndex>button{display:block;width:100%;text-align:left;border-bottom:1px solid var(--line);color:#883e32;font-size:15px}
 .leaf{border-top:1px solid var(--line);padding:22px 0}
 .folio[data-screen]:not([data-screen=play]) #status:not(:empty){position:sticky;bottom:58px;background:var(--paper);padding:10px 24px}
+
+/* Reading mode. The reference art is sampled only inside the landscape and object windows. */
+.folio[data-screen=play]{--paper:#f7f4ef;--accent:#913c29;--frame:0%;--wash:33%;color:var(--ink)}
+.folio[data-screen=play][data-palette=rain]{--paper:#eaf1f8;--accent:#863e32;--frame:50%;--wash:33%}
+.folio[data-screen=play][data-palette=night]{--paper:#162327;--ink:#f5efe4;--body:#e3ded2;--muted:#c9c5bb;--line:#445053;--accent:#ebaf86;--frame:100%;--wash:64%;color-scheme:dark}
+.folio[data-screen=play] .masthead{display:none}
+#play{min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));--edge:6.2%;font-family:var(--serif)}
+#play .scenehead{padding:0 var(--edge);width:100%;aspect-ratio:512/233;isolation:isolate;position:relative;border:none;container-type:inline-size}
+#play .scenehead:before,.propArt{background-image:url('./reader.webp');background-size:300% auto;background-repeat:no-repeat}
+#play .scenehead:before{content:'';position:absolute;inset:0;z-index:-2;background-position:var(--frame) top;mask-image:linear-gradient(transparent 19.5%,black 26%,black 84%,transparent)}
+#play .scenehead:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,var(--paper) var(--wash),transparent calc(var(--wash) + 19%));mask-image:linear-gradient(black 66%,transparent 82%)}
+[data-palette=ink] #play .scenehead:before{background-image:url('./ridge.webp');background-size:100% auto;background-position:center bottom}
+.readerRail,.where,.sceneBar,.toolTop,.readStatus{display:flex;align-items:center;justify-content:space-between}
+.readerRail{height:23%}
+.readerRail button{font-size:15px;min-width:44px;text-align:left}
+.readerRail button:last-child{text-align:right;font-size:19px}
+#sceneGenre{margin-top:2%;font-size:13px;letter-spacing:.12em;color:var(--accent)}
+#play .scenehead h1{font-size:clamp(23px,6.4vw,34px);letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 8px var(--paper)}
+.where{margin:0 var(--edge);gap:16px;font-size:13px}
+.where span{margin-right:auto;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.where button{font-size:15px;flex-shrink:0}
+.where button[aria-pressed=true]{color:var(--accent);text-decoration:underline;text-underline-offset:9px}
+.paging{margin:0 var(--edge)}
+#play .transcript{min-height:0;flex:none;padding:9px var(--edge) 0}
+#play .turn{margin:0 0 16px}
+#play .narration,#play .dialogue,#play .user-line{font:16px/1.95 var(--serif);letter-spacing:.03em;color:var(--body);border:0;padding:0;margin-bottom:12px}
+#play .user-line{border-right:1px solid var(--accent);padding-right:12px;margin-left:12%;color:var(--accent)}
+#play .dialogue{color:var(--ink)}
+#play .mind{padding:0}
+#play .mind summary{list-style:none;color:var(--accent);padding:6px 0}
+#play summary::-webkit-details-marker{display:none}
+#play .mind[open] p{padding-inline-start:12px;border-left:1px solid var(--accent)}
+#play #nextBeat{margin:0 var(--edge) 14px;padding:0;border:0}
+#play .artifact{width:100%;border:none;text-align:center;display:block;padding:0;color:var(--accent)}
+.propArt{display:block;margin-inline:-7.0776%;aspect-ratio:512/242;background-position:var(--object) 72.63427%;mask-image:linear-gradient(transparent,black 2%,black 98.5%,transparent),linear-gradient(90deg,transparent,black 4%,black 96%,transparent);mask-composite:intersect}
+[data-prop=letter]{--object:0%}
+[data-prop=photo]{--object:50%}
+[data-prop=ticket]{--object:100%}
+.propVerb{display:flex;align-items:center;justify-content:center;gap:14px;letter-spacing:.24em;font-size:15px;min-height:44px}
+.propVerb:before,.propVerb:after{content:'';height:1px;background:currentColor;opacity:.5;width:40px}
+#play .decisions button{color:var(--accent);font-size:14px;padding:12px 0;width:100%;border-top:1px solid var(--line);border-bottom:0}
+#play .decisions{scroll-margin-bottom:155px}
+#play .composer{margin-top:auto;padding:0 var(--edge) max(6px,env(safe-area-inset-bottom));border:none;z-index:2}
+#play .sceneBar{gap:4px;border-bottom:1px solid var(--line)}
+#play .sceneBar button{color:var(--muted);font-size:14px;min-width:42px;letter-spacing:.06em}
+#play .composer-line{align-items:center;min-height:55px}
+#play #utterance{padding:10px 0;border:none;font:16px/1.5 var(--serif);resize:none;min-width:0}
+#play #utterance::placeholder{color:var(--muted);opacity:.86}
+#play #send{color:var(--accent);font:16px var(--serif);letter-spacing:.14em}
+#play .readStatus button{min-height:24px;padding:0}
+#play #whoListens{font-size:11px}
+#readerTools{width:min(90vw,490px);max-height:78dvh;padding:0 22px 18px;color:var(--ink);background:var(--paper);border:1px solid var(--line);overscroll-behavior:contain;overflow-wrap:anywhere}
+#readerTools::backdrop{background:#111a215c}
+.toolTop{position:sticky;top:0;padding:6px 0;border-bottom:1px solid var(--line);background:var(--paper);z-index:1}
+#readerTools>details{margin:0;border:none}
+#readerTools>details:not(#possessions)>summary{display:none}
+#readerTools .sceneSheet{position:static;width:auto;max-height:none;padding:0;border:none;overflow:visible}
+#readerTools .sceneSheet button,#toolNotice,#closeTools{color:var(--accent)}
+#toolNotice,#usage{font-size:12px;line-height:1.8}
+#readerTools input,#readerTools textarea,#readerTools select{font-size:16px}
+#readerTools option{background:var(--paper);color:var(--ink)}
+#readerTools #usage{color:var(--muted)}
+#readerTools #livePlayer{padding:16px;border:3px double var(--line);background:linear-gradient(165deg,#bb955212,transparent)}

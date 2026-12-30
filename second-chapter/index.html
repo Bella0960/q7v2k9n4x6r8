@@ -73,9 +73,16 @@
   <div class="actions"><button id="discardDraft">结束草稿</button><button id="startStory" class="primary">进入第一世界</button></div>
 </section>
 <section id="play" class="play pane" hidden>
-  <div class="scenehead"><p id="sceneGenre" class="meta"></p><h1 id="sceneTitle"></h1><p id="sceneActor"></p>
-    <div class="scene-tools"><button id="older" hidden>更早剧情</button><button id="newer" hidden>较新剧情</button><details id="missionPanel"><summary>任务与进度</summary><div id="playerInfo" class="mission"></div><div id="missions"></div><div id="causalEvents"></div><button id="travel" hidden class="primary">进入下一世界</button><p id="worldProgress"></p></details></div>
+  <div class="scenehead">
+    <div class="readerRail"><button id="backShelf">书架</button><button data-panel="missionPanel" aria-label="任务与行囊">☰</button></div>
+    <p id="sceneGenre"></p><h1 id="sceneTitle"></h1>
   </div>
+  <div class="where"><span id="setting"></span><button id="participate">入局</button><button id="directNow">编导</button></div>
+  <div class="paging"><button id="older" hidden>更早剧情</button><button id="newer" hidden>较新剧情</button></div>
+  <dialog id="readerTools" aria-labelledby="toolTitle">
+    <div class="toolTop"><h2 id="toolTitle"></h2><button id="closeTools">合上</button></div>
+    <p id="toolNotice" role="status"></p><p id="sceneActor"></p>
+    <details id="missionPanel"><summary>任务与进度</summary><div id="playerInfo" class="mission"></div><div id="missions"></div><div id="causalEvents"></div><button id="travel" hidden class="primary">进入下一世界</button><p id="worldProgress"></p></details>
   <details class="memory-panel" id="directorPanel"><summary id="modeLabel">入局 · 切换视角</summary>
     <button id="switchMode" type="button">进入编导模式</button>
     <label id="timelineRow" hidden>世界与时间线<select id="timeline"></select></label>
@@ -103,29 +110,37 @@
     <button id="pinMemory" type="button">[ 固定这条记忆 ]</button>
     <div id="memoryList"></div><div class="actions"><button id="memoryNewer">较新记忆</button><button id="memoryOlder">更早记忆</button></div>
   </details>
-  <div id="transcript" class="transcript" role="log" aria-label="剧情记录"></div>
-  <section id="nextBeat" hidden></section>
-  <form id="chatForm" class="composer">
-    <div class="sceneBar">
-    <details id="castPanel" name="sceneTools"><summary>同场</summary><div class="sceneSheet">
+    <details id="castPanel"><summary>同场</summary><div class="sceneSheet">
     <div class="pair" id="partners">
       <label>对话对象<select id="partner"></select></label>
       <label>知情范围<select id="visibility"><option value="private">私下交流</option><option value="scene">在场公开</option></select></label>
     </div>
-    <button type="button" id="relay"></button><div id="seenLines"></div>
+    <button type="button" id="relay"></button><button id="autonomous" type="button" hidden></button><div id="seenLines"></div>
     </div></details>
-    <details id="asidePanel" name="sceneTools"><summary>旁白</summary><div class="sceneSheet">
+    <details id="asidePanel"><summary>旁白</summary><div class="sceneSheet">
       <p class="meta">不推进回合。手写免费，生成只参考世界规则和本地公开片段。</p>
       <label>取景<select id="asideStyle"><option value="setting">光影与环境</option><option value="sound">远近声响</option><option value="pause">对白后的留白</option></select></label>
       <button type="button" id="draftAside">拟一段旁白 · 1 次请求</button>
       <label>正文<textarea id="asideText" maxlength="1000" rows="3" placeholder="也可以直接写下此刻的细节…"></textarea></label>
       <label>知情范围<select id="asideScope"><option value="self">仅自己阅读</option><option id="asideActor" value="actor">指定角色与我</option><option value="scene">在场的人都记住</option></select></label>
       <button type="button" id="writeAside">写入正文</button>
-    </div></details><span id="whoListens" class="meta"></span></div>
+    </div></details>
+    <span id="usage"></span><button id="stopTool" hidden>停止生成</button>
+  </dialog>
+  <div id="transcript" class="transcript" role="log" aria-label="剧情记录"></div>
+  <section id="nextBeat" hidden></section>
+  <form id="chatForm" class="composer">
+    <div class="sceneBar">
+      <button type="button" data-panel="castPanel">同场</button>
+      <button type="button" data-panel="asidePanel">旁白</button>
+      <button type="button" data-panel="memoryPanel">关键记忆</button>
+      <button type="button" data-panel="directorPanel">时间线</button>
+    </div>
     <label class="sr" for="utterance">你的动作或对白</label>
-    <div class="composer-line"><textarea id="utterance" rows="2" maxlength="6000" placeholder="写下你的动作或对白…" required></textarea><button id="send" type="submit">[ SEND ]</button></div>
-    <button id="autonomous" type="button" hidden>[ 角色自行推进 ]</button>
-    <p id="chatStatus" role="status" aria-live="polite"></p><div class="composer-meta"><span id="usage"></span><button id="cancelReply" type="button" hidden>停止生成</button></div>
+    <div class="composer-line"><button id="talkTo" type="button" data-panel="castPanel" aria-label="选择说话对象"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.4"><path d="M2 22L7 8l9-4 5 5-5 9zM2 22l9-9M14 6l5 5"/><circle cx="12" cy="12" r="1.7"/></svg></button>
+    <textarea id="utterance" rows="1" maxlength="6000" placeholder="写下我的下一句…" required></textarea><button id="send" type="submit">落笔</button></div>
+    <div class="readStatus"><span id="whoListens" class="meta"></span><button id="cancelReply" type="button" hidden>停止生成</button></div>
+    <p id="chatStatus" role="status" aria-live="polite"></p>
   </form>
 </section>
 </div>

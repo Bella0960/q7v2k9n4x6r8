@@ -1,5 +1,5 @@
 import {seeds} from './shelf.js';
-import {oldLetter,scriptScenes} from './script.js';
+import {oldLetter,scriptScenes,objects,readerPalette,starterScenes} from './script.js';
 import {playerFromFields} from './player.js';
 import {createMAORoleAdapter} from './mao-role-adapter.js';
 import {createMAOApiAdapter} from './mao-api-adapter.js';
@@ -11,7 +11,7 @@ const e=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.t
 const button=(label,fn)=>{const x=e('button',label);x.type='button';x.addEventListener('click',fn);return x};
 let controller,store,activeTab='library',busy=false,requestController,visibleFrom=0,memoryOffset=0;
 const approvals=new WeakMap();
-const message=(text='')=>{$('status').textContent=activeTab==='play'?'':text;$('chatStatus').textContent=activeTab==='play'?text:''};
+const message=(text='')=>{$('toolNotice').textContent=$('readerTools').open?text:'';$('status').textContent=activeTab==='play'?'':text;$('chatStatus').textContent=activeTab==='play'&&!$('readerTools').open?text:''};
 const readFields=el=>Object.fromEntries(all(el,'[data-field]').map(x=>[x.dataset.field,x.value]));
 function errorText(error){
   const raw=String(error?.message??'操作失败');
@@ -63,7 +63,7 @@ function resume(row,line,actor){
     if(!controller.connection()){tab('connection');message('请先选择这份存档的独立 API 方案，再从书架进入。');return}
     await controller.open(row.campaignId,line);clearScene();tab('play');renderPlay(true);
     if(actor&&[...$('partner').options].some(o=>o.value===actor)){
-      $('partner').value=actor;refreshCast();$('castPanel').open=true;
+      $('partner').value=actor;refreshCast();showTools('castPanel');
     }
     message('');
   },'正在恢复存档…');
@@ -96,7 +96,7 @@ function synopsis(s){
     addWorld();const w=worlds.lastElementChild;
     for(const k of ['title','genre','opening','scene','rules','playerName','cover','quest'])field(w,k).value=s[k];
     field(w,'intention').value=s.intent;
-    if(s===seeds[0])w.querySelector('.beat-example').onclick();
+    for(const row of starterScenes(s.title))w.addBeat(row);
     if(!$('campaignTitle').value.trim())$('campaignTitle').value=s.title;
     tab('compose');w.scrollIntoView();message('开篇已写入，可修改身份并自行选角。');
   }));
@@ -225,6 +225,9 @@ function mountScenes(w){
       l.append(x);parent.append(l);
     }
     input(card,'此刻你看见什么（仅玩家可见）','prompt',row?.prompt,500);
+    const prop=e('select',null,'prop'),label=e('label','本幕道具');
+    prop.append(new Option('无道具',''),...Object.entries(objects).map(([id,name])=>new Option(name,id)));
+    prop.value=row?.prop??'';label.append(prop);card.append(label);
     input(card,'最早开放回合（0 为开场）','at',row?.at??0);
     for(let i=0;i<2;i++){
       const c=row?.choices[i],group=e('div',null,'choice'),l=e('label','谁会记住选择和后果'),sel=e('select');
@@ -236,6 +239,7 @@ function mountScenes(w){
     }
     list.append(card);
   }
+  w.addBeat=append;
   w.querySelector('.beat-add').onclick=()=>append();
   w.querySelector('.beat-remove').onclick=()=>{if(list.lastChild&&confirm('移除最后一幕？请检查其他幕的去向。'))list.lastChild.remove()};
   w.querySelector('.beat-example').onclick=()=>{
@@ -246,7 +250,7 @@ function mountScenes(w){
 function scenesFrom(w){
   const number=x=>x.value===''?NaN:Number(x.value);
   return scriptScenes(all(w,'.beats>details').map(card=>({
-    prompt:card.querySelector('.prompt').value,at:number(card.querySelector('.at')),
+    prop:card.querySelector('.prop').value||undefined,prompt:card.querySelector('.prompt').value,at:number(card.querySelector('.at')),
     choices:all(card,'.choice').map(x=>({label:x.querySelector('.label').value,result:x.querySelector('.result').value,
       scope:x.querySelector('select').value,next:number(x.querySelector('.next'))}))
   })));
@@ -254,10 +258,21 @@ function scenesFrom(w){
 function showBeat(v){
   const box=$('nextBeat'),b=v.beat;box.replaceChildren();box.hidden=!b||visibleFrom+24<v.historyCount;
   if(box.hidden)return;
-  box.append(e('p','第 '+b.number+' 幕　·　'+(b.choices?'你的选择':'第 '+b.at+' 回合开放'),'meta'));
+  if(!b.prop)box.append(e('p','第 '+b.number+' 幕　·　'+(b.choices?'你的选择':'第 '+b.at+' 回合开放'),'meta'));
   if(!b.choices)return;
   box.append(e('p',b.prompt,'narration'));
-  for(const [index,c] of b.choices.entries())box.append(button(c.label+'　·　'+(c.scope==='self'?'仅自己':'同场公开'),()=>run(async()=>{
+  const choices=e('div',null,'decisions');
+  if(b.prop){
+    const item=button('',()=>{
+      choices.hidden=!choices.hidden;item.setAttribute('aria-expanded',String(!choices.hidden));
+      if(!choices.hidden)choices.scrollIntoView({block:'nearest'});
+    });
+    item.className='artifact';item.dataset.prop=b.prop;choices.hidden=true;
+    item.setAttribute('aria-expanded','false');
+    item.append(e('span',null,'propArt'),e('span',objects[b.prop],'propVerb'));box.append(item);
+  }
+  box.append(choices);
+  for(const [index,c] of b.choices.entries())choices.append(button(c.label+'　·　'+(c.scope==='self'?'仅自己':'同场公开'),()=>run(async()=>{
     if(!confirm('选择「'+c.label+'」并推进一回合？可先在编导模式分岔。'))return;
     await controller.decide({number:b.number,index});renderPlay(true);message('已记下你的选择。');
   })));
@@ -292,12 +307,12 @@ $('visibility').onchange=refreshCast;
 $('relay').onclick=()=>run(async()=>{
   if(!confirm('本轮将公开给所有在场角色，使用一次独立 API。继续吗？'))return;
   await sceneRequest(signal=>controller.relay({actorId:$('partner').value,signal}));
-  $('castPanel').open=false;renderPlay(true);message('已接续同场对话。');
+  hideTools();renderPlay(true);message('已接续同场对话。');
 });
 async function sceneRequest(fn){
-  requestController=new AbortController();$('cancelReply').hidden=false;
+  requestController=new AbortController();$('stopTool').hidden=$('cancelReply').hidden=false;
   try{return await fn(requestController.signal)}
-  finally{requestController=null;$('cancelReply').hidden=true;const b=controller.view().budget;$('usage').textContent='已使用 '+b.used+' / 剩余 '+b.remaining+' token'}
+  finally{requestController=null;$('stopTool').hidden=$('cancelReply').hidden=true;const b=controller.view().budget;$('usage').textContent='已使用 '+b.used+' / 剩余 '+b.remaining+' token'}
 }
 $('draftAside').onclick=()=>run(async()=>{
   if($('asideText').value.trim()&&!confirm('重新生成将替换当前旁白草稿，继续吗？'))return;
@@ -308,7 +323,7 @@ $('writeAside').onclick=()=>run(async()=>{
   const text=$('asideText').value.trim(),scope=$('asideScope').value;
   if(!text)throw Error('请先填写旁白。');
   await controller.aside({scope,text,actorId:scope==='actor'?$('partner').value:null});
-  $('asideText').value='';$('asideScope').value='self';$('asidePanel').open=false;renderPlay(true);message('旁白已保存，没有推进回合。');
+  $('asideText').value='';$('asideScope').value='self';hideTools();renderPlay(true);message('旁白已保存，没有推进回合。');
 });
 
 function addWorld(){
@@ -408,7 +423,7 @@ function renderMemories(reset=false){
 }
 function renderPossessions(v){
   const o=v.player.origins,g=v.opportunity,box=$('routes');
-  $('possessions').hidden=!o&&!g;
+  hasBag=!!(o||g);$('possessions').hidden=!hasBag||!$('missionPanel').open;
   $('inventory').replaceChildren();box.replaceChildren();
   if(o){
     for(const line of [o.standing,o.family.join('、'),o.funds+' '+o.unit,o.items.join('、')||'暂无随身物品']){
@@ -426,8 +441,54 @@ function renderPossessions(v){
     b.disabled=!route.available;box.append(b);
   }
 }
+const panels={missionPanel:'任务与进度',directorPanel:'时间线与编导',memoryPanel:'关键记忆',castPanel:'同场',asidePanel:'旁白'};
+function hideTools(){
+  const d=$('readerTools');
+  if(d.open)d.close();
+  for(const id of Object.keys(panels))$(id).open=false;
+  $('possessions').open=false;
+}
+function showTools(id){
+  const d=$('readerTools');
+  for(const key of Object.keys(panels)){
+    $(key).hidden=key!==id;$(key).open=key===id;
+  }
+  $('possessions').hidden=id!=='missionPanel'||!hasBag;
+  $('sceneActor').hidden=id!=='castPanel';
+  $('toolTitle').textContent=panels[id];$('toolNotice').textContent='';
+  if(id==='memoryPanel')renderMemories(true);
+  if(id==='castPanel')lens();
+  if(!d.open)d.showModal();
+  d.scrollTop=0;
+}
+let hasBag=false;
+for(const btn of document.querySelectorAll('[data-panel]'))btn.onclick=()=>{if(!busy)showTools(btn.dataset.panel)};
+$('closeTools').onclick=hideTools;
+$('readerTools').oncancel=event=>{event.preventDefault();hideTools()};
+$('readerTools').onclick=event=>{if(event.target===$('readerTools')){
+  const b=event.target.getBoundingClientRect();
+  if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)hideTools();
+}};
+$('stopTool').onclick=()=>requestController?.abort();
+$('backShelf').onclick=()=>$('leave').click();
+$('participate').onclick=()=>run(async()=>{
+  if(controller.view().mode!=='participant'){await controller.setMode('participant');renderPlay()}
+  $('utterance').focus();
+});
+$('directNow').onclick=()=>run(async()=>{
+  if(controller.view().mode!=='director'){await controller.setMode('director');renderPlay()}
+  showTools('directorPanel');
+});
+$('utterance').oninput=()=>{const t=$('utterance');t.style.height='auto';t.style.height=Math.min(120,t.scrollHeight)+'px'};
+
 function renderPlay(reset=false){
-  const v=controller.view();renderPossessions(v);$('sceneGenre').textContent=v.genre;$('sceneTitle').textContent=v.worldTitle;
+  const v=controller.view();renderPossessions(v);
+  document.querySelector('.folio').dataset.palette=readerPalette(v.genre);
+  $('sceneGenre').textContent='第 '+v.chapter+' 章';
+  $('setting').textContent=[v.setting==='scene'?'':v.setting,v.genre].filter(Boolean).join('　/　');
+  $('participate').setAttribute('aria-pressed',String(v.mode==='participant'));
+  $('directNow').setAttribute('aria-pressed',String(v.mode==='director'));
+  $('sceneTitle').textContent=v.worldTitle;
   $('sceneActor').textContent=v.roles.filter(r=>r.location===v.location).map(r=>[r.name,r.identity,r.relation].filter(Boolean).join(' · ')).join(' / ');
   const present=v.roles.filter(r=>r.location===v.location),sel=$('partner'),previous=sel.value;
   sel.replaceChildren(...present.map(r=>new Option(r.name+' · '+r.identity,r.id)));
@@ -467,14 +528,16 @@ function renderPlay(reset=false){
     else if(turn.beat)node.append(e('p','第 '+turn.beat+' 幕 · '+(turn.witnesses.length?'公开':'仅自己'),'meta'),e('p',turn.prompt,'narration'));
     else if(turn.opportunity)node.append(e('p','剧情变化','meta'));
     else if(turn.director)node.append(e('p','编导 · 第 '+turn.chapter+' 章','meta'));
-    else if(speaker)node.append(e('p',speaker+' · '+(turn.witnesses?'在场公开':'私下交流'),'meta'));
+
     if(turn.relay)node.append(e('p','同场接话','meta'));
     else if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else if(turn.input&&!turn.director&&!turn.opportunity)node.append(e('p',turn.input,'user-line'));
     if(turn.narration)node.append(e('p',turn.narration,'narration'));
-    if(turn.dialogue)node.append(e('p',turn.dialogue,'dialogue'));
+
     if(turn.thought){
-      const thought=e('details');thought.append(e('summary',speaker+' · 心声'),e('p',turn.thought,'narration'),e('p',[turn.place,turn.atmosphere,turn.mood].filter(Boolean).join(' · '),'meta'));node.append(thought);
+      const thought=e('details',null,'mind');thought.append(e('summary',speaker+'　──　心声'),e('p',turn.thought,'narration'),e('p',[turn.place,turn.atmosphere,turn.mood].filter(Boolean).join(' · '),'meta'));node.append(thought);
     }
+    else if(speaker&&!turn.aside)node.append(e('p',speaker+'　·　'+(turn.witnesses?'同场':'私下'),'meta'));
+    if(turn.dialogue)node.append(e('p',/^[「“『]/.test(turn.dialogue)?turn.dialogue:'「'+turn.dialogue+'」','dialogue'));
     if(turn.introduction)node.append(e('p',turn.introduction==='accept'?'已答应引荐 · 在家世与行囊中查看条件':'暂时拒绝引荐','meta'));
     box.append(node);
   }
@@ -502,6 +565,7 @@ function renderPlay(reset=false){
   if(v.autonomous)$('autonomous').textContent='[ 让'+v.autonomous.name+'自行推进 ]';
   if(reset)memoryOffset=0;
   if($('memoryPanel').open)renderMemories();
+  if(reset&&!history.length)window.scrollTo({top:0});
   if(reset&&history.length)requestAnimationFrame(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'auto'}));
   $('travel').hidden=!v.canTravel;$('worldProgress').textContent=v.nextWorld?(v.canTravel?'下一世界：'+v.nextWorld:'完成当前任务后进入下一世界'):'已到最后一个世界，可继续当前剧情。';
 }
@@ -563,6 +627,7 @@ $('startStory').addEventListener('click',()=>run(async()=>{
   $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
 },'正在创建剧本…'));
 function clearScene(){
+  hideTools();$('utterance').style.height='';
   $('asideText').value='';$('asideScope').value='self';$('asidePanel').open=$('castPanel').open=false;
   $('seenLines').replaceChildren();$('nextBeat').replaceChildren();$('transcript').replaceChildren();
   $('bondNotes').replaceChildren();$('possessions').open=false;$('inventory').replaceChildren();$('routes').replaceChildren();
@@ -585,16 +650,16 @@ $('switchMode').addEventListener('click',()=>run(async()=>{
 for(const [id,action] of [['directScene','scene'],['directChapter','chapter']]){
   $(id).addEventListener('click',()=>run(async()=>{
     const text=$('sceneNote').value.trim();if(!text)throw Error('请填写场景变化。');
-    await controller.direct({action,text});$('sceneNote').value='';renderPlay(true);message('已写入本世界。');
+    await controller.direct({action,text});$('sceneNote').value='';hideTools();renderPlay(true);message('已写入本世界。');
   }));
 }
 $('leave').addEventListener('click',()=>run(async()=>{controller.leave();clearScene();tab('home');await listCampaigns();message('已退出剧本。')}));
 $('chatForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
   const input=$('utterance').value;if(!input.trim())return;
   const actorId=$('partner').value;if(!actorId)throw Error('当前世界没有角色');
-  requestController=new AbortController();$('cancelReply').hidden=false;
-  try{await controller.chat({actorId,input,visibility:$('visibility').value,signal:requestController.signal});$('utterance').value='';$('castPanel').open=false;renderPlay(true);message('已保存本轮剧情。')}
-  finally{requestController=null;$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
+  requestController=new AbortController();$('stopTool').hidden=$('cancelReply').hidden=false;
+  try{await controller.chat({actorId,input,visibility:$('visibility').value,signal:requestController.signal});$('utterance').value='';$('utterance').style.height='';$('castPanel').open=false;renderPlay(true);message('已保存本轮剧情。')}
+  finally{requestController=null;$('stopTool').hidden=$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
 },'角色正在回应…')});
 $('memoryPanel').addEventListener('toggle',()=>{if(!busy&&$('memoryPanel').open)renderMemories(true)});
 $('pinMemory').addEventListener('click',()=>run(async()=>{
@@ -604,9 +669,9 @@ $('pinMemory').addEventListener('click',()=>run(async()=>{
 $('memoryNewer').addEventListener('click',()=>{if(!busy){memoryOffset=Math.max(0,memoryOffset-10);renderMemories()}});
 $('memoryOlder').addEventListener('click',()=>{if(!busy){memoryOffset+=10;renderMemories()}});
 $('autonomous').addEventListener('click',()=>run(async()=>{
-  requestController=new AbortController();$('cancelReply').hidden=false;
-  try{await controller.autonomous({visibility:$('visibility').value,signal:requestController.signal});renderPlay(true);message('角色自主行动已保存。')}
-  finally{requestController=null;$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
+  requestController=new AbortController();$('stopTool').hidden=$('cancelReply').hidden=false;
+  try{await controller.autonomous({visibility:$('visibility').value,signal:requestController.signal});hideTools();renderPlay(true);message('角色自主行动已保存。')}
+  finally{requestController=null;$('stopTool').hidden=$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
 },'角色正在自行推进剧情…'));
 $('cancelReply').addEventListener('click',()=>requestController?.abort());
 $('older').addEventListener('click',()=>{if(!busy){visibleFrom=Math.max(0,visibleFrom-24);renderPlay()}});

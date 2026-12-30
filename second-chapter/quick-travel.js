@@ -148,8 +148,8 @@ export class QuickTravel {
     const s=this.#engine.state(),w=this.#world(),next=this.#spec.worlds.indexOf(w)+1;
     const gate=w.opportunity,done=s.flags.includes('opportunity-complete');
     const beat=this.#beat();
-    return {opening:w.rules.find(x=>x.startsWith('开篇：'))?.slice(3)??'',beat:beat&&s.ending===null?
-      {number:beat.number,at:beat.at,...(s.tick>=beat.at?{prompt:beat.prompt,choices:beat.choices.map(({label,scope})=>({label,scope}))}:{})}:null,
+    return {chapter:s.chapter,setting:w.rules.find(x=>x.startsWith('初始场景：'))?.slice(5)??s.location,opening:w.rules.find(x=>x.startsWith('开篇：'))?.slice(3)??'',beat:beat&&s.ending===null?
+      {number:beat.number,at:beat.at,...(s.tick>=beat.at?{prompt:beat.prompt,...(beat.prop?{prop:beat.prop}:{}),choices:beat.choices.map(({label,scope})=>({label,scope}))}:{})}:null,
       opportunity:gate?{result:gate.result,done,routes:done?[]:this.#routes(s)}:null,title:this.#spec.title,mode:s.mode,timelines:this.#engine.timelineIndex(),worldId:w.id,worldTitle:w.title,genre:w.genre,player:copy(this.#player()),originalEnding:w.originalEnding,
       roles:s.roles.map(r=>{
         const cast=w.roles.find(c=>c.casting.id===r.id);
@@ -290,7 +290,7 @@ export class QuickTravel {
     this.#engine.advance({id:'beat-'+seq,input:c.label,narrative:c.result,effects:[],
       memories:[{id:'beat-memory-'+seq,kind:'consequence',text,importance:5,tags:[],audience:['player',...witnesses]}]},this.#rev());
     this.#journal.push({type:'chat',location:s.location,timeline:this.#active(),turnId:'beat-'+seq,beat:number,next:c.next,
-      prompt:b.prompt,input:c.label,narration:c.result,dialogue:'',actorId:null,witnesses,suggestions:[]});
+      prompt:b.prompt,...(b.prop?{prop:b.prop}:{}),input:c.label,narration:c.result,dialogue:'',actorId:null,witnesses,suggestions:[]});
     this.#commands.push({type:'decide',seq,number,index});this.#next++;
   }
   // Narration is a separate insert. Only the editor can explicitly make it public.
