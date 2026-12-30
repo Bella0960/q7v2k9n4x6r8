@@ -154,3 +154,14 @@ test('role own suffix commit checks scoped owner/speaker and exact old role; fut
  assert.equal(f.rt.pokePreference().suffix,'的小脑袋');
  f.scope.ready=false;assert.equal(f.ctx.saveOwnPokeSuffix(f.ctx.current,'b',f.scope,'A',JSON.stringify(before[1]),'的错误'),false);
 });
+
+test('poke wire records whether spoken prose precedes it, preserving model order',()=>{
+ const json=JSON.stringify(wire);
+ assert.equal(extract('先说一句。\n'+json).actions[0].afterText,true);
+ assert.equal(extract(json+'\n后说一句。').actions[0].afterText,false);
+ assert.equal(extract(json).actions[0].afterText,false);
+ assert.equal(extract('```js\nlet a=1;\n```\n'+json).actions[0].afterText,true);
+ // A preceding action wire is not spoken prose.
+ const voice=JSON.stringify({type:'voice',duration:8,transcript:'语音。'});
+ assert.equal(extract(voice+'\n'+json).actions.at(-1).afterText,false);
+});
