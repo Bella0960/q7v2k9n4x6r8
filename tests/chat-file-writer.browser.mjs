@@ -8,6 +8,7 @@ const server = await startPwaBuiltServer();
 const browser = await (apple ? webkit : chromium).launch({
   executablePath: apple ? process.env.WEBKIT_PATH : process.env.CHROMIUM_PATH
 });
+let stage='context';
 try {
   const ctx = await browser.newContext({
     ...devices[apple ? 'iPhone 13' : 'Pixel 7'], viewport:{width:390,height:844},
@@ -30,9 +31,13 @@ try {
   const overlay = p.locator('#overlay.active');
   async function open(id,type) {
     await p.goto(server.origin+'/chat/v21/r21.html?chat='+id+'&type='+type);
-    await p.waitForFunction(id => window.MaoV21Chat?.current()?.id === id, id);
+    await ready(id);
+  }
+  async function ready(id) {
+    // A restored ticket can appear before the active conversation is ready.
+    await p.waitForFunction(id => window.MaoV21Chat?.current()?.id === id &&
+      window.__MAO_ACCOUNT_SCOPE__?.ready, id);
     await p.locator('#p-chat.active').waitFor();
-    await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready);
   }
   async function create(name, text) {
     await p.locator('#plusBtn').tap();
@@ -76,15 +81,22 @@ try {
     ['group','群聊文档','界'.repeat(341)+'A','1.0 KB']
   ]) {
     const id = 'file-'+type;
+    stage=type+'-open';
     await open(id,type);
     assert.equal(await tickets.count(), 0);
+    stage=type+'-create';
     await create(name,text);
+    stage=type+'-first-download';
     await verify(name,text,expected,id);
+    stage=type+'-reload';
     await p.reload();
-    await tickets.waitFor();
+    await ready(id);
+    await tickets.filter({hasText:name}).waitFor();
+    stage=type+'-restored-download';
     await verify(name,text,expected,id);
     assert.equal(await tickets.count(), 1);
     if(type==='group') {
+      stage='group-archive';
       // Seed the real old writer path in the already-open conversation:
       // percent data URL passed to repository, UTF-16 size, original text preserved.
       const oldText='旧文档🙂', oldName='已有旧文件';
@@ -120,6 +132,7 @@ try {
       assert.deepEqual(await readFile(await download.path()),Buffer.from(text));
       await p.keyboard.press('Escape');
       await overlay.waitFor({state:'hidden'});
+      stage='group-legacy-download';
       const oldRow=p.locator('#p-files .file-row').filter({hasText:oldName+'.txt'});
       await oldRow.waitFor();
       assert.equal(await oldRow.locator('.file-meta span').last().innerText(),Buffer.byteLength(oldText)+' B');
@@ -135,8 +148,12 @@ try {
       await overlay.waitFor({state:'hidden'});
     }
   }
+  stage='final-assertions';
   assert.deepEqual(errors, []);
   assert.deepEqual(actual,wanted);
+} catch (error) {
+  console.error('FILE_WRITER_STAGE='+stage);
+  throw error;
 } finally {
   await browser.close();
   await server.close();
