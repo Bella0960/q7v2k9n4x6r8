@@ -119,6 +119,27 @@ const TESTS = [
   ['npm', ['run', 'test:fanwai:browser:build']]
 ];
 
+// Child processes never inherit formal gate49 proof material. Gate49's own
+// helper runs in this process and reads process.env directly; its test
+// shards already use an explicit allowlist. Deploy credentials are stripped
+// too, except for the explicit Wrangler upload calls that require them.
+export function sanitizedChildEnv(env = process.env, { keepDeployCredentials = false } = {}) {
+  const out = {...env};
+  delete out.SEALED_QA_GATE_FD;
+  // Only the release process may select scope. Child tests use independent fixtures.
+  delete out.QA_TRUSTED_SCOPE;
+  delete out.QA_REQUIRE_FULL;
+  for (const key of Object.keys(out)) {
+    if (key.startsWith('QA_GATE49_')) delete out[key];
+  }
+  if (!keepDeployCredentials) {
+    delete out.CLOUDFLARE_API_TOKEN;
+    delete out.CLOUDFLARE_ACCOUNT_ID;
+    delete out.GH_TOKEN;
+    delete out.GITHUB_TOKEN;
+  }
+  return out;
+}
 // Optional numeric progress, only through the isolated runner's separate FD.
 // No command line, output, credentials or test data can leave here. Telemetry
 // is never evidence of validation or permission to publish.
@@ -126,12 +147,8 @@ function gateTelemetry(number, total, status, elapsedMs) {
   if (process.env.SEALED_QA_GATE_FD !== '3') return;
   try { writeSync(3, 'QA_GATE_PROGRESS:'+number+':'+total+':'+status+':'+elapsedMs+'\n'); } catch (_) {}
 }
-function run(command, args, quiet = false) {
-  const env = {...process.env};
-  delete env.SEALED_QA_GATE_FD;
-  // Only the release process may select scope. Child tests use independent fixtures.
-  delete env.QA_TRUSTED_SCOPE;
-  delete env.QA_REQUIRE_FULL;
+function run(command, args, quiet = false, options = {}) {
+  const env = sanitizedChildEnv(process.env, options);
   if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=3') {
     // Gate 49 still discovers and runs the entire original Node suite. The
     // wrapper may retry only exact known intermittent browser files, once,
@@ -680,7 +697,7 @@ async function maintainQaIdentityCore() {
   const before = await Promise.all([liveWorkerVersion(CORE), liveWorkerVersion(QA)]);
   assert.equal(before[0].versionId, coreBefore.versionId, 'Identity core changed during preflight');
   assert.equal(before[1].versionId, qaBefore.versionId, 'QA gateway changed during preflight');
-  run('npx', ['--yes', 'wrangler@4.161.0', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc']);
+  run('npx', ['--yes', 'wrangler@4.161.0', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc'], false, { keepDeployCredentials: true });
   const [coreAfter, qaAfter, core] = await Promise.all([
     liveWorkerVersion(CORE), liveWorkerVersion(QA), cloudflare('/workers/scripts/' + CORE + '/settings')
   ]);
@@ -759,7 +776,7 @@ async function publishQaWeb({ qaPrevious, coreVersion, baselineSource, coreIniti
   if (baselineSource) assert.equal(await readCurrentQaSource(), baselineSource,
     'QA source changed before upload; refusing to replace a newer candidate');
   const testedCommit = stampQaBuildReceipt();
-  run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);
+  run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc'], false, { keepDeployCredentials: true });
   const qaVersion = await liveWorkerVersion(QA);
   // A music-only release must not advance any identity-core deployment.
   const coreAfter = await liveWorkerVersion(CORE);
@@ -808,6 +825,10 @@ export async function formalPreflight({ candidate, baseline }) {
   assert.equal(run('git', ['rev-parse', 'HEAD'], true), candidate,
     'Formal candidate HEAD mismatch');
   assert.notEqual(candidate, baseline, 'Candidate already deployed; refusing a duplicate release');
+  // Retain every original static guard: approved branch and exact remote
+  // head, origin identity, clean complete checkout, candidate config and
+  // bindings, and the ban on production routes/domains.
+  preflightCheckout();
   assert.equal(process.env.MAOMAO_QA_DEPLOY_CONFIRM, QA,
     'Set MAOMAO_QA_DEPLOY_CONFIRM to the exact existing QA Worker name');
   assert.equal(await readCurrentQaSource(), baseline,
@@ -1053,7 +1074,7 @@ async function main() {
     console.log('QA-only release: identity core will remain untouched.');
   } else {
     assertReadyForUpload();
-    run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc']);
+    run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc'], false, { keepDeployCredentials: true });
     coreVersion = await liveWorkerVersion(CORE);
     await verifyWorkerPublicRoutes();
     assert.notEqual(coreVersion.versionId, corePrevious.versionId,

@@ -85,7 +85,7 @@ test('QA release retains all existing gates and verifies the phone-facing domain
   const script = readFileSync(new URL('../scripts/qa-direct-release.mjs', import.meta.url), 'utf8');
   const afterTests = requiredGateLoop(script);
   const stamp = script.indexOf('const testedCommit = stampQaBuildReceipt();');
-  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);");
+  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc'], false, { keepDeployCredentials: true });");
   const publishCall = script.indexOf('await publishQaWeb({', afterTests);
   assert.ok(afterTests > 0 && afterTests < publishCall && stamp < publish);
   assert.match(script, /assertLatestGitHead\(\);/);
@@ -117,7 +117,7 @@ test('QA release refuses concurrent Worker and identity-core deployments', () =>
   const coreBaselineCheck = script.indexOf('corePrevious.versionId, coreBaseline.versionId');
   const beforeUploadCheck = script.indexOf('qaCurrent.versionId, qaPrevious.versionId');
   const coreBeforeUploadCheck = script.indexOf('coreCurrent.versionId, coreVersion.versionId');
-  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);");
+  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc'], false, { keepDeployCredentials: true });");
   const publishCall = script.indexOf('await publishQaWeb({', suite);
   assert.ok(suite < baselineCheck && suite < coreBaselineCheck);
   assert.ok(baselineCheck < publishCall && coreBaselineCheck < publishCall);
