@@ -77,11 +77,24 @@
     <div id="memoryList"></div><div class="actions"><button id="memoryNewer">较新记忆</button><button id="memoryOlder">更早记忆</button></div>
   </details>
   <div id="transcript" class="transcript" role="log" aria-label="剧情记录"></div>
+  <section id="nextBeat" hidden></section>
   <form id="chatForm" class="composer">
-    <div class="pair" id="partners" hidden>
+    <div class="sceneBar">
+    <details id="castPanel" name="sceneTools"><summary>同场</summary><div class="sceneSheet">
+    <div class="pair" id="partners">
       <label>对话对象<select id="partner"></select></label>
       <label>知情范围<select id="visibility"><option value="private">私下交流</option><option value="scene">在场公开</option></select></label>
     </div>
+    <button type="button" id="relay"></button><div id="seenLines"></div>
+    </div></details>
+    <details id="asidePanel" name="sceneTools"><summary>旁白</summary><div class="sceneSheet">
+      <p class="meta">不推进回合。手写免费，生成只参考世界规则和本地公开片段。</p>
+      <label>取景<select id="asideStyle"><option value="setting">光影与环境</option><option value="sound">远近声响</option><option value="pause">对白后的留白</option></select></label>
+      <button type="button" id="draftAside">拟一段旁白 · 1 次请求</button>
+      <label>正文<textarea id="asideText" maxlength="1000" rows="3" placeholder="也可以直接写下此刻的细节…"></textarea></label>
+      <label>知情范围<select id="asideScope"><option value="self">仅自己阅读</option><option id="asideActor" value="actor">指定角色与我</option><option value="scene">在场的人都记住</option></select></label>
+      <button type="button" id="writeAside">写入正文</button>
+    </div></details><span id="whoListens" class="meta"></span></div>
     <label class="sr" for="utterance">你的动作或对白</label>
     <div class="composer-line"><textarea id="utterance" rows="2" maxlength="6000" placeholder="写下你的动作或对白…" required></textarea><button id="send" type="submit">[ SEND ]</button></div>
     <button id="autonomous" type="button" hidden>[ 角色自行推进 ]</button>
@@ -121,6 +134,12 @@
     <label>世界名称<input data-field="title" maxlength="100" placeholder="世界名"></label>
     <div class="pair"><label>题材<input data-field="genre" maxlength="100" placeholder="古代、现代、科幻…"></label><label>初始场景<input data-field="scene" maxlength="100" placeholder="初次相遇的地点"></label></div>
     <label>故事开篇<textarea data-field="opening" rows="3" maxlength="1000" placeholder="故事开始时发生了什么？"></textarea></label>
+    <details class="beat-editor"><summary>分支剧本 · 编排选择与后果</summary>
+      <p class="meta">按幕编号连接剧情。只有选中的行动与结果会写进存档。示例使用陆衡和家宴，人物需另行选角。</p>
+      <button type="button" class="beat-example" data-action="example">试填《旧信》三幕</button>
+      <div class="beats"></div><button type="button" class="beat-add" data-action="beat">＋ 添加一幕</button>
+      <button type="button" class="beat-remove" data-action="trim">移除末幕</button>
+    </details>
     <details><summary>世界规则与原定命运</summary>
       <label>规则（每行一条）<textarea data-field="rules" rows="3"></textarea></label>
       <label>原定结局（仅编导可见）<textarea data-field="originalEnding" rows="2" maxlength="2000"></textarea></label>

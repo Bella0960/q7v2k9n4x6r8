@@ -1,3 +1,4 @@
+import {oldLetter,scriptScenes} from './script.js';
 import {playerFromFields} from './player.js';
 import {createMAORoleAdapter} from './mao-role-adapter.js';
 import {createMAOApiAdapter} from './mao-api-adapter.js';
@@ -22,7 +23,7 @@ function errorText(error){
 }
 function lock(on){
   busy=on;
-  for(const id of ['send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer','importBackup','refreshProfiles','connectSaved','pinMemory','memoryNewer','memoryOlder','autonomous','switchMode','branchHere','selectLine','directScene','directChapter','savePlayer','resetPlayer'])$(id).disabled=on;
+  for(const id of ['relay','draftAside','writeAside','send','startStory','activate','newStory','addWorld','discardDraft','leave','travel','older','newer','importBackup','refreshProfiles','connectSaved','pinMemory','memoryNewer','memoryOlder','autonomous','switchMode','branchHere','selectLine','directScene','directChapter','savePlayer','resetPlayer'])$(id).disabled=on;
   for(const n of all($('studio'),'nav button, .identity-options button, #profileForm button, [data-action], input, select, textarea, #campaigns button, #missions button, #causalEvents button, #unsealList button'))n.disabled=on;
   // Stop remains available while the paid request is pending.
   $('cancelReply').disabled=false;
@@ -98,10 +99,108 @@ $('savePlayer').addEventListener('click',()=>run(async()=>{
   await controller.direct({action:'player',player});
   $('editPlayer').open=false;renderPlay();message('身份已保存，仅当前时间线生效。');
 }));
+function mountScenes(w){
+  const list=w.querySelector('.beats');
+  function append(row){
+    if(list.children.length>=40){message('每个世界最多 40 幕');return}
+    const n=list.children.length+1,card=e('details'),title=e('summary','第 '+n+' 幕');
+    card.append(title);card.open=!row;
+    function input(parent,label,key,value,max){
+      const l=e('label',label),x=e(max>120?'textarea':'input');x.className=key;x.value=value??'';
+      if(max)x.maxLength=max;else{x.type='number';x.min=0;x.max=key==='at'?10000:40}
+      l.append(x);parent.append(l);
+    }
+    input(card,'此刻你看见什么（仅玩家可见）','prompt',row?.prompt,500);
+    input(card,'最早开放回合（0 为开场）','at',row?.at??0);
+    for(let i=0;i<2;i++){
+      const c=row?.choices[i],group=e('div',null,'choice'),l=e('label','谁会记住选择和后果'),sel=e('select');
+      input(group,i?'乙 · 另一种行动':'甲 · 我的行动','label',c?.label,120);
+      input(group,'发生的后果','result',c?.result,800);
+      sel.append(new Option('仅我知道','self'),new Option('在场的人','scene'));sel.value=c?.scope??'self';
+      l.append(sel);group.append(l);input(group,'接第几幕（0 为结束这条支线）','next',c?.next??0);
+      card.append(group);
+    }
+    list.append(card);
+  }
+  w.querySelector('.beat-add').onclick=()=>append();
+  w.querySelector('.beat-remove').onclick=()=>{if(list.lastChild&&confirm('移除最后一幕？请检查其他幕的去向。'))list.lastChild.remove()};
+  w.querySelector('.beat-example').onclick=()=>{
+    if(list.children.length&&!confirm('替换本世界的分支？其他设置不变。'))return;
+    list.replaceChildren();oldLetter.forEach(append);list.firstChild.open=true;
+  };
+}
+function scenesFrom(w){
+  const number=x=>x.value===''?NaN:Number(x.value);
+  return scriptScenes(all(w,'.beats>details').map(card=>({
+    prompt:card.querySelector('.prompt').value,at:number(card.querySelector('.at')),
+    choices:all(card,'.choice').map(x=>({label:x.querySelector('.label').value,result:x.querySelector('.result').value,
+      scope:x.querySelector('select').value,next:number(x.querySelector('.next'))}))
+  })));
+}
+function showBeat(v){
+  const box=$('nextBeat'),b=v.beat;box.replaceChildren();box.hidden=!b||visibleFrom+24<v.historyCount;
+  if(box.hidden)return;
+  box.append(e('p','第 '+b.number+' 幕　·　'+(b.choices?'你的选择':'第 '+b.at+' 回合开放'),'meta'));
+  if(!b.choices)return;
+  box.append(e('p',b.prompt,'narration'));
+  for(const [index,c] of b.choices.entries())box.append(button(c.label+'　·　'+(c.scope==='self'?'仅自己':'同场公开'),()=>run(async()=>{
+    if(!confirm('选择「'+c.label+'」并推进一回合？可先在编导模式分岔。'))return;
+    await controller.decide({number:b.number,index});renderPlay(true);message('已记下你的选择。');
+  })));
+}
+function lens(offset=0){
+  const actorId=$('partner').value;if(!actorId){$('seenLines').replaceChildren();return}
+  const box=$('seenLines'),page=controller.perspective({actorId,offset,limit:6});box.replaceChildren();
+  const v=controller.view(),role=v.roles.find(r=>r.id===actorId);
+  box.append(e('p',[role.name,role.identity,role.relation].filter(Boolean).join(' · ')));
+  box.append(e('p','亲历片段 · 从近到远　'+page.total+' 条','meta'));
+  for(const x of page.rows){
+    const item=e('div',null,'mission');
+    if(x.input)item.append(e('p','我　'+x.input));
+    item.append(e('p',x.speaker+'　'+[x.narration,x.dialogue].filter(Boolean).join(' ')));
+    if(x.thought)item.append(e('p','心声　'+x.thought,'meta'));
+    box.append(item);
+  }
+  if(offset)box.append(button('较新片段',()=>lens(offset-6)));
+  if(offset+6<page.total)box.append(button('更早片段',()=>lens(offset+6)));
+}
+function refreshCast(){
+  const v=controller.view(),present=v.roles.filter(r=>r.location===v.location),name=present.find(r=>r.id===$('partner').value)?.name;
+  $('whoListens').textContent=$('visibility').value==='scene'?'公开给 '+present.map(r=>r.name).join('、'):'私下说给 '+(name??'—');
+  $('asideActor').textContent='只让'+(name??'当前角色')+'和我知道';
+  $('relay').hidden=!name||present.length<2;
+  $('relay').textContent='让'+name+'接上最近的公开对白 · 1 次请求';
+  if($('castPanel').open)lens();else $('seenLines').replaceChildren();
+}
+$('castPanel').addEventListener('toggle',()=>{if($('castPanel').open)lens();else $('seenLines').replaceChildren()});
+$('partner').onchange=()=>{ $('asideScope').value='self';refreshCast() };
+$('visibility').onchange=refreshCast;
+$('relay').onclick=()=>run(async()=>{
+  if(!confirm('本轮将公开给所有在场角色，使用一次独立 API。继续吗？'))return;
+  await sceneRequest(signal=>controller.relay({actorId:$('partner').value,signal}));
+  $('castPanel').open=false;renderPlay(true);message('已接续同场对话。');
+});
+async function sceneRequest(fn){
+  requestController=new AbortController();$('cancelReply').hidden=false;
+  try{return await fn(requestController.signal)}
+  finally{requestController=null;$('cancelReply').hidden=true;const b=controller.view().budget;$('usage').textContent='已使用 '+b.used+' / 剩余 '+b.remaining+' token'}
+}
+$('draftAside').onclick=()=>run(async()=>{
+  if($('asideText').value.trim()&&!confirm('重新生成将替换当前旁白草稿，继续吗？'))return;
+  $('asideText').value=await sceneRequest(signal=>controller.narrate({style:$('asideStyle').value,signal}));
+  $('asideScope').value='self';message('请核对草稿和知情范围，再写入正文。');
+},'正在补写旁白…');
+$('writeAside').onclick=()=>run(async()=>{
+  const text=$('asideText').value.trim(),scope=$('asideScope').value;
+  if(!text)throw Error('请先填写旁白。');
+  await controller.aside({scope,text,actorId:scope==='actor'?$('partner').value:null});
+  $('asideText').value='';$('asideScope').value='self';$('asidePanel').open=false;renderPlay(true);message('旁白已保存，没有推进回合。');
+});
+
 function addWorld(){
   if($('worlds').children.length>=20){message('当前候选最多编排20个世界。');return}
   const w=$('worldTemplate').content.firstElementChild.cloneNode(true);
-  mountPlayer(w.querySelector('.player-sheet'));
+  mountScenes(w);mountPlayer(w.querySelector('.player-sheet'));
   const familySelect=w.querySelector('.relative');
   field(w,'family').addEventListener('input',()=>{
     const names=[...new Set(field(w,'family').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
@@ -116,9 +215,9 @@ function addWorld(){
     card.querySelector('[data-action=removeActor]').hidden=serial===1;
   }
   setup(w.querySelector('.casting'));
-  w.addEventListener('input',ev=>{if(!ev.target.closest('.player-sheet,.opportunity,.family-cast'))invalidate(ev.target.closest('.casting')??w)});
+  w.addEventListener('input',ev=>{if(!ev.target.closest('.player-sheet,.opportunity,.family-cast,.beat-editor'))invalidate(ev.target.closest('.casting')??w)});
   w.addEventListener('change',ev=>{
-    if(ev.target.closest('.player-sheet,.opportunity,.family-cast'))return;
+    if(ev.target.closest('.player-sheet,.opportunity,.family-cast,.beat-editor'))return;
     const card=ev.target.closest('.casting');invalidate(card??w);if(!card)return;
     card.querySelector('.memory-field').hidden=!['inherit','sealed'].includes(field(card,'policy').value);
     if(ev.target.dataset.field==='roleId'){
@@ -215,11 +314,11 @@ function renderPossessions(v){
 }
 function renderPlay(reset=false){
   const v=controller.view();renderPossessions(v);$('sceneGenre').textContent=v.genre;$('sceneTitle').textContent=v.worldTitle;
-  $('sceneActor').textContent=v.roles.map(r=>[r.name,r.identity,r.relation].filter(Boolean).join(' · ')).join(' / ');
+  $('sceneActor').textContent=v.roles.filter(r=>r.location===v.location).map(r=>[r.name,r.identity,r.relation].filter(Boolean).join(' · ')).join(' / ');
   const present=v.roles.filter(r=>r.location===v.location),sel=$('partner'),previous=sel.value;
   sel.replaceChildren(...present.map(r=>new Option(r.name+' · '+r.identity,r.id)));
   if(present.some(r=>r.id===previous))sel.value=previous;
-  $('partners').hidden=present.length<2;
+  refreshCast();
   $('timeline').replaceChildren(...v.timelines.map((t,i)=>new Option((i+1)+' · '+t.title+' · 第 '+t.tick+' 回合'+(t.active?'（当前）':''),t.id,false,t.active)));
   $('timelineRow').hidden=$('selectLine').hidden=v.timelines.length<2;
   const director=v.mode==='director';
@@ -244,20 +343,29 @@ function renderPlay(reset=false){
   visibleFrom=Math.min(visibleFrom,Math.max(0,v.historyCount-1));
   $('older').hidden=visibleFrom===0;$('newer').hidden=visibleFrom+24>=v.historyCount;
   const history=controller.history({offset:visibleFrom,limit:24}),box=$('transcript');box.replaceChildren();
-  if(!history.length)box.append(e('p','故事尚未开始。写下你的第一个动作或对白。','meta'));
+  showBeat(v);
+  if(!visibleFrom&&v.opening)box.append(e('p',v.opening,'turn narration'));
+  if(!history.length&&!v.opening&&!v.beat)box.append(e('p','故事尚未开始。写下你的第一个动作或对白。','meta'));
   for(const turn of history){
     const node=e('article',null,'turn');
-    if(turn.opportunity)node.append(e('p','剧情变化','meta'));
+    const speaker=v.roles.find(r=>r.id===turn.actorId)?.name;
+    if(turn.aside)node.append(e('p','旁白 · '+(turn.aside==='self'?'仅自己':turn.aside==='scene'?'在场公开':speaker+' 与我'),'meta'));
+    else if(turn.beat)node.append(e('p','第 '+turn.beat+' 幕 · '+(turn.witnesses.length?'公开':'仅自己'),'meta'),e('p',turn.prompt,'narration'));
+    else if(turn.opportunity)node.append(e('p','剧情变化','meta'));
     else if(turn.director)node.append(e('p','编导 · 第 '+turn.chapter+' 章','meta'));
-    else if(v.roles.length>1)node.append(e('p',v.roles.find(r=>r.id===turn.actorId)?.name+' · '+(turn.witnesses?'在场公开':'私下交流'),'meta'));
-    if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else if(!turn.director&&!turn.opportunity)node.append(e('p',turn.input,'user-line'));
+    else if(speaker)node.append(e('p',speaker+' · '+(turn.witnesses?'在场公开':'私下交流'),'meta'));
+    if(turn.relay)node.append(e('p','同场接话','meta'));
+    else if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else if(turn.input&&!turn.director&&!turn.opportunity)node.append(e('p',turn.input,'user-line'));
     if(turn.narration)node.append(e('p',turn.narration,'narration'));
     if(turn.dialogue)node.append(e('p',turn.dialogue,'dialogue'));
+    if(turn.thought){
+      const thought=e('details');thought.append(e('summary',speaker+' · 心声'),e('p',turn.thought,'narration'),e('p',[turn.place,turn.atmosphere,turn.mood].filter(Boolean).join(' · '),'meta'));node.append(thought);
+    }
     if(turn.introduction)node.append(e('p',turn.introduction==='accept'?'已答应引荐 · 在家世与行囊中查看条件':'暂时拒绝引荐','meta'));
     box.append(node);
   }
   $('usage').textContent='已使用 '+v.budget.used+' / 剩余 '+v.budget.remaining+' token';
-  $('playerInfo').replaceChildren(e('p',v.player.name+' · '+v.player.cover),...['address','background','skills'].filter(k=>v.player[k]).map(k=>e('p',v.player[k],'meta')),...['trueIdentity','intention','privateKnowledge'].filter(k=>v.player[k]).map(k=>e('p','仅你知道：'+v.player[k],'meta')),e('p',v.originalEnding?'原定命运：'+v.originalEnding:'','meta'));
+  $('playerInfo').replaceChildren(e('p',v.player.name+' · '+v.player.cover),...['address','background','skills'].filter(k=>v.player[k]).map(k=>e('p',v.player[k],'meta')),...['trueIdentity','intention','privateKnowledge'].filter(k=>v.player[k]).map(k=>e('p','仅你知道：'+v.player[k],'meta')),e('p',director&&v.originalEnding?'原定命运：'+v.originalEnding:'','meta'));
   $('missions').replaceChildren();
   for(const objective of v.objectives){
     const line=e('div',null,'mission');line.append(e('p',objective.text),e('p',objective.done?'已完成':'待确认','meta'));
@@ -336,11 +444,13 @@ $('discardDraft').addEventListener('click',()=>run(async()=>{
   controller.discardDraft();$('worlds').replaceChildren();$('campaignTitle').value='';addWorld();message('草稿已结束。');
 }));
 $('startStory').addEventListener('click',()=>run(async()=>{
-  const worlds=all($('worlds'),'.world').map(w=>({...worldAt(w),roles:all(w,'.casting').map(card=>approvals.get(card))}));if(!worlds.length||worlds.some(w=>w.roles.some(r=>!r)))throw Error('请先确认每个世界的选角');
+  const worlds=all($('worlds'),'.world').map(w=>({...worldAt(w),scenes:scenesFrom(w),roles:all(w,'.casting').map(card=>approvals.get(card))}));if(!worlds.length||worlds.some(w=>w.roles.some(r=>!r)))throw Error('请先确认每个世界的选角');
   await controller.create({title:$('campaignTitle').value,worlds,campaignId:'sc-'+crypto.randomUUID()});
   $('worlds').replaceChildren();$('campaignTitle').value='';visibleFrom=0;tab('play');renderPlay(true);message('剧本已创建并保存。');
 },'正在创建剧本…'));
 function clearScene(){
+  $('asideText').value='';$('asideScope').value='self';$('asidePanel').open=$('castPanel').open=false;
+  $('seenLines').replaceChildren();$('nextBeat').replaceChildren();$('transcript').replaceChildren();
   $('bondNotes').replaceChildren();$('possessions').open=false;$('inventory').replaceChildren();$('routes').replaceChildren();
   $('editPlayer').open=false;
   for(const n of all($('livePlayer'),'[data-field]'))n.value='';
@@ -369,7 +479,7 @@ $('chatForm').addEventListener('submit',ev=>{ev.preventDefault();run(async()=>{
   const input=$('utterance').value;if(!input.trim())return;
   const actorId=$('partner').value;if(!actorId)throw Error('当前世界没有角色');
   requestController=new AbortController();$('cancelReply').hidden=false;
-  try{await controller.chat({actorId,input,visibility:$('visibility').value,signal:requestController.signal});$('utterance').value='';renderPlay(true);message('已保存本轮剧情。')}
+  try{await controller.chat({actorId,input,visibility:$('visibility').value,signal:requestController.signal});$('utterance').value='';$('castPanel').open=false;renderPlay(true);message('已保存本轮剧情。')}
   finally{requestController=null;$('cancelReply').hidden=true;try{$('usage').textContent='已使用 '+controller.view().budget.used+' / 剩余 '+controller.view().budget.remaining+' token'}catch{}}
 },'角色正在回应…')});
 $('memoryPanel').addEventListener('toggle',()=>{if(!busy&&$('memoryPanel').open)renderMemories(true)});

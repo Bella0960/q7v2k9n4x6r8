@@ -87,3 +87,15 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 .player-sheet{padding:14px 0;border-block:1px solid var(--line);margin:16px 0}.identity-options{display:flex;flex-wrap:wrap;column-gap:16px}.identity-options button{font:13px var(--serif);color:var(--muted);min-height:38px;padding:6px 0}.player-sheet details{padding:6px 0}.player-sheet summary{padding:4px 0}
 #routes{display:grid;gap:6px;overflow-wrap:anywhere}#routes button{text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#routes>p{line-height:1.8}
 .family-cast label{flex:1;min-width:0;margin:0}.family-cast select{width:100%}.family-cast button{flex-shrink:0}.bond-editor{border-top:1px solid var(--line)}
+.beat-editor .choice,.beats>details,#nextBeat{border-top:1px solid var(--line);padding:14px 0}
+.beat-editor .choice{padding-left:12px}
+.beat-editor button{margin-right:14px}
+#nextBeat{margin:0 6% 24px;overflow-wrap:anywhere}
+#nextBeat button,.sceneSheet button{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.8;color:#8a3e2d;border-bottom:1px solid var(--line)}
+.sceneBar{display:flex;align-items:center;gap:18px;position:relative}
+.sceneBar summary,.turn summary{font-size:14px;color:#883b2a;cursor:pointer;min-height:38px;padding:8px 0}
+#whoListens{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:right}
+.sceneSheet{position:absolute;bottom:100%;left:-4%;width:108%;max-height:min(46dvh,420px);overflow:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);padding:15px;z-index:3;overflow-wrap:anywhere}
+.sceneSheet .pair>*{min-width:0}
+.sceneSheet select{max-width:100%}
+.sceneSheet p{white-space:pre-wrap}
