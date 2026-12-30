@@ -223,7 +223,11 @@ try {
     assert.equal(await page.locator('#overlay.open').count(),0,'拖动松手不应误弹详情');
     assert.equal(await page.locator('#frontCard .name').innerText(),name,'不足阈值不应换卡');
     await page.locator('#likeButton').click();
-    await page.waitForTimeout(350);
+    // Condition wait, not a fixed sleep: under load the save/redraw can
+    // outlast 350ms. The assertion below is unchanged.
+    await page.waitForFunction(
+      () => document.querySelector('#savedCount')?.textContent?.trim() === '01',
+      null, {timeout: 10000});
     assert.equal(await page.locator('#savedCount').innerText(),'01','点击喜欢应保存候选');
     // 与桌面鼠标不同：CDP 发送真实 Chromium 触摸序列检验手机左滑 PASS。
     // 触控区域偏上，避免命中屏幕底部手势导航。
@@ -259,7 +263,11 @@ try {
       await page.locator('#setting-gender').selectOption('女');
       await page.keyboard.press('Escape');
       await page.locator('#passButton').click();
-      await page.waitForTimeout(350);
+      // The card redraws after its exit animation; await the redrawn
+      // name instead of assuming 350ms suffices under load.
+      await page.waitForFunction(
+        expected => document.querySelector('#frontCard .name')?.textContent?.trim() === expected,
+        '失主未详', {timeout: 10000});
       assert.equal(await page.locator('#frontCard .name').innerText(),'失主未详');
       await page.screenshot({path:resolve(artifacts,'encounter-object-concealed.png')});
       await page.locator('#frontCard').click();
@@ -280,7 +288,11 @@ try {
       await page.locator('#setting-type').selectOption('性格盲测');
       await page.keyboard.press('Escape');
       await page.locator('#passButton').click();
-      await page.waitForTimeout(350);
+      // The card redraws after its exit animation; await the redrawn
+      // name instead of assuming 350ms suffices under load.
+      await page.waitForFunction(
+        expected => document.querySelector('#frontCard .name')?.textContent?.trim() === expected,
+        '一段陌生的声音', {timeout: 10000});
       assert.equal(await page.locator('#frontCard .name').innerText(),'一段陌生的声音');
       await page.locator('#frontCard').click();
       await page.locator('[data-blind-choice]').first().waitFor();
@@ -299,7 +311,11 @@ try {
       await page.locator('#setting-type').selectOption('蒙面档案');
       await page.keyboard.press('Escape');
       await page.locator('#passButton').click();
-      await page.waitForTimeout(350);
+      // The card redraws after its exit animation; await the redrawn
+      // name instead of assuming 350ms suffices under load.
+      await page.waitForFunction(
+        expected => document.querySelector('#frontCard .name')?.textContent?.trim() === expected,
+        '未署名的旅人', {timeout: 10000});
       assert.equal(await page.locator('#frontCard .name').innerText(),'未署名的旅人');
       await page.locator('#frontCard').click();
       await page.locator('#overlay.open').waitFor();
