@@ -30,6 +30,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-30', pr: 713, taskId: 'FIX705-QUEUE-1230',
+      guideIds: ['other-apps'], title: '组装候选 · 足迹与队列修复', status: 'qa-pending',
+      highlights: ['足迹图片保存、角色库输入框展开、音乐搜索、商店颜色、桌面回原页与游戏人设修复组装为同一候选，待验收后发布。']
+    },
+    {
       date: '2026-12-30', pr: 711, taskId: 'GAMES-PERSONA-1230',
       guideIds: ['other-apps'], title: '游戏大厅 · 角色按人设', status: 'qa-pending',
       highlights: ['游戏大厅里角色说话、吐槽和胜负反应会按各自人设与聊天语气来，侦探小队每位队员按自己的人设发言，不再串话。']
