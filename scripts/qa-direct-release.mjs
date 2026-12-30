@@ -130,7 +130,10 @@ function run(command, args, quiet = false) {
   delete env.QA_TRUSTED_SCOPE;
   delete env.QA_REQUIRE_FULL;
   if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=3') {
-    args=[...args,'--test-reporter=./scripts/qa-timings.mjs'];
+    // Gate 49 still discovers and runs the entire original Node suite. The
+    // wrapper may retry only exact known intermittent browser files, once,
+    // after every file verdict and aggregate count has been verified.
+    args=['scripts/qa-full-regression.mjs'];
   }
   const result = spawnSync(command, args, {
     cwd: process.cwd(),

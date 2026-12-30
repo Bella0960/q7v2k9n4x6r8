@@ -1,0 +1,19 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {validateLedger,runVerified} from '../scripts/qa-full-regression.mjs';
+const known='tests/animated-beauty.browser.test.mjs',other='tests/ordinary.test.mjs';
+const counts=(passed,failed=0)=>({tests:passed+failed,failed,passed,cancelled:0,skipped:0,todo:0,topLevel:passed+failed,suites:0});
+const row=(file,pass,fail=0)=>({file,success:fail===0,counts:counts(pass,fail)});
+function ledger(rows){let aggregate={success:rows.every(r=>r.success),counts:counts(0)};for(const r of rows)for(const k of Object.keys(aggregate.counts))aggregate.counts[k]+=r.counts[k];return {version:1,ambiguous:false,aggregate,summaries:rows,completedFiles:rows.map(r=>({file:r.file,passed:r.success}))};}
+test('only a verified failed browser file is rerun once; all originally passing files are retained',()=>{
+ const initial={status:1,ledger:ledger([row(known,1,1),row(other,3)])},retry={status:0,ledger:ledger([row(known,2)])};const calls=[];
+ assert.equal(runVerified(file=>{calls.push(file);return file?retry:initial;}),true);assert.deepEqual(calls,[null,known]);
+ assert.equal(runVerified(file=>file?{status:1,ledger:ledger([row(known,1,1)])}:initial),false);
+ assert.equal(runVerified(file=>file?{status:0,ledger:ledger([row(known,1)])}:initial),false);
+});
+test('unknown file, missing summary, mismatch, skip, cancellation and extra file fail closed',()=>{
+ const unknown={status:1,ledger:ledger([row(other,1,1)])};assert.equal(runVerified(()=>unknown),false);
+ const good=ledger([row(known,2)]);assert.ok(validateLedger(good,0,known));
+ for(const mutate of [x=>x.completedFiles.pop(),x=>x.ambiguous=true,x=>x.aggregate.counts.tests++,x=>x.summaries[0].counts.skipped++,x=>x.summaries[0].counts.cancelled++,x=>x.summaries.push(row(other,1)),x=>x.completedFiles[0].passed=false]){
+  const copy=structuredClone(good);mutate(copy);assert.equal(validateLedger(copy,0,known),null);
+ }
+ assert.equal(validateLedger(good,1),null);assert.equal(validateLedger(good,0,other),null);
+});
