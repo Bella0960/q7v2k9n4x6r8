@@ -298,9 +298,16 @@ main{margin-top:10px}main>section[hidden]{display:none!important}
 @media (max-width:768px) {
   /* A fixed layer may already follow the visual viewport. Measure its actual
      gap locally, instead of applying the shared, potentially stale delta. */
-  .cafe-nav { bottom:var(--cafe-nav-inset,0px); }
+  .cafe-nav { bottom:var(--cafe-nav-inset,0px); transition:transform .18s ease,visibility 0s; }
+  /* Fill the measured gap below the lifted nav with the nav background, so
+     page content never shows through between nav and screen bottom. */
+  .cafe-nav::after{content:"";position:absolute;left:0;right:0;top:100%;height:var(--cafe-nav-inset,0px);background:rgba(255,255,255,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);pointer-events:none}
+  /* Keyboard open: slide the nav fully below the viewport instead of
+     leaving it floating above the keyboard or covering the input. */
+  .cafe-nav.cafe-nav--keyboard{transform:translate(-50%,calc(100% + var(--cafe-nav-inset,0px) + 2px));visibility:hidden;pointer-events:none;transition:transform .18s ease,visibility 0s linear .18s}
   .cafe-drawer { bottom:max(0px,calc(100dvh - var(--mao-viewport-height,100dvh))); }
 }
+@media (prefers-reduced-motion:reduce){.cafe-nav{transition:none!important}}
 </style>
 </head>
 <body>
@@ -1102,33 +1109,72 @@ renderPartner();bind();renderAll();cafeBindMotion();
 })();
 </script>
 <script src="../shared/js/nav.js"></script>
-<script>
+<script id="cafe-nav-viewport">
 (function(){
   var nav=document.querySelector('.cafe-nav'),vv=window.visualViewport;
   if(!nav||!vv)return;
-  var pending=0,lastHeight=0,lastInset=0,lastWidth=0;
+  var pending=0,lastInset=-1,keyboard=false,baselines={};
+  function setInset(inset){
+    if(inset===lastInset)return;
+    lastInset=inset;
+    nav.style.setProperty('--cafe-nav-inset',inset+'px');
+  }
+  function setKeyboard(on){
+    if(on===keyboard)return;
+    keyboard=on;
+    nav.classList.toggle('cafe-nav--keyboard',on);
+    if(on)nav.setAttribute('aria-hidden','true');else nav.removeAttribute('aria-hidden');
+    if('inert' in nav)nav.inert=on;
+  }
   function measure(){
     pending=0;
-    if(vv.scale>1.02||!window.matchMedia('(max-width:768px)').matches)return;
+    if(vv.scale>1.02)return;
     var height=vv.height,width=window.innerWidth,inner=window.innerHeight;
+    if(!Number.isFinite(height)||!Number.isFinite(width)||!Number.isFinite(inner))return;
+    // Landscape / wide guard: portrait inset and keyboard logic must never
+    // leak into landscape (incl. widths above the 768px media query, where
+    // a stale portrait inset or hidden state would otherwise stick).
+    if(width>inner||width>768){setKeyboard(false);setInset(0);return;}
     var focused=document.activeElement;
-    var editing=focused&&(focused.matches('textarea,input:not([type=button]):not([type=submit]),[contenteditable=true]'));
-    // Keep the stable app background/nav during the keyboard, but handle
-    // browser toolbar changes and orientation immediately.
-    if(lastWidth===width&&(height<inner*.74||(editing&&lastHeight-height>72)))return;
+    var editing=!!(focused&&focused.matches&&focused.matches('textarea,input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),[contenteditable=true],[contenteditable=""]'));
+    // Reference height for this width: layout height on engines where the
+    // keyboard only shrinks the visual viewport, remembered baseline on
+    // engines where the layout height shrinks with the keyboard too.
+    var reference=Math.max(inner,baselines[width]||0);
+    var shrink=reference-height;
+    if(editing&&shrink>120){
+      // Keyboard open (toolbar/accessory shrink stays well under 120px):
+      // hide the nav outright instead of floating it above the keyboard.
+      setInset(0);
+      setKeyboard(true);
+      return;
+    }
+    if(keyboard){
+      // Keyboard just closed: show the nav at inset 0, then re-measure the
+      // toolbar gap after the slide-in transition so the transformed rect
+      // cannot inflate the inset.
+      setKeyboard(false);
+      setInset(0);
+      if(!editing)baselines[width]=Math.max(inner,height);
+      setTimeout(schedule,200);
+      return;
+    }
+    if(!editing)baselines[width]=Math.max(inner,height);
+    else if(shrink<=120)baselines[width]=Math.max(baselines[width]||0,inner,height);
     var computed=parseFloat(getComputedStyle(nav).bottom)||0;
     var naturalBottom=nav.getBoundingClientRect().bottom+computed;
-    var inset=height>=inner-2?0:Math.min(96,Math.max(0,Math.round(naturalBottom-(vv.offsetTop+height))));
+    var inset=height>=inner-2?0:Math.min(96,Math.max(0,Math.round(naturalBottom-((vv.offsetTop||0)+height))));
     if(!Number.isFinite(inset))return;
-    lastHeight=height;lastWidth=width;
-    if(inset!==lastInset){lastInset=inset;nav.style.setProperty('--cafe-nav-inset',inset+'px');}
+    setInset(inset);
   }
   function schedule(){if(!pending)pending=requestAnimationFrame(measure);}
   measure();
   vv.addEventListener('resize',schedule);
   vv.addEventListener('scroll',schedule);
   window.addEventListener('resize',schedule);
+  window.addEventListener('orientationchange',schedule);
   window.addEventListener('pageshow',schedule);
+  document.addEventListener('focusin',schedule);
   document.addEventListener('focusout',function(){setTimeout(schedule,80);});
 })();
 </script>
