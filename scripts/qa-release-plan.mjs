@@ -335,37 +335,82 @@ function sequenceReordered(before, after) {
 // store?.put()) slip past a plain call pattern, and a changed argument line
 // inside a multi-line call (saveDraft(\n draftId,\n value)) contains no
 // signal at all. Fail closed on all three: a compound storage identifier in
-// script context is core wherever it appears (call, optional chain, member
+// code context is core wherever it appears (call, optional chain, member
 // access, callback reference, definition), and a changed line inherits the
-// signal of its enclosing call/scope header or of the statement it
-// continues. Copy and CSS selectors are not script context and stay
-// express/normal eligible.
+// signal of its enclosing call/scope header, its function/control parameter
+// list, or of the statement it continues. Code context is only a script
+// element, an inline event-handler / srcdoc / javascript: attribute value,
+// or a .js file: copy, CSS selectors and CSS content that merely mention a
+// helper name are not code and stay express/normal eligible. Markup that
+// loads or executes code (script/link/iframe/form tags, handler attribute
+// names, javascript: URLs) is vetoed wherever it appears in a hunk.
+const MARKUP_SIGNAL = /<(?:iframe|object|embed|form|base)\b|<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|<meta\b[^>]*http-equiv\s*=\s*["']?refresh|\bon[a-z]+\s*=|(?:href|src|action|formaction)\s*=\s*["']?\s*(?:https?:|javascript:|data:text\/html)|url\s*\(\s*["']?\s*javascript:/i;
 const STORAGE_SEGMENTS = new Set(('storage store history archive repository ' +
-  'database db vault cache cookie cookies session backup journal ledger ' +
+  'database db vault cache cookie session backup journal ledger ' +
   'snapshot persistence keystore datastore localstorage sessionstorage ' +
   'indexeddb idb kv dao draft memory offline prefs preferences save load ' +
   'persist sync upload download restore migrate migration delete remove ' +
   'clear write read fetch request auth login logout api token account ' +
-  'owner credential credentials password autosave').split(' '));
-const STORAGE_SUBSTRINGS = ['storage', 'history', 'archive', 'repository',
-  'database', 'vault', 'cache', 'cookie', 'backup', 'journal', 'ledger',
-  'snapshot', 'datastore', 'keystore', 'persist'];
+  'owner credential password autosave saved loaded stored cached persisted ' +
+  'synced uploaded downloaded deleted removed cleared written').split(' '));
+// Weak roots are storage only in compound: data/state with anything
+// (chatData, appState, dataEngine, stateManager), two weak roots together
+// (mediaLibrary, fileManager), or a weak suffix (messageLog, chatRecords,
+// userProfile). A lone weak root (data, state, log, engine) is not a signal,
+// and neither is a weak prefix on an ordinary noun (logLevel, recordCount,
+// fileName, boxShadow).
+const WEAK_SEGMENTS = new Set(('data state record log queue box file media ' +
+  'config profile setting settings registry collection library engine ' +
+  'client repo manager helper service provider controller center centre ' +
+  'hub layer access core system module keeper guard bucket stash locker ' +
+  'drawer shelf container pool').split(' '));
+const WEAK_SUFFIXES = new Set(('record log queue box file registry ' +
+  'collection library profile config settings bucket stash locker').split(' '));
+const STORAGE_SUBSTRINGS = ['storage', 'storages', 'history', 'histories',
+  'archive', 'archives', 'repository', 'repositories', 'database',
+  'databases', 'vault', 'vaults', 'cache', 'caches', 'cookie', 'cookies',
+  'session', 'sessions', 'backup', 'backups', 'journal', 'journals',
+  'ledger', 'ledgers', 'snapshot', 'snapshots', 'datastore', 'datastores',
+  'keystore', 'keystores', 'persist', 'credential', 'credentials',
+  'autosave', 'offline'];
 function identifierSegments(id) {
   return id.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .split(/[^A-Za-z0-9]+/).filter(Boolean)
     .map(s => s.toLowerCase().replace(/\d+$/, ''));
 }
+// Plural normalization: histories->history, repositories->repository,
+// cookies->cookie, caches->cache, drafts->draft, records->record.
+function segmentForms(segment) {
+  return [segment, segment.replace(/s$/, ''), segment.replace(/es$/, ''),
+    segment.replace(/ies$/, 'y')];
+}
 function storageIdentifier(id, following, singleOk) {
   const segments = identifierSegments(id);
   const lower = id.toLowerCase();
-  const dataHelper = segments.includes('data') && segments.some(s =>
-    ['manager', 'helper', 'service', 'layer', 'access', 'hub'].includes(s));
-  if (!dataHelper && !segments.some(s => STORAGE_SEGMENTS.has(s)) &&
-      !STORAGE_SUBSTRINGS.some(s => lower.includes(s))) return false;
-  const compound = dataHelper || segments.length > 1 ||
-    STORAGE_SUBSTRINGS.some(s => id.length > s.length && lower.includes(s));
-  if (compound) return true;
+  const strong = segments.some(s =>
+    segmentForms(s).some(form => STORAGE_SEGMENTS.has(form)));
+  const substring = STORAGE_SUBSTRINGS.some(s => lower.includes(s));
+  const weak = segments.filter(s =>
+    segmentForms(s).some(form => WEAK_SEGMENTS.has(form)));
+  const dataState = segments.some(s => s === 'data' || s === 'state');
+  const weakSuffix = segments.length > 1 && segmentForms(segments.at(-1))
+    .some(form => WEAK_SUFFIXES.has(form));
+  // Lowercase concatenated weak compounds (chatdata, appstate, datamanager,
+  // messagelog) have no camel/snake boundary to segment on. The suffix
+  // forms exclude candidate/update (end in -date, not -data) and a stoplist
+  // excludes catalog/dialog (end in -log by spelling only).
+  const lowerWeak = !['catalog', 'dialog', 'analog', 'analogue'].includes(lower) &&
+    (/^(?:data|state)(?:manager|helper|service|layer|access|hub|engine|client|repo|box|center|centre|core|system|module|provider|controller|keeper|log|record|queue|file|registry|collection|library|pool|bucket|stash|locker|set|base)$/.test(lower) ||
+     /^[a-z]{2,}(?:data|state|records?|log|queue)$/.test(lower));
+  if (segments.length > 1 &&
+      (strong || substring || dataState || weak.length >= 2 || weakSuffix))
+    return true;
+  if (substring && id.length > 6 &&
+      STORAGE_SUBSTRINGS.some(s => id.length > s.length && lower.includes(s)))
+    return true;
+  if (lowerWeak && id.length > 6) return true;
+  if (!strong && !substring) return false;
   // A lone storage noun/verb counts only in call/member position
   // (storage(), draft.title, db?.put), not as a plain variable name.
   return singleOk || /^\s*(?:\(|\?\.|\.)/.test(following);
@@ -377,9 +422,8 @@ function hasStorageIdentifier(text, singleOk = false) {
       return true;
   return false;
 }
-// Outside script context only an actual call/member use counts, so a CSS
-// selector (.draftStorage, .chat-history) or copy mentioning a helper name
-// is not vetoed, while draftStorage(a) / store?.put(a) anywhere is core.
+// Call/member use of a storage helper. Only ever consulted inside code
+// context (script/handler/.js), never on copy or CSS.
 function hasStorageCall(text) {
   for (const m of text.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)) {
     const following = text.slice(m.index + m[0].length, m.index + m[0].length + 8);
@@ -388,11 +432,16 @@ function hasStorageCall(text) {
   }
   return false;
 }
-// Scan script text before the changed span, tracking the enclosing
+// Scan script text before the changed hunk, tracking the enclosing
 // paren/bracket/brace stack with the header text that opened each level
 // (callee chain, function/method/class/object header, condition). Strings,
 // comments, template literals and regex literals are skipped so braces in
-// them cannot forge or hide a scope.
+// them cannot forge or hide a scope. A segment is the current statement
+// text: it survives split lines, parameter lists containing destructuring
+// or default objects (function saveDraft({id}) { ... }), for-headers with
+// semicolons, else/catch/finally/while continuations and member chains
+// after a closing brace, and it resets at statement boundaries including
+// ASI newlines after a complete statement.
 function enclosingContext(prefix) {
   const stack = [], templates = [];
   let segStart = 0, i = 0, lastSignificant = '';
@@ -406,8 +455,28 @@ function enclosingContext(prefix) {
       i++;
     }
   };
+  const nextWord = from => {
+    let j = from;
+    while (j < prefix.length && /\s/.test(prefix[j])) j++;
+    const m = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(prefix.slice(j));
+    return { at: j, word: m ? m[0] : '', ch: prefix[j] || '' };
+  };
   while (i < prefix.length) {
     const ch = prefix[i], next = prefix[i + 1] || '';
+    if (ch === '\n') {
+      // ASI: a complete statement followed by a new statement on the next
+      // line starts a fresh segment, so saveDraft(x)\nrender(\n arg) does
+      // not taint render. Continuations (leading ./operator on the next
+      // line, instanceof/in/of/else/catch/finally/while) keep the segment.
+      const top = stack.at(-1);
+      if ((!top || top.ch === '{') &&
+          /[)\]}x\/`'"]/.test(lastSignificant)) {
+        const { at, word } = nextWord(i + 1);
+        if (word && !['instanceof', 'in', 'of', 'else', 'catch', 'finally',
+            'while'].includes(word)) segStart = at;
+      }
+      i++; continue;
+    }
     if (ch === '/' && next === '/') {
       i = prefix.indexOf('\n', i); if (i < 0) break; continue;
     }
@@ -428,8 +497,12 @@ function enclosingContext(prefix) {
       let j = i + 1;
       while (j < prefix.length && /[A-Za-z0-9_$]/.test(prefix[j])) j++;
       const word = prefix.slice(i, j);
+      // Keywords after which a regex literal may follow (throw /}/,
+      // x instanceof /}/, export default /}/): the regex braces must not
+      // close the enclosing scope in this scan.
       lastSignificant = ['return', 'typeof', 'case', 'delete', 'void', 'in',
-        'of', 'new', 'yield', 'await', 'do', 'else'].includes(word) ? '' : 'x';
+        'of', 'new', 'yield', 'await', 'do', 'else', 'throw', 'instanceof',
+        'default', 'extends'].includes(word) ? '' : 'x';
       i = j; continue;
     }
     if (ch === '/' && next !== '=' &&
@@ -451,7 +524,7 @@ function enclosingContext(prefix) {
     }
     if (ch === '(' || ch === '[' || ch === '{') {
       if (ch === '{' && templates.length) templates[templates.length - 1]++;
-      stack.push({ ch, header: prefix.slice(segStart, i) });
+      stack.push({ ch, header: prefix.slice(segStart, i), open: i, segStart });
       if (ch === '{') segStart = i + 1;
     } else if (ch === ')' || ch === ']' || ch === '}') {
       if (ch === '}' && templates.length &&
@@ -460,17 +533,132 @@ function enclosingContext(prefix) {
       }
       if (ch === '}' && templates.length) templates[templates.length - 1]--;
       const open = ch === ')' ? '(' : ch === ']' ? '[' : '{';
+      let entry = null;
       for (let k = stack.length - 1; k >= 0; k--)
-        if (stack[k].ch === open) { stack.length = k; break; }
-      if (ch === '}') segStart = i + 1;
-    } else if (ch === ';') segStart = i + 1;
+        if (stack[k].ch === open) { entry = stack[k]; stack.length = k; break; }
+      if (ch === '}' && entry) {
+        const parent = stack.at(-1);
+        const { word, ch: after } = nextWord(i + 1);
+        if (parent && (parent.ch === '(' || parent.ch === '[')) {
+          // Destructuring / default object / object argument inside a
+          // parameter or argument list: the outer statement (function
+          // name and parameters included) continues after it.
+          segStart = entry.segStart;
+        } else if (['else', 'catch', 'finally', 'while'].includes(word) ||
+            after === '.' || after === '(' || after === '[') {
+          // else/catch/finally/do-while bodies and member/call chains on
+          // an object literal inherit the statement that opened the block.
+          segStart = entry.segStart;
+        } else segStart = i + 1;
+      }
+    } else if (ch === ';') {
+      // Semicolons inside a for-header or argument list are not statement
+      // boundaries; the header keeps its full condition/initializer.
+      const top = stack.at(-1);
+      if (!top || top.ch === '{') segStart = i + 1;
+    }
     if (!/\s/.test(ch)) lastSignificant = ch;
     i++;
   }
   return { stack, segment: prefix.slice(segStart) };
 }
-function headerSignal({ stack, segment }, changedText) {
-  for (const { ch, header } of stack) {
+// Index of the bracket matching source[open], skipping strings, comments,
+// template literals and regex literals the same way enclosingContext does.
+function matchingClose(source, open) {
+  const pairs = { '(': ')', '[': ']', '{': '}' };
+  const stack = [source[open]], templates = [];
+  let i = open + 1, lastSignificant = source[open];
+  const skipTemplate = () => {
+    while (i < source.length) {
+      if (source[i] === '\\') { i += 2; continue; }
+      if (source[i] === '`') { i++; lastSignificant = '`'; return; }
+      if (source[i] === '$' && source[i + 1] === '{') {
+        templates.push(0); i += 2; return;
+      }
+      i++;
+    }
+  };
+  while (i < source.length) {
+    const ch = source[i], next = source[i + 1] || '';
+    if (ch === '/' && next === '/') {
+      i = source.indexOf('\n', i); if (i < 0) break; continue;
+    }
+    if (ch === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end < 0 ? source.length : end + 2; continue;
+    }
+    if (ch === "'" || ch === '"') {
+      i++;
+      while (i < source.length && source[i] !== ch && source[i] !== '\n') {
+        if (source[i] === '\\') i++;
+        i++;
+      }
+      i++; lastSignificant = ch; continue;
+    }
+    if (ch === '`') { i++; skipTemplate(); continue; }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i + 1;
+      while (j < source.length && /[A-Za-z0-9_$]/.test(source[j])) j++;
+      lastSignificant = ['return', 'typeof', 'case', 'delete', 'void', 'in',
+        'of', 'new', 'yield', 'await', 'do', 'else', 'throw', 'instanceof',
+        'default', 'extends'].includes(source.slice(i, j)) ? '' : 'x';
+      i = j; continue;
+    }
+    if (ch === '/' && next !== '=' &&
+        !/[A-Za-z0-9_$)\]}'"`]/.test(lastSignificant)) {
+      let j = i + 1, inClass = false, ok = false;
+      while (j < source.length && source[j] !== '\n') {
+        const c = source[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) { ok = true; break; }
+        j++;
+      }
+      if (ok) {
+        i = j + 1;
+        while (i < source.length && /[a-z]/i.test(source[i])) i++;
+        lastSignificant = '/'; continue;
+      }
+    }
+    if (pairs[ch]) {
+      if (ch === '{' && templates.length) templates[templates.length - 1]++;
+      stack.push(ch);
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      if (ch === '}' && templates.length &&
+          templates[templates.length - 1] === 0) {
+        templates.pop(); i++; skipTemplate(); continue;
+      }
+      if (ch === '}' && templates.length) templates[templates.length - 1]--;
+      if (pairs[stack.at(-1)] === ch) {
+        stack.pop();
+        if (!stack.length) return i;
+      }
+    }
+    if (!/\s/.test(ch)) lastSignificant = ch;
+    i++;
+  }
+  return -1;
+}
+function headerSignal({ stack, segment }, changedText, script, relFrom) {
+  // do { ... } while (draftStorage): the condition follows the body, so a
+  // body hunk inherits it from after the closing brace.
+  if (typeof script === 'string')
+    for (const entry of stack) {
+      if (entry.ch !== '{') continue;
+      const close = matchingClose(script, entry.open);
+      if (close < 0) continue;
+      const after = /^\s*while\s*\(/.exec(script.slice(close + 1));
+      if (!after) continue;
+      const condOpen = close + 1 + after[0].length - 1;
+      const condClose = matchingClose(script, condOpen);
+      const condition = script.slice(condOpen + 1,
+        condClose < 0 ? script.length : condClose);
+      if (CORE_SIGNAL.test(condition) ||
+          hasStorageIdentifier(condition, true)) return true;
+    }
+  for (const entry of stack) {
+    const { ch, header } = entry;
     // Restore the opening paren so call patterns (fetch(, eval() match.
     if (CORE_SIGNAL.test(ch === '(' ? header + '(' : header)) return true;
     // Scope/object/array headers: even a lone storage noun taints the body
@@ -478,6 +666,26 @@ function headerSignal({ stack, segment }, changedText) {
     // the call/member rule so render(history, changedArg) stays normal.
     if (hasStorageIdentifier(ch === '(' ? header + '(' : header, ch !== '('))
       return true;
+    if (ch !== '(' || typeof script !== 'string') continue;
+    // Parameter/condition inheritance: a changed parameter or condition
+    // operand inherits the rest of its own list when the parens belong to
+    // a function/method/arrow definition or a control header
+    // (function render(\n draftStorage,\n changed) {}, if (draftStorage &&
+    // changed) {}). A plain call's sibling argument does not taint
+    // (render(\n draftStorage,\n changed) stays normal).
+    const insideBefore = script.slice(entry.open + 1, relFrom);
+    if (!CORE_SIGNAL.test(insideBefore) &&
+        !hasStorageIdentifier(insideBefore, true)) continue;
+    const tail = header.trimEnd();
+    if (/\b(?:function\s*\*?\s*(?:[A-Za-z_$][A-Za-z0-9_$]*)?|if|while|for|switch|with|catch)$/.test(tail))
+      return true;
+    const close = matchingClose(script, entry.open);
+    if (close < 0) return true;
+    const afterClose = script.slice(close + 1).trimStart();
+    if (afterClose.startsWith('=>')) return true;
+    if (afterClose.startsWith('{') &&
+        /(?:[A-Za-z_$][A-Za-z0-9_$]*|\])$/.test(tail) &&
+        !/\b(?:if|while|for|switch|with|catch)$/.test(tail)) return true;
   }
   // A changed line that continues the previous statement (leading . / ?. /
   // ( / operator, or the previous line ends in an operator) inherits that
@@ -489,58 +697,228 @@ function headerSignal({ stack, segment }, changedText) {
     return CORE_SIGNAL.test(segment) || hasStorageIdentifier(segment);
   return false;
 }
-function changedSpan(before, after) {
+// Line diff as separate hunks, never one span from the first to the last
+// change: unchanged lines between two hunks (a storage definition sitting
+// between two benign edits, say) must neither taint the benign hunks nor
+// hide the context of a later hunk. Unique-line anchors split the ranges
+// recursively; small anchorless ranges use an exact LCS; anything still
+// ambiguous stays one hunk, which fails closed by over-scanning.
+function diffHunks(before, after) {
   const a = before.split('\n'), b = after.split('\n');
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let endA = a.length, endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--; endB--;
-  }
-  return [[start, endA], [start, endB]];
+  const hunks = [];
+  const walk = (a0, a1, b0, b1, depth) => {
+    while (a0 < a1 && b0 < b1 && a[a0] === b[b0]) { a0++; b0++; }
+    while (a1 > a0 && b1 > b0 && a[a1 - 1] === b[b1 - 1]) { a1--; b1--; }
+    if (a0 === a1 && b0 === b1) return;
+    if (a0 === a1 || b0 === b1 || depth > 40) {
+      hunks.push([[a0, a1], [b0, b1]]); return;
+    }
+    const countA = new Map(), countB = new Map();
+    for (let i = a0; i < a1; i++) countA.set(a[i], (countA.get(a[i]) || 0) + 1);
+    for (let i = b0; i < b1; i++) countB.set(b[i], (countB.get(b[i]) || 0) + 1);
+    const posB = new Map();
+    for (let j = b0; j < b1; j++)
+      if (countB.get(b[j]) === 1) posB.set(b[j], j);
+    let anchor = null;
+    for (let i = a0; i < a1; i++) {
+      if (countA.get(a[i]) !== 1 || !posB.has(a[i])) continue;
+      const j = posB.get(a[i]);
+      const cost = Math.abs((i - a0) - (j - b0));
+      if (!anchor || cost < anchor.cost) anchor = { i, j, cost };
+    }
+    if (anchor) {
+      walk(a0, anchor.i, b0, anchor.j, depth + 1);
+      walk(anchor.i + 1, a1, anchor.j + 1, b1, depth + 1);
+      return;
+    }
+    if ((a1 - a0) * (b1 - b0) > 160000) {
+      hunks.push([[a0, a1], [b0, b1]]); return;
+    }
+    const rows = a1 - a0, cols = b1 - b0;
+    const dp = Array.from({ length: rows + 1 }, () => new Uint32Array(cols + 1));
+    for (let i = rows - 1; i >= 0; i--)
+      for (let j = cols - 1; j >= 0; j--)
+        dp[i][j] = a[a0 + i] === b[b0 + j]
+          ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    let i = 0, j = 0, start = null;
+    const flush = () => {
+      if (start) hunks.push([[a0 + start[0], a0 + i], [b0 + start[1], b0 + j]]);
+      start = null;
+    };
+    while (i < rows && j < cols) {
+      if (a[a0 + i] === b[b0 + j]) { flush(); i++; j++; }
+      else {
+        if (!start) start = [i, j];
+        if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++;
+      }
+    }
+    if (i < rows || j < cols) {
+      if (!start) start = [i, j];
+      i = rows; j = cols;
+    }
+    flush();
+  };
+  walk(0, a.length, 0, b.length, 0);
+  return hunks;
 }
-function storageContextSignal(path, before, after) {
-  if (typeof path !== 'string') return false;
-  const spans = changedSpan(before, after);
-  for (const [source, [spanStart, spanEnd]] of
-       [[before, spans[0]], [after, spans[1]]]) {
-    const offsets = [0];
-    for (let i = 0; i < source.length; i++)
-      if (source[i] === '\n') offsets.push(i + 1);
-    const from = offsets[spanStart] ?? source.length;
-    const to = spanEnd < offsets.length ? offsets[spanEnd] : source.length;
-    const ranges = /\.(?:js|mjs|cjs)$/.test(path) ? [[0, source.length]]
-      : [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)]
-          .map(m => {
-            const start = m.index + m[0].indexOf('>') + 1;
-            return [start, start + m[1].length];
-          });
-    for (const [rangeStart, rangeEnd] of ranges) {
-      if (to < rangeStart || from > rangeEnd) continue;
-      const script = source.slice(rangeStart, rangeEnd);
-      const relFrom = Math.max(from, rangeStart) - rangeStart;
-      const relTo = Math.min(to, rangeEnd) - rangeStart;
-      const changedText = script.slice(relFrom, relTo);
-      if (hasStorageIdentifier(changedText)) return true;
-      if (headerSignal(enclosingContext(script.slice(0, relFrom)), changedText))
-        return true;
-      // Callee/object split from its call: helper\n ?.saveDraft(a),
-      // helper?.\n saveDraft(a), saveDraft\n (a) (last via identifier).
-      const suffix = script.slice(relTo).split('\n')
-        .find(line => line.trim()) || '';
-      if (/(?:\?\.|\.)\s*$/.test(changedText.trimEnd()) ||
-          /^\s*(?:\?\.|\.[A-Za-z_$]|\()/.test(suffix)) {
-        if (CORE_SIGNAL.test(suffix) || hasStorageIdentifier(suffix))
-          return true;
+// Code ranges in an HTML document: script element contents and executable
+// attribute values (on* handlers, srcdoc, javascript: URLs), which may
+// span lines. Comments and style/textarea/title/xmp raw text are masked
+// (offsets preserved) so a "<script>" mentioned there is not code, and
+// script contents are masked before the tag scan so comparisons and tag
+// text inside scripts cannot forge handlers. An unclosed script element
+// or an unterminated tag/quote fails closed.
+function codeRanges(path, source) {
+  if (/\.(?:js|mjs|cjs)$/.test(path))
+    return { ranges: [{ start: 0, end: source.length }], scripts: [],
+      unclosedScript: false, unterminatedFrom: null };
+  if (/\.css$/.test(path))
+    return { ranges: [], scripts: [], unclosedScript: false,
+      unterminatedFrom: null };
+  const mask = ranges => {
+    const chars = source.split('');
+    for (const [start, end] of ranges)
+      for (let i = start; i < end && i < chars.length; i++)
+        if (chars[i] !== '\n') chars[i] = ' ';
+    return chars.join('');
+  };
+  const rawRanges = [];
+  const rawPattern = /<!--|<(style|textarea|title|xmp)\b[^>]*>/gi;
+  let rawMatch;
+  while ((rawMatch = rawPattern.exec(source))) {
+    const contentStart = rawMatch.index + rawMatch[0].length;
+    const closer = rawMatch[0].startsWith('<!--')
+      ? /-->/g : new RegExp('</' + rawMatch[1] + '\\s*>', 'gi');
+    closer.lastIndex = contentStart;
+    const close = closer.exec(source);
+    const contentEnd = close ? close.index : source.length;
+    rawRanges.push([contentStart, contentEnd]);
+    rawPattern.lastIndex = close ? close.index + close[0].length : source.length;
+  }
+  const maskedRaw = mask(rawRanges);
+  const scripts = [], ranges = [];
+  let unclosedScript = false;
+  const scriptPattern = /<script\b[^>]*>/gi;
+  let scriptMatch;
+  while ((scriptMatch = scriptPattern.exec(maskedRaw))) {
+    const contentStart = scriptMatch.index + scriptMatch[0].length;
+    const closer = /<\/script\s*>/gi;
+    closer.lastIndex = contentStart;
+    const close = closer.exec(maskedRaw);
+    const contentEnd = close ? close.index : source.length;
+    if (!close) unclosedScript = true;
+    scripts.push({
+      open: source.slice(scriptMatch.index, contentStart),
+      content: source.slice(contentStart, contentEnd),
+      close: close ? source.slice(close.index, close.index + close[0].length) : ''
+    });
+    ranges.push({ start: contentStart, end: contentEnd });
+    scriptPattern.lastIndex = close
+      ? close.index + close[0].length : source.length;
+  }
+  const masked = mask([...rawRanges, ...ranges.map(r => [r.start, r.end])]);
+  let unterminatedFrom = null;
+  for (let i = 0; i < masked.length; i++) {
+    if (masked[i] !== '<' || !/[a-zA-Z/!]/.test(masked[i + 1] || '')) continue;
+    let j = i + 1, quote = '';
+    while (j < masked.length) {
+      const ch = masked[j];
+      if (quote) { if (ch === quote) quote = ''; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '>') break;
+      else if (ch === '<') break;
+      j++;
+    }
+    if (j >= masked.length || masked[j] !== '>') {
+      if (j >= masked.length) { unterminatedFrom = i; break; }
+      continue;
+    }
+    const tag = masked.slice(i, j + 1);
+    const attrPattern = /\b(on[a-z]+|srcdoc|href|src|action|formaction|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+    let attr;
+    while ((attr = attrPattern.exec(tag))) {
+      const value = attr[2] ?? attr[3] ?? attr[4] ?? '';
+      const name = attr[1].toLowerCase();
+      const executable = name.startsWith('on') || name === 'srcdoc' ||
+        /^\s*javascript:/i.test(value);
+      if (!executable) continue;
+      const valueAt = attr[0].indexOf(value);
+      const start = i + attr.index + (valueAt < 0 ? attr[0].length : valueAt);
+      ranges.push({ start, end: start + value.length });
+    }
+    i = j;
+  }
+  return { ranges, scripts, unclosedScript, unterminatedFrom };
+}
+function scriptTagSignal(beforeScripts, afterScripts) {
+  const tags = list => list.map(s => s.open + '\u0000' + s.close).join('\u0001');
+  const contents = list => list.map(s => s.content).join('\u0001');
+  // A script tag change with identical contents (type text/plain -> module,
+  // a split-line src, async/defer timing) activates or retimes existing
+  // code that no content hunk shows: fail closed.
+  if (tags(beforeScripts) !== tags(afterScripts) &&
+      contents(beforeScripts) === contents(afterScripts)) return true;
+  const executable = tag => {
+    const type = /\btype\s*=\s*["']?\s*([^"'\s>]+)/i.exec(tag);
+    return !type || /^(?:module|text\/javascript|application\/javascript|text\/ecmascript|application\/ecmascript)$/i
+      .test(type[1]);
+  };
+  const paired = Math.min(beforeScripts.length, afterScripts.length);
+  for (let i = 0; i < paired; i++)
+    if (!executable(beforeScripts[i].open) &&
+        executable(afterScripts[i].open)) return true;
+  return false;
+}
+function hasCoreSignal(path, before, after) {
+  if (typeof path !== 'string' || before === after) return false;
+  const hunks = diffHunks(before, after);
+  const sides = [[before, 0], [after, 1]].map(([source, side]) => ({
+    source, side, ...codeRanges(path, source),
+    offsets: (() => {
+      const list = [0];
+      for (let i = 0; i < source.length; i++)
+        if (source[i] === '\n') list.push(i + 1);
+      return list;
+    })()
+  }));
+  if (sides.some(s => s.unclosedScript)) return true;
+  if (scriptTagSignal(sides[0].scripts, sides[1].scripts)) return true;
+  for (const { source, side, ranges, offsets, unterminatedFrom } of sides) {
+    for (const hunk of hunks) {
+      const [lineStart, lineEnd] = hunk[side];
+      const from = offsets[lineStart] ?? source.length;
+      const to = lineEnd < offsets.length ? offsets[lineEnd] : source.length;
+      const changedText = source.slice(from, to);
+      if (!/\.css$/.test(path) && MARKUP_SIGNAL.test(changedText)) return true;
+      if (unterminatedFrom !== null && to > unterminatedFrom) return true;
+      for (const range of ranges) {
+        const overlaps = from === to
+          ? from > range.start && from < range.end
+          : from < range.end && to > range.start;
+        if (!overlaps) continue;
+        // Inside code context only: call/member storage helpers, compound
+        // storage identifiers and the full code signal all veto.
+        if (CORE_SIGNAL.test(changedText) || hasStorageCall(changedText) ||
+            hasStorageIdentifier(changedText)) return true;
+        const script = source.slice(range.start, range.end);
+        const relFrom = Math.max(from, range.start) - range.start;
+        const relTo = Math.min(to, range.end) - range.start;
+        const innerChanged = script.slice(relFrom, relTo);
+        if (headerSignal(enclosingContext(script.slice(0, relFrom)),
+            innerChanged, script, relFrom)) return true;
+        // Callee/object split from its call: helper\n ?.saveDraft(a),
+        // helper?.\n saveDraft(a), saveDraft\n (a) (last via identifier).
+        const suffix = script.slice(relTo).split('\n')
+          .find(line => line.trim()) || '';
+        if (/(?:\?\.|\.)\s*$/.test(innerChanged.trimEnd()) ||
+            /^\s*(?:\?\.|\.[A-Za-z_$]|\()/.test(suffix)) {
+          if (CORE_SIGNAL.test(suffix) || hasStorageIdentifier(suffix))
+            return true;
+        }
       }
     }
   }
   return false;
-}
-function hasCoreSignal(path, before, after) {
-  const diff = changedLines(before, after).join('\n');
-  return CORE_SIGNAL.test(diff) || hasStorageCall(diff) ||
-    storageContextSignal(path, before, after);
 }
 // Hard vetoes that no fast lane (risk, scoped or legacy presentation) may
 // bypass. The reviewed tutorial guide and its test wrapper are exempt here;

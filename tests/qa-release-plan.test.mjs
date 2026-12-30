@@ -649,3 +649,167 @@ test('risk lanes: multi-line call arguments inherit the callee signal', async ()
     ['chat/contacts/contacts.html','<p>history</p>','<p>archive</p>'],
   ]) assert.equal(risk([c(path,before,after)]).lane,'express',path);
 });
+
+test('risk lanes: split function blocks and parameter lists inherit storage', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  const s=x=>'<script>'+x+'</script>';
+  for(const [before,after] of [
+    // Destructuring / default-object parameters must not wipe the header.
+    [s('function saveDraft({id}){\n title=a\n}'),
+     s('function saveDraft({id}){\n title=b\n}')],
+    [s('function saveDraft(\n {id}\n){\n title=a\n}'),
+     s('function saveDraft(\n {id}\n){\n title=b\n}')],
+    [s('function saveDraft(opts={}){\n title=a\n}'),
+     s('function saveDraft(opts={}){\n title=b\n}')],
+    [s('const saveDraft=({id})=>{\n title=a\n}'),
+     s('const saveDraft=({id})=>{\n title=b\n}')],
+    [s('const o={saveDraft({id}){\n title=a\n}}'),
+     s('const o={saveDraft({id}){\n title=b\n}}')],
+    [s('class X{saveDraft({id}){\n title=a\n}}'),
+     s('class X{saveDraft({id}){\n title=b\n}}')],
+    // A storage parameter taints the body and sibling parameters.
+    [s('function render({draftStorage}){\n title=a\n}'),
+     s('function render({draftStorage}){\n title=b\n}')],
+    [s('function render(\n draftStorage,\n a){\n title=1\n}'),
+     s('function render(\n draftStorage,\n b){\n title=1\n}')],
+    [s('const o={render(\n draftStorage,\n a){\n title=1\n}}'),
+     s('const o={render(\n draftStorage,\n b){\n title=1\n}}')],
+    [s('const render=(\n draftStorage,\n a)=>{\n title=1\n}'),
+     s('const render=(\n draftStorage,\n b)=>{\n title=1\n}')],
+    [s('if(\n draftStorage &&\n a){\n title=1\n}'),
+     s('if(\n draftStorage &&\n b){\n title=1\n}')],
+    [s('for(let i=0;draftStorage;i++){\n title=a\n}'),
+     s('for(let i=0;draftStorage;i++){\n title=b\n}')],
+    [s('if(draftStorage){\n render()\n}else{\n title=a\n}'),
+     s('if(draftStorage){\n render()\n}else{\n title=b\n}')],
+    [s('do{\n title=a\n}while(draftStorage)'),
+     s('do{\n title=b\n}while(draftStorage)')],
+  ]) assert.equal(risk([c(page,before,after)]).lane,'core',before);
+  // A plain call's sibling argument and ASI-separated benign code stay normal.
+  for(const [before,after] of [
+    [s('render(\n draftStorage,\n a)'),s('render(\n draftStorage,\n b)')],
+    [s('saveDraft(x)\nrender(\n a)'),s('saveDraft(x)\nrender(\n b)')],
+    [s('function render(\n a){\n title=a\n}'),
+     s('function render(\n a){\n title=b\n}')],
+  ]) assert.equal(risk([c(page,before,after)]).lane,'normal',before);
+});
+
+test('risk lanes: hunks are scanned separately, not as one span', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  const s=x=>'<script>'+x+'</script>';
+  // Two benign hunks with an unchanged storage definition between them.
+  assert.equal(risk([c(page,
+    s('render(\n a)\nfunction saveDraft(){}\nrender(\n a)'),
+    s('render(\n b)\nfunction saveDraft(){}\nrender(\n b)'))]).lane,'normal');
+  assert.equal(risk([c(page,
+    '<p>A</p>\n'+s('function saveDraft(){}')+'\n'+s('render(\n a)'),
+    '<p>B</p>\n'+s('function saveDraft(){}')+'\n'+s('render(\n b)'))]).lane,
+    'normal');
+  // A later hunk inside a storage call is still core.
+  assert.equal(risk([c(page,
+    s('render(\n a)\nconst x=1\nsaveDraft(\n a)'),
+    s('render(\n b)\nconst x=1\nsaveDraft(\n b)'))]).lane,'core');
+  assert.equal(risk([c(page,
+    '<p>A</p>\n<button onclick="saveDraft(\n a)">x</button>',
+    '<p>B</p>\n<button onclick="saveDraft(\n b)">x</button>')]).lane,'core');
+});
+
+test('risk lanes: storage calls in copy and CSS are not code context', async () => {
+  const {classifyRiskChanges:risk, riskVetoReason} =
+    await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/contacts/contacts.html';
+  assert.equal(risk([c(page,'<p>draftStorage(a)</p>',
+    '<p>draftStorage(b)</p>')]).lane,'express');
+  assert.equal(risk([c(page,'<p>saveDraft(a)</p>',
+    '<p>saveDraft(b)</p>')]).lane,'express');
+  assert.equal(riskVetoReason([c(page,'<!-- saveDraft(a) --><p>A</p>',
+    '<!-- saveDraft(b) --><p>A</p>')]),null);
+  assert.equal(risk([c('desktop/widgets-workbench.css',
+    '.a{content:"saveDraft(a)"}','.a{content:"saveDraft(b)"}')]).lane,
+    'normal');
+  // The same names inside a script or handler remain core.
+  assert.equal(risk([c('chat/v21/r21.html','<script>draftStorage(a)</script>',
+    '<script>draftStorage(b)</script>')]).lane,'core');
+  assert.equal(risk([c('chat/v21/r21.html',
+    '<button onclick="draftStorage(a)">A</button>',
+    '<button onclick="draftStorage(b)">A</button>')]).lane,'core');
+});
+
+test('risk lanes: plural and data/state compound helpers are core', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  const s=x=>'<script>'+x+'</script>';
+  for(const fn of ['chatHistories','messageArchives','draftStorages',
+      'userSessions','chat_histories','histories','archives','repositories',
+      'databases','caches','cookies','chatData','appState','stateManager',
+      'dataEngine','stateEngine','dataBox','stateBox','dataClient',
+      'chatRecords','messageLog','dataRepo','localData','userData',
+      'chat_data','app_state','state_manager','chatdata','appstate',
+      'datamanager','mediaLibrary','fileManager','userProfile'])
+    assert.equal(risk([c(page,s(fn+'(a)'),s(fn+'(b)'))]).lane,'core',fn);
+  // Weak roots on ordinary nouns and lone weak roots stay normal.
+  for(const fn of ['logLevel','recordCount','fileName','boxShadow','catalog',
+      'candidate','state','data','engine'])
+    assert.equal(risk([c(page,s(fn+'(a)'),s(fn+'(b)'))]).lane,'normal',fn);
+});
+
+test('risk lanes: multi-line handlers and unclosed scripts fail closed', async () => {
+  const {classifyRiskChanges:risk, riskVetoReason} =
+    await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  for(const [before,after] of [
+    ['<button onclick="saveDraft(\n a)">A</button>',
+     '<button onclick="saveDraft(\n b)">A</button>'],
+    ["<button onclick='saveDraft(\n a)'>A</button>",
+     "<button onclick='saveDraft(\n b)'>A</button>"],
+    ['<button ONCLICK = "draftStorage\n .put(a)">A</button>',
+     '<button ONCLICK = "draftStorage\n .put(b)">A</button>'],
+    ['<svg><animate onbegin="saveDraft(\n a)"></animate></svg>',
+     '<svg><animate onbegin="saveDraft(\n b)"></animate></svg>'],
+    ['<a href="\njavascript:saveDraft(a)">A</a>',
+     '<a href="\njavascript:saveDraft(b)">A</a>'],
+    // Unclosed script: argument, benign call and trailing copy all core.
+    ['<script>saveDraft(\n a)','<script>saveDraft(\n b)'],
+    ['<script>render(\n a)','<script>render(\n b)'],
+    ['<script>render()\n<p>A</p>','<script>render()\n<p>B</p>'],
+    // Script tag activation / split-line src with unchanged contents.
+    ['<script type="text/plain">localStorage.clear()</script><p>A</p>',
+     '<script type="module">localStorage.clear()</script><p>A</p>'],
+    ['<script\n src="a.js"></script><p>A</p>',
+     '<script\n src="b.js"></script><p>A</p>'],
+  ]) assert.equal(risk([c(page,before,after)]).lane,'core',before);
+  assert.match(riskVetoReason([c(page,'<script>render(a)',
+    '<script>render(b)')]),/signal/);
+  // Benign multi-line handler and benign added script stay normal.
+  assert.equal(risk([c(page,'<button onclick="render(\n a)">A</button>',
+    '<button onclick="render(\n b)">A</button>')]).lane,'normal');
+  assert.equal(risk([c(page,'<p>A</p>',
+    '<p>A</p><script>render()</script>')]).lane,'normal');
+});
+
+test('risk lanes: regex literals after throw and instanceof keep scope', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  const s=x=>'<script>'+x+'</script>';
+  for(const [before,after] of [
+    [s('function saveDraft(){\n throw /}/;\n title=a\n}'),
+     s('function saveDraft(){\n throw /}/;\n title=b\n}')],
+    [s('function saveDraft(){\n throw /[}]/;\n title=a\n}'),
+     s('function saveDraft(){\n throw /[}]/;\n title=b\n}')],
+    [s('function saveDraft(){\n if (x instanceof /}/) {}\n title=a\n}'),
+     s('function saveDraft(){\n if (x instanceof /}/) {}\n title=b\n}')],
+    [s('function saveDraft(){\n const x=/}/;\n title=a\n}'),
+     s('function saveDraft(){\n const x=/}/;\n title=b\n}')],
+  ]) assert.equal(risk([c(page,before,after)]).lane,'core',before);
+  // Division after an identifier is not a regex and stays normal.
+  assert.equal(risk([c(page,s('const y=a/b\nrender(\n a)'),
+    s('const y=a/b\nrender(\n b)'))]).lane,'normal');
+});
