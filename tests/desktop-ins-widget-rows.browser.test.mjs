@@ -10,15 +10,52 @@ for (const [name,engine] of Object.entries({chromium,webkit})) test('desktop wid
     browser=await engine.launch({executablePath});
     const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:411,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
     const id='MAO-AAAAAAAAAAAA',p=await ctx.newPage();p.setDefaultTimeout(10000);
+    // Keep the inner failure visible: every home step is labelled, and a
+    // failure reports which step, the page state at that moment, and the
+    // original error as cause. No step is retried and no budget grows.
+    const routeErrors=[];
+    p.on('pageerror',e=>routeErrors.push('pageerror:'+e.message));
     await ctx.route('**/*',async r=>{
-      const u=new URL(r.request().url()); if(u.origin!==srv.origin)return r.abort();
-      if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id,role:'user',status:'active'}}});
-      if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});
-      if(!u.pathname.endsWith('.html'))return r.continue();
-      const res=await r.fetch();return r.fulfill({response:res,body:(await res.text()).replace(/<head\b[^>]*>/i,h=>h+'<meta name="mao-account-id" content="'+id+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>')});
+      try {
+        const u=new URL(r.request().url()); if(u.origin!==srv.origin)return r.abort();
+        if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id,role:'user',status:'active'}}});
+        if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});
+        if(!u.pathname.endsWith('.html'))return r.continue();
+        const res=await r.fetch();return r.fulfill({response:res,body:(await res.text()).replace(/<head\b[^>]*>/i,h=>h+'<meta name="mao-account-id" content="'+id+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>')});
+      } catch(error) {
+        routeErrors.push('route:'+r.request().url()+' '+(error?.message||error));
+        throw error;
+      }
     });
-    const home=async()=>{await p.goto(srv.origin+'/index.html');await p.waitForFunction(()=>localStorage.getItem('ds_layout_v14')&&window.MAOMAOOpenIconCustomize);};
-    await home();
+    let visit=0;
+    const home=async(label)=>{
+      visit++;
+      const step=async(stepName,fn)=>{
+        try { return await fn(); } catch(error) {
+          let state='unavailable';
+          try {
+            state=JSON.stringify(await p.evaluate(()=>({url:location.href,ready:document.readyState,
+              layout:!!localStorage.getItem('ds_layout_v14'),
+              customize:typeof window.MAOMAOOpenIconCustomize,
+              fonts:document.fonts?.status})));
+          } catch(e) { state='evaluate-failed:'+(e?.message||e); }
+          throw new Error('desktop-home '+label+' visit='+visit+' step='+stepName+
+            ' state='+state+' routeErrors='+JSON.stringify(routeErrors.slice(-5))+
+            ' inner='+(error?.name||'Error')+': '+(error?.message||error),{cause:error});
+        }
+      };
+      // The gate is desktop readiness, not the load event: load also waits
+      // for subresources the widget geometry never reads, and under parallel
+      // load that alone timed out (30s) while the desktop was already up.
+      // Readiness keeps the original combined 10s budget, split by step so
+      // a failure names exactly what never arrived.
+      await step('goto',()=>p.goto(srv.origin+'/index.html',{waitUntil:'domcontentloaded'}));
+      const deadline=Date.now()+10000,left=()=>Math.max(1,deadline-Date.now());
+      await step('wait-layout',()=>p.waitForFunction(()=>!!localStorage.getItem('ds_layout_v14'),null,{timeout:left()}));
+      await step('wait-customize',()=>p.waitForFunction(()=>typeof window.MAOMAOOpenIconCustomize==='function',null,{timeout:left()}));
+      await step('wait-fonts',()=>p.waitForFunction(()=>!document.fonts||document.fonts.status==='loaded',null,{timeout:left()}));
+    };
+    await home('initial');
     // Reproduce the reported second page with real restored widgets and apps,
     // not an artificial CSS playground. First page and dock stay exactly as saved.
     const saved=await p.evaluate(()=>{
@@ -29,7 +66,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) test('desktop wid
       v.removed=v.removed.filter(x=>x!=='ins');
       localStorage.setItem('ds_layout_v14',JSON.stringify(v)); return v;
     });
-    await home();
+    await home('restored');
     const measure=()=>p.evaluate(()=>{
       const w=document.querySelector('#gridPage1 > .ds-ins'),g=w.parentElement,n=w.nextElementSibling.querySelector('.app-icon');
       const B=e=>e.getBoundingClientRect(),values=Array.from(w.querySelectorAll('[data-editable],.ins-avatar')).map(e=>B(e).bottom);
@@ -52,7 +89,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) test('desktop wid
         }
       }
     }
-    await home();await check('reload');
+    await home('reload-check');await check('reload');
     const layout=await p.evaluate(()=>JSON.parse(localStorage.getItem('ds_layout_v14')));
     assert.deepEqual(layout.pages,saved.pages);assert.deepEqual(layout.dock,saved.dock);
     // A user may edit the messages or use a different font. The widget must
@@ -68,7 +105,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) test('desktop wid
       localStorage.setItem('ds_layout_v14',JSON.stringify(l));
     });
     const d=await ctx.newPage();await d.setViewportSize({width:390,height:844});
-    await d.goto(srv.origin+'/index.html');await d.bringToFront();
+    await d.goto(srv.origin+'/index.html',{waitUntil:'domcontentloaded'});await d.bringToFront();
     const card=d.locator('#gridPage0 > .ds-ins');
     await card.waitFor();await card.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}));
     const box=await card.boundingBox();
