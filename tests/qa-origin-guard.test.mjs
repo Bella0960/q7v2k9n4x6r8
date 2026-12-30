@@ -47,6 +47,22 @@ test('formal preflight retains the original checkout guards', () => {
   assert.match(source.slice(start, end), /\bpreflightCheckout\(\);/);
 });
 
+test('main restores the original upload guard before the shared publish tail', () => {
+  const mainStart = source.indexOf('async function main()');
+  assert.ok(mainStart >= 0);
+  const main = source.slice(mainStart);
+  const guard = main.indexOf('assertReadyForUpload({ allowPinned: qaOnly });');
+  const publish = main.indexOf('await publishQaWeb({');
+  assert.ok(guard >= 0, 'main must call the original upload guard with allowPinned: qaOnly');
+  assert.ok(publish > guard, 'original upload guard must run before publishQaWeb');
+  assert.match(main.slice(publish), /allowPinned: qaOnly/);
+  const tailStart = source.indexOf('async function publishQaWeb');
+  const tailEnd = source.indexOf('async function main()', tailStart);
+  assert.ok(tailStart >= 0 && tailEnd > tailStart);
+  assert.match(source.slice(tailStart, tailEnd), /assertReadyForUpload\(\{ allowPinned \}\);/,
+    'shared publish tail must keep its own immediate pre-upload recheck');
+});
+
 test('gate child processes inherit no gate49 proof or deploy credentials', async () => {
   const { sanitizedChildEnv } = await import('../scripts/qa-direct-release.mjs');
   const env = sanitizedChildEnv({

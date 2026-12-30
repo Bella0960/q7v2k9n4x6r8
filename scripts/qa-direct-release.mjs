@@ -1094,6 +1094,7 @@ async function main() {
         'Core QA-only secret lost after deploy: ' + name);
     }
   }
+  assertReadyForUpload({ allowPinned: qaOnly });
   await publishQaWeb({
     qaPrevious, coreVersion, baselineSource, coreInitialized,
     originalQaSecrets, allowPinned: qaOnly
