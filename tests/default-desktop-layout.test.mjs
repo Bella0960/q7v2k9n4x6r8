@@ -545,7 +545,7 @@ test('release settles a pending page flip, uses latest input and persists exactl
   const source={classList:{remove(){}},style:{}};
   const ph={parentNode:parent,remove(){order.push('remove-slot');}};
   const ctx={isDragging:true,dragEl:source,placeholder:ph,dragClone:{remove(){order.push('remove-ghost');}},
-    dragOriginPage:0,freeDragTarget:null,freeSwapEl:null,freeOriginPos:null,currentLayout:{placementMode:'auto',freePositions:{}},isFreePlacement(){return false;},edgeTimer:null,activePageIndex:1,latestDragPoint:{x:100,y:200},pendingDragPoint:null,
+    dragOriginPage:0,freeInvalidDrop:false,freeGrabOffset:null,freeOriginDockIndex:null,freeDragTarget:null,freeSwapEl:null,freeOriginPos:null,currentLayout:{placementMode:'auto',freePositions:{}},isFreePlacement(){return false;},edgeTimer:null,activePageIndex:1,latestDragPoint:{x:100,y:200},pendingDragPoint:null,
     homeScreen:{clientWidth:390,scrollLeft:210,scrollTo(options){this.scrollLeft=options.left;order.push('settle');}},
     invalidateDragGeometry(){order.push('invalidate');},
     flushDragMove(){calls.push([ctx.pendingDragPoint.x,ctx.pendingDragPoint.y]);order.push('flush');},
