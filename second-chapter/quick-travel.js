@@ -149,7 +149,7 @@ export class QuickTravel {
     const gate=w.opportunity,done=s.flags.includes('opportunity-complete');
     const beat=this.#beat();
     return {chapter:s.chapter,setting:w.rules.find(x=>x.startsWith('初始场景：'))?.slice(5)??s.location,opening:w.rules.find(x=>x.startsWith('开篇：'))?.slice(3)??'',beat:beat&&s.ending===null?
-      {number:beat.number,at:beat.at,...(s.tick>=beat.at?{prompt:beat.prompt,...(beat.prop?{prop:beat.prop}:{}),choices:beat.choices.map(({label,scope})=>({label,scope}))}:{})}:null,
+      {number:beat.number,ordinal:beat.ordinal,at:beat.at,...(s.tick>=beat.at?{prompt:beat.prompt,...(beat.prop?{prop:beat.prop}:{}),choices:beat.choices.map(({label,scope})=>({label,scope}))}:{})}:null,
       opportunity:gate?{result:gate.result,done,routes:done?[]:this.#routes(s)}:null,title:this.#spec.title,mode:s.mode,timelines:this.#engine.timelineIndex(),worldId:w.id,worldTitle:w.title,genre:w.genre,player:copy(this.#player()),originalEnding:w.originalEnding,
       roles:s.roles.map(r=>{
         const cast=w.roles.find(c=>c.casting.id===r.id);
@@ -278,7 +278,24 @@ export class QuickTravel {
     const last=this.#journal.findLast(x=>x.timeline===this.#active()&&x.beat);
     const number=last?last.next:1;
     if(!number)return null;
-    return {number,...scenes[number-1]};
+    const ordinal=(last?.ordinal??0)+1,base=scenes[number-1];
+    if(base.whenTold){
+      // Only explicit disclosures on this line before this decision count. First eligible listener wins.
+      const state=this.#engine.state();
+      if(state.tick>=base.at){
+        const sources=new Map();
+        for(const x of this.#journal){
+          if(x.timeline!==this.#active())continue;
+          if(x.prop)sources.set(x.turnId,x.beat);
+          if(!x.shared)continue;
+          const role=state.roles.find(r=>r.id===x.actorId&&r.location===state.location);
+          if(!role||state.roles.filter(r=>r.name===role.name).length!==1)continue;
+          const match=base.whenTold.find(r=>r.from===sources.get(x.shared)&&r.name===role.name);
+          if(match&&state.tick>=scenes[match.next-1].at)return {number:match.next,ordinal,...scenes[match.next-1]};
+        }
+      }
+    }
+    return {number,ordinal,...base};
   }
   decide({number,index}){
     this.#idle();
@@ -289,7 +306,7 @@ export class QuickTravel {
     const text=c.label+'。'+c.result;
     this.#engine.advance({id:'beat-'+seq,input:c.label,narrative:c.result,effects:[],
       memories:[{id:'beat-memory-'+seq,kind:'consequence',text,importance:5,tags:[],audience:['player',...witnesses]}]},this.#rev());
-    this.#journal.push({type:'chat',location:s.location,timeline:this.#active(),turnId:'beat-'+seq,beat:number,next:c.next,
+    this.#journal.push({type:'chat',location:s.location,timeline:this.#active(),turnId:'beat-'+seq,beat:number,ordinal:b.ordinal,next:c.next,
       prompt:b.prompt,...(b.prop?{prop:b.prop}:{}),input:c.label,narration:c.result,dialogue:'',actorId:null,witnesses,suggestions:[]});
     this.#commands.push({type:'decide',seq,number,index});this.#next++;
   }
@@ -314,10 +331,14 @@ export class QuickTravel {
   keepsakes(){
     this.#check();
     const s=this.#engine.state(),entries=this.#entries(),known=new Map(),list=[];
+    const notes=new Map(s.events.map(m=>[m.id,m])),answers=new Map(s.events.filter(m=>m.resolves).map(m=>[m.resolves,m]));
+    const offsets=new Map(entries.map((x,i)=>[x.turnId,i]));
+    const proofs=new Map(this.#commands.filter(c=>c.type==='closeThread').map(c=>['answer-'+c.seq,c.proofId]));
     for(const [offset,x] of entries.entries()){
       if(x.prop){
-        const record={turnId:x.turnId,prop:x.prop,beat:x.beat,offset,choice:x.input,result:x.narration,
-          known:[...x.witnesses],clueId:s.events.find(m=>m.id==='thread-'+x.turnId)?.id??null};
+        const clueId=notes.get('thread-'+x.turnId)?.id??null,answer=answers.get(clueId);
+        const record={turnId:x.turnId,prop:x.prop,beat:x.ordinal,offset,choice:x.input,result:x.narration,
+          known:[...x.witnesses],clueId,...(answer?{answer:answer.text,proofOffset:offsets.get(proofs.get(answer.id))}:{})};
         known.set(x.turnId,record);list.push(record);
       }
       if(x.shared)known.get(x.shared)?.known.push(x.actorId);
@@ -336,11 +357,15 @@ export class QuickTravel {
       const role=s.roles.find(r=>r.id===actorId&&r.location===s.location&&r.status==='active');
       if(!role)fail('此人不在场');
       if(source.witnesses.includes(actorId)||this.#entries().some(x=>x.shared===turnId&&x.actorId===actorId))fail('此人已经知道');
+      const beat=this.#beat(),scenes=this.#world().scenes;
+      const route=beat?.whenTold?.find(r=>r.from===source.beat&&r.name===role.name);
+      const dialogue=route?.reply&&s.tick>=beat.at&&s.tick>=scenes[route.next-1].at&&
+        s.roles.filter(r=>r.name===role.name).length===1?route.reply:'';
       const narration='你私下告知'+role.name+'的内容：'+source.narration;
       // The visible excerpt is reconstructed from the chosen result, never from the caller.
-      this.#engine.pinMemory({id:'tell-'+seq,kind:'fact',text:source.narration,importance:5,tags:[],audience:['player',actorId]},this.#rev());
+      this.#engine.pinMemory({id:'tell-'+seq,kind:'fact',text:source.narration+(dialogue?' 当时你回答：“'+dialogue+'”':''),importance:5,tags:[],audience:['player',actorId]},this.#rev());
       this.#journal.push({type:'chat',timeline:this.#active(),turnId:'tell-'+seq,location:s.location,actorId,
-        shared:turnId,aside:'actor',witnesses:[actorId],input:'',narration,dialogue:'',suggestions:[]});
+        shared:turnId,aside:'actor',witnesses:[actorId],input:'',narration,dialogue,suggestions:[]});
     }
     this.#commands.push({type:'collect',seq,turnId,action,actorId});this.#next++;
   }
@@ -381,7 +406,7 @@ export class QuickTravel {
     const rows=this.#entries().map((x,offset)=>({...x,offset})).filter(x=>(x.actorId===actorId||x.witnesses?.includes(actorId))&&
       [x.input,x.dialogue,x.narration,x.actorId===actorId?x.thought:''].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
     return {total:rows.length,rows:rows.slice().reverse().slice(offset,offset+limit).map(x=>({
-      offset:x.offset,turnId:x.turnId,speaker:x.shared?'私下告知':s.roles.find(r=>r.id===x.actorId)?.name??'场景',input:x.input,dialogue:x.dialogue,narration:x.narration,
+      offset:x.offset,turnId:x.turnId,speaker:x.shared&&!x.dialogue?'私下告知':s.roles.find(r=>r.id===x.actorId)?.name??'场景',input:x.input,dialogue:x.dialogue,narration:x.narration,
       own:x.actorId===actorId,thought:x.actorId===actorId?x.thought??'':''
     }))};
   }

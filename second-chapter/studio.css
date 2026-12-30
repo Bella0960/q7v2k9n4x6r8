@@ -213,3 +213,11 @@ summary{font-size:13px;line-height:1.8;cursor:pointer;color:var(--body)}
 .proof summary,#newMemory summary{color:var(--accent)}
 #play .markedPassage{border-left:2px solid var(--accent);padding-left:14px;scroll-margin-block:50px 170px}
 #play #latestText{color:var(--accent);font-size:12px}
+#play .letterNotes{padding:0;border-block:1px solid var(--line);line-height:1.8}
+#play .letterNotes>summary{list-style:none;padding:10px 0;color:var(--accent)}
+#play .letterNotes>summary::after{content:'＋';float:right}
+#play .letterNotes[open]>summary::after{content:'−'}
+#play .letterNotes[open]{padding-bottom:14px}
+#play .letterNotes button{color:var(--accent);font-size:14px;text-align:left}
+#play .letterNotes .proof button{margin:0;border-bottom:1px solid var(--line)}
+#play .letterNotes .propArt{margin:0}

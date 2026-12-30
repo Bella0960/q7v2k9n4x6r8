@@ -27,6 +27,6 @@ for(const [i,seed] of seeds.entries())test('reading '+seed.title+' shows the rig
 });
 test('unrecognized prop rejected and legacy scene retains no illustrated action',()=>{
   const rows=structuredClone(starterScenes(seeds[0].title));rows[0].prop='constructor';
-  assert.throws(()=>scriptScenes(rows));delete rows[0].prop;assert.equal(scriptScenes(rows)[0].prop,undefined);
+  assert.throws(()=>scriptScenes(rows));delete rows[0].prop;assert.throws(()=>scriptScenes(rows));delete rows[1].whenTold;assert.equal(scriptScenes(rows)[0].prop,undefined);
   assert.equal(readerPalette('自定义'),'ink');
 });

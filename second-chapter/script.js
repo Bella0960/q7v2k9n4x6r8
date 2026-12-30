@@ -15,7 +15,15 @@ export function scriptScenes(rows=[]){
     if(choices[0].label===choices[1].label)throw Error('同一幕的两个选择需有区别');
     if(!Number.isInteger(row.at)||row.at<0||row.at>10000)throw Error('请填写有效的开放回合');
     if(row.prop!==undefined&&!['letter','photo','ticket'].includes(row.prop))throw Error('未知的剧本道具');
-    return {prompt:check(row.prompt,500),choices,at:row.at,...(row.prop?{prop:row.prop}:{})};
+    const routes=row.whenTold??[];
+    if(!Array.isArray(routes)||routes.length>12)throw Error('请检查知情分支');
+    const whenTold=Array.from(routes,r=>{
+      if(!Number.isInteger(r?.from)||r.from<1||r.from>i||!rows[r.from-1]?.prop||
+        !Number.isInteger(r.next)||r.next<=i+1||r.next>rows.length)throw Error('请检查第 '+(i+1)+' 幕的知情分支，来源须为前面的道具幕，去向须为后续幕');
+      return {from:r.from,name:check(r.name,100),next:r.next,...(r.reply?{reply:check(r.reply,180)}:{})};
+    });
+    if(new Set(whenTold.map(r=>JSON.stringify([r.from,r.name]))).size!==whenTold.length)throw Error('同一道具和人物不能重复指定去向');
+    return {prompt:check(row.prompt,500),choices,at:row.at,...(whenTold.length?{whenTold}:{}),...(row.prop?{prop:row.prop}:{})};
   });
 }
 
@@ -56,5 +64,32 @@ export const photograph=[
     {label:'举起照片，请他认出伞下的人',scope:'scene',result:'他指着伞下的背影，叫出了你的名字。',next:0}]}
 ];
 export function starterScenes(seed){
-  return seed==='雪落长安'?oldLetter:seed==='白昼尽头'?train:seed==='失约的星期三'?photograph:[];
+  return seed==='雪落长安'?banquet:seed==='白昼尽头'?train:seed==='失约的星期三'?photograph:[];
 }
+
+// The original three-scene draft stays available for replay and small fixtures.
+// Scene numbers are editing addresses, not the order a reader experiences.
+export const banquet=[
+  oldLetter[0],
+  {...oldLetter[1],whenTold:[{from:1,name:'陆衡',next:4,reply:'我换去西边。你替我看，酒壶跟着人走，还是留在原处？'},{from:1,name:'苏棠',next:5,reply:'姑娘，今晚送酒的是我哥哥。可他半个时辰前就被人锁在后院了。'}],
+    choices:oldLetter[1].choices.map((c,i)=>({...c,next:6+i}))},
+  {...oldLetter[2],choices:oldLetter[2].choices.map((c,i)=>({...c,next:8+i}))},
+  {at:1,prompt:'东席的名牌翻了个面。陆衡刚在西边落座，托着酒壶的侍者便停下了脚步。',choices:[
+    {label:'盯住那把酒壶',scope:'self',result:'你看见侍者追着陆衡换到西席，壶盖下却露出一角纸。你趁人转身，接下几滴酒和纸屑。',next:7},
+    {label:'当众把两席的杯子对调',scope:'scene',result:'陆衡换到了西席。侍者看见杯子换了位置，竟撇下酒壶去追那只空杯。',next:6}]},
+  {at:1,prompt:'苏棠把一把铜钥匙塞进你的手里。钥匙还是温的，齿缝里沾着一小块红蜡。',choices:[
+    {label:'请苏棠带我去后院',scope:'self',result:'你跟苏棠绕到柴房外，锁已被撬开。一串鞋印通向井边，左脚后跟少了一角。',next:9},
+    {label:'让管事当场核对送酒名册',scope:'scene',result:'管事点了两遍名。送酒的那一栏被人刮掉了。陆衡示意他封住酒壶。',next:8}]},
+  {at:2,prompt:'陆衡把杯子轻轻一转。杯底有个朱砂圈。邻座的酒杯底下，竟也有一个。',choices:[
+    {label:'请所有人翻过杯子',scope:'scene',result:'满席只有两只杯子带印。管事认出那是三年前撤下的旧瓷。陆衡放下杯子，吩咐人取当年的席次簿。',next:0},
+    {label:'借袖口拓下朱砂印',scope:'self',result:'你在袖里将印子和信上的梅花比了一遍。两朵梅花，都缺了朝北的一瓣。',next:0}]},
+  {at:2,prompt:'银白的薄片在掌心化开，露出半个“微”字。有人在酒里藏了一张极薄的纸。',choices:[
+    {label:'将纸片放回灯下',scope:'scene',result:'热气蒸干酒渍，显出一行字：“沈知微，三年前你救错了人。”席间突然静了。',next:0},
+    {label:'把纸片夹进旧信',scope:'self',result:'纸片正好补齐信尾的缺口。你终于读全落款，那封信写给了三年后的自己。',next:0}]},
+  {at:2,prompt:'酒壶封好了。老管事却迟迟不肯在封条上签字。他盯着壶柄，低声说：“那不是我送进来的那把。”',choices:[
+    {label:'请他指出不同之处',scope:'scene',result:'管事翻起壶盖，露出内壁的第二道封泥。有人在众目睽睽之下换过壶盖。',next:0},
+    {label:'守在门口等人回来取壶',scope:'self',result:'你隔着帘子看见一只小手伸向空托盘。那孩子攥着另一半封条。',next:0}]},
+  {at:2,prompt:'后院的雪里多了一串反向的脚印。缺角的左鞋正留在井边，鞋尖朝着你。',choices:[
+    {label:'喊管事来辨认',scope:'scene',result:'管事说这是三年前失踪的传信人穿的鞋。鞋底下压着今晚的座次单。',next:0},
+    {label:'蹲下看井沿',scope:'self',result:'井沿没有水迹，只有一线未干的红蜡。你顺着蜡滴摸到一封尚未写上日期的信。',next:0}]}
+];

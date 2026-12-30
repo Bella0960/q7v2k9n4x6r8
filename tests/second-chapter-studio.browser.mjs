@@ -49,7 +49,7 @@ try{
         return w;
       }
       const w1=await fillWorld(1,'古代','a');await w1.locator('.beat-editor>summary').click();await w1.locator('.beat-example').click();
-      assert.equal(await w1.locator('.beats>details').count(),3);await w1.locator('.beat-editor>summary').click();
+      assert.equal(await w1.locator('.beats>details').count(),9);await w1.locator('.beat-editor>summary').click();
       await w1.getByText('世界规则与原定命运').click();await w1.locator('[data-field=plannedEvent]').fill('原定文书失火');await w1.locator('[data-field=eventTick]').fill('3');await w1.getByText('任务设定（可选）').click();await w1.locator('[data-field=quest]').fill('救人');await w1.locator('[data-field=hint]').fill('救援');
       await w1.getByRole('button',{name:'AI 身份转译'}).click();await w1.locator('.cast-editor').waitFor({state:'visible'});await w1.getByRole('button',{name:'确认此世界选角'}).click();await w1.getByText('已确认',{exact:true}).waitFor();
       await w1.getByText('家世与随身资源',{exact:true}).click();
@@ -96,8 +96,10 @@ try{
       await close();await panel('cast');await p.locator('#autonomous').click();await p.getByText('角色自主行动已保存。',{exact:true}).waitFor();await panel('cast');await p.locator('#partner').selectOption('actor-2');await p.locator('#visibility').selectOption('private');await close();await send('私下询问');
       p.once('dialog',dialog=>dialog.accept());await p.locator('#nextBeat .artifact').click();await p.locator('#nextBeat .decisions button').first().click();
       await p.getByText('已记下你的选择。',{exact:true}).waitFor();
+      await p.locator('.letterNotes>summary').click();
+      await p.locator('.letterNotes').getByText('记作伏笔',{exact:true}).click();
+      await p.locator('.letterNotes .proof summary').waitFor();
       await panel('mission');await p.locator('#objectTitle').click();
-      await p.locator('#objectList').getByText('记作伏笔',{exact:true}).click();
       await p.locator('#objectList').getByText('查看伏笔',{exact:true}).click();
       await p.locator('#memoryList .proof').waitFor({state:'attached'});await close();
       await panel('cast');await p.locator('#findSeen').fill('私下询问');

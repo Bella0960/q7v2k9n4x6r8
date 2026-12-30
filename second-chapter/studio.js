@@ -1,5 +1,5 @@
 import {seeds} from './shelf.js';
-import {oldLetter,scriptScenes,objects,readerPalette,starterScenes} from './script.js';
+import {banquet,scriptScenes,objects,readerPalette,starterScenes} from './script.js';
 import {playerFromFields} from './player.js';
 import {createMAORoleAdapter} from './mao-role-adapter.js';
 import {createMAOApiAdapter} from './mao-api-adapter.js';
@@ -237,6 +237,16 @@ function mountScenes(w){
       l.append(sel);group.append(l);input(group,'接第几幕（0 为结束这条支线）','next',c?.next??0);
       card.append(group);
     }
+    if(row?.whenTold){
+      const rules=e('details',null,'listenerRules');
+      rules.append(e('summary','谁先听到信里的话'),e('p','填写人物在这一世的姓名，不能重名。先告诉谁，就走谁的分支。留空可停用。','meta'));
+      for(const r of row.whenTold){
+        const l=e('label','第 '+r.from+' 幕的道具　·　转入第 '+r.next+' 幕'),name=e('input');
+        name.value=r.name;name.maxLength=100;name.dataset.from=r.from;name.dataset.next=r.next;
+        l.append(name);rules.append(l);input(rules,'当场回应（仅本人和玩家知道）','listenerReply',r.reply,180);
+      }
+      card.append(rules);
+    }
     list.append(card);
   }
   w.addBeat=append;
@@ -244,12 +254,13 @@ function mountScenes(w){
   w.querySelector('.beat-remove').onclick=()=>{if(list.lastChild&&confirm('移除最后一幕？请检查其他幕的去向。'))list.lastChild.remove()};
   w.querySelector('.beat-example').onclick=()=>{
     if(list.children.length&&!confirm('替换本世界的分支？其他设置不变。'))return;
-    list.replaceChildren();oldLetter.forEach(append);list.firstChild.open=true;
+    list.replaceChildren();banquet.forEach(append);list.firstChild.open=true;
   };
 }
 function scenesFrom(w){
   const number=x=>x.value===''?NaN:Number(x.value);
   return scriptScenes(all(w,'.beats>details').map(card=>({
+    whenTold:all(card,'.listenerRules input').map((x,i)=>({from:Number(x.dataset.from),name:x.value.trim(),next:Number(x.dataset.next),reply:all(card,'.listenerReply')[i].value.trim()})).filter(r=>r.name),
     prop:card.querySelector('.prop').value||undefined,prompt:card.querySelector('.prompt').value,at:number(card.querySelector('.at')),
     choices:all(card,'.choice').map(x=>({label:x.querySelector('.label').value,result:x.querySelector('.result').value,
       scope:x.querySelector('select').value,next:number(x.querySelector('.next'))}))
@@ -258,7 +269,7 @@ function scenesFrom(w){
 function showBeat(v){
   const box=$('nextBeat'),b=v.beat;box.replaceChildren();box.hidden=!b||visibleFrom+24<v.historyCount;
   if(box.hidden)return;
-  if(!b.prop)box.append(e('p','第 '+b.number+' 幕　·　'+(b.choices?'你的选择':'第 '+b.at+' 回合开放'),'meta'));
+  if(!b.prop)box.append(e('p','第 '+b.ordinal+' 幕　·　'+(b.choices?'你的选择':'第 '+b.at+' 回合开放'),'meta'));
   if(!b.choices)return;
   box.append(e('p',b.prompt,'narration'));
   const choices=e('div',null,'decisions');
@@ -433,16 +444,29 @@ function renderBox(){
   const v=controller.view(),box=$('objectList'),items=controller.keepsakes();
   box.replaceChildren();$('objectTitle').textContent='旧物匣　'+items.length;
   if(!items.length)box.append(e('p','选定信件、照片或车票的处理方式后，结果会留在这条时间线里。','meta'));
-  const names={letter:'旧信',photo:'相片',ticket:'车票'};
-  for(const x of items){
-    const item=e('article',null,'mission relic'),art=e('span',null,'propArt');
+  for(const x of items)box.append(relicTools(x,v,false));
+}
+function relicTools(x,v,inline){
+    const names={letter:'旧信',photo:'相片',ticket:'车票'};
+    const item=e(inline?'details':'article',null,inline?'letterNotes':'mission relic'),art=e('span',null,'propArt');
     art.dataset.prop=x.prop;
     const known=v.roles.filter(r=>x.known.includes(r.id)).map(r=>r.name);
-    item.append(e('p','第 '+x.beat+' 幕　／　'+names[x.prop],'meta'),art,e('h3',x.choice),e('p',x.result),
+    if(inline)item.append(e('summary','旧信　·　'+(known.length?known.join('、')+'已知情':'仅我知道')+(x.answer?'　·　已收束':x.clueId?'　·　待解':'')),art);
+    else item.append(e('p','第 '+x.beat+' 幕　／　'+names[x.prop],'meta'),art,e('h3',x.choice),e('p',x.result),
       e('p',known.length?'知情人　我、'+known.join('、'):'仅我知道','meta'),button('回到原文',()=>jumpTo(x.offset)));
+    const refresh=()=>{
+      if(!inline){renderPlay();renderBox();return}
+      const record=controller.keepsakes().find(k=>k.turnId===x.turnId);
+      const replacement=relicTools(record,controller.view(),true);
+      replacement.open=true;item.replaceWith(replacement);
+    };
     if(!x.clueId)item.append(button('记作伏笔',()=>run(async()=>{
-      await controller.collect({turnId:x.turnId,action:'trace'});renderBox();message('已记在关键记忆里，仅自己可见。');
+      await controller.collect({turnId:x.turnId,action:'trace'});refresh();message('已记在关键记忆里，仅自己可见。');
     })));
+    else if(inline){
+      if(x.answer)item.append(e('p','后记　·　仅我知道','meta'),e('p',x.answer),button('回看后文',()=>jumpTo(x.proofOffset)));
+      else item.append(proofPicker({id:x.clueId,origin:x.turnId},refresh));
+    }
     else item.append(button('查看伏笔',()=>{if(busy)return;$('memoryFilter').value='clue';$('findMemory').value=x.result.slice(0,40);showTools('memoryPanel')}));
     const choices=v.roles.filter(r=>r.location===v.location&&!x.known.includes(r.id));
     if(choices.length){
@@ -453,14 +477,14 @@ function renderBox(){
         if(!role)throw Error('请先选一位在场的人。');
         if(!confirm('仅将下面的内容告诉'+role.name+'？这会写入本线记忆。\n\n'+x.result))return;
         await controller.collect({turnId:x.turnId,actorId:role.id,action:'share'});
-        renderPlay(true);renderBox();message(role.name+'已知情。其他人没有收到这条记录。');
+        renderPlay(true);if(!inline)renderBox();
+        message('已私下告诉'+role.name+'。');
       }));
       const group=e('div',null,'relicShare');group.append(sel,share);item.append(group);
     }
-    box.append(item);
-  }
+    return item;
 }
-function proofPicker(m){
+function proofPicker(m,onSaved){
   const wrap=e('details',null,'proof'),query=e('input'),answer=e('textarea'),results=e('div');
   query.type='search';query.maxLength=120;query.placeholder='在后续原文里搜索';query.setAttribute('aria-label','搜索后续片段');
   answer.maxLength=600;answer.placeholder='写下这件事后来如何应验…';answer.setAttribute('aria-label','伏笔的答案');
@@ -484,7 +508,8 @@ function proofPicker(m){
   wrap.append(e('summary','关联后续原文'),query,results,label,answer,button('收束伏笔 · 仅自己可见',()=>run(async()=>{
     if(!selected||!answer.value.trim())throw Error('请选择后续片段并写下答案。');
     await controller.closeThread({clueId:m.id,proofId:selected,answer:answer.value.trim()});
-    $('memoryFilter').value='closed';$('findMemory').value='';renderMemories(true);message('已收束，可分别回看起因和后文。');
+    if(onSaved){onSaved();message('已将答案写在信旁。');return}
+    renderPlay();$('memoryFilter').value='closed';$('findMemory').value='';renderMemories(true);message('已收束，可分别回看起因和后文。');
   })));
   return wrap;
 }
@@ -612,18 +637,19 @@ function renderPlay(reset=false){
   showBeat(v);
   if(!visibleFrom&&v.opening)box.append(e('p',v.opening,'turn narration'));
   if(!history.length&&!v.opening&&!v.beat)box.append(e('p','故事尚未开始。写下你的第一个动作或对白。','meta'));
+  const letters=history.some(x=>x.prop==='letter')?new Map(controller.keepsakes().map(x=>[x.turnId,x])):new Map();
   for(const [localIndex,turn] of history.entries()){
     const node=e('article',null,'turn');node.dataset.offset=visibleFrom+localIndex;
     const speaker=v.roles.find(r=>r.id===turn.actorId)?.name;
     if(turn.shared)node.append(e('p','私下告知 · '+speaker,'meta'));
     else if(turn.aside)node.append(e('p','旁白 · '+(turn.aside==='self'?'仅自己':turn.aside==='scene'?'在场公开':speaker+' 与我'),'meta'));
-    else if(turn.beat)node.append(e('p','第 '+turn.beat+' 幕 · '+(turn.witnesses.length?'公开':'仅自己'),'meta'),e('p',turn.prompt,'narration'));
+    else if(turn.beat)node.append(e('p','第 '+turn.ordinal+' 幕 · '+(turn.witnesses.length?'公开':'仅自己'),'meta'),e('p',turn.prompt,'narration'));
     else if(turn.opportunity)node.append(e('p','剧情变化','meta'));
     else if(turn.director)node.append(e('p','编导 · 第 '+turn.chapter+' 章','meta'));
 
     if(turn.relay)node.append(e('p','同场接话','meta'));
     else if(turn.autonomous)node.append(e('p','角色自行推进','meta'));else if(turn.input&&!turn.director&&!turn.opportunity)node.append(e('p',turn.input,'user-line'));
-    if(turn.narration)node.append(e('p',turn.narration,'narration'));
+    if(turn.narration&&(!turn.shared||!turn.dialogue))node.append(e('p',turn.narration,'narration'));
 
     if(turn.thought){
       const thought=e('details',null,'mind');thought.append(e('summary',speaker+'　──　心声'),e('p',turn.thought,'narration'),e('p',[turn.place,turn.atmosphere,turn.mood].filter(Boolean).join(' · '),'meta'));node.append(thought);
@@ -631,7 +657,8 @@ function renderPlay(reset=false){
     else if(speaker&&!turn.aside)node.append(e('p',speaker+'　·　'+(turn.witnesses?'同场':'私下'),'meta'));
     if(turn.dialogue)node.append(e('p',/^[「“『]/.test(turn.dialogue)?turn.dialogue:'「'+turn.dialogue+'」','dialogue'));
     if(turn.introduction)node.append(e('p',turn.introduction==='accept'?'已答应引荐 · 在家世与行囊中查看条件':'暂时拒绝引荐','meta'));
-    if(turn.prop)node.append(button('在旧物匣中查看',()=>{
+    if(turn.prop==='letter'&&letters.has(turn.turnId))node.append(relicTools(letters.get(turn.turnId),v,true));
+    else if(turn.prop)node.append(button('在旧物匣中查看',()=>{
       if(busy)return;
       showTools('missionPanel');$('objectPanel').open=true;
       const target=controller.keepsakes().findIndex(x=>x.turnId===turn.turnId);
