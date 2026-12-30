@@ -12,17 +12,36 @@ const retryable=new Set(['tests/animated-beauty.browser.test.mjs','tests/desktop
 const fields=['tests','failed','passed','cancelled','skipped','todo','topLevel','suites'];
 const goodCounts=c=>fields.every(k=>Number.isSafeInteger(c?.[k])&&c[k]>=0)&&c.tests===c.failed+c.passed+c.cancelled+c.skipped+c.todo;
 const filePath=p=>typeof p==='string'&&p.length>0&&!p.startsWith('/')&&!p.includes('\\')&&p.split('/').every(part=>part&&part!=='.'&&part!=='..');
+// Node counts a successfully executed legacy assertion script without
+// node:test subtests as one passing top-level test. Such a script emits a
+// completed file wrapper, but no per-file summary. Never fabricate a
+// summary for an unknown failed script or a file with observed subtests.
+const standaloneCounts=()=>({tests:1,failed:0,passed:1,cancelled:0,skipped:0,todo:0,topLevel:1,suites:0});
 export function validateLedger(ledger,status,expectedFile){
- if(!ledger||ledger.version!==1||ledger.ambiguous!==false||![0,1].includes(status)||!Array.isArray(ledger.summaries)||!Array.isArray(ledger.completedFiles)||!ledger.summaries.length||!goodCounts(ledger.aggregate?.counts)||ledger.aggregate.success!==(status===0))return null;
+ const reject=(reason)=>{if(process.env.QA_LEDGER_DIAGNOSTICS==='1')console.error('QA_LEDGER_REJECT:'+reason);return null;};
+ if(!ledger||ledger.version!==1||ledger.ambiguous!==false||![0,1].includes(status)||!Array.isArray(ledger.summaries)||!Array.isArray(ledger.completedFiles)||!Array.isArray(ledger.caseFiles)||!ledger.completedFiles.length||!goodCounts(ledger.aggregate?.counts)||ledger.aggregate.success!==(status===0))return reject('header');
  const all=new Map(),sum=Object.fromEntries(fields.map(k=>[k,0]));
+ const add=row=>{all.set(row.file,row);for(const k of fields)sum[k]+=row.counts[k];};
+ const cases=new Set();
+ for(const file of ledger.caseFiles){if(!filePath(file)||cases.has(file))return reject('case-file');cases.add(file);}
  for(const row of ledger.summaries){
-   if(!filePath(row.file)||all.has(row.file)||!goodCounts(row.counts)||row.counts.tests<1||typeof row.success!=='boolean'||row.success!==(row.counts.failed===0&&row.counts.cancelled===0))return null;
-   all.set(row.file,row);for(const k of fields)sum[k]+=row.counts[k];
+   if(!filePath(row.file)||all.has(row.file)||!goodCounts(row.counts)||row.counts.tests<1||typeof row.success!=='boolean'||row.success!==(row.counts.failed===0&&row.counts.cancelled===0))return reject('summary');
+   add(row);
  }
  const seen=new Set();
- for(const row of ledger.completedFiles){if(seen.has(row.file)||!all.has(row.file)||row.passed!==all.get(row.file).success)return null;seen.add(row.file);}
- if(seen.size!==all.size||fields.some(k=>sum[k]!==ledger.aggregate.counts[k])||sum.cancelled||sum.skipped||sum.todo||((status===0)!==(sum.failed===0)))return null;
- if(expectedFile&&(all.size!==1||!all.has(expectedFile)))return null;
+ for(const row of ledger.completedFiles){
+   if(!filePath(row.file)||seen.has(row.file)||typeof row.passed!=='boolean')return reject('wrapper');
+   if(!all.has(row.file)){
+     if(!row.passed||cases.has(row.file))return reject('missing-summary');
+     add({file:row.file,success:true,counts:standaloneCounts()});
+   }
+   if(row.passed!==all.get(row.file).success)return reject('wrapper-verdict');
+   seen.add(row.file);
+ }
+ if(seen.size!==all.size||[...cases].some(f=>!seen.has(f)))return reject('inventory');
+ if(fields.some(k=>sum[k]!==ledger.aggregate.counts[k]))return reject('aggregate');
+ if(sum.cancelled||sum.skipped||sum.todo||((status===0)!==(sum.failed===0)))return reject('unsafe-result');
+ if(expectedFile&&(all.size!==1||!all.has(expectedFile)))return reject('retry-inventory');
  return {all,failed:[...all.values()].filter(row=>!row.success),tests:sum.tests};
 }
 export function permittedRetries(verified){
@@ -55,6 +74,7 @@ function main(){
    let ledger=null;try{ledger=JSON.parse(readFileSync(receipt,'utf8'));}catch{}
    return {status:r.error||r.signal?null:r.status,ledger};
   };
+  process.env.QA_LEDGER_DIAGNOSTICS='1';
   if(!runVerified(invoke))process.exitCode=1;
  }finally{rmSync(dir,{recursive:true,force:true});}
 }
