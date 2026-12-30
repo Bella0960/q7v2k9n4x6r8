@@ -226,14 +226,14 @@ test('only reviewed music arithmetic gets module scope and every other edit esca
 test('risk lanes: button position only is express, never core, with hit test', async () => {
   const {classifyRiskChanges:risk, COMMON_MODULES} = await import('../scripts/qa-release-plan.mjs');
   const c=(path,before,after,status='M')=>({path,before,after,status});
-  const p=risk([c('desktop/css/styles.css','.dock{bottom:12px;left:8px}','.dock{bottom:20px;left:8px}')]);
+  const p=risk([c('desktop/widgets-workbench.css','.dock{bottom:12px;left:8px}','.dock{bottom:20px;left:8px}')]);
   assert.equal(p.lane,'express'); assert.deepEqual(p.budgetMin,[1,3]);
   assert.ok(p.tests.includes('desktop-icon-geometry.browser.mjs'));
   const q=risk([c('chat/v21/r21.html','<style>.send{transform:translateY(0)}</style><p>A</p>','<style>.send{transform:translateY(-6px)}</style><p>A</p>')]);
   assert.equal(q.lane,'express');
   assert.ok(q.tests.includes('chat-composer-button-boundary.browser.mjs'));
   // Position plus an interaction-killing change is no longer express.
-  assert.equal(risk([c('desktop/css/styles.css','.dock{bottom:12px;pointer-events:auto}','.dock{bottom:20px;pointer-events:none}')]).lane,'normal');
+  assert.equal(risk([c('desktop/widgets-workbench.css','.dock{bottom:12px;pointer-events:auto}','.dock{bottom:20px;pointer-events:none}')]).lane,'normal');
   const available=new Set(readdirSync(new URL('../tests/',import.meta.url)));
   for(const m of COMMON_MODULES) for(const f of [...m.tests,m.hitTest])
     assert.ok(available.has(f),m.id+' missing '+f);
@@ -251,7 +251,7 @@ test('risk lanes: copy selects own module tests; logic is normal with dependency
   assert.ok(g.tests.includes('chat-light-surfaces-browser.mjs'));
   // Markup structure and interaction CSS are normal, never express.
   assert.equal(risk([c('chat/moments/moments.html','<p>A</p>','<a>A</a>')]).lane,'normal');
-  assert.equal(risk([c('desktop/css/styles.css','.dock{pointer-events:auto}','.dock{pointer-events:none}')]).lane,'normal');
+  assert.equal(risk([c('desktop/widgets-workbench.css','.dock{pointer-events:auto}','.dock{pointer-events:none}')]).lane,'normal');
 });
 
 test('risk lanes: storage/identity/shared/release/test changes fail closed to core', async () => {
@@ -282,4 +282,166 @@ test('risk lanes: storage/identity/shared/release/test changes fail closed to co
     c('chat/moments/moments.html','<p>A</p>','<p>B</p>'),
     c('desktop/widgets.html','<p>A</p>','<p>B</p>')]);
   assert.equal(three.lane,'core');
+});
+
+test('risk lanes: duplicate lines and pure/mixed reorder fail closed to core', async () => {
+  const {classifyRiskChanges:risk, riskVetoReason} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/v21/r21.html';
+  // Multiset diff: a second copy of an existing signal line is a change.
+  assert.equal(risk([c(page,"<script>\nlocalStorage.clear()\nrender()\n</script>",
+    "<script>\nlocalStorage.clear()\nrender()\nlocalStorage.clear()\n</script>")]).lane,'core');
+  assert.equal(risk([c(page,"<script>\nlocalStorage.clear()\nlocalStorage.clear()\n</script>",
+    "<script>\nlocalStorage.clear()\n</script>")]).lane,'core');
+  // Pure reorder: script execution order and CSS cascade order both matter.
+  assert.equal(risk([c(page,"<script>\ninit()\nrender()\n</script>",
+    "<script>\nrender()\ninit()\n</script>")]).lane,'core');
+  assert.equal(risk([c('desktop/widgets-workbench.css','.a{color:#111}\n.a{color:#222}',
+    '.a{color:#222}\n.a{color:#111}')]).lane,'core');
+  assert.equal(risk([c('chat/contacts/contacts.html','<p>A</p>\n<p>B</p>',
+    '<p>B</p>\n<p>A</p>')]).lane,'core');
+  // Reorder mixed with an edit is still core; a plain edit is not.
+  assert.equal(risk([c(page,"<script>\ninit()\nrender()\n</script>",
+    "<script>\nrender()\ninit()\nscroll()\n</script>")]).lane,'core');
+  assert.equal(risk([c(page,"<script>\ninit()\nrender()\n</script>",
+    "<script>\ninit()\nrender()\nscroll()\n</script>")]).lane,'normal');
+  assert.match(riskVetoReason([c(page,'a\nb','b\na')]),/reorder/);
+  assert.equal(riskVetoReason([c(page,'<p>A</p>','<p>B</p>')]),null);
+});
+
+test('risk lanes: CSS referenced by core pages is vetoed to core', async () => {
+  const {classifyRiskChanges:risk, riskVetoReason} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  // desktop/css/styles.css is loaded by the index.html shell;
+  // settings/css/* by the backup/cloud-push core pages.
+  for(const path of ['desktop/css/styles.css','settings/css/settings.css',
+      'settings/css/api-editorial.css']){
+    const p=risk([c(path,'.dock{bottom:12px}','.dock{bottom:20px}')]);
+    assert.equal(p.lane,'core',path); assert.deepEqual(p.tests,[]);
+    assert.match(riskVetoReason([c(path,'.a{color:#111}','.a{color:#222}')]),
+      /core pages/,path);
+  }
+  // The module-local stylesheet stays express-eligible with its hit test.
+  const ok=risk([c('desktop/widgets-workbench.css','.dock{bottom:12px}','.dock{bottom:20px}')]);
+  assert.equal(ok.lane,'express');
+  assert.ok(ok.tests.includes('desktop-icon-geometry.browser.mjs'));
+});
+
+test('risk lanes: every geometry property and geometry CSS variable runs the hit test', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const hit='desktop-icon-geometry.browser.mjs';
+  const props=['position:static','inset:0','inset-block:0','inset-inline:0',
+    'inset-block-start:0','inset-inline-end:0','top:0','right:0','bottom:0',
+    'left:0','transform:none','translate:0','rotate:0deg','scale:1',
+    'transform-origin:center','margin:0','margin-top:0','margin-inline-start:0',
+    'padding:0','padding-bottom:0','padding-block-end:0','width:10px',
+    'height:10px','min-width:10px','max-height:10px','inline-size:10px',
+    'aspect-ratio:1','flex-basis:10px','order:0','align-self:auto',
+    'justify-self:auto','gap:0','row-gap:0','column-gap:0','grid-column:1',
+    'grid-row-start:1','float:none','vertical-align:baseline'];
+  for(const decl of props){
+    const [name]=decl.split(':');
+    const changed=decl.replace(/:.*/,':'+(name==='position'?'relative':
+      name==='transform'?'translateX(4px)':name==='float'?'left':
+      name==='align-self'||name==='justify-self'?'center':
+      name==='vertical-align'?'top':name==='transform-origin'?'left top':'9px'));
+    const p=risk([c('desktop/widgets-workbench.css','.dock{'+decl+'}','.dock{'+changed+'}')]);
+    assert.equal(p.lane,'express',decl);
+    assert.ok(p.tests.includes(hit),decl+' must run hit test');
+  }
+  // Variables feeding geometry (directly, transitively, via shorthand or
+  // inline style) trigger the hit test; a color-only variable does not.
+  for(const [before,after] of [
+    [':root{--y:10px}.dock{top:var(--y)}',':root{--y:20px}.dock{top:var(--y)}'],
+    [':root{--a:var(--b);--b:10px}.dock{margin:var(--a)}',
+     ':root{--a:var(--b);--b:20px}.dock{margin:var(--a)}'],
+    [':root{--w:40px}.dock{width:var(--w)}',':root{--w:48px}.dock{width:var(--w)}'],
+  ]){
+    const p=risk([c('desktop/widgets-workbench.css',before,after)]);
+    assert.equal(p.lane,'express',before);
+    assert.ok(p.tests.includes(hit),before);
+  }
+  const inline=risk([c('desktop/widgets.html',
+    '<style>:root{--y:10px}.dock{top:var(--y)}</style><p>A</p>',
+    '<style>:root{--y:20px}.dock{top:var(--y)}</style><p>A</p>')]);
+  assert.equal(inline.lane,'express');
+  assert.ok(inline.tests.includes(hit));
+  const color=risk([c('desktop/widgets-workbench.css',
+    ':root{--c:#111}.dock{color:var(--c)}',':root{--c:#222}.dock{color:var(--c)}')]);
+  assert.equal(color.lane,'express');
+  // A variable feeding interaction CSS is normal, never express.
+  assert.equal(risk([c('desktop/widgets-workbench.css',
+    ':root{--hit:auto}.dock{pointer-events:var(--hit)}',
+    ':root{--hit:none}.dock{pointer-events:var(--hit)}')]).lane,'normal');
+});
+
+test('risk lanes: relative script, onclick, location.assign and concatenated storage are core', async () => {
+  const {classifyRiskChanges:risk} = await import('../scripts/qa-release-plan.mjs');
+  const c=(path,before,after,status='M')=>({path,before,after,status});
+  const page='chat/moments/moments.html';
+  for(const after of [
+    '<p>A</p><script src="evil.js"></script>',
+    '<p>A</p><script src="../shared/js/x.js"></script>',
+    '<p>A</p><link rel="stylesheet" href="evil.css">',
+    '<button onclick="save()">A</button>',
+    '<button onmouseover="save()">A</button>',
+    "<script>el.onclick=save</script>",
+    "<script>location.assign('/wallet/wallet.html')</script>",
+    "<script>location.replace('/x')</script>",
+    "<script>history.pushState({},'','/x')</script>",
+    "<script>window['local'+'Storage'].clear()</script>",
+    "<script>const s='local'+'Storage';window[s].clear()</script>",
+    "<script>const s=['local','Storage'].join('');window[s].clear()</script>",
+    '<script>const s=`local${\'Storage\'}`;window[s].clear()</script>',
+    "<script>store.setItem('k',v)</script>",
+    "<script>const s=String.fromCharCode(108,111,99,97,108)</script>",
+    "<script>const s='\\x6cocalStorage'</script>",
+  ]){
+    const before=after.startsWith('<button')?'<button>A</button>':'<p>A</p>';
+    assert.equal(risk([c(page,before,after)]).lane,'core',after);
+  }
+});
+
+test('scoped plans passing the core veto are normal, never express; vetoed scoped is core', async () => {
+  const {getReleasePlan} = await import('../scripts/qa-release-plan.mjs');
+  const cwd = mkdtempSync(join(tmpdir(), 'maomao-scoped-lane-'));
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const write = (path, content) => {
+    const target = join(cwd, path);
+    mkdirSync(join(target, '..'), { recursive: true });
+    writeFileSync(target, content);
+  };
+  const prevCwd = process.cwd(), prevScope = process.env.QA_TRUSTED_SCOPE;
+  try {
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'QA Scope Test');
+    git('config', 'user.email', 'qa-scope@example.invalid');
+    write('desktop/css/styles.css', '.dock{gap:2px}');
+    write('desktop/widgets.html', '<style>.dock{margin:2px}</style><p>A</p>');
+    git('add', '.'); git('commit', '-qm', 'baseline');
+    const baseline = git('rev-parse', 'HEAD');
+    process.chdir(cwd);
+    process.env.QA_TRUSTED_SCOPE = '1';
+    // Scoped presentation (margin) passes the veto: normal lane, hit test in.
+    write('desktop/widgets.html', '<style>.dock{margin:6px}</style><p>A</p>');
+    git('add', '.'); git('commit', '-qm', 'scoped margin');
+    const scoped = getReleasePlan(baseline, git('rev-parse', 'HEAD'));
+    assert.equal(scoped.mode, 'presentation');
+    assert.equal(scoped.lane, 'normal');
+    assert.deepEqual(scoped.budgetMin, [3, 5]);
+    assert.ok(scoped.tests.includes('desktop-icon-geometry.browser.mjs'));
+    // Core-referenced CSS through the scoped surface: vetoed to core.
+    write('desktop/css/styles.css', '.dock{gap:4px}');
+    git('add', '.'); git('commit', '-qm', 'core css');
+    const vetoed = getReleasePlan(baseline, git('rev-parse', 'HEAD'));
+    assert.equal(vetoed.mode, 'standard');
+    assert.equal(vetoed.lane, 'core');
+    assert.deepEqual(vetoed.tests, []);
+  } finally {
+    process.chdir(prevCwd);
+    if (prevScope === undefined) delete process.env.QA_TRUSTED_SCOPE;
+    else process.env.QA_TRUSTED_SCOPE = prevScope;
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

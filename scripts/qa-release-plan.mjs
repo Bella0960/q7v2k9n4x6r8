@@ -34,7 +34,8 @@ const CSS_BEHAVIOR_PROPERTIES = new Set([
   'overflow', 'overflow-x', 'overflow-y', 'overscroll-behavior',
   'overscroll-behavior-x', 'overscroll-behavior-y', 'scroll-behavior',
   'scroll-snap-type', 'scroll-snap-align', 'scrollbar-width', 'scrollbar-gutter', 'inset', 'inset-block',
-  'inset-inline', 'top', 'right', 'bottom', 'left', 'transform',
+  'inset-inline', 'inset-block-start', 'inset-block-end', 'inset-inline-start', 'inset-inline-end',
+  'top', 'right', 'bottom', 'left', 'transform', 'translate', 'rotate', 'scale', 'transform-origin',
   'clip', 'clip-path', 'mask', 'mask-image', 'content', 'opacity',
   'animation', 'animation-name', 'animation-duration', 'animation-delay',
   'animation-play-state', 'transition', 'transition-property',
@@ -46,8 +47,74 @@ const CSS_BEHAVIOR_PROPERTIES = new Set([
 // behavior for the original presentation lane, which is unchanged.
 const CSS_POSITION_PROPERTIES = new Set([
   'position', 'inset', 'inset-block', 'inset-inline',
-  'top', 'right', 'bottom', 'left', 'transform'
+  'inset-block-start', 'inset-block-end', 'inset-inline-start', 'inset-inline-end',
+  'top', 'right', 'bottom', 'left', 'transform', 'translate', 'rotate', 'scale',
+  'transform-origin'
 ]);
+// Every declaration that can move or resize a hit target. A change to any of
+// these (or to a custom property they reference, transitively) must run the
+// module hit/geometry test, in express and normal alike.
+const CSS_GEOMETRY_PROPERTIES = new Set([
+  ...CSS_POSITION_PROPERTIES,
+  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'margin-block', 'margin-inline', 'margin-block-start', 'margin-block-end',
+  'margin-inline-start', 'margin-inline-end',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end',
+  'padding-inline-start', 'padding-inline-end',
+  'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
+  'inline-size', 'block-size', 'min-inline-size', 'min-block-size',
+  'max-inline-size', 'max-block-size', 'aspect-ratio', 'box-sizing', 'zoom',
+  'flex', 'flex-basis', 'flex-grow', 'flex-shrink', 'order',
+  'align-self', 'justify-self', 'place-self', 'gap', 'row-gap', 'column-gap',
+  'grid-area', 'grid-column', 'grid-column-start', 'grid-column-end',
+  'grid-row', 'grid-row-start', 'grid-row-end', 'float', 'clear', 'vertical-align'
+]);
+function cssDeclarations(css) {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const declarations = [];
+  for (const [, selector, body] of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const part of body.split(';')) {
+      const colon = part.indexOf(':');
+      if (colon < 1) continue;
+      declarations.push({
+        selector: selector.trim().replace(/\s+/g, ' '),
+        property: part.slice(0, colon).trim().toLowerCase(),
+        value: part.slice(colon + 1).trim().replace(/\s+/g, ' ')
+      });
+    }
+  }
+  return declarations;
+}
+function cssGeometrySignature(css) {
+  const declarations = cssDeclarations(css);
+  const geometry = declarations.filter(d => CSS_GEOMETRY_PROPERTIES.has(d.property));
+  // Custom properties feeding geometry, followed transitively through other
+  // custom-property definitions (var(--a) where --a: var(--b)).
+  const referenced = new Set();
+  const queue = geometry.map(d => d.value);
+  while (queue.length) {
+    for (const match of queue.pop().matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
+      if (referenced.has(match[1])) continue;
+      referenced.add(match[1]);
+      for (const d of declarations)
+        if (d.property === match[1].toLowerCase()) queue.push(d.value);
+    }
+  }
+  const variables = declarations.filter(d => referenced.has(d.property) ||
+    [...referenced].some(name => name.toLowerCase() === d.property));
+  const line = d => d.selector + '{' + d.property + ':' + d.value + '}';
+  return JSON.stringify({ geometry: geometry.map(line), variables: variables.map(line) });
+}
+function cssGeometryChanged(path, before, after) {
+  const extract = source => path.endsWith('.css') ? source : [
+    ...[...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map(m => m[1]),
+    // Inline style attributes move hit targets too.
+    ...[...source.matchAll(/\bstyle\s*=\s*"([^"]*)"|\bstyle\s*=\s*'([^']*)'/gi)]
+      .map(m => '[inline]{' + (m[1] ?? m[2]) + '}')
+  ].join('\n');
+  return cssGeometrySignature(extract(before)) !== cssGeometrySignature(extract(after));
+}
 function cssBehaviorSignature(css, allowPosition = false) {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => {
@@ -176,12 +243,12 @@ export const COMMON_MODULES = Object.freeze([
     deps:['contacts'],
     tests:['moments-publication.browser.mjs','r6-moments.browser.test.mjs','moments-nine-grid.browser.mjs'],
     hitTest:'moments-nine-grid.browser.mjs' },
-  { id:'desktop', label:'桌面', match:/^desktop\/(widgets\.html|css\/[a-zA-Z0-9_-]+\.css|widgets-workbench\.css)$/,
+  { id:'desktop', label:'桌面', match:/^desktop\/(widgets\.html|widgets-workbench\.css)$/,
     deps:[],
     tests:['desktop-app-navigation.browser.mjs','desktop-icon-geometry.browser.mjs','desktop-personalization.browser.mjs'],
     hitTest:'desktop-icon-geometry.browser.mjs' },
   { id:'desktop-settings', label:'桌面/外观设置',
-    match:/^settings\/(appearance|font-settings|icon-settings|sound-settings)\.html$|^settings\/css\/[a-zA-Z0-9_-]+\.css$/,
+    match:/^settings\/(appearance|font-settings|icon-settings|sound-settings)\.html$/,
     deps:['desktop'],
     tests:['ios-settings-landing.browser.mjs','settings-appearance-save-integrity.browser.mjs'],
     hitTest:'ios-settings-landing.browser.mjs' },
@@ -191,12 +258,68 @@ export const RISK_BUDGET_MIN = Object.freeze({ express:[1,3], normal:[3,5], core
 // infrastructure is core too: a change to the gate itself never fast-lanes.
 const CORE_PATH = /^(shared\/|sw\.js$|worker|account\/|admin\/|wallet\/|index\.html$|vite\.config|package(-lock)?\.json$|\.github\/|scripts\/|tests\/|settings\/(backup|cloud-push|mcp|image-generation|storage-diagnostic)|settings\/js\/|chat\/contacts\/(real-|scan-friend|friend-qr))/;
 // Storage / network / identity / code-loading signals inside a common module.
-const CORE_SIGNAL = /localStorage|sessionStorage|indexedDB|\bIDB\b|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|BroadcastChannel|MessageChannel|serviceWorker|caches\.|crypto\.|Authorization|api[_-]?key|password|token|migration|schema|storageKey|accountId|ownerId|document\.cookie|\beval\s*\(|new\s+Function|import\s*\(|new\s+Worker|location\s*(?:\.href)?\s*=|innerHTML|outerHTML|insertAdjacentHTML|document\.write|<(?:iframe|object|embed|form)\b|(?:href|src|action)\s*=\s*["']https?:/i;
-const CSS_POSITION_CHANGE = /(?:^|[;{])\s*(?:position|top|left|right|bottom|inset(?:-block|-inline)?|transform|margin|padding|order|align-self|justify-self|gap)\s*:/i;
+// CSS loaded by core pages is core by fan-out even when it sits in a common
+// module directory: desktop/css/styles.css is loaded by the index.html shell,
+// settings/css/* by the backup/cloud-push core pages. Veto, never fast-lane.
+const CORE_REFERENCED_CSS = /^(?:desktop|settings)\/css\//;
+// Storage / network / identity / code-loading signals inside a common module,
+// including relative script/link loading, inline handlers, programmatic
+// navigation and concatenated/escaped storage names ('local'+'Storage',
+// window[...], ['local','Storage'].join, `local${'Storage'}`, \x.. escapes).
+const CORE_SIGNAL = /localStorage|sessionStorage|indexedDB|\bIDB\b|\b(?:setItem|getItem|removeItem)\b|navigator\.storage|openDatabase|fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|BroadcastChannel|MessageChannel|serviceWorker|caches\.|crypto\.|Authorization|api[_-]?key|password|token|migration|schema|storageKey|accountId|ownerId|document\.cookie|\beval\s*\(|new\s+Function|import\s*\(|new\s+Worker|location\s*(?:\.\w+)?\s*=|location\.(?:assign|replace|reload)\s*\(|history\.(?:pushState|replaceState)\s*\(|window\.open\s*\(|innerHTML|outerHTML|insertAdjacentHTML|document\.write|<(?:iframe|object|embed|form|base)\b|<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|<meta\b[^>]*http-equiv\s*=\s*["']?refresh|createElement\s*\(\s*['"]script|\.src\s*=|\bon[a-z]+\s*=|\.on[a-z]+\s*=|setAttribute\s*\(\s*['"]on|(?:href|src|action)\s*=\s*["']https?:|['"`](?:local|session|indexed|Storage|setItem|getItem|removeItem|DB)['"`]\s*[+,]|\+\s*['"`](?:Storage|Item|DB|local|session)\b|\b(?:window|globalThis|self|document)\s*\[|\[\s*['"`][^'"`]{0,40}['"`]\s*\+|(?:local|session)\s*\$\{|\$\{[^}]*\}\s*(?:Storage|Item)\b|String\.fromCharCode|\batob\s*\(|\bbtoa\s*\(|\\(?:x[0-9a-f]{2}|u[0-9a-f]{4})/i;
 
+// Multiset diff: an added/removed duplicate copy of an existing line is a
+// change (a Set diff would hide a second localStorage line, for example).
 function changedLines(before, after) {
-  const a = new Set(before.split('\n')), b = new Set(after.split('\n'));
-  return [...b].filter(l => !a.has(l)).concat([...a].filter(l => !b.has(l)));
+  const counts = new Map();
+  for (const line of before.split('\n')) counts.set(line, (counts.get(line) || 0) + 1);
+  const changed = [];
+  for (const line of after.split('\n')) {
+    const left = counts.get(line) || 0;
+    if (left) counts.set(line, left - 1); else changed.push(line);
+  }
+  for (const [line, left] of counts) for (let i = 0; i < left; i++) changed.push(line);
+  return changed;
+}
+// Sequence check: tag each occurrence, then compare the relative order of the
+// lines present on both sides. Any reorder (pure, or mixed with an edit) can
+// change script execution or CSS cascade order, so it fails closed to core.
+function sequenceReordered(before, after) {
+  const tag = source => {
+    const seen = new Map();
+    return source.split('\n').map(line => {
+      const k = seen.get(line) || 0;
+      seen.set(line, k + 1);
+      return line + '\u0000' + k;
+    });
+  };
+  const a = tag(before), b = tag(after);
+  const inB = new Set(b), inA = new Set(a);
+  const commonA = a.filter(t => inB.has(t)), commonB = b.filter(t => inA.has(t));
+  return commonA.length !== commonB.length ||
+    commonA.some((t, i) => t !== commonB[i]);
+}
+// Hard vetoes that no fast lane (risk, scoped or legacy presentation) may
+// bypass. The reviewed tutorial guide and its test wrapper are exempt here;
+// scopedEntries validates those byte-for-byte on its own path.
+export function riskVetoReason(changes) {
+  if (!Array.isArray(changes)) return 'unknown change set: fail closed';
+  for (const change of changes) {
+    const { status, path, before, after } = change || {};
+    if (path === 'tutorial/tutorial.js' ||
+        path === 'tests/chat-file-legacy-label.browser.test.mjs') continue;
+    if (typeof path === 'string' && CORE_REFERENCED_CSS.test(path))
+      return path + ': CSS referenced by core pages, veto to core';
+    if (status !== 'M' || typeof before !== 'string' || typeof after !== 'string')
+      continue;
+    if (before.includes('\u0000') || after.includes('\u0000'))
+      return path + ': NUL byte, fail closed';
+    if (before !== after && sequenceReordered(before, after))
+      return path + ': line reorder (script/cascade order), fail closed to core';
+    if (CORE_SIGNAL.test(changedLines(before, after).join('\n')))
+      return path + ': storage/network/identity/code-loading signal';
+  }
+  return null;
 }
 
 export function classifyRiskChanges(changes) {
@@ -211,13 +334,19 @@ export function classifyRiskChanges(changes) {
     if (typeof path !== 'string' || !/^[a-zA-Z0-9/_.-]+$/.test(path) || path.includes('..'))
       return core('invalid path: fail closed');
     if (status !== 'M') return core(path + ': add/delete/rename');
+    if (CORE_REFERENCED_CSS.test(path))
+      return core(path + ': CSS referenced by core pages, veto to core');
     if (CORE_PATH.test(path)) return core(path + ': shared/shell/account/data/release path');
     const mod = COMMON_MODULES.find(m => m.match.test(path));
     if (!mod) return core(path + ': unmapped module, fail closed');
     if (typeof before !== 'string' || typeof after !== 'string' || before === after)
       return core(path + ': missing before/after evidence, fail closed');
+    if (before.includes('\u0000') || after.includes('\u0000'))
+      return core(path + ': NUL byte, fail closed');
     const diffLines = changedLines(before, after);
     const diff = diffLines.join('\n');
+    if (!diffLines.length || sequenceReordered(before, after))
+      return core(path + ': pure/mixed line reorder, fail closed to core');
     if (diffLines.length > 300 || diff.length > 24000)
       return core(path + ': oversized diff, fail closed');
     if (CORE_SIGNAL.test(diff))
@@ -227,13 +356,12 @@ export function classifyRiskChanges(changes) {
     const presentation = path.endsWith('.html')
       ? htmlCompatible(before, after, true)
       : path.endsWith('.css') && cssCompatible(before, after, true);
+    const geometry = cssGeometryChanged(path, before, after);
+    if (geometry) tests.add(mod.hitTest);
     if (presentation) {
-      if (CSS_POSITION_CHANGE.test(diff)) {
-        tests.add(mod.hitTest);
-        reasons.push(path + ': copy/position-only -> express + hit test, not core');
-      } else {
-        reasons.push(path + ': copy/color/spacing-only -> express');
-      }
+      reasons.push(path + (geometry
+        ? ': copy/position-only -> express + hit test, not core'
+        : ': copy/color-only -> express'));
       continue;
     }
     // Logic, markup or interaction-CSS change confined to a common module:
@@ -255,7 +383,10 @@ export function classifyRiskChanges(changes) {
 function withLane(plan, reasons = []) {
   if (plan.mode === 'standard')
     return { mode:'standard', lane:'core', budgetMin:RISK_BUDGET_MIN.core, tests:[], reasons };
-  const lane = plan.lane || (plan.mode === 'presentation' ? 'express' : 'normal');
+  // Scoped/legacy presentation plans are not risk-lane express (their test
+  // set and budget differ); never mislabel them express. Only a plan that
+  // classifyRiskChanges itself marked express keeps that label.
+  const lane = plan.lane || 'normal';
   return { ...plan, lane, budgetMin:plan.budgetMin || RISK_BUDGET_MIN[lane],
     reasons:plan.reasons || reasons };
 }
@@ -277,8 +408,26 @@ export function getReleasePlan(base, head) {
     return {status,path,before,after};
   });
   if(process.env.QA_TRUSTED_SCOPE==='1') {
+    // Core vetoes outrank every fast lane. The one exception is the exact
+    // hash-pinned file ticket, which scopedEntries validates byte-for-byte.
+    const business=changes.filter(c=>c.path!=='tutorial/tutorial.js'&&
+      c.path!=='tests/chat-file-legacy-label.browser.test.mjs');
+    const veto=business.some(fileTicketEdit)?null:riskVetoReason(changes);
+    if(veto) return withLane({mode:'standard',tests:[]},[veto]);
     const plan=scopedEntries(changes);
-    if(plan.mode!=='standard') return withLane(plan);
+    if(plan.mode!=='standard') {
+      // Scoped plans keep their reviewed tests, gain any risk-lane tests
+      // (e.g. the hit test for a geometry change), and are labelled normal,
+      // never express.
+      const risk=classifyRiskChanges(business);
+      const tests=[...new Set([...plan.tests,
+        ...(risk.lane==='core'?[]:risk.tests)])];
+      if(tests.length>12) return withLane({mode:'standard',tests:[]},
+        ['scoped+risk test set too large, fail closed to core']);
+      return withLane({...plan,tests},
+        ['scoped plan: normal lane (not express)',
+         ...(risk.lane==='core'?[]:risk.reasons)]);
+    }
     // Risk lanes live inside the same trusted scope; core (and every
     // fail-closed case) keeps the full standard suite below.
     const risk=classifyRiskChanges(changes);
@@ -291,6 +440,8 @@ export function getReleasePlan(base, head) {
     const old=classifyImpact(changes);
     return withLane(old.mode==='module'?old:{mode:'standard',tests:[]}, risk.reasons);
   }
+  const veto=riskVetoReason(changes);
+  if(veto) return withLane({mode:'standard',tests:[]},[veto]);
   return withLane(classifyImpact(changes));
 }
 
