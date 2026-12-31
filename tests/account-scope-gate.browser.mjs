@@ -101,7 +101,10 @@ const scopeState = page => page.evaluate(() => ({
   ready: Boolean(window.__MAO_ACCOUNT_SCOPE__?.ready),
   state: window.__MAO_ACCOUNT_SCOPE__?.state || null,
   overlay: Boolean(document.getElementById('mao-account-gate')),
-  retry: Boolean(document.getElementById('mao-account-gate-retry'))
+  retry: Boolean(document.getElementById('mao-account-gate-retry')),
+  serialized: JSON.stringify(window.__MAO_ACCOUNT_SCOPE__ || null),
+  directState: window.__MAO_ACCOUNT_SCOPE__?.state || null,
+  directVerifiedAt: typeof window.__MAO_ACCOUNT_SCOPE__?.lastVerifiedAt
 }));
 
 async function waitState(page, wanted, timeout = 5000) {
@@ -130,6 +133,11 @@ async function runKernel(name, launcher) {
       assert.equal(paused.ready, false);
       assert.equal(paused.overlay, true, 'retryable pause overlay must show');
       assert.equal(paused.retry, true);
+      // Persisted identity token must stay stable: dynamic gate fields are
+      // directly readable but never serialized into the stored token.
+      assert.equal(paused.directState, 'paused');
+      assert.equal(paused.directVerifiedAt, 'number');
+      assert.deepEqual(Object.keys(JSON.parse(paused.serialized)), ['accountId','role','notifierEvents','ready']);
       const blocked = await page.evaluate(async () => {
         const out = { read: localStorage.getItem('chat'), writeError: '', fetchError: '' };
         try { localStorage.setItem('chat', 'overwritten'); } catch (e) { out.writeError = e.message; }

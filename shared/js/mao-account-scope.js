@@ -423,13 +423,22 @@
     // fetch/XHR, IndexedDB and Cache guards all key off scopeReady, so
     // pausing is enforced in the data layer, not only by the overlay.
     try {
-      global.__MAO_ACCOUNT_SCOPE__ = Object.freeze({
+      // Dynamic gate fields stay directly readable but non-enumerable:
+      // business code persists JSON.stringify(scope) as a stable account
+      // token (books, diary, backup lock, novel owner), so state and
+      // lastVerifiedAt must not change that serialized identity. The
+      // enumerable shape stays the pre-existing accountId/role/
+      // notifierEvents/ready, keeping already-stored tokens compatible.
+      var publishedScope = {
         accountId: accountId, role: role, notifierEvents: true,
-        get ready() { return scopeReady; },
-        get state() { return gateState; },
-        get lastVerifiedAt() { return lastVerifiedAt; },
-        retry: function () { return verifyAccountSession(true); }
+        get ready() { return scopeReady; }
+      };
+      Object.defineProperties(publishedScope, {
+        state: { enumerable: false, get: function () { return gateState; } },
+        lastVerifiedAt: { enumerable: false, get: function () { return lastVerifiedAt; } },
+        retry: { enumerable: false, value: function () { return verifyAccountSession(true); } }
       });
+      global.__MAO_ACCOUNT_SCOPE__ = Object.freeze(publishedScope);
       scopeReady = true;
       gateState = 'ready';
       lastVerifiedAt = Date.now();
