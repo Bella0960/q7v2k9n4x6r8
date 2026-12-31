@@ -53,3 +53,16 @@ test('route settle skips already-correct inert pages, but repairs all inconsiste
  for(const p of pages){const active=p.id==='p-contacts';assert.equal(p.classList.contains('active'),active);assert.equal(p.inert,!active);assert.equal(p.aria,String(!active));for(const c of ['route-exit','route-enter','route-back','route-reset'])assert.equal(p.classList.contains(c),false)}
  const before=writes;vm.runInNewContext('settleRoutes()',scope);assert.equal(writes,before);assert.equal(flushes,1);
 });
+
+test('scoped tab mutation scans only matching root panels and retains global fallback elsewhere',()=>{
+ const start=r21.indexOf('function rootTabMutationPages('),end=r21.indexOf('\nconst translateObserver=',start);
+ assert.ok(start>=0&&end>start);
+ const scope={};
+ vm.runInNewContext(r21.slice(start,end),scope);
+ const contacts={id:'p-contacts'},moments={id:'p-moments'},me={id:'p-me'},chat={id:'p-chat'};
+ const rec=page=>({target:{closest:()=>page}});
+ assert.deepEqual([...scope.rootTabMutationPages([rec(contacts),rec(contacts),rec(moments),rec(me)])],[contacts,moments,me]);
+ assert.equal(scope.rootTabMutationPages([rec(contacts),rec(chat)]),null);
+ assert.equal(scope.rootTabMutationPages([rec(null)]),null);
+ assert.equal(scope.rootTabMutationPages([{target:{}}]),null);
+});

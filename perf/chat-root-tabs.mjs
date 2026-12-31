@@ -22,7 +22,7 @@ async function run(root,roles,posts,round){
     const button=e.target.closest('.rootnav .tabs button');
     if(!button)return;
     sessionStorage.tabClick=JSON.stringify({at:Date.now(),origin:performance.timeOrigin});
-    if(window.__tabStats){window.__tabStats={contactsN:0,contactsMs:0,routeN:0,routeMs:0,settleN:0,settleMs:0};}
+    if(window.__tabStats){window.__tabStats={contactsN:0,contactsMs:0,routeN:0,routeMs:0,settleN:0,settleMs:0,labelsN:0,labelsMs:0};}
    },true);
   });
   await p.goto(server.origin+'/index.html');
@@ -39,7 +39,7 @@ async function run(root,roles,posts,round){
   async function instrument(){
    await p.evaluate(()=>{
     if(window.__tabStats)return;
-    window.__tabStats={contactsN:0,contactsMs:0,routeN:0,routeMs:0,settleN:0,settleMs:0};
+    window.__tabStats={contactsN:0,contactsMs:0,routeN:0,routeMs:0,settleN:0,settleMs:0,labelsN:0,labelsMs:0};
     const wrap=(obj,name,key)=>{
      if(typeof obj?.[name]!=='function')return;
      const original=obj[name];
@@ -47,21 +47,22 @@ async function run(root,roles,posts,round){
     };
     wrap(window.MaoV21Chat,'listContacts','contacts');
     wrap(window,'renderRoute','route');wrap(window,'settleRoutes','settle');
+    wrap(window,'enableLabelTranslations','labels');
    });
   }
   async function tap(id){
    const current=await p.locator('.page.active').first().getAttribute('id');
-   const nav=p.locator('#'+current+' .rootnav .tabs button').filter({hasText:labels[id]});
+   const nav=p.locator('#'+current+' .rootnav .tabs button').filter({hasText:new RegExp('^'+labels[id]+'$')});
    // The R34 CHATS page may expose rootnav outside #p-home on some widths.
    let button=nav;
-   if(await button.count()!==1)button=p.locator('.rootnav .tabs button').filter({hasText:labels[id]}).filter({visible:true}).first();
+   if(await button.count()!==1)button=p.locator('.rootnav .tabs button').filter({hasText:new RegExp('^'+labels[id]+'$')}).filter({visible:true}).first();
    await button.tap();
    await p.waitForFunction(({id,roles,posts})=>{
     const page=document.querySelector('#p-'+id+'.active');
     if(!page||page.inert||document.body.inert)return false;
     if(id==='contacts'&&page.querySelectorAll('[data-v21-contact]').length!==roles)return false;
     if(id==='moments'&&page.querySelectorAll('#postList .timeline-item').length!==posts)return false;
-    if(id==='me'&&page.querySelector('.me-portrait .name')?.textContent!=='测试用户')return false;
+    if(id==='me'){const stats=page.querySelectorAll('.me-stats .stat strong');if(page.querySelector('.me-portrait .name')?.textContent!=='测试用户'||Number(stats[0]?.textContent)!==roles||Number(stats[1]?.textContent)!==posts)return false;}
     if(id==='home'&&!page.querySelector('#conversationList [data-conversation="probe-0"]'))return false;
     const target=page.querySelector('.rootnav .tabs button.active')||page.querySelector('.rootnav .tabs button');
     if(!target)return false;
@@ -74,7 +75,7 @@ async function run(root,roles,posts,round){
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     return {ready,painted:Date.now()-click.at,documentChanged:click.origin!==performance.timeOrigin,
       contactsN:window.__tabStats?.contactsN??null,contactsMs:window.__tabStats?.contactsMs??null,
-      routeMs:window.__tabStats?.routeMs??null,settleMs:window.__tabStats?.settleMs??null,
+      routeMs:window.__tabStats?.routeMs??null,settleMs:window.__tabStats?.settleMs??null,labelsN:window.__tabStats?.labelsN??null,labelsMs:window.__tabStats?.labelsMs??null,
       nav:performance.getEntriesByType('navigation')[0]?.transferSize};
    });
    await p.waitForFunction(()=>document.querySelectorAll('.page.active').length===1&&!document.querySelector('.page.route-exit,.page.route-enter'));
@@ -93,6 +94,12 @@ async function run(root,roles,posts,round){
    results.push(row);console.log('TAB_PROBE '+JSON.stringify(row));
   }
   await tap('contacts'); // full navigation
+  // Ensure contact labels remain actionable after the real renderer replaces rows.
+  const roleLabel=p.locator('#p-contacts [data-v21-contact="probe-0"] .role-label');
+  const labelBefore=await roleLabel.innerText();
+  const translated=await roleLabel.evaluate(el=>el.classList.contains('translate-label'));
+  assert.equal(translated,true);
+  await roleLabel.tap();assert.notEqual(await roleLabel.innerText(),labelBefore);
   await instrument();
   await tap('moments');await tap('me');await tap('contacts');await tap('moments');
   // Verify the real route reads fresh account data and preserves an in-progress comment draft.

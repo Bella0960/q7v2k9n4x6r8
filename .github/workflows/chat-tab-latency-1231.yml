@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 10
+          fetch-depth: 20
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -25,13 +25,13 @@ jobs:
           git show b2f6a01c0ca72ce27088c11f3c8e1710fd62aa79:shared/js/chat-v21-bridge.js > shared/js/chat-v21-bridge.js
           npm run build
           mv dist "$RUNNER_TEMP/chat-tabs-baseline"
-          git checkout 1b2434d8c4ff0793aa9caad63482dcf1be904307 -- chat/v21/r21.html shared/js/chat-v21-bridge.js
+          git checkout 5ce8c6fa53e09d1a84f88b4e5357c8a677864bad -- chat/v21/r21.html shared/js/chat-v21-bridge.js
           npm run build
       - name: Chromium actual root tabs (same-machine A/B)
         run: ENGINE=chromium BASE="$RUNNER_TEMP/chat-tabs-baseline" node perf/chat-root-tabs.mjs
       - name: WebKit actual root tabs (same-machine A/B)
         if: always()
         run: ENGINE=webkit BASE="$RUNNER_TEMP/chat-tabs-baseline" node perf/chat-root-tabs.mjs
-      - name: Existing contact pinyin and Moments behavior
+      - name: Existing contact pinyin and Moments behavior (shared port)
         if: always()
-        run: node --test tests/r6-contacts-pinyin.browser.test.mjs tests/r6-moments.browser.test.mjs
+        run: node --test --test-concurrency=1 tests/r6-contacts-pinyin.browser.test.mjs tests/r6-moments.browser.test.mjs

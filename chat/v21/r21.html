@@ -1066,10 +1066,18 @@ const syncAllDrawers=(root=document)=>{
  if(root.matches?.(v15DrawerSelector))syncDrawer(root);
  root.querySelectorAll(v15DrawerSelector).forEach(syncDrawer);
 };
+// Root tabs may rebuild hundreds of rows but never need to rescan unrelated
+// forms, archives or chat history. Retain whole-document fallback when a
+// mutation escapes those three tabs (e.g. overlay or different application).
+function rootTabMutationPages(records){const roots=new Set();for(const record of records){const page=record.target.closest?.('#pages>.page');if(!page||!['p-contacts','p-moments','p-me'].includes(page.id))return null;roots.add(page)}return roots}
 const translateObserver=new MutationObserver(records=>{
  const stream=$('#chatStream');
- // Keep the original whole-page behavior when another surface mutates.
- if(!stream||records.some(record=>!stream.contains(record.target))){enableLabelTranslations();syncAllDrawers();return;}
+ if(!stream||records.some(record=>!stream.contains(record.target))){
+  const roots=rootTabMutationPages(records);
+  if(roots){for(const root of roots){enableLabelTranslations(root);syncAllDrawers(root)}}
+  else{enableLabelTranslations();syncAllDrawers()}
+  return;
+ }
  // For chat-only updates, keep sibling-dependent selectors inside their
  // message row and avoid re-reading every unrelated settings/archive drawer.
  const roots=new Set();
