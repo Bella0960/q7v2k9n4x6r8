@@ -10,7 +10,8 @@ const read = (relativePath) => readFileSync(resolve(root, relativePath), 'utf8')
 
 const chatBeautySource = read('shared/js/chat-beauty.js');
 const chatPageSource = read('chat/chat/chat.html');
-const myMomentsSource = read('chat/moments/my-moments.html');
+const activeCoverSource = read('shared/js/chat-v21-p0.js');
+const activeBridgeSource = read('shared/js/chat-v21-bridge.js');
 const chatDetailSource = read('chat/chat/chat-detail.html');
 const datePageSource = read('chat/date/date.html');
 const forumDetailSource = read('forum/forum-detail.html');
@@ -292,23 +293,23 @@ function loadChatCoverFunctions(localStorage) {
 }
 
 function loadMyHomeCoverFunctions(localStorage) {
-  const sandbox = {
-    localStorage,
-    console,
-    _storage: undefined,
-    PROFILE_KEY: 'myProfile',
-    MY_HOME_COVER_KEY: 'my_home_cover_v1',
-    MY_HOME_COVER_MIGRATED_KEY: 'my_home_cover_migrated_v1',
-    alert() {}
-  };
-  const code = ['readProfile', 'loadMyHomeCover', 'saveMyHomeCover']
-    .map((name) => extractFunction(myMomentsSource, name))
-    .join('\n');
-  runInNewContext(code, sandbox, { filename: 'chat/moments/my-moments.html#cover' });
-  return {
-    load: () => sandbox.loadMyHomeCover(),
-    save: (value) => sandbox.saveMyHomeCover(value)
-  };
+  // Execute the actual current R21 persistence code with the legacy local
+  // fallback store (not an unreachable page's obsolete cover functions).
+  const sandbox={localStorage,Promise,store:()=>null,nextBackgroundRevision:()=>1};
+  const code=['lsGet','readKey','writeKey'].map(name=>extractFunction(activeCoverSource,name)).join('\n');
+  runInNewContext(code,sandbox,{filename:'shared/js/chat-v21-p0.js#cover'});
+  return {load:()=>sandbox.readKey('moments_cover_bg'),save:value=>sandbox.writeKey('moments_cover_bg',value)};
+}
+
+function paintLegacyPersonalCover(localStorage){
+  // Exercise the exact scoped read-only fallback in the active route.
+  const start=activeBridgeSource.indexOf("var personalCover = document.querySelector('#p-moments .moment-cover>.photo');");
+  const end=activeBridgeSource.indexOf('var chatId = window.__MAO_V21_CHAT_ID__',start);
+  assert.ok(start>=0&&end>start);
+  const photo={style:{backgroundImage:''}};
+  const document={querySelector(selector){assert.equal(selector,'#p-moments .moment-cover>.photo');return photo;}};
+  runInNewContext(activeBridgeSource.slice(start,end),{document,localStorage},{filename:'shared/js/chat-v21-bridge.js#legacy-cover'});
+  return photo.style.backgroundImage;
 }
 
 test('封面：聊天列表封面只从 myProfile.cover 迁移一次', () => {
@@ -346,7 +347,7 @@ test('封面：清空聊天列表封面后不会被 myProfile.cover 再次迁移
   assert.equal(chatCover.load(), '');
 });
 
-test('封面：聊天列表封面与我的主页封面互不覆盖', () => {
+test('封面：聊天列表封面与我的主页封面互不覆盖', async () => {
   const localStorage = createLocalStorage({
     myProfile: JSON.stringify({ cover: 'profile.png' })
   });
@@ -354,32 +355,34 @@ test('封面：聊天列表封面与我的主页封面互不覆盖', () => {
   const homeCover = loadMyHomeCoverFunctions(localStorage);
 
   chatCover.save('chat.png');
-  homeCover.save('home.png');
+  assert.equal(await homeCover.save('home.png'),true);
   assert.equal(chatCover.load(), 'chat.png');
-  assert.equal(homeCover.load(), 'home.png');
+  assert.equal(await homeCover.load(), 'home.png');
 
   localStorage.setItem('myProfile', JSON.stringify({ cover: 'profile-new.png' }));
   assert.equal(chatCover.load(), 'chat.png');
-  assert.equal(homeCover.load(), 'home.png');
+  assert.equal(await homeCover.load(), 'home.png');
 });
 
-test('封面：我的主页封面清空后保持为空，不回落到共享 myProfile.cover', () => {
+test('封面：我的主页封面清空后保持为空，不回落到共享 myProfile.cover', async () => {
   const localStorage = createLocalStorage({
     myProfile: JSON.stringify({ cover: 'profile.png' })
   });
   const homeCover = loadMyHomeCoverFunctions(localStorage);
 
-  assert.equal(homeCover.save(''), true);
-  assert.equal(localStorage.getItem('my_home_cover_migrated_v1'), '1');
-  assert.equal(homeCover.load(), '');
+  assert.equal(await homeCover.save(''), true);
+  assert.equal(localStorage.getItem('r4bg_moments_cover_bg'), '');
+  assert.equal(await homeCover.load(), '');
+  assert.equal(paintLegacyPersonalCover(localStorage),'');
 });
 
-test('封面：两套独立封面都存在时，编辑 myProfile.cover 不改变任何一套', () => {
+test('封面：两套独立封面都存在时，编辑 myProfile.cover 不改变任何一套', async () => {
   const localStorage = createLocalStorage({
     myProfile: JSON.stringify({ cover: 'profile.png' }),
     chat_list_cover_v1: 'chat.png',
     chat_list_cover_migrated_v1: '1',
-    my_home_cover_v1: 'home.png',
+    r4bg_moments_cover_bg: 'home.png',
+    my_home_cover_v1: 'data:image/png;base64,SE9NRQ==',
     my_home_cover_migrated_v1: '1'
   });
   const chatCover = loadChatCoverFunctions(localStorage);
@@ -387,7 +390,16 @@ test('封面：两套独立封面都存在时，编辑 myProfile.cover 不改变
 
   localStorage.setItem('myProfile', JSON.stringify({ cover: 'profile-edited.png' }));
   assert.equal(chatCover.load(), 'chat.png');
-  assert.equal(homeCover.load(), 'home.png');
+  assert.equal(await homeCover.load(), 'home.png');
+});
+
+test('封面：旧主页图片仍被新版只读恢复，且不覆盖聊天列表或个人资料数据',()=>{
+ const storage=createLocalStorage({my_home_cover_v1:'data:image/png;base64,SE9NRQ==',my_home_cover_migrated_v1:'1',chat_list_cover_v1:'chat.png',myProfile:JSON.stringify({cover:'profile.png'})});
+ const before=JSON.stringify(storage);
+ assert.equal(paintLegacyPersonalCover(storage),'url("data:image/png;base64,SE9NRQ==")');
+ assert.equal(JSON.stringify(storage),before);
+ storage.setItem('my_home_cover_v1','javascript:alert(1)');
+ assert.equal(paintLegacyPersonalCover(storage),'');
 });
 
 /* ---------- 名片：真实执行 chat-detail.html 的历史读写函数 ---------- */

@@ -15,7 +15,7 @@ let resolvedBase = './';
 const accountEntry = resolve(__dirname, 'account/index.html');
 const isAccountEntry = filename => resolve(filename) === accountEntry;
 // These verified redirect-only URLs have no UI, font, touch or model work.
-const retiredRedirectEntries = new Set(['chat/contacts/contacts.html', 'chat/moments/moments.html'].map(file => resolve(__dirname, file)));
+const retiredRedirectEntries = new Set(['chat/contacts/contacts.html', 'chat/moments/moments.html', 'chat/moments/my-moments.html'].map(file => resolve(__dirname, file)));
 const isRetiredRedirectEntry = filename => retiredRedirectEntries.has(resolve(filename));
 // Retain historical sample artwork in source, but do not distribute unused images.
 const retiredMusicSampleArtwork = new Set([

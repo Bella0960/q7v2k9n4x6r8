@@ -32,3 +32,12 @@ test('actual product navigation targets the approved R21 page, not old source do
  const live=read('chat/v21/r21.html');assert.match(live,/create\('contacts',rootnav\('contacts'\)/);assert.match(live,/create\('moments',rootnav\('moments'/);
  assert.match(read('shared/js/chat-v21-bridge.js'),/requestOwnerMomentReplies\(publishedPostId\)/);
 });
+
+test('the retired personal-home page reaches the same Moments route and dead skin resources are gone',()=>{
+ const url=redirect('chat/moments/my-moments.html','?page=bad&next=https://evil.invalid');
+ assert.equal(url.pathname,'/chat/v21/r21.html');
+ assert.deepEqual([...url.searchParams],[['page','moments']]);
+ assert.throws(()=>read('shared/js/atmosphere-my-home.js'),{code:'ENOENT'});
+ assert.throws(()=>read('shared/css/atmosphere-my-home.css'),{code:'ENOENT'});
+ assert.match(read('profile/profile.html'),/href="\.\.\/chat\/v21\/r21\.html\?page=moments"/);
+});

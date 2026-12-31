@@ -48,7 +48,9 @@ test('empty covers are clear grey upload targets and uploaded photos are never b
   assert.match(moments, /\['#p-moments \.moment-cover', 'moments', '朋友圈封面'\]/);
   assert.match(moments, /chooseCover\(currentKeyFor\(SURFACES\[i\]\[1\]\)\)/);
   assert.match(moments, /document\.addEventListener\('click', onCaptureClick, true\)/);
-  assert.match(myMoments, /class="cover-upload-label"/);
+  assert.match(myMoments,/location\.replace\('\.\.\/v21\/r21\.html\?/);
+  assert.doesNotMatch(myMoments,/<script[^>]*src=|cover-upload-label/);
+  assert.match(moments,/function chooseCover\(key\)/);
 });
 
 test('chat-list swipe actions use pale red for delete and never delete chat history', () => {
