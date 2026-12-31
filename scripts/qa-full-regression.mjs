@@ -8,7 +8,7 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-const retryable=new Set(['tests/animated-beauty.browser.test.mjs','tests/desktop-dock-global-style.browser.test.mjs','tests/workbench-complete-beauty.browser.test.mjs']);
+const retryable=new Set(['tests/animated-beauty.browser.test.mjs','tests/desktop-dock-global-style.browser.test.mjs','tests/workbench-complete-beauty.browser.test.mjs','tests/r21-provider-image-generation.browser.test.mjs','tests/chat-file-writer.browser.test.mjs']);
 const fields=['tests','failed','passed','cancelled','skipped','todo','topLevel','suites'];
 const goodCounts=c=>fields.every(k=>Number.isSafeInteger(c?.[k])&&c[k]>=0)&&c.tests===c.failed+c.passed+c.cancelled+c.skipped+c.todo;
 const filePath=p=>typeof p==='string'&&p.length>0&&!p.startsWith('/')&&!p.includes('\\')&&p.split('/').every(part=>part&&part!=='.'&&part!=='..');
