@@ -1,7 +1,7 @@
 import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from '../tests/helpers/pwa-built-server.mjs';
 import assert from 'node:assert/strict';
-const base=await startPwaBuiltServer({root:'dist-baseline'}),opt=await startPwaBuiltServer({root:'dist'});
+const base=await startPwaBuiltServer({root:process.env.BASE_DIST}),opt=await startPwaBuiltServer({root:'dist'});
 try{
  for(const [engine,device] of [[webkit,'iPhone 13'],[chromium,'Pixel 7']]){
   const b=await engine.launch();

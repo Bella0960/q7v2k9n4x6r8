@@ -25,12 +25,12 @@ jobs:
           git show 7df816647989d781e1aeecd773caeaffc98b8a7f:theme-studio/workbench.html > theme-studio/workbench.html
           git show 7df816647989d781e1aeecd773caeaffc98b8a7f:theme-studio/workbench-atlas.css > theme-studio/workbench-atlas.css
           npm run build
-          mv dist dist-baseline
+          mv dist "$RUNNER_TEMP/studio-baseline"
           cp /tmp/workbench-new.html theme-studio/workbench.html
           cp /tmp/workbench-new.css theme-studio/workbench-atlas.css
           npm run build
       - name: Real screenshot comparison of both engines
-        run: node perf/studio-raster-visual.mjs
+        run: BASE_DIST="$RUNNER_TEMP/studio-baseline" node perf/studio-raster-visual.mjs
       - name: WebKit real navigation original and corrected
         env:
           ENGINE: webkit
@@ -39,7 +39,7 @@ jobs:
           WIDTHS: 390
         run: |
           set +e
-          DIST=dist-baseline MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs
+          DIST="$RUNNER_TEMP/studio-baseline" MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs
           baseline=$?
           set -e
           echo "Baseline exit: $baseline (diagnostic only)"
