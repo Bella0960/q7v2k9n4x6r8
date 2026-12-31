@@ -1,0 +1,42 @@
+name: Local Moments exact visual, real root contracts and official gate
+on:
+  push:
+    branches: ['diagnostic/r34-local-moments-repair-1231']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check shared/js/chat-v21-bridge.js && node --check shared/js/chat-v21-chat-runtime.js && node --check perf/site-navigation.mjs
+      - run: node --test tests/chat-root-tabs-contract.test.mjs tests/chat-regression-contract.test.mjs tests/r91-chat-ui-contract.test.mjs tests/retired-contact-moments-routes.test.mjs tests/chat-root-me-contract.test.mjs tests/chat-root-contacts-extraction.test.mjs tests/account-pass-p0.test.mjs tests/account-pass-p0-remediation.test.mjs
+  actual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - name: Build candidate and verified Me baseline
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/moments-local"
+          git checkout d846af3b453554ba1bfe6cb81a4e9a248cdc73d1 -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-v21-chat-runtime.js
+          npm run build
+          mv dist "$RUNNER_TEMP/me-base"
+          mv "$RUNNER_TEMP/moments-local" dist
+          git checkout HEAD -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-v21-chat-runtime.js
+      - name: Real four widths, both engines, actual local interactions/Live Photo/draft/account isolation
+        run: BASE="$RUNNER_TEMP/me-base" DIST=dist node perf/chat-r34-local-moments-parity.mjs
