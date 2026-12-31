@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 742, taskId: 'R34-LOCAL-MOMENTS-741',
+      guideIds: ['chat-list-actions', 'forum-moments'], title: '聊天 · 朋友圈同页切换', status: 'qa-pending',
+      highlights: ['点击聊天底部朋友圈即可在当前页切换；点赞、评论、回复、图片、动态照片及原发布入口保留，未发文字评论返回后还可继续编辑。']
+    },
+    {
       date: '2027-01-01', pr: 741, taskId: 'R34-LOCAL-ME-740',
       guideIds: ['chat-list-actions'], title: '聊天 · 我的同页切换', status: 'qa-pending',
       highlights: ['从聊天底部点击我的即可在当前页面切换；个人资料、拍一拍设置、灰度开关和原个人功能保持原操作，编辑后返回会刷新资料。']

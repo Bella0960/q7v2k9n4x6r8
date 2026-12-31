@@ -78,7 +78,7 @@ async function run(id,width,i,root) {
   // Only the local-root benchmarks need a minimal local authenticated fixture:
   // use the actual product account-scope script and same-origin session probe,
   // without routing requests through Playwright (HTTP cache remains genuine).
-  const server = await startPwaBuiltServer({root,navigationAccountFixture:id==='contacts'||id==='me'});
+  const server = await startPwaBuiltServer({root,navigationAccountFixture:['contacts','me','moments'].includes(id)});
   const nested = ['contacts','moments','me'].includes(id);
   // The current official DIST must exercise the local route, never pass via
   // the fallback. Optional historical BASE may still own contacts in R21;
@@ -88,7 +88,9 @@ async function run(id,width,i,root) {
     (fs.existsSync(bridgePath)&&fs.readFileSync(bridgePath,'utf8').includes('v21R34CreateContactRoot')));
   const localMe = id==='me' && (root===(process.env.DIST||'dist') ||
     (fs.existsSync(bridgePath)&&fs.readFileSync(bridgePath,'utf8').includes('v21R34CreateMeRoot')));
-  const localRoot=localContacts||localMe;
+  const localMoments = id==='moments' && (root===(process.env.DIST||'dist') ||
+    (fs.existsSync(bridgePath)&&fs.readFileSync(bridgePath,'utf8').includes('v21R34CreateMomentsRoot')));
+  const localRoot=localContacts||localMe||localMoments;
   const tile = '[data-drag="app_'+(nested?'chat':id)+'"]';
   const p = await browser.newPage({...devices[apple?'iPhone 13':'Pixel 7'],
     viewport:{width,height:844}, deviceScaleFactor:1, serviceWorkers:'block'});
@@ -96,7 +98,7 @@ async function run(id,width,i,root) {
   p.setDefaultTimeout(20000);
   const errors = [];
   p.on('pageerror', e=>errors.push(e.message));
-  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release,localContacts,localMe};
+  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release,localContacts,localMe,localMoments};
   try {
     await p.addInitScript(admin=>{
       if(admin && location.pathname==='/index.html'){
@@ -187,7 +189,7 @@ async function run(id,width,i,root) {
             window.__maoNavigationDocumentToken===token&&window.__MAO_ACCOUNT_SCOPE__?.ready&&
             window.__MAO_ACCOUNT_SCOPE__.lastVerifiedAt>=window.__maoBenchClick()&&
             document.querySelector('#p-'+id+'.active')?.inert===false,{token:documentToken,id});
-          await hit(id==='contacts'?'#p-contacts.active .contact-directory .folder-head':'#p-me.active .archive-link');
+          await hit(id==='contacts'?'#p-contacts.active .contact-directory .folder-head':id==='me'?'#p-me.active .archive-link':'#p-moments.active .rootactions button');
         }else await p.waitForURL(u=>u.pathname.endsWith('/r21.html') && u.searchParams.get('page')===id,{waitUntil:'commit'});
       }
       const exit=nested?'#p-'+id+'.active .tabs button:first-child':

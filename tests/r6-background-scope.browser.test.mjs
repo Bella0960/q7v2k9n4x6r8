@@ -65,25 +65,18 @@ try {
     assert.equal(await page.evaluate(()=>window.__r6RootToken),token,'返回聊天不得重载文档');
     await openHomeAndCheck('第' + (i + 1) + '次切回 CHATS');
   }
-  // MOMENTS still owns its original R21 document; Me now remains in R34.
+  // Both remaining root tabs now preserve the same authorized R34 document.
   for (const pageName of ['moments','me']) {
     for(let i=0;i<3;i++){
-      if(pageName==='me'){
-        await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
-        const meToken=await page.evaluate(()=>window.__r6MeToken=crypto.randomUUID());
-        await page.locator('#p-home.active .tabs button').filter({hasText:/^ME$/}).tap();
-        await page.waitForURL(url=>url.pathname.endsWith('/chat/v21/home.html')&&url.searchParams.get('page')==='me');
-        await page.locator('#p-me.active .archive-link').first().waitFor();
-        assert.equal(await page.evaluate(()=>window.__r6MeToken),meToken);
-        await page.locator('#p-me.active .tabs button').filter({hasText:/^CHATS$/}).tap();
-        await page.locator('#p-home.active #homeCover').waitFor();
-        assert.equal(await page.evaluate(()=>window.__r6MeToken),meToken);
-      }else{
-        await page.evaluate(()=>window.go('moments'));
-        await page.waitForURL(/r21\.html\?page=moments/, {timeout:10000});
-        await page.evaluate(()=>window.go('home'));
-        await page.waitForURL(/\/chat\/v21\/home\.html/, {timeout:10000});
-      }
+      await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
+      const rootToken=await page.evaluate(()=>window.__r6RootSwitchToken=crypto.randomUUID());
+      await page.locator('#p-home.active .tabs button').filter({hasText:new RegExp('^'+pageName.toUpperCase()+'$')}).tap();
+      await page.waitForURL(url=>url.pathname.endsWith('/chat/v21/home.html')&&url.searchParams.get('page')===pageName);
+      await page.locator('#p-'+pageName+'.active .rootnav').waitFor();
+      assert.equal(await page.evaluate(()=>window.__r6RootSwitchToken),rootToken);
+      await page.locator('#p-'+pageName+'.active .tabs button').filter({hasText:/^CHATS$/}).tap();
+      await page.locator('#p-home.active #homeCover').waitFor();
+      assert.equal(await page.evaluate(()=>window.__r6RootSwitchToken),rootToken);
       await openHomeAndCheck(pageName+' 第'+(i+1)+'次切回');
     }
   }

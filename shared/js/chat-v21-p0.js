@@ -2459,20 +2459,7 @@
     // Moments/me formal sync for header fields.
     function syncProfileHeaders() {
       var p = profileRaw();
-      var moment = document.querySelector('#p-moments .profile-head');
-      if (moment) {
-        var mn = moment.querySelector('.name'); if (mn) mn.textContent = profileName();
-        var mh = moment.querySelector('[data-moment-handle]');
-        var handle = String(p.wechatId || p.wechat_id || '').trim().replace(/^@+/, '');
-        if (mh) { mh.textContent = handle ? '@' + handle : ''; mh.hidden = !handle; }
-        var ma = moment.querySelector('.sheet-photo');
-        if (ma) {
-          var src = safeAvatar(p.avatar || p.avatarUrl || p.portrait);
-          ma.style.backgroundImage = src ? 'url(' + JSON.stringify(src) + ')' : '';
-        }
-        var friends = moment.querySelector('[data-moment-friends]');
-        if (friends) friends.textContent = String(roles().length).padStart(2, '0');
-      }
+      window.MaoRootMoments.syncHeader(p,profileName(),safeAvatar,roles().length);
       window.MaoRootMe.syncHeader(p,profileName(),safeAvatar,profileRaw);
     }
     // Formal profile photos override only the existing avatar surface. Pair B
@@ -4646,6 +4633,7 @@
         return String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') + ':' + (personalCoverKey(key)?key:cid());
       }
       window.v21ChooseArchiveCover=function(surface){if(surface==='favorites'||surface==='blocked'){if(visibleBackgroundSurface()===surface)chooseCover(archiveCoverKey(surface));}};
+      window.v21LoadMomentsCover=function(){return !document.hidden&&visibleBackgroundSurface()==='moments'?loadInto('moments_cover_bg'):Promise.resolve('');};
       window.v21LoadArchiveCover=function(surface){if((surface==='favorites'||surface==='blocked')&&!document.hidden)return loadInto(archiveCoverKey(surface));return Promise.resolve('');};
       var SURFACES = [
         ['#p-chatSettings .hero', 'chatSettings', '对话设置封面'],
