@@ -439,7 +439,10 @@ test('Archive V19 page bridge owns theme cleanup; retired list adapter stays unl
                'chat/moments/moments.html','profile/profile.html','chat/moments/my-moments.html'];
   for(const file of pages){
     const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-    assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
+    if (['chat/contacts/contacts.html','chat/moments/moments.html','chat/moments/my-moments.html'].includes(file)) {
+      assert.match(page,/location\.replace\('\.\.\/v21\/r21\.html\?/);
+      assert.doesNotMatch(page,/<script[^>]*src=/,'obsolete routes execute no separate theme bridge');
+    } else assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
     assert.doesNotMatch(page,/chat-list-theme\.js\?v=/,'retired list adapter must stay unloaded: '+file);
   }
   const primaryV19Pages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html','profile/profile.html'];
@@ -448,10 +451,13 @@ test('Archive V19 page bridge owns theme cleanup; retired list adapter stays unl
     assert.doesNotMatch(page,/atmosphere-(?:theme|my-home)\.js\?v=/,'retired atmosphere add-on must not load on the primary V19 surface: '+file);
     assert.doesNotMatch(page,/chat-list-editorial-theme\.css/,'retired list-theme stylesheet must not load on the primary V19 surface: '+file);
   }
-  // The personal-home route is not silently dropped: it keeps its shared bridge and its own isolated enhancement contract.
+  // The personal-home address remains valid, but its dead skin is no longer shipped.
   const personalHome=readFileSync(new URL('../chat/moments/my-moments.html',import.meta.url),'utf8');
-  assert.match(personalHome,/atmosphere-my-home\.css\?v=/,'my-moments dedicated personal-home skin remains explicitly covered');
-  assert.match(personalHome,/atmosphere-my-home\.js\?v=/,'my-moments dedicated personal-home interactions remain explicitly covered');
+  assert.match(personalHome,/page:'moments'/);
+  assert.match(personalHome,/location\.replace\(/);
+  assert.doesNotMatch(personalHome,/atmosphere-my-home|<script[^>]*src=/);
+  const activeProfile=readFileSync(new URL('../profile/profile.html',import.meta.url),'utf8');
+  assert.match(activeProfile,/href="\.\.\/chat\/v21\/r21\.html\?page=moments"/);
   const home=readFileSync(new URL('../chat/chat/chat.html',import.meta.url),'utf8');
   const bridge=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
   assert.doesNotMatch(home,/chat-list-theme\.js\?v=/,'V19 home must not load the retired list theme adapter');

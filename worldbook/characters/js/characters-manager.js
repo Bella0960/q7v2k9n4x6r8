@@ -57,7 +57,7 @@ function selectRoleAndEnterPhone(roleId) {
     // 尊重来源：from=contacts 回通讯录，否则回主页
     var params = new URLSearchParams(window.location.search);
     var from = params.get('from');
-    window.location.href = from === 'contacts' ? '../../chat/contacts/contacts.html' : '../../index.html';
+    window.location.href = from === 'contacts' ? '../../chat/v21/r21.html?page=contacts' : '../../index.html';
 }
 
 const AVATAR_COLORS = [
@@ -2961,7 +2961,7 @@ retryPendingRoleAvatarCleanup().catch(function (error) {
     var params = new URLSearchParams(window.location.search);
     var from = params.get('from');
     if (from === 'contacts') {
-        backBtn.setAttribute('href', '../../chat/contacts/contacts.html');
+        backBtn.setAttribute('href', '../../chat/v21/r21.html?page=contacts');
     } else if (from === 'encounter') {
         backBtn.setAttribute('href', '../../encounter/encounter.html');
     } else if (from === 'footprint' && params.get('encounterRole')) {

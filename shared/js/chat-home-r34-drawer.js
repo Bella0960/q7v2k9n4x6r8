@@ -710,7 +710,7 @@
       empty.type = 'button';
       empty.className = 'r34-empty r34-link-button';
       empty.textContent = '暂无朋友圈，点击进入朋友圈。';
-      empty.addEventListener('click', function () { window.location.href = '../moments/moments.html'; });
+      empty.addEventListener('click', function () { window.location.href = '../v21/r21.html?page=moments'; });
       box.appendChild(empty);
       return;
     }
@@ -726,7 +726,7 @@
     card.querySelector('.m-text').textContent = String(item.content || '');
     setAvatar(card.querySelector('.m-av'), item.avatar || '');
     if (image) setBackground(card.querySelector('.m-photo'), image);
-    card.addEventListener('click', function () { window.location.href = '../moments/moments.html'; });
+    card.addEventListener('click', function () { window.location.href = '../v21/r21.html?page=moments'; });
     box.appendChild(card);
   }
 
@@ -1129,15 +1129,15 @@
     if (quickNew) quickNew.addEventListener('click', function () {
       var btn = document.getElementById('silverGroupEntryBtn') || document.getElementById('wechatGroupEntryBtn');
       if (btn) btn.click();
-      else window.location.href = '../contacts/contacts.html';
+      else window.location.href = '../v21/r21.html?page=contacts';
     });
     var quickScan = shadow.querySelector('.drawer-quick .q-row:nth-child(2)');
     if (quickScan) quickScan.addEventListener('click', function () { window.location.href = '../contacts/scan-friend.html'; });
     var quickAdd = shadow.querySelector('.drawer-quick .q-row:nth-child(3)');
-    if (quickAdd) quickAdd.addEventListener('click', function () { window.location.href = '../contacts/contacts.html?add=1'; });
+    if (quickAdd) quickAdd.addEventListener('click', function () { window.location.href = '../v21/r21.html?page=contacts&add=1'; });
 
     shadow.querySelectorAll('.moment-card').forEach(function (card) {
-      card.addEventListener('click', function () { window.location.href = '../moments/moments.html'; });
+      card.addEventListener('click', function () { window.location.href = '../v21/r21.html?page=moments'; });
     });
 
     window.addEventListener('storage', function (event) {

@@ -52,7 +52,11 @@ test('current QA server supports cloud diagnostics, and does not claim standalon
   assert.match(app, /'\/api\/push\/test'/);
   assert.match(app, /'\/api\/devices\/register'/);
   assert.match(app, /'\/api\/autonomy\/readiness'/);
-  assert.match(app, /autonomousMessageGenerationReady: false/);
+  // 就绪按真实记录证据判定，不再写死 false，也不硬写 true。
+  assert.doesNotMatch(app, /autonomousMessageGenerationReady: (?:false|true)/);
+  assert.match(app, /getCloudReadinessEvidence/);
+  assert.match(app, /cloudSchedulerRuntimeVerified: evidence\.cloudSchedulerRuntimeVerified/);
+  assert.match(app, /autonomousContactAndPushReady:/);
 });
 
 test('music-only QA release never redeploys or alters the isolated identity core', () => {
