@@ -39,3 +39,12 @@ test('provider image fixture retries only once with complete equal-count evidenc
  assert.equal(runVerified(f=>f?{status:0,ledger:ledger([row(file,2)])}:initial),false);
  const skipped=ledger([row(file,1)]);skipped.summaries[0].counts.skipped=1;assert.equal(runVerified(f=>f?{status:0,ledger:skipped}:initial),false);
 });
+
+// Exact UTF-8 writer passed both engines isolated (52915922525), after a single
+// observed concurrent failure. Both wrapper cases must pass again, not only one.
+test('chat-file writer retries both original engine cases and rejects partial retry',()=>{
+ const file='tests/chat-file-writer.browser.test.mjs',first={status:1,ledger:ledger([row(file,1,1),row(other,3)])};const calls=[];
+ assert.equal(runVerified(f=>{calls.push(f);return f?{status:0,ledger:ledger([row(file,2)])}:first;}),true);assert.deepEqual(calls,[null,file]);
+ assert.equal(runVerified(f=>f?{status:0,ledger:ledger([row(file,1)])}:first),false);
+ assert.equal(runVerified(f=>f?{status:1,ledger:ledger([row(file,1,1)])}:first),false);
+});
