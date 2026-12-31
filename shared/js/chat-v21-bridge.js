@@ -2070,6 +2070,7 @@
 
     var originalGo = window.go;
     window.go = function (page, root) {
+      if(page==='me'&&params.get('fromRoot')==='me'&&meChildPages.includes(params.get('page'))){location.replace('home.html?page=me');return;}
       if (page === 'home') {
         location.href = 'home.html';
         return;
@@ -3706,8 +3707,9 @@
       if (page) {
         window.setTimeout(function () {
           var meBack=params.get('fromRoot')==='me'&&meChildPages.includes(page);
-          if(meBack&&page==='editRecord'&&typeof window.editProfile==='function'){window.go('me',true);window.editProfile();}
-          else {if (typeof window.go === 'function') window.go(page, true);if(meBack&&window.__MAO_V21_R21_STATE__)window.__MAO_V21_R21_STATE__.stack=['me'];}
+          if(meBack&&page==='editRecord'&&typeof window.editProfile==='function'){window.editProfile();}
+          else if (typeof window.go === 'function') window.go(page, true);
+          if(meBack&&window.__MAO_V21_R21_STATE__)window.__MAO_V21_R21_STATE__.stack=['me'];
           if(page==='contacts'&&params.get('add')==='1'&&typeof window.openPersona==='function'){
             window.openPersona(-1);
             params.delete('add');try{history.replaceState(history.state,'','r21.html?'+params.toString());}catch(_){}

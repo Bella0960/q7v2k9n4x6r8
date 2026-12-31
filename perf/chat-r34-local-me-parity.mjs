@@ -58,6 +58,11 @@ async function capture(browser,engine,root,width,candidate){
   assert.deepEqual(await me.locator('.me-stats .stat strong').allTextContents(),['05','00','03']);
   const geo=await p.evaluate(()=>[...document.querySelectorAll('#p-me.active .rootnav,#p-me.active .me-hero,#p-me.active .me-portrait,#p-me.active .me-stats,#p-me.active .section-label,#p-me.active .archive-link,#p-me.active .folder-head')].map(x=>{const r=x.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(v=>Math.round(v*100)/100)}));
   const png=await p.screenshot({animations:'disabled',caret:'hide'});
+  // Actual Personal Functions has the original runtime-inserted grayscale row.
+  await me.locator('.timeline>.folder>.folder-head').tap({position:{x:12,y:9}});
+  await me.locator('.setting-row[role=switch][aria-label="灰度滤镜"]').waitFor({state:'visible'});
+  const expanded=await p.screenshot({animations:'disabled',caret:'hide'});
+  await me.locator('.timeline>.folder>.folder-head').tap({position:{x:12,y:9}});
   // Check a real English label toggles without triggering its parent link.
   const stat=me.locator('.me-stats .stat small').first();assert.equal(await stat.innerText(),'FRIENDS');await stat.tap();assert.match(await stat.innerText(),/好友/);
   // Actual avatar preview must show the user's own stored image.
@@ -77,8 +82,9 @@ async function capture(browser,engine,root,width,candidate){
    await p.locator('#p-me.active .setting-row').filter({hasText:'我的主页'}).tap();
    await p.locator('#overlay.active [data-identity="self"]').waitFor();assert.match(await p.locator('#overlay.active').innerText(),/合成用户/);
    await p.locator('#overlay.active button').filter({hasText:'CLOSE'}).tap();await p.locator('#overlay.active').waitFor({state:'hidden'});
+   const gray=p.locator('#p-me.active .setting-row[role=switch][aria-label="灰度滤镜"]');await gray.tap();assert.equal(await gray.getAttribute('aria-checked'),'true');assert.equal(await p.evaluate(()=>localStorage.getItem('mao_chat_ui_grayscale')),'1');await gray.tap();assert.equal(await gray.getAttribute('aria-checked'),'false');
    await p.locator('#p-me.active .setting-row').filter({hasText:'拍一拍'}).tap();
-   await p.locator('#maoPokeSuffix').fill('的合成测试');await p.locator('#maoPokeVerb').selectOption('poke');await p.locator('#maoPokeSave').tap();
+   await p.locator('#maoPokeVerb').waitFor({state:'visible'});await p.locator('#maoPokeVerb').selectOption('poke');await p.locator('#maoPokeSuffix').fill('的合成测试');await p.locator('#maoPokeSave').tap();
    await p.locator('#overlay.active').waitFor({state:'hidden'});
    await p.locator('#p-me.active .setting-row').filter({hasText:'拍一拍'}).tap();assert.equal(await p.locator('#maoPokeSuffix').inputValue(),'的合成测试');await p.locator('#overlay.active .close').tap();
    // Original child pages retain their actual R21 route and back to Me.
@@ -87,18 +93,19 @@ async function capture(browser,engine,root,width,candidate){
    await p.waitForURL('**/chat/v21/home.html?page=me');await p.locator('#p-me.active .me-portrait .name').waitFor();
    await p.locator('#p-me.active .section-label button').tap();
    await p.locator('#p-editRecord.active #record-name').waitFor();assert.equal(await p.locator('#record-name').inputValue(),'合成用户');
-   await p.locator('#p-editRecord.active .nav button').first().tap();await p.waitForURL('**/chat/v21/home.html?page=me');await p.locator('#p-me.active').waitFor();
+   await p.locator('#record-name').fill('合成用户更新');await p.locator('#record-bio').fill('仍是自己的签名');
+   await p.locator('#p-editRecord.active .nav button').filter({hasText:'[ SAVE ]'}).tap();await p.waitForURL('**/chat/v21/home.html?page=me');await p.waitForFunction(()=>document.querySelector('#p-me.active .me-portrait .name')?.textContent==='合成用户更新');assert.match(await p.locator('#p-me.active .me-portrait .bio').innerText(),/仍是自己的签名/);
    // A legacy R21 Me URL remains independently usable, and MOMENTS is not migrated.
    await nav('MOMENTS').tap();await p.locator('#p-moments.active').waitFor();
    await nav('ME').tap();await p.locator('#p-me.active').waitFor();assert.match(p.url(),/r21\.html/);
    await p.goto(server.origin+'/chat/v21/home.html?page=me');await p.locator('#p-me.active').waitFor();
    await ctx.setOffline(true);await p.waitForFunction(()=>!window.__MAO_ACCOUNT_SCOPE__.ready&&document.body.inert);
    assert.deepEqual(await p.evaluate(()=>{let write=false;try{localStorage.setItem('__me_probe','x')}catch{write=true};return {read:localStorage.getItem('myProfile')===null,write,root:!!document.getElementById('p-me')}}),{read:true,write:true,root:false});
-   await ctx.setOffline(false);await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__.ready&&!document.body.inert&&document.querySelector('#p-me.active .me-portrait .name')?.textContent==='合成用户');
+   await ctx.setOffline(false);await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__.ready&&!document.body.inert&&document.querySelector('#p-me.active .me-portrait .name')?.textContent==='合成用户更新');
    status='disabled';await nav('CHATS').tap();await p.waitForURL('**/account/index.html?disabled=1');
   }
   assert.deepEqual(errors,[]);
-  return {enter,exit,png,beforeHome,geo};
+  return {enter,exit,png,beforeHome,geo,expanded};
  }catch(e){console.error('ME_FAIL '+JSON.stringify({engine,width,candidate,path:p?.url(),reason:e.message.slice(0,500),errors}));throw e;}
  finally{await ctx.close();await server.close()}
 }
@@ -125,9 +132,9 @@ for(const engine of [chromium,webkit]){
  try{for(const width of widths){
   try{
    const before=await capture(browser,engine.name(),roots[0],width,false),after=await capture(browser,engine.name(),roots[1],width,true);
-   const me=await diffPixels(browser,before.png,after.png),chats=await diffPixels(browser,before.beforeHome,after.beforeHome);
-   console.log('ME_PARITY '+JSON.stringify({engine:engine.name(),width,before:{enter:before.enter,exit:before.exit},after:{enter:after.enter,exit:after.exit},me,chats,geo:{before:before.geo,after:after.geo}}));
-   assert.deepEqual(after.geo,before.geo,'Me geometry');assert.ok(me.mean<=.25&&me.fraction<=.001,'Me pixels '+JSON.stringify(me));assert.ok(chats.mean<=.25&&chats.fraction<=.001,'CHATS pixels '+JSON.stringify(chats));
+   const me=await diffPixels(browser,before.png,after.png),chats=await diffPixels(browser,before.beforeHome,after.beforeHome),expanded=await diffPixels(browser,before.expanded,after.expanded);
+   console.log('ME_PARITY '+JSON.stringify({engine:engine.name(),width,before:{enter:before.enter,exit:before.exit},after:{enter:after.enter,exit:after.exit},me,chats,expanded,geo:{before:before.geo,after:after.geo}}));
+   assert.deepEqual(after.geo,before.geo,'Me geometry');assert.ok(me.mean<=.25&&me.fraction<=.001,'Me pixels '+JSON.stringify(me));assert.ok(chats.mean<=.25&&chats.fraction<=.001,'CHATS pixels '+JSON.stringify(chats));assert.ok(expanded.mean<=.25&&expanded.fraction<=.001,'expanded Me pixels '+JSON.stringify(expanded));
   }catch(e){failures.push({engine:engine.name(),width,error:e.message.slice(0,500)});}
  }}finally{await browser.close()}
 }
