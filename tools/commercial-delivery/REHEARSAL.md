@@ -1,0 +1,11 @@
+# Android test rehearsal
+
+From this directory run `python -B rehearse.py OLD.apk NEW.apk PRIVATE_DIRECTORY --pin EXPECTED_TEST_CERT_SHA256`. This only runs signed test package preflight. Obtain the public certificate digest independently. Never use a commercial key here.
+
+For installation append `--emulator emulator-5554` with the actual local serial. Use a fresh disposable Android emulator with WebView, no personal accounts, and authorized synthetic QA accounts only. No reinstall over a pre-existing app. The tool checks the package, signer, origin and version before ADB. The operator creates synthetic data and checks the UI at each prompt. Stop on any mismatch. Never type passwords into the terminal. It leaves the emulator intact. Only a completed run creates an owner-only receipt. A failed attempt requires another clean emulator. No device data, screenshots or UI text are collected. UID and first-install time are continuity checks and do not establish content retention.
+
+Verify chat text and image bytes against a synthetic backup, role and mask IDs, selected mask, book and references, and settings before and after. Test logout, account isolation and foreground resume. Test disabled accounts and revocation separately. The old local-origin app requires a separate export and restore rehearsal. Never uninstall it or install the connected shell over it.
+
+## Owner signing custody
+
+Keep the commercial key in owner custody outside Git, CI, chat and build directories. For existing installations use the original identity and independently recorded certificate SHA-256. Keep two encrypted offline copies in separate locations. Keep access credentials separately in an owner-controlled password manager. Before release restore one copy in an isolated owner session, export only the public certificate, compare its SHA-256, sign an internal verification artifact locally and verify its signer. Record date, operator and pass/fail privately. Never substitute a temporary test key. Use delivery.py shell and sign as documented, verify the unsigned file digest independently, then verify the signed APK and retained release receipt. No distribution until physical device, authorization and data isolation have passed.
