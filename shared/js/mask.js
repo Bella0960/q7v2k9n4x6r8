@@ -80,6 +80,7 @@ var MaskSystem = {
             sign: this._ownedFirst(m, ['sign', 'signature', 'signatureText', 'bio']),
             gender: this._ownedFirst(m, ['gender', 'sex']),
             birthday: this._ownedFirst(m, ['birthday', 'dob']),
+            region: this._ownedFirst(m, ['region']),
             cover: this._str(m.cover),
             age: this._str(m.age),
             hobbies: this._str(m.hobbies),
@@ -99,6 +100,7 @@ var MaskSystem = {
             sign: this._ownedFirst(p, ['sign', 'signature', 'signatureText', 'bio']),
             gender: this._ownedFirst(p, ['gender', 'sex']),
             birthday: this._ownedFirst(p, ['birthday', 'dob']),
+            region: this._ownedFirst(p, ['region']),
             cover: this._str(p.cover),
             age: this._str(p.age),
             hobbies: this._str(p.hobbies),
@@ -122,6 +124,7 @@ var MaskSystem = {
         mask.sex = identity.gender;
         mask.birthday = identity.birthday;
         mask.dob = identity.birthday;
+        mask.region = identity.region || '';
         mask.cover = identity.cover;
         mask.age = identity.age;
         mask.hobbies = identity.hobbies;
@@ -153,6 +156,7 @@ var MaskSystem = {
         profile.sex = identity.gender;
         profile.birthday = identity.birthday;
         profile.dob = identity.birthday;
+        profile.region = identity.region || '';
         profile.cover = identity.cover;
         profile.age = identity.age;
         profile.hobbies = identity.hobbies;
@@ -189,6 +193,7 @@ var MaskSystem = {
                 }
                 if (!this._hasAny(m, ['gender', 'sex']) && profileIdentity.gender) { m.gender = profileIdentity.gender; changed = true; }
                 if (!this._hasAny(m, ['birthday', 'dob']) && profileIdentity.birthday) { m.birthday = profileIdentity.birthday; changed = true; }
+                if (!this._hasAny(m, ['region']) && profileIdentity.region) { m.region = profileIdentity.region; changed = true; }
                 if (!this._str(m.cover) && profileIdentity.cover) { m.cover = profileIdentity.cover; changed = true; }
                 if (!this._str(m.age) && profileIdentity.age) { m.age = profileIdentity.age; changed = true; }
                 if (!this._str(m.hobbies) && profileIdentity.hobbies) { m.hobbies = profileIdentity.hobbies; changed = true; }
@@ -210,7 +215,6 @@ var MaskSystem = {
         };
         this._writeIdentityToMask(m, this._profileIdentity(profile));
         if (!m.nickname) m.nickname = nick;
-        if (!m.persona) m.persona = '一个普通用户';
         this.saveMasks([m]);
         try { localStorage.setItem(this.ACTIVE_KEY, m.id); } catch (e) {}
         return [m];
@@ -251,6 +255,7 @@ var MaskSystem = {
             sign: choose(this._hasAny(profile, ['sign', 'signature', 'signatureText', 'bio']), pi.sign, mi.sign),
             gender: choose(this._hasAny(profile, ['gender', 'sex']), pi.gender, mi.gender),
             birthday: choose(this._hasAny(profile, ['birthday', 'dob']), pi.birthday, mi.birthday),
+            region: choose(this._hasAny(profile, ['region']), pi.region, mi.region),
             cover: choose(Object.prototype.hasOwnProperty.call(profile, 'cover'), pi.cover, mi.cover),
             age: choose(Object.prototype.hasOwnProperty.call(profile, 'age'), pi.age, mi.age),
             hobbies: choose(Object.prototype.hasOwnProperty.call(profile, 'hobbies'), pi.hobbies, mi.hobbies),
@@ -305,6 +310,56 @@ var MaskSystem = {
         while (masks.some(function (m) { return String(m.id) === id; })) id = 'mask_' + now + '_' + (++suffix);
         masks.push({id: id, name: name, nickname: name, persona: '', about: '', avatar: '', cover: '', updatedAt: now});
         return this._writeCheckedIdentity([[this.MASKS_KEY, JSON.stringify(masks)]]) ? id : null;
+    },
+
+    // The consolidated editor commits all profile aliases and the selected
+    // definition with one checked transaction. Never silently fall back to a
+    // different mask or reuse a stale draft after another tab changes identity.
+    savePersonalRecord: function (patch, targetId, expectedActive, expectedProfile, expectedTargetUpdatedAt) {
+        if(String(this.getActiveId())!==String(expectedActive)||localStorage.getItem('myProfile')!==expectedProfile)return false;
+        var masks=this.getMasks(),index=masks.findIndex(function(m){return String(m.id)===String(targetId);});
+        if(index<0||String(masks[index].updatedAt||'')!==String(expectedTargetUpdatedAt||''))return false;
+        var next=Object.assign({},this._readProfile(),patch),target=Object.assign({},masks[index]);
+        var identity=this._profileIdentity(next);
+        if(!identity.nickname||identity.nickname.length>30||identity.persona.length>3000||identity.wechatId.length>30)return false;
+        this._writeIdentityToMask(target,identity);this._writeIdentityToProfile(next,identity);
+        if(!target.name||target.name==='我的设定'||target.name==='未命名')target.name=identity.nickname;
+        target.updatedAt=Date.now();next.updatedAt=new Date().toISOString();masks[index]=target;
+        return this._writeCheckedIdentity([[this.MASKS_KEY,JSON.stringify(masks)],['myProfile',JSON.stringify(next)],[this.ACTIVE_KEY,String(target.id)]]);
+    },
+
+    addMaskDefinition: function (patch) {
+        var name=this._str(patch.name),nickname=this._str(patch.nickname),persona=this._str(patch.persona);
+        if(!name||name.length>20||!nickname||nickname.length>30||persona.length>3000)return null;
+        this.ensureDefault();var masks=this.getMasks();if(!masks.length)return null;
+        if(masks.length===1)this._writeIdentityToMask(masks[0],this._profileIdentity(this.getActiveIdentity().profile));
+        var now=Date.now(),id='mask_'+now,suffix=0;
+        while(masks.some(function(m){return String(m.id)===id;}))id='mask_'+now+'_'+(++suffix);
+        masks.push({id:id,name:name,nickname:nickname,persona:persona,about:persona,avatar:String(patch.avatar||''),cover:'',updatedAt:now});
+        return this._writeCheckedIdentity([[this.MASKS_KEY,JSON.stringify(masks)]])?id:null;
+    },
+
+    // Manage definitions without touching unrelated identities or histories.
+    // The default identity and the currently active identity cannot be deleted here.
+    updateMaskDefinition: function (id, patch, expectedUpdatedAt) {
+        var masks=this.getMasks(), index=masks.findIndex(function(m){return String(m.id)===String(id);});
+        if(index<0||String(masks[index].updatedAt||'')!==String(expectedUpdatedAt||''))return false;
+        var m=masks[index], name=this._str(patch.name), nickname=this._str(patch.nickname), persona=this._str(patch.persona);
+        if(!name||name.length>20||!nickname||nickname.length>30||persona.length>3000)return false;
+        var next=Object.assign({},m,{name:name,nickname:nickname,persona:persona,about:persona,avatar:String(patch.avatar||''),updatedAt:Date.now()});
+        masks[index]=next;
+        var entries=[[this.MASKS_KEY,JSON.stringify(masks)]];
+        if(String(this.getActiveId())===String(id)){
+            var profile=this._readProfile();Object.assign(profile,{nickname:nickname,name:nickname,about:persona,persona:persona,avatar:next.avatar,avatarUrl:next.avatar,portrait:next.avatar,updatedAt:new Date().toISOString()});
+            entries.push(['myProfile',JSON.stringify(profile)]);
+        }
+        return this._writeCheckedIdentity(entries);
+    },
+    removeInactiveMaskDefinition: function(id, expectedUpdatedAt) {
+        var masks=this.getMasks(), index=masks.findIndex(function(m){return String(m.id)===String(id);});
+        if(index<=0||masks.length<=1||String(this.getActiveId())===String(id)||String(masks[index].updatedAt||'')!==String(expectedUpdatedAt||''))return false;
+        var next=masks.filter(function(m){return String(m.id)!==String(id);});
+        return this._writeCheckedIdentity([[this.MASKS_KEY,JSON.stringify(next)]]);
     },
 
     // Edit only persona aliases for the identity that opened the editor.
