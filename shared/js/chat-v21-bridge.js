@@ -2750,7 +2750,8 @@
       });
 
       function syncMe() {
-        var profile = runtime.listContacts().profile;
+        var directory = runtime.listContacts();
+        var profile = directory.profile;
         var page = document.getElementById('p-me');
         if (!page) return;
         var name = page.querySelector('.me-portrait .name');
@@ -2768,7 +2769,7 @@
           if (image) avatar.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
         }
         var stats = page.querySelectorAll('.me-stats .stat strong');
-        if (stats[0]) stats[0].textContent = String(runtime.listContacts().roles.length).padStart(2, '0');
+        if (stats[0]) stats[0].textContent = String(directory.roles.length).padStart(2, '0');
         if (stats[1]) stats[1].textContent = String(runtime.listMoments().length).padStart(2, '0');
       }
 
@@ -2895,9 +2896,8 @@
         return raw.map(function (image) { return typeof image === 'string' && !/^blob:/.test(image) ? image : ''; });
       }
 
-      function mapMoment(post) {
-        var contacts = runtime.listContacts();
-        var role = contacts.roles.find(function (item) { return String(item.id) === String(post.authorId); });
+      function mapMoment(post, roleById) {
+        var role = roleById.get(String(post.authorId));
         var name = post.author || post.authorName || (role && role.name) || '动态';
         var avatar = safeImage(post.avatar || (role && role.avatar) || '');
         var avatarKey = avatar ? 'v21-avatar:' + String(post.authorId || '') : name;
@@ -2930,9 +2930,16 @@
         var state = window.__MAO_V21_R21_STATE__;
         if (!state || !Array.isArray(state.posts)) return;
         var previous = new Map(state.posts.filter(function (p) { return p && p.formalId; }).map(function (p) { return [p.formalId,p]; }));
-        var posts = runtime.listMoments()
-          .filter(function (post) { return post && post.deletedInV21 !== true; })
-          .map(mapMoment);
+        var rows = runtime.listMoments().filter(function (post) { return post && post.deletedInV21 !== true; });
+        // Take one fresh account-scoped contact snapshot per route render.
+        // Each post previously reparsed the full role/group/profile stores.
+        // Keep the first matching ID (the previous Array.find semantics).
+        var roleById = new Map();
+        if (rows.length) runtime.listContacts().roles.forEach(function (role) {
+          var id = String(role.id);
+          if (!roleById.has(id)) roleById.set(id, role);
+        });
+        var posts = rows.map(function (post) { return mapMoment(post, roleById); });
         state.posts.splice(0, state.posts.length);
         posts.forEach(function (post) {
           var old = previous.get(post.formalId);
