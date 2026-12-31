@@ -9,7 +9,8 @@ const account='MAO-ROOTCONTACT0001',foreign='MAO-OTHERCONTACT0002';
 const data=[{id:'r1',name:'苏北川',persona:'合成角色',createdAt:1},{id:'r2',name:'夏景辞',createdAt:1},{id:'r3',name:'Aki',createdAt:1},{id:'r4',name:'123 档案',createdAt:1},{id:'r5',name:'zoe',createdAt:1}];
 const groups=[{id:'g1',groupName:'测试群聊',members:[]}];
 const prefix=id=>'__mao_account_v1__'+encodeURIComponent(id)+'__';
-const widths=[360,390,430,600];
+const widths=(process.env.ME_WIDTHS||'360,390,430,600').split(',').map(Number);
+assert.ok(widths.every(w=>[360,390,430,600].includes(w)));
 
 
 const picData='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -84,7 +85,10 @@ async function capture(browser,engine,root,width,candidate){
    await p.locator('#overlay.active button').filter({hasText:'CLOSE'}).tap();await p.locator('#overlay.active').waitFor({state:'hidden'});
    const gray=p.locator('#p-me.active .setting-row[role=switch][aria-label="灰度滤镜"]');await gray.tap();assert.equal(await gray.getAttribute('aria-checked'),'true');assert.equal(await p.evaluate(()=>localStorage.getItem('mao_chat_ui_grayscale')),'1');await gray.tap();assert.equal(await gray.getAttribute('aria-checked'),'false');
    await p.locator('#p-me.active .setting-row').filter({hasText:'拍一拍'}).tap();
-   await p.locator('#maoPokeVerb').waitFor({state:'visible'});await p.locator('#maoPokeVerb').selectOption('poke');await p.locator('#maoPokeSuffix').fill('的合成测试');await p.locator('#maoPokeSave').tap();
+   await p.locator('#maoPokeVerb').waitFor({state:'visible'});
+   assert.deepEqual(await p.locator('#overlay.active').evaluate(el=>{const s=getComputedStyle(el);return [s.alignItems,s.paddingTop];}),['center','24px']);
+   assert.ok((await p.locator('#maoPokeVerb').boundingBox()).height>=30,'original select remains physically visible');
+   await p.locator('#maoPokeVerb').selectOption('poke');await p.locator('#maoPokeSuffix').fill('的合成测试');await p.locator('#maoPokeSave').tap();
    await p.locator('#overlay.active').waitFor({state:'hidden'});
    await p.locator('#p-me.active .setting-row').filter({hasText:'拍一拍'}).tap();assert.equal(await p.locator('#maoPokeSuffix').inputValue(),'的合成测试');await p.locator('#overlay.active .close').tap();
    // Original child pages retain their actual R21 route and back to Me.
