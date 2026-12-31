@@ -14,6 +14,9 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 let resolvedBase = './';
 const accountEntry = resolve(__dirname, 'account/index.html');
 const isAccountEntry = filename => resolve(filename) === accountEntry;
+// These verified redirect-only URLs have no UI, font, touch or model work.
+const retiredRedirectEntries = new Set(['chat/contacts/contacts.html', 'chat/moments/moments.html'].map(file => resolve(__dirname, file)));
+const isRetiredRedirectEntry = filename => retiredRedirectEntries.has(resolve(filename));
 // Retain historical sample artwork in source, but do not distribute unused images.
 const retiredMusicSampleArtwork = new Set([
   'music/covers/charcoal.jpg', 'music/covers/deep-blue.jpg',
@@ -107,6 +110,7 @@ export default defineConfig({
     transformIndexHtml: {
       order: 'post',
       handler(_, { filename }) {
+        if (isRetiredRedirectEntry(filename)) return;
         const page = filename.replaceAll('\\', '/').slice(__dirname.replaceAll('\\', '/').length);
         if (/^(?:admin|design|shared)\//.test(page)) return;
         // Include nested scroll areas. Zero specificity preserves app-specific
@@ -126,7 +130,7 @@ export default defineConfig({
       order: 'head-prepend',
       handler(html, ctx) {
         // This isolated entry keeps only the compatibility helper it actually uses.
-        if (isAccountEntry(ctx.filename)) return;
+        if (isAccountEntry(ctx.filename) || isRetiredRedirectEntry(ctx.filename)) return;
         const rel = pathFromRoot(ctx.filename);
         return [{
           tag: 'script',
@@ -141,7 +145,7 @@ export default defineConfig({
       order: 'head',
       handler(html, { filename }) {
         // Credential entry does not call the AI APIs monitored by this UI.
-        if (isAccountEntry(filename)) return;
+        if (isAccountEntry(filename) || isRetiredRedirectEntry(filename)) return;
         // Compute a relative prefix from the consuming HTML page back to root.
         const rel = pathFromRoot(filename);
         return [
@@ -163,6 +167,7 @@ export default defineConfig({
     transformIndexHtml: {
       order: 'post',
       handler(html, { filename }) {
+        if (isRetiredRedirectEntry(filename)) return;
         const page = filename.replaceAll('\\', '/').slice(__dirname.replaceAll('\\', '/').length);
         // Do not re-style login, administrator tools, design originals, or
         // shared HTML fragments. Only formal phone app documents opt in.
