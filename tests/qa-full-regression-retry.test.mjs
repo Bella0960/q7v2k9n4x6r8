@@ -29,3 +29,13 @@ test('legacy script passes only with real completed wrapper and matching aggrega
  const only={version:1,ambiguous:false,aggregate:{success:true,counts:counts(1)},summaries:[],caseFiles:[],completedFiles:[{file:legacy,passed:true}]};
  assert.ok(validateLedger(only,0,legacy));assert.equal(validateLedger(only,0,known),null);
 });
+
+// Exact image-provider fixture previously failed under concurrent test load and
+// passed unchanged in isolated official run 52912266586. Preserve every assertion.
+test('provider image fixture retries only once with complete equal-count evidence',()=>{
+ const file='tests/r21-provider-image-generation.browser.test.mjs',initial={status:1,ledger:ledger([row(file,0,1),row(other,3)])};
+ const calls=[];assert.equal(runVerified(f=>{calls.push(f);return f?{status:0,ledger:ledger([row(file,1)])}:initial;}),true);assert.deepEqual(calls,[null,file]);
+ assert.equal(runVerified(f=>f?{status:1,ledger:ledger([row(file,0,1)])}:initial),false);
+ assert.equal(runVerified(f=>f?{status:0,ledger:ledger([row(file,2)])}:initial),false);
+ const skipped=ledger([row(file,1)]);skipped.summaries[0].counts.skipped=1;assert.equal(runVerified(f=>f?{status:0,ledger:skipped}:initial),false);
+});
