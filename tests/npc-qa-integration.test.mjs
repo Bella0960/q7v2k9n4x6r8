@@ -16,8 +16,10 @@ test('NPC request entry uses existing Contacts layout and routes to original pag
   assert.match(contacts, /location\.replace\('\.\.\/v21\/r21\.html\?/);
   assert.doesNotMatch(contacts, /<script[^>]*src=/);
   const live=read('chat/v21/r21.html');
-  assert.match(live, /class="contact-directory"/);
-  assert.match(live, /go\('contactRequests'\)/);
+  const directory=read('shared/js/chat-v21-bridge.js');
+  assert.match(live, /create\('contacts',rootnav\('contacts'\)\+window\.MaoRootContacts\.template\(folder,row,members,pic\)/);
+  assert.match(directory, /class="contact-directory"/);
+  assert.match(directory, /go\('contactRequests'\)/);
   // The original NPC page is independently retained; its live menu integration
   // is pre-existing and must not be inferred from the unreachable old HTML.
   assert.match(page, /NPC 好友申请/);
