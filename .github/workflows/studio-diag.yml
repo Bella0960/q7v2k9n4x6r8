@@ -1,4 +1,4 @@
-name: Isolated studio WebKit measurements
+name: Isolated studio raster correction
 on:
   push:
     branches: [diagnostic/codex-studio-webkit]
@@ -10,35 +10,37 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
-      - run: npx playwright install --with-deps webkit
-      - run: npm run build
-      - env:
-          ENGINE: webkit
-          IDS: music,theme_studio
-          N: 1
+      - run: npx playwright install --with-deps webkit chromium
+      - name: Build original and corrected exact source
         run: |
-          f=$(echo dist/assets/workbench-atlas-*.css)
-          grep -q "$(basename "$f")" dist/theme-studio/workbench.html
-          cp "$f" /tmp/candidate
-          trap 'cp /tmp/candidate "$f"' EXIT
-          for variant in baseline index count first art filter static no-mask no-blend no-clip no-shadow baseline; do
-            echo "Probe $variant"
-            cp /tmp/candidate "$f"
-            case "$variant" in
-              index) echo '.group:first-of-type .group-index{text-shadow:none!important}' >>"$f";;
-              count) echo '.group:first-of-type .group-count{text-shadow:none!important}' >>"$f";;
-              first) echo '.group:first-of-type .group-title *{text-shadow:none!important}' >>"$f";;
-              art) echo '.atlas-art{display:none!important}' >>"$f";;
-              filter) echo '.atlas-art .atlas-base{filter:none!important}' >>"$f";;
-              static) echo '.atlas-art .atlas-base{animation:none!important}' >>"$f";;
-              no-mask) echo '.atlas-art .atlas-base{mask-image:none!important}' >>"$f";;
-              no-blend) echo '.atlas-art .atlas-base{mix-blend-mode:normal!important}' >>"$f";;
-              no-clip) echo '.atlas-art .atlas-base{clip-path:none!important}' >>"$f";;
-              no-shadow) echo '.group-title,.group-title *{text-shadow:none!important}' >>"$f";;
-            esac
-            MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Measurement over budget, not a release check"
-          done
+          git fetch --no-tags origin 7df816647989d781e1aeecd773caeaffc98b8a7f
+          cp theme-studio/workbench.html /tmp/workbench-new.html
+          cp theme-studio/workbench-atlas.css /tmp/workbench-new.css
+          git show 7df816647989d781e1aeecd773caeaffc98b8a7f:theme-studio/workbench.html > theme-studio/workbench.html
+          git show 7df816647989d781e1aeecd773caeaffc98b8a7f:theme-studio/workbench-atlas.css > theme-studio/workbench-atlas.css
+          npm run build
+          mv dist dist-baseline
+          cp /tmp/workbench-new.html theme-studio/workbench.html
+          cp /tmp/workbench-new.css theme-studio/workbench-atlas.css
+          npm run build
+      - name: Real screenshot comparison of both engines
+        run: node perf/studio-raster-visual.mjs
+      - name: WebKit real navigation original and corrected
+        env:
+          ENGINE: webkit
+          IDS: theme_studio
+          N: 5
+          WIDTHS: 390
+        run: |
+          set +e
+          DIST=dist-baseline MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs
+          baseline=$?
+          set -e
+          echo "Baseline exit: $baseline (diagnostic only)"
+          DIST=dist MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs

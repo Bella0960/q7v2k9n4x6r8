@@ -74,6 +74,14 @@ function fixture({ role = 'super_admin', disabled = false, wrongAuthority = fals
       if (url.pathname === '/api/admin/invites' && request.method === 'POST') {
         return Response.json({ ok: true, inviteCode: 'synthetic-invite-only' }, { status: 201 });
       }
+      if (/^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/(force-offline|sessions\/[A-Za-z0-9_-]{16,64}\/revoke)$/.test(url.pathname) &&
+          request.method === 'POST') {
+        if (authorityError === 'missing-route') {
+          // An identity core that has not deployed this contract yet.
+          return Response.json({ ok: false, error: { code: 'NO_ROUTE' } }, { status: 404 });
+        }
+        return Response.json({ ok: true, forcedOffline: true, revokedSessions: 2, revoked: true });
+      }
       return Response.json({ ok: false, error: { code: 'NO_ROUTE' } }, { status: 404 });
     }
   };
@@ -215,4 +223,34 @@ test('a forged super-admin role under another UID is rejected before the isolate
   // The identity core may answer a read-only /me call; no manager endpoints
   // or mutations are reachable even if the client claims the founder UID.
   assert.deepEqual(calls.map(call => call.path), ['/api/accounts/me', '/api/accounts/me']);
+});
+
+test('force-offline and single-session revoke forward to the identity core exactly once', async () => {
+  const { calls, invoke } = fixture();
+  const target = 'MAO-SYNTHACCOUNT001';
+  const forced = await invoke('/api/admin/accounts/' + target + '/force-offline', 'POST',
+    { reasonCode: 'admin_action' });
+  assert.equal(forced.status, 200);
+  assert.equal((await forced.json()).forcedOffline, true);
+  const sessionId = 'syntheticSession0001';
+  const revoked = await invoke(
+    '/api/admin/accounts/' + target + '/sessions/' + sessionId + '/revoke', 'POST', {});
+  assert.equal(revoked.status, 200);
+  const writes = calls.filter(call => call.method === 'POST' &&
+    call.path.startsWith('/api/admin/accounts/'));
+  assert.deepEqual(writes.map(call => call.path), [
+    '/api/admin/accounts/' + target + '/force-offline',
+    '/api/admin/accounts/' + target + '/sessions/' + sessionId + '/revoke'
+  ]);
+  assert.deepEqual(JSON.parse(writes[0].body), { reasonCode: 'admin_action' });
+  assert.ok(writes.every(call => call.authorization === 'Bearer ' + TOKEN && call.cookie === null));
+});
+
+test('an identity core without the force-offline contract surfaces 404, never fake success', async () => {
+  const { invoke } = fixture({ authorityError: 'missing-route' });
+  const response = await invoke(
+    '/api/admin/accounts/MAO-SYNTHACCOUNT001/force-offline', 'POST',
+    { reasonCode: 'admin_action' });
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).ok, false);
 });

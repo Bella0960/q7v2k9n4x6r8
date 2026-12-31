@@ -51,7 +51,8 @@ const EXPECTED_CALLERS = [
   'chat/date/date.html',
   'chat/date/journey.html',
   'chat/footprint/footprint.html',
-  'chat/moments/moments.html',
+  // Retired Moments document is a redirect only; the active audited caller
+  // is shared/js/phone/moments-chat-action.js (listed below).
   'chat/shake/shake.html',
   'companion/live.html',
   'companion/rituals.html',

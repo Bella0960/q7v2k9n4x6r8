@@ -159,6 +159,38 @@ try {
     assert.equal(await page.locator('[data-area-panel]:not([hidden])').count(), 1, 'directory area switch intact');
     await ctx.close();
   }
+
+  // 6) Preserve stagger, blur and pressed-state motion across restoration.
+  {
+    const { ctx, page } = await newCoverPage();
+    await page.goto(server.origin + '/theme-studio/workbench.html');
+    const labels = page.locator('.contents-spread > details > .group-title');
+    const frames = () => labels.evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      const name = getComputedStyle(node.querySelector('.group-name'));
+      return {
+        duration: style.animationDuration, delay: style.animationDelay,
+        shadows: [style.textShadow, name.textShadow, getComputedStyle(node.querySelector('.group-brief')).textShadow],
+        hint: getComputedStyle(node.querySelector('.group-index')).willChange, transition: name.transitionDuration
+      };
+    }));
+    const fresh = await frames();
+    assert.deepEqual(fresh.map(x => x.hint), ['opacity', 'auto', 'auto']);
+    assert.deepEqual(fresh.map(x => x.delay), ['0.43s', '0.58s', '0.73s']);
+    assert.ok(fresh.every(x => x.duration === '0.48s' && x.shadows.every(s => s !== 'none')));
+    await page.evaluate(() => {
+      dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    const restored = await frames();
+    assert.deepEqual(restored.map(x => x.shadows), fresh.map(x => x.shadows));
+    assert.ok(restored.every(x => x.hint === 'auto' && x.transition.includes('0.24s')));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    assert.ok((await frames()).every(x => x.hint === 'auto'));
+    assert.equal(await running(page), 0, 'reduced motion has no entrance');
+    await ctx.close();
+  }
   console.log('PASS workbench entrance plays once: fresh ~1.2s, leave stops at click, bfcache/foreground return no replay, final frame identical, directory intact', engine);
 } finally {
   await browser.close();

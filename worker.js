@@ -133,6 +133,18 @@ function redirectToVerifiedLogin(url, reason = '') {
   } });
 }
 
+// The internal /api/accounts/me probe may rotate the session token; its
+// Set-Cookie must reach the browser or the document would strand it on the
+// previous token past the grace window.
+function withProbeSetCookie(response, setCookie) {
+  if (!setCookie || !response) return response;
+  const headers = new Headers(response.headers);
+  headers.append('set-cookie', setCookie);
+  return new Response(response.body, {
+    status: response.status, statusText: response.statusText, headers
+  });
+}
+
 function accountAuthenticationUnavailable() {
   // A temporary identity-service failure is not proof that the user logged out.
   // Never serve account-owned HTML when authority cannot verify the session.
@@ -403,6 +415,7 @@ export default {
     }
     let authorizedAccount = null;
     let earlyMobileDocument = null;
+    let probeSetCookie = null;
     if (isProtectedDocument) {
       if (!env.CLOUD_DB) {
         return accountAuthenticationUnavailable();
@@ -415,6 +428,7 @@ export default {
         });
         earlyMobileDocument = warmMobileNavigationDocument(request, env, url);
         const authResponse = await stub.fetch(authRequest);
+        probeSetCookie = authResponse.headers.get('set-cookie');
         const authPayload = await authResponse.json().catch(() => ({}));
         if (!authResponse.ok) {
           const errorCode = authPayload?.error?.code;
@@ -445,7 +459,7 @@ export default {
         }
         authorizedAccount = authPayload.account;
         if (url.pathname.startsWith('/admin/') && !isVerifiedFounderSession(authorizedAccount, env)) {
-          return Response.redirect(new URL('/index.html', url), 302);
+          return withProbeSetCookie(Response.redirect(new URL('/index.html', url), 302), probeSetCookie);
         }
       } catch {
         return accountAuthenticationUnavailable();
@@ -458,7 +472,8 @@ export default {
         const response = new Response(preparedDocument.html, {
           status: preparedDocument.status, statusText: preparedDocument.statusText, headers: preparedDocument.headers
         });
-        return await injectAccountScope(response, authorizedAccount, env, url);
+        return withProbeSetCookie(
+          await injectAccountScope(response, authorizedAccount, env, url), probeSetCookie);
       }
       // Any failed or unexpected speculative result uses the original path.
     }
@@ -493,9 +508,10 @@ export default {
         }
         const scoped = await injectAccountScope(response, authorizedAccount, env, url);
         if (request.method === 'HEAD') {
-          return new Response(null, { status: scoped.status, headers: scoped.headers });
+          return withProbeSetCookie(
+            new Response(null, { status: scoped.status, headers: scoped.headers }), probeSetCookie);
         }
-        return scoped;
+        return withProbeSetCookie(scoped, probeSetCookie);
       }
       if (/\.(?:js|mjs|css)$/i.test(url.pathname) || isPublicAccountDocument || url.pathname === '/sw.js') {
         const headers = new Headers(response.headers);
