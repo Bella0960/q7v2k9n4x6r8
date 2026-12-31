@@ -37,7 +37,7 @@
       highlights: ['断网后重新连网并确认账号有效时，自动补同步云端消息，无需重复点同步；禁用账号不会恢复。']
     },
     {
-      date: '2026-12-31', pr: 727, taskId: 'LEGACY-CONTACT-MOMENTS-1231',
+      date: '2026-12-31', pr: 733, taskId: 'RETIRED-ROUTES-ON-729',
       guideIds: ['role-contact', 'forum-moments'], title: '通讯录与朋友圈 · 入口整理', status: 'qa-pending',
       highlights: ['从已有聊天导航进入通讯录或朋友圈即可。通过以前保存的入口也会打开当前界面，原有联系人、动态和聊天记录保持不变。']
     },
