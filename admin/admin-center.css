@@ -78,11 +78,6 @@ h1{margin:0;font-size:21px;letter-spacing:-.035em;font-weight:650}
 .admin-confirm-dialog::backdrop{background:rgba(22,24,30,.38);backdrop-filter:blur(3px)}
 .admin-confirm-content h2{margin:0;font-size:19px;line-height:1.35;font-weight:650;letter-spacing:-.025em}
 .admin-confirm-content>p{margin:10px 0 0;color:#737780;font-size:12px;line-height:1.8;overflow-wrap:anywhere}
-.admin-confirm-reason{margin-top:14px}
-.admin-confirm-reason[hidden]{display:none}
-.admin-confirm-reason label{display:block;margin-bottom:7px;color:#656a73;font-size:11px}
-.admin-confirm-reason textarea{display:block;width:100%;min-height:72px;resize:vertical;padding:10px;border:1px solid #e2e4e8;border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:12px;outline:none}
-.admin-confirm-reason textarea:focus{border-color:#9da1a9;box-shadow:0 0 0 3px rgba(120,125,135,.08)}
 .admin-confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:20px}
 .admin-confirm-actions button{min-height:44px;padding:0 12px;border:1px solid #dfe1e5;border-radius:11px;background:#f4f5f6;color:#4d525b;font:inherit;font-size:12px;font-weight:600}
 .admin-confirm-actions button.danger{border-color:#d9dadd;background:#e5e6e9;color:#34363b}
@@ -159,5 +154,5 @@ h1{margin:0;font-size:21px;letter-spacing:-.035em;font-weight:650}
 @media(prefers-reduced-motion:reduce){.admin-shell{scroll-behavior:auto}}
 
 /* Avoid iOS focus zoom and keep confirmation controls above the native keyboard. */
-@media(max-width:620px){.search-box input,.admin-confirm-reason textarea{font-size:16px}}
+@media(max-width:620px){.search-box input{font-size:16px}}
 :where(.tab-button,.filter-button,.refresh-button,.open-detail,.close-detail,.copy-detail-id,.invite-revoke-button,.action-button,.error-retry,.audit-retry,.directory-more,.admin-confirm-actions button):focus-visible{outline:2px solid #646872;outline-offset:2px}

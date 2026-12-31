@@ -16,6 +16,8 @@
   //          status:'published', title:'...', highlights:['...']}.
   var OFFICIAL_RELEASE_NOTES = [];
   var PUBLISHED_BETA_NOTES = [
+    {date: '2026-12-31 13:33', title: '内测更新 · 聊天与流畅度', text: '角色可以看见你刚发的表情和图片，拍一拍按实际顺序显示，引号内的空行不再错误拆分气泡。修复聊天图片有时显示空白，减少聊天首页字体重复加载，优化工作台返回桌面及图标读取。'},
+    {date: '2026-12-30 21:40', title: '内测更新 · 咖啡馆', text: '修复进入咖啡馆时底部导航栏浮起或重叠的问题。'},
     {date: '2026-12-30 02:07', title: '内测更新 · 聊天翻译', text: '角色连续发送多条外语或方言时，逐条自动翻译，普通话不重复翻译。修复刷新聊天时重复恢复整段消息的问题，已完成的译文保留。'},
     {date: '2026-12-29 19:11', title: '内测更新 · 群相册', text: '修复群相册显示演示图片的问题，现在可以查看当前群聊实际发送的图片和文件。选择图片可发送到当前群聊，不会混入其他群的记录。补充群相册使用教程。'},
     {date: '2026-12-29 16:50', title: '内测更新 · 日记与聊天封面', text: '日记首页日期跟随手机当天日期，旧日记不受影响。聊天首页封面可以直接选择相册图片，取消更换会保留原图。优化聊天与桌面切换及长列表加载，保留原界面设计。同步更新使用教程。'},
@@ -29,6 +31,11 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {
+      date: '2026-12-31', pr: 729, taskId: 'ACCOUNT-PASS-720-ON-726',
+      guideIds: ['role-contact', 'backup-integrity'], title: '账号安全 · 断网复网补同步', status: 'qa-pending',
+      highlights: ['断网后重新连网并确认账号有效时，自动补同步云端消息，无需重复点同步；禁用账号不会恢复。']
+    },
     {
       date: '2026-12-31', pr: 724, taskId: 'CHAT-FONT-FIX-1231',
       guideIds: ['font-library-1229', 'chat-list-actions'], title: '聊天 · 表情图片与字体加载', status: 'qa-pending',
