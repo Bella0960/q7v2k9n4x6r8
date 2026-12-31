@@ -113,7 +113,6 @@
     <link rel="stylesheet" href="shared/css/custom-desktop-widgets.css">
     <script src="shared/js/custom-desktop-widgets.js"></script>
   <link rel="stylesheet" href="shared/css/mobile-fit.css?v=20261106-home-layout2">
-    <link rel="stylesheet" href="shared/vendor/liquid-glass/liquid-glass.css?v=1.2.0">
     <script>window.LiquidGlassConfig = { selector: '.maomao-liquid-glass-icon:not([data-home-drag-ghost])', deferDuring: 'body.maomao-home:is(.home-editing,.home-dragging,.home-paging):not(.lg-controls-open)', preset: 'ios26', refraction: window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'off' : 'auto', maxRefractive: 2, maxRefractiveAreaRatio: 0.12, observe: true, debug: false };</script>
     <script>
 (function(){
@@ -127,6 +126,10 @@
     var native=document.querySelector('script[src*="native-feel"]');
     var release='';
     try{release=new URL(native.src).searchParams.get('mao_rev')||''}catch(_){}
+    var css=document.createElement('link');
+    css.rel='stylesheet';
+    css.href='shared/vendor/liquid-glass/liquid-glass.css?v=1.2.0'+(release?'&mao_rev='+release:'');
+    document.head.appendChild(css);
     var s=document.createElement('script');
     s.src='shared/vendor/liquid-glass/liquid-glass.js?v=1.2.0-mao-motion1'+(release?'&mao_rev='+release:'');
     s.defer=true;

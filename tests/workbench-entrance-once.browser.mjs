@@ -135,6 +135,7 @@ try {
         if (clicked) window.__wbReport({
           running: document.getAnimations().filter(a => a.playState === 'running').length,
           motionHidden: document.documentElement.classList.contains('motion-hidden'),
+          atlasVisibility: getComputedStyle(document.querySelector('.atlas-art')).visibility,
         });
       }, 100);
     });
@@ -144,7 +145,7 @@ try {
     await page.locator('.nav a').first().click({ noWaitAfter: true });
     await page.waitForURL('**/index.html', { timeout: 8000 });
     assert.ok(samples.length >= 3, 'sampled while desktop was loading: ' + samples.length);
-    assert.ok(samples.every(s => s.running === 0 && s.motionHidden), 'animations stopped at click, before pagehide: ' + JSON.stringify(samples));
+    assert.ok(samples.every(s => s.running === 0 && s.motionHidden && s.atlasVisibility === 'hidden'), 'animations stopped and atlas layer dropped at click, before pagehide: ' + JSON.stringify(samples));
     await ctx.close();
   }
 

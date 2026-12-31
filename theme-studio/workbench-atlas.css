@@ -142,6 +142,10 @@
 @keyframes folioEntry{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 /* Stop all entrance/interaction animations immediately during hidden state. */
 html.motion-hidden .shell *,html.motion-hidden .shell *:before,html.motion-hidden .shell *:after{animation:none!important;transition:none!important}
+/* Leaving: drop the atlas art layer (filter + mask + blend over a large
+   image) from compositing while the desktop loads. Text stays, the settled
+   frame is unchanged, and motion-hidden clears on return/cancel. */
+html.motion-hidden .atlas-art{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.shell *,.shell *:before,.shell *:after{animation:none!important;transition:none!important}}
 .index-colophon{animation-duration:.32s;animation-delay:.78s}
 .contents-spread.is-open .group-title:before{display:none;content:none;animation:none!important}
