@@ -303,6 +303,12 @@ def sign(apk, vault, channel, pin, keystore, alias, expected):
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             passwords = [getpass.getpass(label) for label in ("Store password: ", "Key password: ")]
+        # Refuse the wrong alias before the private key is used. Never mix
+        # keytool prompts on stderr into the binary DER certificate.
+        cert = subprocess.check_output(
+            ["keytool", "-exportcert", "-keystore", keystore, "-alias", alias],
+            input=(passwords[0] + "\n").encode(), stderr=subprocess.DEVNULL)
+        require(hashlib.sha256(cert).hexdigest() == pin.lower(), "unexpected signing certificate")
         run("apksigner", "sign", "--ks", keystore, "--ks-key-alias", alias,
             "--ks-pass", "stdin", "--key-pass", "stdin", "--out", signed, source,
             input=("\n".join(passwords) + "\n").encode())
