@@ -356,7 +356,7 @@
         // Painting avatars must never materialize offscreen legacy photo URLs.
       });
     }
-    return Object.freeze({syncMoments:syncMoments,paintMomentAvatars:paintMomentAvatars});
+    return Object.freeze({syncMoments:syncMoments,paintMomentAvatars:paintMomentAvatars,date:momentDate});
   }
   function createRootMomentMedia(options){
     var state=options.state,$=options.$,$$=options.$$,photoCss=options.photoCss,showOverlay=options.showOverlay,closeOverlay=options.closeOverlay,closeBtn=options.closeBtn;
@@ -3297,7 +3297,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       });
 
       var rootMomentProjection=window.MaoRootMoments.createProjection(runtime,function(){return window.__MAO_V21_R21_STATE__;},safeImage,function(){return window.__MAO_V21_AVATARS__;});
-      var syncMoments=rootMomentProjection.syncMoments,paintMomentAvatars=rootMomentProjection.paintMomentAvatars;
+      var syncMoments=rootMomentProjection.syncMoments,paintMomentAvatars=rootMomentProjection.paintMomentAvatars,momentDate=rootMomentProjection.date;
 
       function liveMomentCommentBlock(state, index) {
         var post = state && state.posts && state.posts[index];
