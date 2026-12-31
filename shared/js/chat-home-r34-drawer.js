@@ -1073,7 +1073,16 @@
 
   function bindControls() {
     var idBtn = $('drawerIdBtn');
-    if (idBtn) idBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleAccountPop(); });
+    if (idBtn) {
+      var avatarHold=null,avatarStart=null,avatarConsumed=false;
+      function cancelAvatarHold(){if(avatarHold!==null)clearTimeout(avatarHold);avatarHold=null;avatarStart=null;}
+      function openMaskManager(){var scope=window.__MAO_ACCOUNT_SCOPE__;if(!scope?.ready)return;avatarConsumed=true;cancelAvatarHold();location.href='r21.html?page=editRecord&fromRoot=me&manage=mask';}
+      idBtn.addEventListener('pointerdown',function(e){if(!e.target.closest?.('#drawerAvatar')||e.button!==0)return;cancelAvatarHold();avatarConsumed=false;avatarStart={x:e.clientX,y:e.clientY};avatarHold=setTimeout(openMaskManager,520);});
+      idBtn.addEventListener('pointermove',function(e){if(avatarStart&&Math.hypot(e.clientX-avatarStart.x,e.clientY-avatarStart.y)>10)cancelAvatarHold();});
+      for(var eventName of ['pointerup','pointercancel','pointerleave'])idBtn.addEventListener(eventName,cancelAvatarHold);
+      idBtn.addEventListener('contextmenu',function(e){if(e.target.closest?.('#drawerAvatar')){e.preventDefault();openMaskManager();}});
+      idBtn.addEventListener('click',function(e){e.stopPropagation();if(avatarConsumed){e.preventDefault();return;}toggleAccountPop();});
+    }
     var sig = shadow.querySelector('.drawer-signature');
     if (sig) sig.addEventListener('click', editSignature);
     document.addEventListener('pointerdown', function (event) {

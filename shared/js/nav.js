@@ -247,7 +247,7 @@
             action('[ SEARCH ]',function(event){var input=document.getElementById('searchInput');if(archiveRoot.key==='contacts'&&input){input.focus();return;}searchOverlay(event.currentTarget);});
             action('[ ADD ]',openAdd);
         }else if(archiveRoot.key==='moments'){action('[ NEW ]',function(){var b=document.getElementById('menuPost');if(b)b.click();});}
-        else if(archiveRoot.key==='profile'){action('[ SYSTEM ]',function(){location.href=appBase+'settings/settings.html';});}
+        else if(archiveRoot.key==='profile'){action('[ 个人资料 ]',function(){location.href=appBase+'chat/v21/r21.html?page=editRecord&fromRoot=me';});}
         nav.append(tabs,actions);archiveShell.prepend(nav);
         if(archiveRoot.key==='chat'&&new URLSearchParams(location.search).get('archiveAction')==='new-group'){
             var launch=function(){var u=new URL(location.href);u.searchParams.delete('archiveAction');history.replaceState(null,'',u.href);openGroup();};

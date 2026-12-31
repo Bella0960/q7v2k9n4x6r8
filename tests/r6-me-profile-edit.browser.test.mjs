@@ -16,6 +16,7 @@ try {
   browser = ios ? await webkit.launch() : await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ ...(ios ? devices['iPhone 13'] : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), serviceWorkers: 'block' });
   await context.route('**/api/accounts/me', route => route.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
+  await context.route(server.origin+'/chat/**/*.html*',async route=>{const response=await route.fetch();const tags='<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"></script>';await route.fulfill({response,body:(await response.text()).replace(/<head[^>]*>/i,h=>h+tags)});});
   await context.addInitScript(({ m1, m2, oldAvatar, oldCover }) => {
     if (!localStorage.getItem('__r6_me_seed')) {
       localStorage.setItem('__r6_me_seed', '1');
@@ -63,7 +64,7 @@ try {
   await personal.locator('.drawer .setting-row').first().waitFor({ state: 'visible' });
   await personal.locator('.folder-head').tap();
   assert.equal(await personal.evaluate(el => el.classList.contains('open')), false);
-  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '旧昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '旧简介');
@@ -82,7 +83,7 @@ try {
   assert.equal((await json('myProfile')).nickname, '旧昵称');
   assert.equal((await json('myProfile')).sign, '旧简介');
   assert.deepEqual(await json('user_masks'), [MASK1, MASK2]);
-  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '旧昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '旧简介');
@@ -96,7 +97,7 @@ try {
   assert.match(maskPaint[1], /blur/);
   assert.ok(maskOverlay.includes('日常设定') && maskOverlay.includes('工作设定'), '面具浮层应列出真实 user_masks');
   for (const fake of ['默认身份', '观测站档案', '无面具', '样机']) assert.equal(maskOverlay.includes(fake), false, '不得出现旧占位 ' + fake);
-  await page.locator('#overlayContent .setting-row', { hasText: '工作设定' }).tap();
+  await page.locator('#recordMaskManager .record-mask-line', { hasText: '工作设定' }).locator('.record-mask-select').tap();
   await page.locator('#overlay').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#record-name').inputValue(), '工作昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '工作简介');
@@ -111,7 +112,7 @@ try {
   assert.deepEqual(await json('user_masks'), [MASK1, MASK2]);
 
   // 编辑当前面具资料 + 头像 + 封面并保存
-  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '旧昵称');
   await page.locator('#record-name').fill('日常新昵称');
@@ -141,7 +142,7 @@ try {
   const [avatarChooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#recordPortrait').tap()]);
   await avatarChooser.setFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForFunction(() => /^url\("?data:image\/jpeg/.test(document.getElementById('recordPortrait').style.backgroundImage), null, { timeout: 5000 });
-  const [coverChooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#recordCover').tap()]);
+  const [coverChooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#p-editRecord .record-cover-actions .record-mask').tap()]);
   await coverChooser.setFiles({ name: 'cover.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForFunction(() => /^url\("?data:image\/jpeg/.test(document.getElementById('recordCover').style.backgroundImage), null, { timeout: 5000 });
   await page.locator('#p-editRecord header.nav button', { hasText: '[ SAVE ]' }).tap();
@@ -187,7 +188,7 @@ try {
   assert.equal(await page.locator('#p-me .me-portrait .name').innerText(), '日常新昵称');
   assert.equal(await page.locator('#p-me .me-portrait .bio').innerText(), '日常新简介');
   assert.match(await page.locator('#p-me .me-portrait .sheet-photo').evaluate(el => el.style.backgroundImage), /data:image\/jpeg/);
-  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '日常新昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '日常新简介');
@@ -203,9 +204,9 @@ try {
   // 切换到第二个面具并保存：只更新第二个面具及当前正式资料，第一个保持不变
   await page.locator('#p-editRecord button.record-mask', { hasText: 'SWITCH MASK' }).tap();
   await page.locator('#overlay.active').waitFor({ timeout: 5000 });
-  assert.equal(await page.locator('#overlayContent .close').innerText(), '[ CLOSE ]');
-  assert.equal(await page.locator('#overlayContent .setting-row', { hasText: '日常设定' }).locator('.value').innerText(), '[ CURRENT ]');
-  await page.locator('#overlayContent .setting-row', { hasText: '工作设定' }).tap();
+  assert.equal(await page.locator('#recordMaskManager .record-mask-actions button').first().innerText(), '[ 关闭 ]');
+  assert.equal(await page.locator('#recordMaskManager .record-mask-line', { hasText: '日常设定' }).locator('.record-mask-select').innerText(), '[ CURRENT ]');
+  await page.locator('#recordMaskManager .record-mask-line', { hasText: '工作设定' }).locator('.record-mask-select').tap();
   await page.locator('#overlay').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#record-name').inputValue(), '工作昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '工作简介');
@@ -247,11 +248,11 @@ try {
   await page.evaluate(() => {
     localStorage.setItem('user_masks', JSON.stringify(MaskSystem.getMasks().filter(m => m.id === 'm2')));
   });
-  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
   const maskEntry = page.locator('#p-editRecord button.record-mask', { hasText: 'SWITCH MASK' });
   const addMask = page.getByRole('button', { name: '新增面具' });
   await maskEntry.tap();
-  assert.equal(await page.locator('#overlayContent .setting-row').count(), 1);
+  assert.equal(await page.locator('#recordMaskManager .record-mask-line').count(), 1);
   await addMask.tap();
   await page.locator('#recordMaskName').fill('不保存的身份');
   await page.locator('#recordMaskForm button', { hasText: 'CANCEL' }).tap();
@@ -259,11 +260,11 @@ try {
   await addMask.tap();
   await page.locator('#recordMaskName').fill('新面具');
   await page.locator('#recordMaskForm button', { hasText: 'SAVE' }).tap();
-  assert.equal(await page.locator('#overlayContent .setting-row').count(), 2);
+  assert.equal(await page.locator('#recordMaskManager .record-mask-line').count(), 2);
   const newMask = (await json('user_masks')).find(mask => mask.name === '新面具');
   assert.ok(newMask.id && newMask.id !== 'm2');
   assert.equal(await page.evaluate(() => MaskSystem.getActiveId()), 'm2', 'creation must not override active identity');
-  await page.locator('#overlayContent .setting-row', { hasText: '新面具' }).tap();
+  await page.locator('#recordMaskManager .record-mask-line', { hasText: '新面具' }).locator('.record-mask-select').tap();
   assert.equal(await page.locator('#record-name').inputValue(), '新面具');
   assert.equal(await portraitBg(), 'none');
   await page.locator('#p-editRecord header.nav button', { hasText: '[ SAVE ]' }).tap();
@@ -273,9 +274,9 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#p-me.active').waitFor({ timeout: 15000 });
   assert.equal(await page.evaluate(() => MaskSystem.getActiveId()), newMask.id);
-  await page.locator('#p-me').getByRole('button', { name: '[ EDIT ]', exact: true }).tap();
+  await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
   await maskEntry.tap();
-  await page.locator('#overlayContent .setting-row', { hasText: '工作设定' }).tap();
+  await page.locator('#recordMaskManager .record-mask-line', { hasText: '工作设定' }).locator('.record-mask-select').tap();
   assert.ok((await portraitBg()).includes('WORK_AVATAR'));
   assert.equal(await page.locator('#record-name').inputValue(), '工作新昵称');
   assert.deepEqual(errors, []);

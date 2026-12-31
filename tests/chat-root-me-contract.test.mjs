@@ -10,7 +10,8 @@ test('signed personal root is shared and inert until a verified shell mounts it'
  const me=ctx.window.MaoRootMe;assert.ok(Object.isFrozen(me));
  for(const key of ['template','render','syncHeader','showSelfProfile','safeAvatar'])assert.equal(typeof me[key],'function');
  const markup=me.template((a,b)=>a+b,(...x)=>x.join(','),(i,n,en,rows)=>n+en+rows,(...x)=>x.join(','),()=>'<photo>');
- for(const text of ['me-hero','me-portrait','me-stats','我的收藏','黑名单','隐私与权限','资料库','个人功能','我的主页','摇一摇','MaoChatPoke.openSettings','editProfile()'])assert.ok(markup.includes(text),text);
+ for(const text of ['me-hero','me-portrait','me-stats','我的收藏','黑名单','隐私与权限','资料库','个人功能','我的主页','摇一摇','MaoChatPoke.openSettings'])assert.ok(markup.includes(text),text);
+ assert.doesNotMatch(markup,/viewProfile\('Una'\);editProfile\(\)/);for(const shell of [r21,home])assert.match(shell,/data-personal-record-entry/);
  assert.match(r21,/create\('me',rootnav\('me',[\s\S]*?window\.MaoRootMe\.template\(label,link,folder,row,pic\)/);
  assert.match(home,/window\.MaoRootMe\.template\(label,link,folder,row,pic\)/);
  assert.match(p0,/window\.MaoRootMe\.showSelfProfile\(profileRaw\(\),profileName\(\),esc,safeAvatar\)/);
