@@ -1,0 +1,57 @@
+name: Me local root exact parity and official route checks
+on:
+  push:
+    branches: ['diagnostic/r34-local-me-740-recheck-1231']
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check shared/js/chat-v21-bridge.js && node --check shared/js/chat-v21-p0.js && node --check shared/js/chat-poke-r21.js && node --check shared/js/chat-ui-grayscale.js && node --check perf/site-navigation.mjs
+      - name: Affected original contracts and new actual Me source contract
+        run: node --test tests/account-pass-p0-remediation.test.mjs tests/account-pass-p0.test.mjs tests/chat-regression-contract.test.mjs tests/chat-root-contacts-extraction.test.mjs tests/chat-root-me-contract.test.mjs tests/chat-root-tabs-contract.test.mjs tests/chat-poke.test.mjs tests/npc-qa-integration.test.mjs tests/r91-chat-ui-contract.test.mjs tests/retired-contact-moments-routes.test.mjs tests/v19-return-routes.test.mjs
+  actual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Build planned candidate and exact 740 baseline
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/me-local"
+          git checkout 515af8ce66be6f0ca89c1a2c91e0da46870811c8 -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-poke-r21.js shared/js/chat-ui-grayscale.js
+          npm run build
+          mv dist "$RUNNER_TEMP/me-baseline"
+          mv "$RUNNER_TEMP/me-local" dist
+          git checkout HEAD -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-poke-r21.js shared/js/chat-ui-grayscale.js
+      - name: Actual Me and expanded Personal Functions visual and behavioral parity
+        run: BASE="$RUNNER_TEMP/me-baseline" DIST=dist node perf/chat-r34-local-me-parity.mjs
+      - name: Existing R6 cover switch and original Me profile child contracts
+        if: always()
+        run: |
+          node --test tests/r6-background-scope.browser.test.mjs
+          PROFILE_ENGINE=webkit node --test tests/r6-me-profile-edit.browser.test.mjs
+          node tests/chat-poke.browser.mjs
+      - name: Existing full account-local grayscale behavior and personal index layout
+        if: always()
+        run: ENGINE=webkit node tests/chat-ui-grayscale.browser.mjs
+      - name: Official original navigation budgets Me and Contacts Chromium
+        if: always()
+        run: DIST=dist ENGINE=chromium N=5 node perf/site-navigation.mjs --entry=me --entry=contacts
+      - name: Official original navigation budgets Me and Contacts WebKit
+        if: always()
+        run: DIST=dist ENGINE=webkit N=5 node perf/site-navigation.mjs --entry=me --entry=contacts
