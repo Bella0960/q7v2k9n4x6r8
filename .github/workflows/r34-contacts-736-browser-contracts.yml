@@ -1,0 +1,24 @@
+name: Authenticated old contacts route browser contracts
+on:
+  push:
+    branches: ['diagnostic/r34-contacts-736-browser-contracts-1231']
+permissions:
+  contents: read
+jobs:
+  routed-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Actual R91 retained swipe root and downstream navigation
+        run: node --test tests/r91-delivery-037-phone-navigation.browser.test.mjs
+      - name: R6 retained 20 real root switches and cover no-flash
+        if: always()
+        run: node --test tests/r6-background-scope.browser.test.mjs
