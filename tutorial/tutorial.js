@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-31', pr: 736, taskId: 'CHAT-TAB-LATENCY-1231',
+      guideIds: ['chat-list-actions', 'forum-moments'], title: '聊天 · 标签切换流畅度', status: 'qa-pending',
+      highlights: ['减少朋友圈和我的页面切换时重复读取及布局工作，操作方式不变。']
+    },
+    {
       date: '2026-12-31', pr: 686, taskId: 'GAME-CODE-STORY-1231',
       guideIds: ['other-apps'], title: '游戏大厅 · 密码与自制剧本', status: 'qa-pending',
       highlights: ['破解密码时可切换3、4、5位难度；自制剧本新增和删除场景后，选项可选择实际存在的目标场景。']
@@ -713,6 +718,7 @@
       location: '桌面 →「论坛」；聊天相关时刻可从聊天 →「⋯」→ 对话设置 → CHAT TOOLS 进入。',
       steps: [
         '点桌面「论坛」查看帖子、内容详情和个人相关页面。',
+        '聊天底部可切换通讯录、朋友圈和我的；朋友圈切换后仍可继续查看原动态或编辑未发送的评论。',
         '进入角色聊天的对话设置后，找到「时刻」等聊天工具入口。',
         '角色自动评论、自动互动等开关属于社交自动化，不等于角色在聊天窗口主动发消息。',
         '出现空白详情或内容不显示时，先记录帖子标题和页面入口。'
