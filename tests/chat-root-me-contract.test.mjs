@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('signed personal root is shared and inert until a verified shell mounts it',()=>{
+ const bridge=read('shared/js/chat-v21-bridge.js'),r21=read('chat/v21/r21.html'),home=read('chat/v21/home.html'),p0=read('shared/js/chat-v21-p0.js');
+ const start=bridge.indexOf('  function meRootTemplate('),end=bridge.indexOf('  var meChildPages=',start);
+ assert.ok(start>=0&&end>start);const ctx={window:{}};vm.runInNewContext(bridge.slice(start,end),ctx);
+ const me=ctx.window.MaoRootMe;assert.ok(Object.isFrozen(me));
+ for(const key of ['template','render','syncHeader','showSelfProfile','safeAvatar'])assert.equal(typeof me[key],'function');
+ const markup=me.template((a,b)=>a+b,(...x)=>x.join(','),(i,n,en,rows)=>n+en+rows,(...x)=>x.join(','),()=>'<photo>');
+ for(const text of ['me-hero','me-portrait','me-stats','我的收藏','黑名单','隐私与权限','资料库','个人功能','我的主页','摇一摇','MaoChatPoke.openSettings','editProfile()'])assert.ok(markup.includes(text),text);
+ assert.match(r21,/create\('me',rootnav\('me',[\s\S]*?window\.MaoRootMe\.template\(label,link,folder,row,pic\)/);
+ assert.match(home,/window\.MaoRootMe\.template\(label,link,folder,row,pic\)/);
+ assert.match(p0,/window\.MaoRootMe\.showSelfProfile\(profileRaw\(\),profileName\(\),esc,safeAvatar\)/);
+ assert.match(p0,/window\.MaoRootMe\.syncHeader\(p,profileName\(\),safeAvatar,profileRaw\)/);
+ assert.match(bridge,/await initialScope\.retry\(\)/);
+ assert.match(bridge,/if\(page==='me'&&!refreshMe\(\)\)/);
+ assert.match(bridge,/meChildPages\.includes\(page\)/);
+ assert.match(bridge,/params\.get\('fromRoot'\)==='me'/);
+ assert.match(bridge,/var me=document\.getElementById\('p-me'\);if\(me\)me\.remove\(\)/);
+ assert.match(home,/#phone:has\(#p-me\.active\) > #drawer\[aria-hidden="true"\]\{visibility:hidden\}/);
+ assert.match(read('profile/profile.html'),/href="\.\.\/chat\/v21\/r21\.html\?page=moments"/);
+});
+test('local Me keeps the existing account presentation and gesture settings',()=>{
+ const gray=read('shared/js/chat-ui-grayscale.js'),poke=read('shared/js/chat-poke-r21.js'),bridge=read('shared/js/chat-v21-bridge.js');
+ assert.match(gray,/screen === 'home' \? global\.__MAO_V21_STATE__/);
+ assert.match(gray,/refreshPersonalRoot:function\(\)\{mountPersonalRow\(\);paint\(\);\}/);
+ assert.match(gray,/aria-label', '灰度滤镜'/);
+ assert.match(bridge,/MaoChatGrayscale\.refreshPersonalRoot\(\)/);
+ assert.ok(poke.indexOf('w.MaoChatPoke=')<poke.indexOf('if (!stream || !pane) return;'));
+ assert.match(poke,/runtime\.savePokePreference\(/);
+});
