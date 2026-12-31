@@ -3646,7 +3646,24 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       });
 
       var rootMomentProjection=window.MaoRootMoments.createProjection(runtime,function(){return window.__MAO_V21_R21_STATE__;},safeImage,function(){return window.__MAO_V21_AVATARS__;});
-      var syncMoments=rootMomentProjection.syncMoments,paintMomentAvatars=rootMomentProjection.paintMomentAvatars,momentDate=rootMomentProjection.date;
+      var paintMomentAvatars=rootMomentProjection.paintMomentAvatars,momentDate=rootMomentProjection.date;
+      function syncMoments(){
+        rootMomentProjection.syncMoments();
+        var scope=window.__MAO_ACCOUNT_SCOPE__,state=window.__MAO_V21_R21_STATE__;
+        if(params.get('page')!=='composeMoment'||params.get('fromRoot')!=='moments'||!scope?.ready||!scope.accountId||!Array.isArray(state?.posts))return;
+        try{
+          var stored=sessionStorage.getItem('mao_local_moment_drafts');
+          if(!stored)return;
+          sessionStorage.removeItem('mao_local_moment_drafts');
+          var handoff=JSON.parse(stored);
+          if(handoff?.owner!==scope.accountId||!Array.isArray(handoff.rows))return;
+          var byId=new Map(handoff.rows.filter(function(row){return row&&typeof row.formalId==='string';}).map(function(row){return[row.formalId,row];}));
+          state.posts.forEach(function(post){var draft=byId.get(post.formalId);if(!draft)return;
+            post.open=draft.open===true;post.commentText=typeof draft.commentText==='string'?draft.commentText:'';
+            if(typeof draft.replyToId==='string'&&post.comments.some(function(comment){return comment&&comment.id===draft.replyToId;})){post.replyToId=draft.replyToId;post.replyToName=typeof draft.replyToName==='string'?draft.replyToName:'';post.replyTo=typeof draft.replyTo==='string'?draft.replyTo:post.replyToName;}
+          });
+        }catch(_){}
+      }
 
       window.MaoRootMoments.installInteractions(runtime,function(){return window.__MAO_V21_R21_STATE__;},paintMomentAvatars);
 
