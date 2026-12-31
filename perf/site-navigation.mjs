@@ -181,7 +181,7 @@ async function run(id,width,i,root) {
       }
       if(nested){
         sample.phase=mode+':enter-root';
-        await tap('#p-home.active .tabs [onclick*="'+id+'"]');
+        await tap("#p-home.active .tabs button[onclick=\"go('"+id+"',true)\"]");
         if(localRoot){
           await p.waitForFunction(({token,id})=>location.pathname.endsWith('/home.html')&&new URLSearchParams(location.search).get('page')===id&&
             window.__maoNavigationDocumentToken===token&&window.__MAO_ACCOUNT_SCOPE__?.ready&&
