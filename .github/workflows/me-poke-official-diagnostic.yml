@@ -1,0 +1,35 @@
+name: Focused Me select diagnostic and exact official Me gate
+on:
+  push:
+    branches: ['diagnostic/r34-local-me-poke-official-1231']
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/me-candidate"
+          git checkout 515af8ce66be6f0ca89c1a2c91e0da46870811c8 -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-poke-r21.js shared/js/chat-ui-grayscale.js
+          npm run build
+          mv dist "$RUNNER_TEMP/me-baseline"
+          mv "$RUNNER_TEMP/me-candidate" dist
+      - name: Precise WebKit original versus local Poke select geometry
+        run: BASE="$RUNNER_TEMP/me-baseline" DIST=dist node perf/chat-r34-me-poke-probe.mjs
+      - name: Official original Me budgets Chromium exact ME tap
+        if: always()
+        run: DIST=dist ENGINE=chromium N=5 node perf/site-navigation.mjs --entry=me
+      - name: Official original Me budgets WebKit exact ME tap
+        if: always()
+        run: DIST=dist ENGINE=webkit N=5 node perf/site-navigation.mjs --entry=me
