@@ -2715,6 +2715,25 @@ class CloudStore {
     ).length;
   }
 
+  setMaoAccountGrant({actor, accountId, expiresAt, now}) {
+    return this.transaction(() => {
+      if (!this.isActiveMaoSuperAdminSession(actor.account_id, actor.session_id, now)) return false;
+      const updated = this.exec(
+        `UPDATE mao_accounts SET grant_expires_at = ?, updated_at = ?
+         WHERE id = ? AND role = 'user' AND status = 'active' RETURNING id`,
+        expiresAt, now, accountId)[0];
+      if (!updated) return false;
+      // Cap existing sessions atomically. Renewal must never extend a session
+      // or revive an expired device or an earlier rotated token.
+      this.exec(`UPDATE mao_account_sessions SET expires_at = ?
+        WHERE account_id = ? AND revoked_at IS NULL AND expires_at > ?`,
+        expiresAt, accountId, expiresAt);
+      this.insertMaoAccountAudit({actorAccountId:actor.account_id, targetAccountId:accountId,
+        action:'grant_deadline', detail:{expiresAt}, now});
+      return true;
+    });
+  }
+
   createMaoAccountSession(session) {
     // Re-check the account state in the same SQL statement that inserts the
     // session. A login may finish password hashing after an administrator has
@@ -2723,6 +2742,8 @@ class CloudStore {
     // cascade) in the same transaction, so a login can never leave more
     // than SESSION_MAX_ACTIVE_PER_ACCOUNT live sessions behind.
     return this.transaction(() => {
+      const deadline = this.exec('SELECT grant_expires_at FROM mao_accounts WHERE id = ?', session.accountId)[0]?.grant_expires_at;
+      if (deadline != null && (!Number.isSafeInteger(deadline) || deadline <= session.now)) return false;
       const inserted = this.exec(
         `INSERT INTO mao_account_sessions
           (id, account_id, token_hash, created_at, expires_at, last_used_at, rotated_at)
@@ -2733,7 +2754,7 @@ class CloudStore {
          )
          RETURNING id`,
         session.id, session.accountId, session.tokenHash, session.now,
-        session.expiresAt, session.now, session.now, session.accountId
+        Math.min(session.expiresAt, deadline ?? session.expiresAt), session.now, session.now, session.accountId
       )[0] || null;
       if (!inserted) return false;
       const overflow = this.exec(

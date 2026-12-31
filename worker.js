@@ -217,6 +217,9 @@ async function injectAccountScope(response, account, env, url) {
   ['content-length', 'content-encoding', 'content-md5', 'etag', 'last-modified'].forEach(name => headers.delete(name));
   headers.set('cache-control', 'private, no-store, max-age=0');
   headers.set('vary', 'Cookie');
+  // Keep internal same-origin pages and top-level PWA/WebView navigation.
+  headers.append('Content-Security-Policy', "frame-ancestors 'self'");
+  headers.set('X-Frame-Options', 'SAMEORIGIN');
   return new Response(html, {
     status: response.status,
     statusText: response.statusText,

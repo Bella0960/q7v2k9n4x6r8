@@ -890,6 +890,39 @@
           (currentAccount.qq_email_verified_at ? '（已验证）' : '（未验证）')
       ));
     }
+    if (currentAccount.role === 'user' && currentAccount.status === 'active' &&
+        Object.prototype.hasOwnProperty.call(snapshot, 'grantExpiresAt')) {
+      const deadline = snapshot.grantExpiresAt;
+      meta.push(el('span', '', deadline == null ? '授权期限：未设置截止时间' :
+        (deadline <= Date.now() ? '授权已到期：' : '授权截止：') + formatTime(deadline)));
+      const until = el('input', 'field-input');
+      until.type = 'datetime-local';
+      until.setAttribute('aria-label', '新的授权截止时间（本地时间）');
+      const set = el('button', 'action-button', '设置授权截止时间');
+      set.type = 'button';
+      set.addEventListener('click', () => {
+        const expiresAt = new Date(until.value).getTime();
+        if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
+          showError('请选择未来的授权截止时间。');
+          return;
+        }
+        openAdminConfirmation({
+          title: '确认更新授权期限？',
+          description: accountId + ' · 截止到本地时间 ' + new Date(expiresAt).toLocaleString() +
+            '。到期后需要续期并重新登录，已失效的会话不会恢复。',
+          confirmLabel: '确认设置',
+          danger: true,
+          onConfirm: async () => {
+            if (selectedAccountId !== accountId || detailRequestSequence !== accountDetailRequestSequence) {
+              throw new Error('账号详情已变化，请重新核对。');
+            }
+            await api('/api/admin/accounts/' + encodeURIComponent(accountId) + '/grant', 'POST', { expiresAt });
+            await refreshAll();
+          }
+        });
+      });
+      actions.append(until, set);
+    }
     const review = snapshot.securityReview;
     if (review && Array.isArray(review.sessions)) {
       const sessions = review.sessions;
@@ -1039,7 +1072,7 @@
           password_change: '修改密码',
           device_revoke: '移除设备',
           admin_force_offline: '管理员强制下线',
-          admin_session_revoke: '管理员退出单个会话',
+          grant_deadline: '设置授权截止时间', admin_session_revoke: '管理员退出单个会话',
           founder_sessions_revoke: '创始人其他会话撤销'
         })[record.action] || record.action;
         const actorLabel = ['invite_redeem', 'account_register', 'login_success', 'login_failed',
@@ -1120,7 +1153,7 @@
       password_change: '修改密码',
       device_revoke: '移除设备',
       admin_force_offline: '管理员强制下线',
-      admin_session_revoke: '管理员退出单个会话',
+      grant_deadline: '设置授权截止时间', admin_session_revoke: '管理员退出单个会话',
       founder_sessions_revoke: '创始人其他会话撤销'
     })[action] || String(action || '未知操作');
   }
