@@ -56,7 +56,8 @@ test('wallpaper, icons and session checks guard duplicate work and stale results
   assert.match(home, /revision !== iconRefreshRevision/);
   assert.match(home, /fingerprint=shape\+'\|'\+dataUrl/);
   assert.match(home, /appliedIcons.get\(iconEl\) === fingerprint/);
-  assert.match(home, /if \(!reads.has\(appId\)\)/);
+  assert.match(home, /if \(appIds\.indexOf\(appId\) === -1\) appIds\.push\(appId\);/);
+  assert.match(home, /store\.getDesktopIcons\(appIds\.map\(function\(id\)\{return KEY_PREFIX \+ id;\}\)\)/);
   assert.match(account, /now - lastSessionProbeAt < 1000\) return sessionProbeInFlight/);
   assert.match(account, /controller.abort\(\)/);
   assert.match(home, /maxRefractive: 2/);
