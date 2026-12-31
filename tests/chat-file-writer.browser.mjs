@@ -6,7 +6,10 @@ import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 const apple = process.env.ENGINE === 'webkit';
 const server = await startPwaBuiltServer();
 const browser = await (apple ? webkit : chromium).launch({
-  executablePath: apple ? process.env.WEBKIT_PATH : process.env.CHROMIUM_PATH
+  executablePath: apple ? process.env.WEBKIT_PATH : process.env.CHROMIUM_PATH,
+  // Chromium sanitizes non-ASCII download filenames to "download" under a
+  // POSIX/C locale; pin a UTF-8 locale so the real filename is observable.
+  env: {...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8'}
 });
 let stage='context';
 try {
