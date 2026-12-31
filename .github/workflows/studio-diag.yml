@@ -24,7 +24,7 @@ jobs:
           f=$(echo dist/assets/workbench-atlas-*.css)
           grep -q "$(basename "$f")" dist/theme-studio/workbench.html
           cp "$f" /tmp/original
-          for rule in '' 'html.motion-hidden .group-title,html.motion-hidden .group-title *{text-shadow:none!important}' 'html.motion-hidden .group-title{visibility:hidden}' '.group-title{animation:none!important}' '.group-title{will-change:transform,opacity}' '.group-title{transform:translateZ(0)}' '.group-title{contain:layout style}'; do
+          for rule in '' '@keyframes atlasLabel{from{filter:opacity(0);transform:translateY(5px)}to{filter:opacity(1);transform:none}}' '.group-title{will-change:filter;filter:opacity(1)}' '.group-title>*{transform:translateZ(0)}' '.group-title{filter:opacity(1)}' '.group-title .group-name,.group-title .group-brief{text-shadow:none}' '.group-title{text-shadow:none}'; do
             echo "Testing $rule"
             cp /tmp/original "$f"
             echo "$rule" >> "$f"
