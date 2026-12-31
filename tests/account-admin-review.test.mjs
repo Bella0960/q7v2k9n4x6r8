@@ -76,3 +76,13 @@ test('admin revokes one session, other session stays live, revocation audited', 
   assert.equal((await detail()).json.securityReview.sessions.length,1);
   assert.ok((await h.admin(url+'/audit',admin)).text.includes('admin_session_revoke'));
 });
+
+test('burst signals require manual review and never block successful login', async t => {
+  const {h, detail, login} = await setup(t);
+  for (let i=0;i<9;i++) assert.equal((await login('192.0.2.21')).status,200);
+  const snapshot = (await detail()).json;
+  assert.deepEqual(snapshot.securityReview.warnings,['concurrent-sessions','access-volume']);
+  assert.equal(snapshot.account.status,'active');
+  h.clock.t += HOUR;
+  assert.deepEqual((await detail()).json.securityReview.warnings,['concurrent-sessions']);
+});

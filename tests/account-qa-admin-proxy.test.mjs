@@ -17,6 +17,7 @@ function fixture({ role = 'super_admin', disabled = false, wrongAuthority = fals
     ...(role === 'super_admin' ? { founderNumber: '001' } : {})
   };
   const store = {
+    accountReviewDevices: () => ({ activeDevices: 3, newDevices: 3 }),
     getMaoAccountSession: () => ({
       session_id: 'syntheticSession',
       account_id: account.id,
@@ -64,6 +65,11 @@ function fixture({ role = 'super_admin', disabled = false, wrongAuthority = fals
           initialized: true, configured: true, bootstrapAllowed: true,
           qaIsolatedAuthority: !wrongAuthority, qaExpectedFounderId: wrongFounder ? 'MAO-SYNTHOTHER001' : FOUNDER_ID
         });
+      }
+      if (url.pathname === '/api/admin/accounts/' + FOUNDER_ID + '/detail') {
+        return Response.json({ok:true,account:{id:FOUNDER_ID},securityReview:{
+          sessions:[{current:true}], activeDevices:0, newDevices:0, warnings:[]
+        }});
       }
       if (url.pathname === '/api/admin/accounts') {
         return Response.json({
@@ -253,4 +259,16 @@ test('an identity core without the force-offline contract surfaces 404, never fa
     { reasonCode: 'admin_action' });
   assert.equal(response.status, 404);
   assert.equal((await response.json()).ok, false);
+});
+
+test('delegated review combines central sessions with local devices once', async () => {
+  const {invoke,calls} = fixture();
+  const path = '/api/admin/accounts/' + FOUNDER_ID + '/detail';
+  const res = await invoke(path);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  const {securityReview} = await res.json();
+  assert.equal(securityReview.activeDevices, 3);
+  assert.deepEqual(securityReview.warnings, ['new-device-burst']);
+  assert.deepEqual(securityReview.sessions, [{current:true}]);
+  assert.equal(calls.filter(x=>x.path===path).length, 1);
 });

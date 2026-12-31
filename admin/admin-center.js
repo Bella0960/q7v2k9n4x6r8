@@ -897,9 +897,11 @@
       meta.push(el('span', '', '有效会话 ' + sessions.length + ' · 已登记设备 ' + review.activeDevices));
       if (review.networkChanged) meta.push(el('span', '', '今日登录 IP 有变化，换网或 VPN 也会出现，仅供参考。'));
       const reasons = [];
-      if (review.failedLogins >= 5) reasons.push('15 分钟内登录失败 ' + review.failedLogins + ' 次');
-      if (review.newDevices >= 3) reasons.push('1 小时内新增 ' + review.newDevices + ' 台设备');
-      if (sessions.length >= 5) reasons.push('同时有效的会话达到 ' + sessions.length + ' 个');
+      const warnings = new Set(review.warnings || []);
+      if (warnings.has('access-volume')) reasons.push('15 分钟内成功登录 ' + review.recentLogins + ' 次');
+      if (warnings.has('failed-logins')) reasons.push('15 分钟内登录失败 ' + review.failedLogins + ' 次');
+      if (warnings.has('new-device-burst')) reasons.push('1 小时内新增 ' + review.newDevices + ' 台设备');
+      if (warnings.has('concurrent-sessions')) reasons.push('同时有效的会话达到 ' + sessions.length + ' 个');
       if (reasons.length) meta.push(el('span', '', '建议人工复核：' + reasons.join('，')));
       sessions.forEach((session, i) => {
         const label = '会话 ' + (i + 1) + ' · 登录 ' + formatTime(session.createdAt) +

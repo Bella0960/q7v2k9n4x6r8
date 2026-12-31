@@ -3522,6 +3522,13 @@ class CloudStore {
     };
   }
 
+  accountReviewDevices(accountId, now) {
+    return this.exec(
+      `SELECT COUNT(CASE WHEN revoked_at IS NULL THEN 1 END) AS activeDevices,
+              COUNT(CASE WHEN created_at > ? AND created_at <= ? THEN 1 END) AS newDevices
+       FROM devices WHERE user_id = ?`, now - 3600000, now, accountId)[0];
+  }
+
   accountReviewEvents(accountId, now) {
     const logins = this.exec(
       `SELECT created_at, detail_json FROM mao_account_audit

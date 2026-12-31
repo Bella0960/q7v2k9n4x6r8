@@ -1,4 +1,4 @@
-import { accountReview, deviceReview, loginNetworkTag } from './account-review.js';
+import { accountReview, withDeviceReview, loginNetworkTag } from './account-review.js';
 import { selectVerificationEmailDelivery } from './verification-email-delivery.js';
 import { pbkdf2 as nativePbkdf2, createHmac } from 'node:crypto';
 import { ApiError, ok, json, readJsonBody } from './http.js';
@@ -391,7 +391,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     // records belong to the identity authority. Never substitute mirror sessions.
     if (method === 'GET' && response.ok && payload.ok && payload.securityReview &&
         path === '/api/admin/accounts/' + payload.account?.id + '/detail') {
-      Object.assign(payload.securityReview, deviceReview(store, payload.account.id, now()));
+      payload.securityReview = withDeviceReview(payload.securityReview, store, payload.account.id, now());
     }
     // Construct a new JSON response: never forward identity-core Set-Cookie
     // or internal service headers to the browser.

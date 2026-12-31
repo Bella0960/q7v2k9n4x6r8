@@ -13,12 +13,14 @@ export function loginNetworkTag(request, env, accountId, at) {
     .digest('hex').slice(0, 24);
 }
 
-export function deviceReview(store, accountId, now) {
-  const devices = store.listMaoAccountDevices(accountId);
-  return {
-    activeDevices: devices.filter(d => d.revoked_at == null).length,
-    newDevices: devices.filter(d => d.created_at > now - HOUR && d.created_at <= now).length
-  };
+export function withDeviceReview(review, store, accountId, now) {
+  const { activeDevices, newDevices } = store.accountReviewDevices(accountId, now);
+  const warnings = [];
+  if (newDevices >= 3) warnings.push('new-device-burst');
+  if (review.sessions.length >= 5) warnings.push('concurrent-sessions');
+  if (review.failedLogins >= 5) warnings.push('failed-logins');
+  if (review.recentLogins >= 10) warnings.push('access-volume');
+  return { ...review, activeDevices, newDevices, warnings };
 }
 
 export function accountReview(store, account, actor, now) {
@@ -36,9 +38,9 @@ export function accountReview(store, account, actor, now) {
       if (typeof tag === 'string' && /^[a-f0-9]{24}$/.test(tag)) tags.add(tag);
     } catch { /* legacy rows have no network evidence */ }
   }
-  return {
+  return withDeviceReview({
     sessions, lastLoginAt: events.logins[0]?.created_at ?? null,
     failedLogins: events.failures, networkChanged: tags.size > 1,
-    ...deviceReview(store, account.id, now)
-  };
+    recentLogins: events.logins.filter(e => e.created_at > now - HOUR / 4).length
+  }, store, account.id, now);
 }
