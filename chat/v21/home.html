@@ -443,6 +443,9 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 <style id="r34-local-contacts-style">
 /* The signed R21 contact root only; never affect the R34 sidebar or chat list. */
 #pages > .page.root-swap-reset{transition:none}
+/* A closed, offscreen R34 sidebar has no visible role in CONTACTS. Suspend its
+   backdrop compositing layer only there; CHATS retains the original glass. */
+#phone:has(#p-contacts.active) > #drawer[aria-hidden="true"]{visibility:hidden}
 #p-contacts .scroll.pad.contacts{padding-top:12px}
 #p-contacts .contact-directory{margin-bottom:18px}
 #p-contacts .drawer{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;pointer-events:none;transition:grid-template-rows .45s var(--ease),opacity .35s var(--route-ease),visibility .45s}
