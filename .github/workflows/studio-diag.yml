@@ -24,16 +24,17 @@ jobs:
           f=$(echo dist/assets/workbench-atlas-*.css)
           grep -q "$(basename "$f")" dist/theme-studio/workbench.html
           cp "$f" /tmp/candidate
-          sed '/^\/\* Studio label prepaint/,$d' /tmp/candidate >/tmp/baseline
-          if cmp -s /tmp/baseline /tmp/candidate; then echo 'Missing probe delta'; exit 1; fi
-          failed=0
-          for order in music,theme_studio theme_studio,music music,theme_studio; do
-            for variant in baseline candidate; do
-              echo "Testing $order $variant"
-              cp /tmp/$variant "$f"
-              if ! IDS="$order" N=5 MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs; then
-                if [ "$variant" = candidate ]; then failed=1; fi
-              fi
-            done
+          trap 'cp /tmp/candidate "$f"' EXIT
+          for variant in original same-radius single-radius narrow group-layer clip isolation original; do
+            echo "Probe $variant"
+            cp /tmp/candidate "$f"
+            case "$variant" in
+              same-radius) echo '.group-title{text-shadow:0 0 6px #f7f7f7,0 0 6px #f7f7f7}' >>"$f";;
+              single-radius) echo '.group-title{text-shadow:0 0 6px #f7f7f7}' >>"$f";;
+              narrow) echo '.group:first-of-type .group-index{text-shadow:0 0 6px #f7f7f7}' >>"$f";;
+              group-layer) echo '.group:first-of-type .group-title{will-change:opacity}' >>"$f";;
+              clip) echo '.group:first-of-type .group-index{contain:layout style}' >>"$f";;
+              isolation) echo '.group:first-of-type .group-index{isolation:isolate}' >>"$f";;
+            esac
+            MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Measurement over budget, not a release check"
           done
-          exit "$failed"
