@@ -2036,7 +2036,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       window.addComment=function(event){event.preventDefault();window.toast('评论未保存，请重试。');};
       window.MaoRootMoments.installInteractions(runtime,function(){return state;},projection.paintMomentAvatars,active);
       momentLocal={
-        mount:function(){var root=window.v21R34CreateMomentsRoot();cancelCommentPress=window.MaoRootMoments.bindCommentActions(state,d.$,d.$,active)||cancelCommentPress;return root;},
+        mount:function(){var root=window.v21R34CreateMomentsRoot();cancelCommentPress=window.MaoRootMoments.bindCommentActions(state,d.$,d.$$,active)||cancelCommentPress;return root;},
         refresh:function(){if(!active())return;var profile=myProfile(),people=null;try{if(window.PhoneStorage?.getCharacters)people=window.PhoneStorage.getCharacters();}catch(_){}if(!Array.isArray(people))people=readJSON('ai_custom_characters',[]);var count=(Array.isArray(people)?people:[]).filter(function(item){return item&&item.id!=null&&String(item.id).charAt(0)!=='g';}).length;
           window.MaoRootMoments.syncHeader(profile,safeProfileName(profile),window.MaoRootMe.safeAvatar,count);projection.syncMoments();window.renderPosts();window.v21LoadMomentsCover?.();
         },
