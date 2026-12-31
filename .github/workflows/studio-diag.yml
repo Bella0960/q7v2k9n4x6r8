@@ -25,16 +25,20 @@ jobs:
           grep -q "$(basename "$f")" dist/theme-studio/workbench.html
           cp "$f" /tmp/candidate
           trap 'cp /tmp/candidate "$f"' EXIT
-          for variant in original same-radius single-radius narrow group-layer clip isolation original; do
+          for variant in baseline index count first art filter static no-mask no-blend no-clip no-shadow baseline; do
             echo "Probe $variant"
             cp /tmp/candidate "$f"
             case "$variant" in
-              same-radius) echo '.group-title{text-shadow:0 0 6px #f7f7f7,0 0 6px #f7f7f7}' >>"$f";;
-              single-radius) echo '.group-title{text-shadow:0 0 6px #f7f7f7}' >>"$f";;
-              narrow) echo '.group:first-of-type .group-index{text-shadow:0 0 6px #f7f7f7}' >>"$f";;
-              group-layer) echo '.group:first-of-type .group-title{will-change:opacity}' >>"$f";;
-              clip) echo '.group:first-of-type .group-index{contain:layout style}' >>"$f";;
-              isolation) echo '.group:first-of-type .group-index{isolation:isolate}' >>"$f";;
+              index) echo '.group:first-of-type .group-index{text-shadow:none!important}' >>"$f";;
+              count) echo '.group:first-of-type .group-count{text-shadow:none!important}' >>"$f";;
+              first) echo '.group:first-of-type .group-title *{text-shadow:none!important}' >>"$f";;
+              art) echo '.atlas-art{display:none!important}' >>"$f";;
+              filter) echo '.atlas-art .atlas-base{filter:none!important}' >>"$f";;
+              static) echo '.atlas-art .atlas-base{animation:none!important}' >>"$f";;
+              no-mask) echo '.atlas-art .atlas-base{mask-image:none!important}' >>"$f";;
+              no-blend) echo '.atlas-art .atlas-base{mix-blend-mode:normal!important}' >>"$f";;
+              no-clip) echo '.atlas-art .atlas-base{clip-path:none!important}' >>"$f";;
+              no-shadow) echo '.group-title,.group-title *{text-shadow:none!important}' >>"$f";;
             esac
             MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Measurement over budget, not a release check"
           done
