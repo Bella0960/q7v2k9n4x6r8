@@ -1536,6 +1536,11 @@
     }
 
     function safeProfileName(profile){return String(profile.nickname||profile.name||profile.wechatId||'我').trim()||'我';}
+    function waitMeRuntime(){
+      if(typeof window.MaoV21Chat?.listContacts==='function')return Promise.resolve(true);
+      var script=document.getElementById('r34-search-runtime');if(!script||script.dataset.state==='failed')return Promise.resolve(false);
+      return new Promise(function(resolve){var finished=false,timer=setTimeout(done,1500);function done(){if(finished)return;finished=true;clearTimeout(timer);script.removeEventListener('load',done);script.removeEventListener('error',done);resolve(typeof window.MaoV21Chat?.listContacts==='function');}script.addEventListener('load',done);script.addEventListener('error',done);if(typeof window.MaoV21Chat?.listContacts==='function')done();});
+    }
     function loadMePokeSettings(){
       if(window.MaoChatPoke&&typeof window.MaoChatPoke.openSettings==='function')return Promise.resolve(true);
       if(pokeLoader)return pokeLoader;
@@ -1543,8 +1548,10 @@
         var script=document.createElement('script');
         script.src=base?new URL('chat-poke-r21.js'+new URL(base).search,base).href:new URL('../../shared/js/chat-poke-r21.js',location.href).href;
         script.async=true;
-        script.onload=function(){resolve(!!window.MaoChatPoke?.openSettings);};
-        script.onerror=function(){pokeLoader=null;resolve(false);};
+        var finished=false,timer=setTimeout(function(){finish(false);},1500);
+        function finish(ok){if(finished)return;finished=true;clearTimeout(timer);if(!ok)pokeLoader=null;resolve(ok);}
+        script.onload=function(){finish(!!window.MaoChatPoke?.openSettings);};
+        script.onerror=function(){finish(false);};
         document.head.appendChild(script);
       });
       return pokeLoader;
@@ -1595,7 +1602,7 @@
       location.href='r21.html?'+query.toString();
     };
     async function route(page, historyMode) {
-      var turn=++epoch, requestedAt=Date.now(),pokeReady=page==='me'?loadMePokeSettings():null;
+      var turn=++epoch, requestedAt=Date.now(),pokeReady=page==='me'?Promise.all([waitMeRuntime(),loadMePokeSettings()]):null;
       await initialScope.retry();
       if(pokeReady)await pokeReady;
       if(turn!==epoch || !ready() || initialScope.lastVerifiedAt<requestedAt) return;
