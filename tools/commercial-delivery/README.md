@@ -36,3 +36,6 @@ python3 "$TOOL" upgrade --previous "$PREVIOUS" --apk "$SIGNED" --channel test --
 upgrade 只核对签名、渠道、包名、来源回执和版本递增。真实验收需在专用测试机安装旧测试包，写入合成的设置、头像和本地草稿，再用 adb install -r 覆盖同包同证书新版本，不卸载、不清数据。冷启动逐项比对，核对登录、停用回收、授权恢复和 WebView 存储来源，另测刘海屏、状态栏、全屏返回、输入法、文件选择和麦克风授权。历史 debug 包如与商业包签名不同，不可直接覆盖或承诺数据迁移。
 
 工具不赋予分发资格。账号授权、停用、异常监控、域名与权限审查、正式签名、升级保数据、真机验证及所有者批准均完成前不得外发。运行独立测试用 python3 -B -m unittest discover -s tools/commercial-delivery。
+
+### Cross-origin restore rehearsal
+Run `LEGACY_WEB=/absolute/path/to/verified/assets/www CONNECTED_WEB=/absolute/path/to/candidate node tools/commercial-delivery/continuity.browser.mjs` with Playwright Chromium. Only generated data is used. The harness intercepts traffic locally, stubs account identity and accepts the full restore prompt in a fresh disposable profile. It tests export, import, cold restart, A/B/A separation and unchanged source. It cannot certify Android download support, OS package replacement or server revocation. Keep the original app and a verified backup until on-device checks pass. Never replace an appassets installation with a hosted-origin shell in place.
