@@ -1,0 +1,30 @@
+name: Final isolated contact raster parity
+on:
+  push:
+    branches: ['diagnostic/chat-r34-contact-raster-parity-test-1231']
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: node --check perf/chat-r34-contact-raster-parity.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Build exact corrected candidate and baseline
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/raster-fixed"
+          git checkout ce099830fb1cd3eada22754001e41bdb87e0b23b -- chat/v21/home.html shared/js/chat-v21-bridge.js
+          npm run build
+          mv dist "$RUNNER_TEMP/raster-baseline"
+      - name: Actual clicks, strict full viewport pixels and real sidebar return
+        run: BASE="$RUNNER_TEMP/raster-baseline" DIST="$RUNNER_TEMP/raster-fixed" node perf/chat-r34-contact-raster-parity.mjs
