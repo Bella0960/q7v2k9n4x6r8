@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-31', pr: 740, taskId: 'R34-LOCAL-CONTACTS-736',
+      guideIds: ['chat-list-actions'], title: '聊天 · 通讯录同页切换', status: 'qa-pending',
+      highlights: ['从聊天底部点击通讯录可直接在当前页面切换，返回聊天会同步角色名称、置顶和未读状态；原资料、群聊、添加角色入口保留。']
+    },
+    {
       date: '2026-12-31', pr: 736, taskId: 'CHAT-TAB-LATENCY-1231',
       guideIds: ['chat-list-actions', 'forum-moments'], title: '聊天 · 标签切换流畅度', status: 'qa-pending',
       highlights: ['减少朋友圈和我的页面切换时重复读取及布局工作，操作方式不变。']

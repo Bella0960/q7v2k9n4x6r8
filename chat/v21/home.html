@@ -31,8 +31,8 @@ input::placeholder,textarea::placeholder{color:#b7b7b7}
 textarea{resize:none}
 a{color:inherit}
 .phone{position:relative;width:100%;max-width:430px;height:var(--mao-viewport-height,100dvh);background:var(--paper);overflow:hidden;box-shadow:0 18px 55px #00000012}
-.drawer,.drawer-mask,.lyric-sheet{user-select:none;-webkit-user-select:none}
-.drawer input,.drawer textarea{user-select:text;-webkit-user-select:text}
+.drawer:where(#drawer),.drawer-mask,.lyric-sheet{user-select:none;-webkit-user-select:none}
+.drawer:where(#drawer) input,.drawer:where(#drawer) textarea{user-select:text;-webkit-user-select:text}
 .page{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);visibility:hidden;opacity:0;pointer-events:none;transform:translateX(15px);transition:opacity .35s var(--route-ease),transform .35s var(--route-ease);z-index:0}
 .page.active{visibility:visible;opacity:1;pointer-events:auto;transform:translateX(0);z-index:2}
 .page.route-reset{transition:none}
@@ -208,8 +208,8 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 
 
 /* ============ R27 · 档案抽屉 ============ */
-.drawer{position:absolute;top:0;bottom:0;left:0;width:min(300px,80%);z-index:60;display:flex;flex-direction:column;background:rgba(247,247,247,.84);backdrop-filter:blur(26px) saturate(1.05);-webkit-backdrop-filter:blur(26px) saturate(1.05);border-right:1px solid var(--line);transform:translateX(-101%);transition:transform .42s var(--route-ease);will-change:transform}
-.phone.drawer-open .drawer{transform:translateX(0)}
+.drawer:where(#drawer){position:absolute;top:0;bottom:0;left:0;width:min(300px,80%);z-index:60;display:flex;flex-direction:column;background:rgba(247,247,247,.84);backdrop-filter:blur(26px) saturate(1.05);-webkit-backdrop-filter:blur(26px) saturate(1.05);border-right:1px solid var(--line);transform:translateX(-101%);transition:transform .42s var(--route-ease);will-change:transform}
+.phone.drawer-open .drawer:where(#drawer){transform:translateX(0)}
 .drawer-mask{position:absolute;inset:0;z-index:55;background:rgba(247,247,247,.30);backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s var(--route-ease),visibility .35s}
 .phone.drawer-open .drawer-mask{opacity:1;visibility:visible;pointer-events:auto}
 .drawer-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(22px + env(safe-area-inset-top)) 20px 34px}
@@ -440,6 +440,44 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 <script defer src="../../shared/js/chat-interface-skin.js"></script>
 <script defer src="../../shared/js/theme-studio-runtime.js?v=3"></script>
 <script defer src="../../shared/js/theme-studio-live.js"></script>
+<style id="r34-local-contacts-style">
+/* The signed R21 contact root only; never affect the R34 sidebar or chat list. */
+#pages > .page.root-swap-reset{transition:none}
+/* A closed, offscreen R34 sidebar has no visible role in CONTACTS. Suspend its
+   backdrop compositing layer only there; CHATS retains the original glass. */
+#phone:has(#p-contacts.active) > #drawer[aria-hidden="true"]{visibility:hidden}
+#p-contacts .scroll.pad.contacts{padding-top:12px}
+#p-contacts .contact-directory{margin-bottom:18px}
+#p-contacts .drawer{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;pointer-events:none;transition:grid-template-rows .45s var(--ease),opacity .35s var(--route-ease),visibility .45s}
+#p-contacts .drawer>div{overflow:hidden;min-height:0}
+#p-contacts .open>.drawer{grid-template-rows:1fr;opacity:1;visibility:visible;pointer-events:auto}
+#p-contacts .folder{border-bottom:1px dashed #eaeaea}
+#p-contacts .folder-head{width:100%;display:flex;align-items:center;justify-content:space-between;padding:17px 0;min-height:52px}
+#p-contacts .folder-title{display:flex;align-items:baseline;gap:10px;font:13px var(--serif);letter-spacing:1px}
+#p-contacts .folder-title small{font:8px var(--mono);letter-spacing:1px;color:#aaa}
+#p-contacts .folder-sign{font:14px var(--mono);color:#999;transition:transform .4s var(--ease)}
+#p-contacts .folder.open .folder-sign{transform:rotate(45deg);color:#333}
+#p-contacts .setting-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:45px;padding:14px 0 14px 22px;border-top:1px dashed #eee;position:relative;width:100%;font:13px var(--serif);color:#444}
+#p-contacts .setting-row:before{content:attr(data-i);position:absolute;left:0;top:17px;font:7px var(--mono);color:#aaa}
+#p-contacts .setting-row .value{font:10px var(--mono);color:#777;letter-spacing:.4px;text-align:right}
+#p-contacts .contacts .letter{font:20px var(--mono);letter-spacing:2px;border-bottom:1px dashed #eaeaea;padding-bottom:4px;margin-top:18px}
+#p-contacts .contact{border-bottom:1px dashed #ededed}
+#p-contacts .contact-head{width:100%;display:flex;align-items:center;gap:12px;padding:13px 0;min-height:72px}
+#p-contacts .contact-head .sheet-photo{width:40px;height:48px;border:0;border-radius:2px;box-shadow:none;position:relative;flex-shrink:0}
+#p-contacts .contact-head .info{flex:1}
+#p-contacts .contact-head .name{font:15px var(--serif);letter-spacing:1px;margin-bottom:5px}
+#p-contacts .contact-head .mono{font-size:8px}
+#p-contacts .contact-actions{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 0 10px 52px}
+#p-contacts .contact-actions button{font:11px var(--serif);color:#777;min-height:33px}
+#p-contacts .index{position:absolute;top:-12px;left:0;font:8px var(--mono);color:#aaa;letter-spacing:1px}
+#p-contacts .fold-glyph{display:inline-block;transition:transform .4s var(--ease);transform-origin:center}
+#p-contacts .contact.open .fold-glyph{transform:rotate(45deg)}
+#p-contacts :is(.folder-head,.contact-head){transition:color .25s var(--route-ease),opacity .25s var(--route-ease)}
+#overlay .profile-sheet{display:flex;gap:16px;align-items:flex-end;margin-bottom:26px}
+#overlay .profile-sheet .sheet-photo{width:60px;height:75px;border:0;border-radius:2px;box-shadow:none;position:relative;flex-shrink:0}
+#overlay:has([data-v21-overlay-avatar]) .quote{font:20px/1.6 var(--serif);letter-spacing:4px;border-left:1px solid #111;padding-left:15px;margin-bottom:40px}
+#overlay:has([data-v21-overlay-avatar]) .sysheader{border-bottom-color:var(--line)}
+</style>
 </head>
 <body>
 <main class="phone" id="phone" style="--snow:url('../chat/assets/r21-snow.jpg');--forest:url('../chat/assets/r21-forest.jpg');--ridge:url('../chat/assets/r21-ridge.jpg')">
@@ -507,6 +545,13 @@ const photoCss=value=>{const v=String(value||'').trim();if(!v)return 'none';if(/
 function pic(name,cls='photo'){const bg=photoCss(name);return `<div class="${cls}"${bg==='none'?'':` style="background-image:${bg}"`}></div>`}
 function create(id,html){let p=document.createElement('section');p.id='p-'+id;p.className='page';p.inert=true;p.setAttribute('aria-hidden','true');p.innerHTML=html;$('#pages').append(p);return p}
 function activatePage(p){p.inert=false;p.setAttribute('aria-hidden','false');p.classList.add('active')}
+// Only the existing two root sections; child routes keep their original documents.
+window.v21R34ShowRoot=function(page){const target=$('#p-'+page);if(!target)return false;closeOverlay();closeDrawer();closeLyricSheet();closeSwipeRows();const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,panels=$$('#pages > .page');for(const panel of panels){if(reduced)panel.classList.add('root-swap-reset');if(panel===target)activatePage(panel);else{if(panel.contains(document.activeElement))document.activeElement.blur();panel.inert=true;panel.setAttribute('aria-hidden','true');panel.classList.remove('active')}}if(reduced){void $('#pages').offsetWidth;panels.forEach(panel=>panel.classList.remove('root-swap-reset'));}state.page=page;syncHomeMusicTimer();return true;};
+window.v21R34CreateContactRoot=function(){if($('#p-contacts'))return $('#p-contacts');const row=(i,n,v,action)=>`<button class="setting-row" data-i="${i}" onclick="${action}"><span>${n}</span><span class="value">${v}</span></button>`;const folder=(i,n,en,rows)=>`<div class="folder "><button class="folder-head" onclick="toggleOpen(this.parentElement)"><span class="folder-title"><small>${i}</small>${n}<small>${en}</small></span><span class="folder-sign">+</span></button><div class="drawer"><div>${rows}</div></div></div>`;return create('contacts',rootnav('contacts')+window.MaoRootContacts.template(folder,row,members,pic));};
+window.syncDrawer=function(el){const open=el.classList.contains('open'),d=el.querySelector(':scope > .drawer');if(d){d.inert=!open;d.setAttribute('aria-hidden',String(!open))}const button=el.querySelector('.folder-head,.contact-head');if(button)button.setAttribute('aria-expanded',String(open))};
+window.toggleOpen=function(el){el.classList.toggle('open');window.syncDrawer(el)};
+window.toggleContact=function(button){window.MaoRootContacts.toggle(button,s=>$$('#p-contacts '+s),window.syncDrawer)};
+window.openPersona=function(i){if(i===-1)location.href='r21.html?page=contacts&add=1';};
 function toast(text){$('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.textContent=text;$('#phone').append(el);setTimeout(()=>el.remove(),1800)}
 let overlayFocusTimer=0;function showOverlay(html,focus=false){clearTimeout(overlayFocusTimer);closeDrawer();const overlay=$('#overlay');$('#overlayContent').innerHTML=html;overlay.classList.toggle('is-confirm',!!$('#confirmAction'));overlay.classList.toggle('chat-mode-sheet',!!$('#chatModeSheet'));overlay.classList.add('active');if(focus)overlayFocusTimer=setTimeout(()=>{if(overlay.classList.contains('active'))$('#overlayContent input')?.focus({preventScroll:true})},300)}function closeOverlay(){clearTimeout(overlayFocusTimer);$('#overlay').classList.remove('active');if($('#overlay').contains(document.activeElement))document.activeElement.blur()}
 $('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay')){if($('#noticeTitle')&&$('#noticeBody'))cancelNotice();else closeOverlay()}});const closeBtn='<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
@@ -560,7 +605,7 @@ const avatarOptions=[];
 const coverOptions=[{key:'snow',name:'雪景'},{key:'forest',name:'森林'},{key:'ridge',name:'山脊'}];
 const tracks=[{name:'雪の降る夜',showTime:'01:24',dur:12.6,lrc:['雪落在没有名字的街','路灯把影子拉得很长','我数着呼吸等天亮']},{name:'SAPPORO COFFEE',showTime:'02:07',dur:12.6,lrc:['窗边第二张桌子','咖啡凉了第三次','你还没来']},{name:'静寂观测',showTime:'03:12',dur:12.6,lrc:['凌晨四点的信号','穿过三百公里的雪','抵达你']}];
 let musicTimer=null,lastSpawned=-1,homeMusicSuspended=false,homeMusicWasVisible=!document.hidden;
-function homeMusicVisible(){return !document.hidden&&!homeMusicSuspended;}
+function homeMusicVisible(){return !document.hidden&&!homeMusicSuspended&&state.page==='home';}
 function syncHomeMusicTimer(){
   if(!homeMusicVisible()||!state.playing){if(musicTimer!==null){clearInterval(musicTimer);musicTimer=null;}return;}
   if(musicTimer===null)musicTimer=setInterval(tickMusic,100);

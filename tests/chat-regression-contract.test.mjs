@@ -2119,7 +2119,9 @@ test('chat contacts page uses the shared full-screen mobile layout', () => {
   assert.match(contacts, /\.page\{[^}]*inset:0;[^}]*overflow:hidden/);
   assert.match(contacts, /\.scroll\{[^}]*flex:1;[^}]*min-height:0;[^}]*overflow-y:auto/);
   assert.match(mobileFit, /\.phone-mockup,[\s\S]*?height: 100vh !important;[\s\S]*?height: 100dvh !important;/);
-  assert.match(contacts, /create\('contacts',rootnav\('contacts'\)\+`<div class="scroll pad contacts"/, 'active contact scroll stage remains present');
+  const directory = read('shared/js/chat-v21-bridge.js');
+  assert.match(contacts, /create\('contacts',rootnav\('contacts'\)\+window\.MaoRootContacts\.template\(folder,row,members,pic\)/, 'active R21 delegates to the actual signed contact root');
+  assert.match(directory, /function contactRootTemplate\(folder, row, members, pic\)\s*\{\s*return `<div class="scroll pad contacts"/, 'active contact scroll stage remains present in the shared owner');
 });
 
 

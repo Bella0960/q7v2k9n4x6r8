@@ -54,7 +54,7 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
     await route.fulfill({ status: 200, contentType: 'application/json',
       body: JSON.stringify({ account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } }) });
   });
-  await page.route(/\/chat\/chat\/chat-(?:detail|settings)\.html/, async route => {
+  await page.route(/\/chat\/(?:chat\/chat-(?:detail|settings)|v21\/(?:home|r21))\.html/, async route => {
     const response = await route.fetch();
     const body = (await response.text()).replace(/<head[^>]*>/i, head => head +
       '<meta name="mao-account-id" content="MAO-FOUNDER000001">' +
@@ -171,12 +171,23 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
 
   // Navigate through the current root tabs and back to home.
   const activePageId = () => page.locator('.page.active').getAttribute('id');
+  await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
+  const rootToken=await page.evaluate(()=>window.__r91RootToken=crypto.randomUUID());
   await page.getByRole('button', { name: 'CONTACTS', exact: true }).click();
-  await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('page') === 'contacts');
-  await page.locator('#p-contacts.active').waitFor({ state: 'visible' });
-  assertRootNavGeometry(await rootNavState(), 'R21 contacts');
+  await page.waitForURL(url => url.pathname.endsWith('/chat/v21/home.html') && url.searchParams.get('page') === 'contacts');
+  await page.locator('#p-contacts.active .contact-directory .folder-head').waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate(()=>window.__r91RootToken),rootToken,'contacts is the actual same-document root');
+  assert.equal(await page.locator('#p-home').evaluate(e=>e.inert),true);
+  assertRootNavGeometry(await rootNavState(), 'R34 local contacts');
   assert.equal((await rootNavState()).buttons.find(b => b.cls === 'active')?.text, 'CONTACTS');
-  await assertNoHorizontalOverflow('R21 contacts');
+  await assertNoHorizontalOverflow('R34 local contacts');
+  await page.getByRole('button', { name: 'CHATS', exact: true }).click();
+  await page.locator('#p-home.active .conversation').first().waitFor({state:'visible'});
+  assert.equal(await page.evaluate(()=>window.__r91RootToken),rootToken,'return to CHATS keeps the original document');
+  assert.equal(await page.locator('#p-contacts').evaluate(e=>e.inert),true);
+  await page.getByRole('button', {name:'CONTACTS',exact:true}).click();
+  await page.locator('#p-contacts.active .contact-directory .folder-head').waitFor({state:'visible'});
+  assert.equal(await page.evaluate(()=>window.__r91RootToken),rootToken);
 
   await page.getByRole('button', { name: 'MOMENTS', exact: true }).click();
   await page.locator('#p-moments.active').waitFor({ state: 'visible' });

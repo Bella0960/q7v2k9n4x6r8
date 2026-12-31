@@ -11,6 +11,13 @@ try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   await context.route('**/api/accounts/me', route => route.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
+  // Real account scope is required for the new same-document roots; the old
+  // unguarded test only exercised the R21 compatibility fallback.
+  await context.route(/\/chat\/v21\/(?:home|r21)\.html/, async route=>{
+    const response=await route.fetch();
+    const body=(await response.text()).replace(/<head[^>]*>/i,head=>head+'<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"><\/script>');
+    await route.fulfill({response,body});
+  });
   await context.addInitScript((seed) => {
     if (!localStorage.getItem('__r6_bg_seed')) {
       localStorage.setItem('__r6_bg_seed', '1');
@@ -46,11 +53,16 @@ try {
   // P0-05：连续 20 次 CHATS → CONTACTS → CHATS，无默认封面闪现/灰色占位
   await page.goto(home, { waitUntil: 'domcontentloaded' });
   await openHomeAndCheck('首次进入');
+  await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
+  const token=await page.evaluate(()=>window.__r6RootToken=crypto.randomUUID());
   for (let i = 0; i < 20; i++) {
-    await page.evaluate(() => window.go('contacts'));
-    await page.waitForURL(/r21\.html\?page=contacts/, { timeout: 10000 });
-    await page.evaluate(() => window.go('home'));
-    await page.waitForURL(/\/chat\/v21\/home\.html/, { timeout: 10000 });
+    await page.locator('#p-home.active .tabs button').filter({hasText:/^CONTACTS$/}).click();
+    await page.waitForURL(url=>url.pathname.endsWith('/chat/v21/home.html')&&url.searchParams.get('page')==='contacts');
+    await page.locator('#p-contacts.active .contact-directory .folder-head').waitFor({timeout:10000});
+    assert.equal(await page.evaluate(()=>window.__r6RootToken),token,'切通讯录不得重载文档');
+    await page.locator('#p-contacts.active .tabs button').filter({hasText:/^CHATS$/}).click();
+    await page.locator('#p-home.active #homeCover').waitFor({timeout:10000});
+    assert.equal(await page.evaluate(()=>window.__r6RootToken),token,'返回聊天不得重载文档');
     await openHomeAndCheck('第' + (i + 1) + '次切回 CHATS');
   }
   // 额外验证 MOMENTS / ME 返回

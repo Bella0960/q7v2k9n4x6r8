@@ -22,9 +22,16 @@ const back = {
 const html = fs.readFileSync(root + '/index.html','utf8');
 const tiles = [...html.matchAll(/<button\b[^>]*data-drag="app_([^"]+)"[^>]*>/g)].map(m => m[1]);
 // app_beauty is a retired shortcut migrated to theme_studio by the desktop.
-const apps = tiles.filter(id => id !== 'beauty').concat('contacts','moments');
+const allApps = tiles.filter(id => id !== 'beauty').concat('contacts','moments');
+// Explicit diagnostic CLI subset only; normal official CI still measures every entry.
+const entryArgs = process.argv.slice(2);
+assert.ok(entryArgs.every(arg=>/^--entry=[a-z_]+$/.test(arg)),'Unknown site-navigation argument');
+const requestedEntries = entryArgs.map(arg=>arg.slice(8));
+assert.ok(requestedEntries.every(id=>allApps.includes(id)),'Unknown diagnostic entry');
+const apps = requestedEntries.length ? [...new Set(requestedEntries)] : allApps;
+if(requestedEntries.length)console.log('::notice title=site-nav diagnostic subset::'+apps.join(','));
 assert.ok(tiles.includes('chat') && tiles.includes('settings') && tiles.length >= 33);
-assert.equal(new Set(apps).size,apps.length);
+assert.equal(new Set(allApps).size,allApps.length);
 const browser = await (apple ? webkit : chromium).launch();
 const roots = [process.env.BASE,root].filter(Boolean);
 let failed = false;
@@ -68,8 +75,17 @@ function publishSummary() {
   }
 }
 async function run(id,width,i,root) {
-  const server = await startPwaBuiltServer({root});
+  // Only the contacts benchmark needs a minimal local authenticated fixture:
+  // use the actual product account-scope script and same-origin session probe,
+  // without routing requests through Playwright (HTTP cache remains genuine).
+  const server = await startPwaBuiltServer({root,navigationAccountFixture:id==='contacts'});
   const nested = ['contacts','moments'].includes(id);
+  // The current official DIST must exercise the local route, never pass via
+  // the fallback. Optional historical BASE may still own contacts in R21;
+  // inspect its classic bridge (Vite extracts inline home scripts).
+  const bridgePath=root+'/shared/js/chat-v21-bridge.js';
+  const localContacts = id==='contacts' && (root===(process.env.DIST||'dist') ||
+    (fs.existsSync(bridgePath)&&fs.readFileSync(bridgePath,'utf8').includes('v21R34CreateContactRoot')));
   const tile = '[data-drag="app_'+(nested?'chat':id)+'"]';
   const p = await browser.newPage({...devices[apple?'iPhone 13':'Pixel 7'],
     viewport:{width,height:844}, deviceScaleFactor:1, serviceWorkers:'block'});
@@ -77,7 +93,7 @@ async function run(id,width,i,root) {
   p.setDefaultTimeout(20000);
   const errors = [];
   p.on('pageerror', e=>errors.push(e.message));
-  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release};
+  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release,localContacts};
   try {
     await p.addInitScript(admin=>{
       if(admin && location.pathname==='/index.html'){
@@ -90,7 +106,13 @@ async function run(id,width,i,root) {
         });
         head.observe(document,{childList:true,subtree:true});
       }
-      document.addEventListener('click',()=>sessionStorage.benchClick=Date.now(),true);
+      // Benchmark instrumentation captures *only* the test's click timestamp
+      // before the normal test-fixture account namespace wrapper is installed.
+      // This preserves the desktop→contact timing across both documents; no
+      // product storage data is read or exposed.
+      const benchmarkClock = sessionStorage;
+      window.__maoBenchClick=()=>Number(benchmarkClock.getItem('__mao_bench_click')||0);
+      document.addEventListener('click',()=>benchmarkClock.setItem('__mao_bench_click',String(Date.now())),true);
       window.tasks=[];
       if(PerformanceObserver.supportedEntryTypes.includes('longtask'))
         new PerformanceObserver(l=>tasks.push(...l.getEntries().map(e=>e.duration))).observe({type:'longtask'});
@@ -122,7 +144,7 @@ async function run(id,width,i,root) {
     async function measure(key,selector,start){
       await hit(selector);
       const data=await p.evaluate(async start=>{
-        const at=start||Number(sessionStorage.benchClick);
+        const at=start||window.__maoBenchClick();
         const ready=Date.now()-at;
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         const nav=performance.getEntriesByType('navigation')[0],res=performance.getEntriesByType('resource');
@@ -143,22 +165,45 @@ async function run(id,width,i,root) {
         await tap('.page-dots [data-page="'+page+'"]');
         await p.waitForFunction(n=>Math.abs(homeScreen.scrollLeft-homeScreen.clientWidth*n)<2,Number(page));
       }
+      sample.phase=mode+':desktop-tile';
       await tap(tile);
       await p.waitForURL(u=>u.pathname===new URL(href,server.origin).pathname,{waitUntil:'commit'});
-      if(nested)await hit('.r21-desktop-return');
-      const start=nested ? await p.evaluate(()=>Number(sessionStorage.benchClick)) : null;
+      if(nested)await hit('#p-home.active .r21-desktop-return');
+      const start=nested ? await p.evaluate(()=>window.__maoBenchClick()) : null;
+      if(nested)assert.ok(start>0,'Desktop tap timestamp must survive the actual navigation');
+      let documentToken=null;
+      if(localContacts){
+        await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
+        documentToken=await p.evaluate(()=>window.__maoNavigationDocumentToken=crypto.randomUUID());
+      }
       if(nested){
-        await tap('#p-home .tabs [onclick*="'+id+'"]');
-        await p.waitForURL(u=>u.pathname.endsWith('/r21.html') && u.searchParams.get('page')===id,{waitUntil:'commit'});
+        sample.phase=mode+':enter-root';
+        await tap('#p-home.active .tabs [onclick*="'+id+'"]');
+        if(localContacts){
+          await p.waitForFunction(token=>location.pathname.endsWith('/home.html')&&new URLSearchParams(location.search).get('page')==='contacts'&&
+            window.__maoNavigationDocumentToken===token&&window.__MAO_ACCOUNT_SCOPE__?.ready&&
+            window.__MAO_ACCOUNT_SCOPE__.lastVerifiedAt>=window.__maoBenchClick()&&
+            document.querySelector('#p-contacts.active')?.inert===false,documentToken);
+          await hit('#p-contacts.active .contact-directory .folder-head');
+        }else await p.waitForURL(u=>u.pathname.endsWith('/r21.html') && u.searchParams.get('page')===id,{waitUntil:'commit'});
       }
       const exit=nested?'#p-'+id+'.active .tabs button:first-child':
         back[id] || 'a[href$="/index.html"],button[onclick*="index.html"]';
+      sample.phase=mode+':ready-root';
       await measure(mode,exit,start);
+      sample.phase=mode+':return-root';
       if(id==='wallet')await p.locator(exit).tap(); // Wait for the moving control to settle.
       else await tap(exit);
-      if(nested)await hit('.r21-desktop-return');
-      const ret=nested ? await p.evaluate(()=>Number(sessionStorage.benchClick)) : null;
-      if(nested)await tap('.r21-desktop-return');
+      if(nested){
+        if(localContacts)await p.waitForFunction(token=>location.pathname.endsWith('/home.html')&&!new URLSearchParams(location.search).has('page')&&
+          window.__maoNavigationDocumentToken===token&&window.__MAO_ACCOUNT_SCOPE__?.ready&&
+          window.__MAO_ACCOUNT_SCOPE__.lastVerifiedAt>=window.__maoBenchClick()&&document.querySelector('#p-home.active')?.inert===false,documentToken);
+        await hit('#p-home.active .r21-desktop-return');
+      }
+      const ret=nested ? await p.evaluate(()=>window.__maoBenchClick()) : null;
+      if(nested)assert.ok(ret>0,'Root return tap timestamp must survive the actual navigation');
+      sample.phase=mode+':return-desktop';
+      if(nested)await tap('#p-home.active .r21-desktop-return');
       await p.waitForURL('**/index.html*',{waitUntil:'commit'});
       await measure(mode+'Back',tile,ret);
     }

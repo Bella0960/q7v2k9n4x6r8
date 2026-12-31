@@ -6,6 +6,168 @@
 (function () {
   'use strict';
 
+  // Pure template/factory definitions are available to either authorized root
+  // shell; their definition performs no storage reads, network or DOM mounting.
+  function contactRootTemplate(folder, row, members, pic) {
+    return `<div class="scroll pad contacts"><div class="contact-directory">${folder('00','通讯录档案','CONTACT INDEX',row('01','添加角色与人设','[ NEW ]',"openPersona(-1)")+row('02','好友申请','[ 02 NEW ]',"go('contactRequests')")+row('03','分组管理','[ GROUPS ]',"go('contactGroups')"))}</div>${['A','R','U'].map(letter=>`<div class="letter">${letter}</div>${members.filter(m=>m[0][0]===letter).map((m,i)=>`<div class="contact"><button class="contact-head" onclick="toggleContact(this)"><span style="position:relative"><span class="index">0${i+1}</span>${pic(m[3],'photo sheet-photo')}</span><span class="info"><span class="name" style="display:block">${m[0]}</span><span class="mono muted">${m[1]} · <span class="role-label">${m[2]==='YOU'?'YOU':'FRIEND'}</span></span></span><span class="mono muted fold-glyph">+</span></button><div class="drawer"><div><div class="contact-actions"><button onclick="openChat('${m[0]}')">[ 发送消息 ]</button><button onclick="viewProfile('${m[0]}')">[ 查看名片 ]</button><button onclick="openPersona(${members.indexOf(m)})">[ 设定人设 ]</button></div></div></div></div>`).join('')}`).join('')}</div>`;
+  }
+  // Root contacts controller: reuse the signed row template and formal directory
+  // projection. No mounting or data reads happen until the caller invokes render.
+  function createContactDirectoryRenderer(runtime, escapeHtml, safeImage) {
+    // P0-11：通讯录按拼音/英文字母首字母分类；只显示实际存在的分区，
+    // 无法识别首字母的名称才归入 #。禁止写死具体联系人姓名。
+    var CONTACT_PINYIN_LETTERS = 'ABCDEFGHJKLMNOPQRSTWXYZ';
+    var CONTACT_PINYIN_BOUNDARIES = ['阿', '八', '嚓', '哒', '妸', '发', '旮', '哈', '丌', '咔', '垃', '妈', '拿', '噢', '趴', '七', '然', '撒', '他', '挖', '夕', '丫', '匝'];
+    var contactPinyinCollator = null;
+    try {
+      contactPinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin');
+    } catch (_) {
+      try { contactPinyinCollator = new Intl.Collator('zh-Hans-CN'); } catch (__) {}
+    }
+    function initialLetter(name) {
+      var raw = String(name == null ? '' : name).trim();
+      if (raw && typeof raw.normalize === 'function') raw = raw.normalize('NFKC').trim();
+      if (!raw) return '#';
+      var first = raw.charAt(0).toUpperCase();
+      if (/^[A-Z]$/.test(first)) return first;
+      if (contactPinyinCollator && /[\u3400-\u9fff\uf900-\ufaff]/.test(first)) {
+        for (var i = 0; i < CONTACT_PINYIN_BOUNDARIES.length; i += 1) {
+          if (contactPinyinCollator.compare(first, CONTACT_PINYIN_BOUNDARIES[i]) < 0) {
+            return i === 0 ? '#' : CONTACT_PINYIN_LETTERS.charAt(i - 1);
+          }
+        }
+        return 'Z';
+      }
+      return '#';
+    }
+
+    function avatarMarkup(person, extraClass) {
+      var image = safeImage(person.avatar);
+      return '<div class="photo sheet-photo photo-gray ' + (extraClass || '') + '" data-v21-avatar="' +
+        escapeHtml(image) + '" data-v21-fallback="" aria-hidden="true"></div>';
+    }
+
+    function contactRow(person, index) {
+      var typeLabel = person.type === 'group' ? 'GROUP' : 'FRIEND';
+      var handle = person.handle ? escapeHtml(person.handle) + ' · ' : '';
+      return '<div class="contact" data-v21-contact="' + escapeHtml(person.id) + '" data-v21-type="' +
+        escapeHtml(person.type) + '" data-v21-name="' + escapeHtml(person.name) + '">' +
+        '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
+        '<span style="position:relative"><span class="index">' + String(index + 1).padStart(2, '0') + '</span>' +
+        avatarMarkup(person) + '</span>' +
+        '<span class="info"><span class="name" style="display:block">' + escapeHtml(person.name) + '</span>' +
+        '<span class="mono muted">' + handle + '<span class="role-label">' + typeLabel + '</span></span></span>' +
+        '<span class="mono muted fold-glyph">+</span></button>' +
+        '<div class="drawer"><div><div class="contact-actions">' +
+        '<button type="button" data-v21-action="chat">[ 发送消息 ]</button>' +
+        '<button type="button" data-v21-action="profile">[ 查看资料 ]</button>' +
+        '</div></div></div></div>';
+    }
+
+    function renderContacts() {
+      var root = document.querySelector('#p-contacts .contacts');
+      if (!root) return;
+      var data = runtime.listContacts();
+      var directory = root.querySelector('.contact-directory');
+      root.querySelectorAll(':scope > .letter,:scope > .contact,:scope > .list-empty').forEach(function (node) { node.remove(); });
+
+      var people = data.roles.concat(data.groups);
+      if (!people.length) {
+        root.insertAdjacentHTML('beforeend', '<p class="list-empty">暂无角色或群聊。可先在角色档案中创建。</p>');
+        return;
+      }
+
+      var groups = new Map();
+      people.forEach(function (person) {
+        var letter = initialLetter(person.name);
+        if (!groups.has(letter)) groups.set(letter, []);
+        groups.get(letter).push(person);
+      });
+
+      var html = '';
+      Array.from(groups.keys()).sort(function (a, b) {
+        if (a === '#') return 1;
+        if (b === '#') return -1;
+        return a < b ? -1 : 1;
+      }).forEach(function (letter) {
+        html += '<div class="letter">' + escapeHtml(letter) + '</div>';
+        groups.get(letter).forEach(function (person, index) {
+          html += contactRow(person, index);
+        });
+      });
+      root.insertAdjacentHTML('beforeend', html);
+
+      root.querySelectorAll('[data-v21-avatar]').forEach(function (node) {
+        var image = node.getAttribute('data-v21-avatar');
+        if (image) node.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+      });
+      if (typeof window.syncDrawer === 'function') {
+        root.querySelectorAll('.contact').forEach(function (node) { window.syncDrawer(node); });
+      }
+      try {
+        if (typeof window.enableLabelTranslations === 'function') window.enableLabelTranslations(root);
+      } catch (_) {}
+    }
+
+    return renderContacts;
+  }
+  function toggleContactRoot(b, queryAll, syncDrawer) {let p=b.parentElement,was=p.classList.contains('open');queryAll('.contact.open').forEach(x=>{x.classList.remove('open');syncDrawer(x)});if(!was)p.classList.add('open');syncDrawer(p)}
+  function bindContactRootActions(runtime, showProfile, activeRoot) {
+    document.addEventListener('click', function (event) {
+      var actionButton = event.target.closest && event.target.closest('[data-v21-action]');
+      if (!actionButton) return;
+      var row = actionButton.closest('[data-v21-contact]');
+      if (!row || (activeRoot && !activeRoot(row))) return;
+      var person = {
+        id: row.dataset.v21Contact,
+        type: row.dataset.v21Type,
+        name: row.dataset.v21Name
+      };
+      var data = runtime.listContacts();
+      var full = data.roles.concat(data.groups).find(function (item) { return String(item.id) === String(person.id) && (!activeRoot || item.type === person.type); });
+      if (activeRoot && !full) return;
+      full = full || person;
+      if (actionButton.dataset.v21Action === 'chat') {
+        window.v21OpenConversation(full.id, full.type, full.name);
+      } else if (actionButton.dataset.v21Action === 'profile') {
+        showProfile(full);
+      }
+    });
+  }
+
+  function showContactRootProfile(person, escapeHtml, safeImage) {
+    if (!person) return;
+    var signature = person.signature || '暂无签名或角色说明。';
+    if (typeof window.showOverlay !== 'function') return;
+    window.showOverlay(
+      '<div class="sysheader"><span>PROFILE</span><span>' + (person.type === 'group' ? 'GROUP' : 'ROLE') + '</span></div>' +
+      '<div class="profile-sheet"><span class="photo sheet-photo" data-v21-overlay-avatar></span>' +
+      '<div><div class="serif" style="font-size:24px;letter-spacing:2px;margin-bottom:8px">' + escapeHtml(person.name) + '</div>' +
+      '<span class="mono muted">' + escapeHtml(person.handle || '') + '</span></div></div>' +
+      '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0;margin-bottom:25px">' +
+      escapeHtml(signature) + '</p>' +
+      '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
+      '<button class="primary" data-v21-profile-chat>[ SEND ]</button></div>'
+    );
+    var avatarNode = document.querySelector('#overlay [data-v21-overlay-avatar]');
+    var image = safeImage(person.avatar);
+    if (avatarNode && image) avatarNode.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+    var send = document.querySelector('#overlay [data-v21-profile-chat]');
+    if (send) {
+      send.addEventListener('click', function () {
+        if (typeof window.closeOverlay === 'function') window.closeOverlay();
+        window.v21OpenConversation(person.id, person.type, person.name);
+      });
+    }
+  }
+
+  window.MaoRootContacts = Object.freeze({
+    template: contactRootTemplate,
+    createRenderer: createContactDirectoryRenderer,
+    toggle: toggleContactRoot,
+    bindActions: bindContactRootActions
+  });
+
   var params = new URLSearchParams(location.search);
   var isR21 = /\/chat\/v21\/r21\.html(?:[?#]|$)/.test(location.pathname + location.search);
   var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
@@ -1243,6 +1405,98 @@
           })(event && event.key);
       if (key === MOMENTS_KEY) renderMomentCard();
     });
+  }
+
+
+  // Reuse the authorized directory and existing signed R34 list. Do not cache
+  // protected HTML or bypass the Worker account probe previously made by reloads.
+  function installR34RootContacts() {
+    var initialScope = window.__MAO_ACCOUNT_SCOPE__;
+    if (!initialScope || !initialScope.ready || typeof initialScope.retry !== 'function') return;
+    var owner=initialScope.accountId, epoch=0, renderContacts=null, bound=false;
+    var originalGo=window.go;
+    function ready() {
+      var scope=window.__MAO_ACCOUNT_SCOPE__;
+      return scope===initialScope && scope.ready && scope.accountId===owner && navigator.onLine!==false;
+    }
+    function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+    function safeImage(value){value=String(value||'');return !isRetiredAvatar(value)&&/^(https?:\/\/|data:image\/|blob:)/i.test(value)?value:'';}
+    function refreshList() {
+      var next=buildConversations(), flags=window.__MAO_V21_FLAGS__;
+      Object.keys(flags).forEach(function(id){delete flags[id];});
+      Object.assign(flags,next.flags);
+      window.__MAO_V21_CONVERSATIONS__=next.rows;
+      window.__MAO_V21_META__=next.meta;
+      window.__MAO_V21_AVATARS__=next.avatars;
+      window.renderHome();
+    }
+    function refreshContacts() {
+      var runtime=window.MaoV21Chat;
+      if(!runtime || typeof runtime.listContacts!=='function' || !ready()) return false;
+      var root=window.v21R34CreateContactRoot();
+      if(!renderContacts)renderContacts=window.MaoRootContacts.createRenderer(runtime,esc,safeImage);
+      renderContacts(); root.querySelectorAll('.folder,.contact').forEach(window.syncDrawer);
+      // Same visible labels and bracketed Chinese reading as the signed R21
+      // contact page; limit binding to this newly mounted root, not CHATS.
+      bindContactLabels(root);
+      if(!bound){
+        window.MaoRootContacts.bindActions(runtime,function(person){
+          if(ready()) {showContactRootProfile(person,esc,safeImage);bindContactLabels(document.getElementById('overlay'));}
+        },function(row){return ready() && !!row.closest('#p-contacts.active');});
+        bound=true;
+      }
+      return true;
+    }
+    function bindContactLabels(root) {
+      var labels={'FRIEND':'好友','GROUP':'群资料','CONTACT INDEX':'通讯录档案','PROFILE':'个人资料','ROLE':'角色'};
+      root.querySelectorAll('.role-label,.folder-title small,.sysheader>span').forEach(function(el){
+        var en=el.textContent.trim(),zh=labels[en];if(!zh||el.dataset.translateReady)return;
+        el.dataset.translateReady='1';el.classList.add('translate-label');
+        if(!el.closest('button')){el.setAttribute('role','button');el.tabIndex=0;}
+        function flip(e){e.stopPropagation();var toZh=el.textContent.trim()===en;el.textContent=toZh?'[ '+zh+' ]':en;el.classList.toggle('translated',toZh);
+          el.style.fontFamily=toZh?'var(--serif)':'';el.style.letterSpacing=toZh?'1.5px':'';}
+        el.addEventListener('click',flip);
+        if(!el.closest('button'))el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(e);}});
+      });
+    }
+    window.v21OpenConversation=function(id,type,name,mid){
+      if(!ready()||!id||!name)return;
+      var query=new URLSearchParams({chat:String(id),name:String(name),type:type==='group'?'group':'role'});
+      if(mid)query.set('mid',String(mid));
+      location.href='r21.html?'+query.toString();
+    };
+    async function route(page, historyMode) {
+      var turn=++epoch, requestedAt=Date.now();
+      await initialScope.retry();
+      if(turn!==epoch || !ready() || initialScope.lastVerifiedAt<requestedAt) return;
+      // A failed optional runtime load retains the existing formal contact route.
+      if(page==='contacts'&&!refreshContacts()){
+        location.href='r21.html?page=contacts';return;
+      }
+      if(page==='home')refreshList();
+      if(turn!==epoch||!ready())return;
+      window.v21R34ShowRoot(page);
+      if(historyMode!=='pop'){
+        var url=new URL(location.href);
+        if(page==='contacts')url.searchParams.set('page','contacts');else url.searchParams.delete('page');
+        if(url.href!==location.href)history[historyMode==='replace'?'replaceState':'pushState'](history.state,'',url.href);
+      }
+    }
+    window.go=function(page){
+      var active=window.__MAO_V21_STATE__?.page;
+      if(page==='contacts'||page==='addContact'){
+        // No request when simply closing an existing open overlay.
+        if(active==='contacts'&&ready()){window.closeOverlay();return;}
+        return route('contacts');
+      }
+      if(page==='home'&&active==='contacts')return route('home');
+      ++epoch;return originalGo.apply(this,arguments);
+    };
+    window.addFriend=function(){window.closeDrawer();window.closeOverlay();window.go('contacts');};
+    window.addEventListener('popstate',function(){route(new URL(location.href).searchParams.get('page')==='contacts'?'contacts':'home','pop');});
+    window.addEventListener('mao:account-scope-paused',function(){++epoch;var root=document.getElementById('p-contacts');if(root)root.querySelectorAll('.contact,.letter,.list-empty').forEach(function(el){el.remove();});window.closeOverlay();if(window.__MAO_V21_STATE__?.page==='contacts'){var content=document.getElementById('overlayContent');if(content)content.replaceChildren();}});
+    window.addEventListener('mao:account-scope-ready',function(){if(ready()){if(window.__MAO_V21_STATE__?.page==='contacts')refreshContacts();else refreshList();}});
+    if(params.get('page')==='contacts')route('contacts','replace');
   }
 
   function installR34() {
@@ -2526,100 +2780,7 @@
         return /^(https?:\/\/|data:image\/|blob:)/i.test(value) ? value : '';
       }
 
-      // P0-11：通讯录按拼音/英文字母首字母分类；只显示实际存在的分区，
-      // 无法识别首字母的名称才归入 #。禁止写死具体联系人姓名。
-      var CONTACT_PINYIN_LETTERS = 'ABCDEFGHJKLMNOPQRSTWXYZ';
-      var CONTACT_PINYIN_BOUNDARIES = ['阿', '八', '嚓', '哒', '妸', '发', '旮', '哈', '丌', '咔', '垃', '妈', '拿', '噢', '趴', '七', '然', '撒', '他', '挖', '夕', '丫', '匝'];
-      var contactPinyinCollator = null;
-      try {
-        contactPinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin');
-      } catch (_) {
-        try { contactPinyinCollator = new Intl.Collator('zh-Hans-CN'); } catch (__) {}
-      }
-      function initialLetter(name) {
-        var raw = String(name == null ? '' : name).trim();
-        if (raw && typeof raw.normalize === 'function') raw = raw.normalize('NFKC').trim();
-        if (!raw) return '#';
-        var first = raw.charAt(0).toUpperCase();
-        if (/^[A-Z]$/.test(first)) return first;
-        if (contactPinyinCollator && /[\u3400-\u9fff\uf900-\ufaff]/.test(first)) {
-          for (var i = 0; i < CONTACT_PINYIN_BOUNDARIES.length; i += 1) {
-            if (contactPinyinCollator.compare(first, CONTACT_PINYIN_BOUNDARIES[i]) < 0) {
-              return i === 0 ? '#' : CONTACT_PINYIN_LETTERS.charAt(i - 1);
-            }
-          }
-          return 'Z';
-        }
-        return '#';
-      }
-
-      function avatarMarkup(person, extraClass) {
-        var image = safeImage(person.avatar);
-        return '<div class="photo sheet-photo photo-gray ' + (extraClass || '') + '" data-v21-avatar="' +
-          escapeHtml(image) + '" data-v21-fallback="" aria-hidden="true"></div>';
-      }
-
-      function contactRow(person, index) {
-        var typeLabel = person.type === 'group' ? 'GROUP' : 'FRIEND';
-        var handle = person.handle ? escapeHtml(person.handle) + ' · ' : '';
-        return '<div class="contact" data-v21-contact="' + escapeHtml(person.id) + '" data-v21-type="' +
-          escapeHtml(person.type) + '" data-v21-name="' + escapeHtml(person.name) + '">' +
-          '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
-          '<span style="position:relative"><span class="index">' + String(index + 1).padStart(2, '0') + '</span>' +
-          avatarMarkup(person) + '</span>' +
-          '<span class="info"><span class="name" style="display:block">' + escapeHtml(person.name) + '</span>' +
-          '<span class="mono muted">' + handle + '<span class="role-label">' + typeLabel + '</span></span></span>' +
-          '<span class="mono muted fold-glyph">+</span></button>' +
-          '<div class="drawer"><div><div class="contact-actions">' +
-          '<button type="button" data-v21-action="chat">[ 发送消息 ]</button>' +
-          '<button type="button" data-v21-action="profile">[ 查看资料 ]</button>' +
-          '</div></div></div></div>';
-      }
-
-      function renderContacts() {
-        var root = document.querySelector('#p-contacts .contacts');
-        if (!root) return;
-        var data = runtime.listContacts();
-        var directory = root.querySelector('.contact-directory');
-        root.querySelectorAll(':scope > .letter,:scope > .contact').forEach(function (node) { node.remove(); });
-
-        var people = data.roles.concat(data.groups);
-        if (!people.length) {
-          root.insertAdjacentHTML('beforeend', '<p class="list-empty">暂无角色或群聊。可先在角色档案中创建。</p>');
-          return;
-        }
-
-        var groups = new Map();
-        people.forEach(function (person) {
-          var letter = initialLetter(person.name);
-          if (!groups.has(letter)) groups.set(letter, []);
-          groups.get(letter).push(person);
-        });
-
-        var html = '';
-        Array.from(groups.keys()).sort(function (a, b) {
-          if (a === '#') return 1;
-          if (b === '#') return -1;
-          return a < b ? -1 : 1;
-        }).forEach(function (letter) {
-          html += '<div class="letter">' + escapeHtml(letter) + '</div>';
-          groups.get(letter).forEach(function (person, index) {
-            html += contactRow(person, index);
-          });
-        });
-        root.insertAdjacentHTML('beforeend', html);
-
-        root.querySelectorAll('[data-v21-avatar]').forEach(function (node) {
-          var image = node.getAttribute('data-v21-avatar');
-          if (image) node.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
-        });
-        if (typeof window.syncDrawer === 'function') {
-          root.querySelectorAll('.contact').forEach(function (node) { window.syncDrawer(node); });
-        }
-        try {
-          if (typeof window.enableLabelTranslations === 'function') window.enableLabelTranslations(root);
-        } catch (_) {}
-      }
+      var renderContacts = window.MaoRootContacts.createRenderer(runtime, escapeHtml, safeImage);
 
       // 第五轮 P0-07：分组管理原稿结构（r21 contactGroups）接入正式联系人数据。
       function contactGroupFolderMarkup(group, index, contactMap) {
@@ -3329,50 +3490,9 @@
         } catch (_) {}
       };
 
-      function showProfile(person) {
-        if (!person) return;
-        var signature = person.signature || '暂无签名或角色说明。';
-        if (typeof window.showOverlay !== 'function') return;
-        window.showOverlay(
-          '<div class="sysheader"><span>PROFILE</span><span>' + (person.type === 'group' ? 'GROUP' : 'ROLE') + '</span></div>' +
-          '<div class="profile-sheet"><span class="photo sheet-photo" data-v21-overlay-avatar></span>' +
-          '<div><div class="serif" style="font-size:24px;letter-spacing:2px;margin-bottom:8px">' + escapeHtml(person.name) + '</div>' +
-          '<span class="mono muted">' + escapeHtml(person.handle || '') + '</span></div></div>' +
-          '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0;margin-bottom:25px">' +
-          escapeHtml(signature) + '</p>' +
-          '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
-          '<button class="primary" data-v21-profile-chat>[ SEND ]</button></div>'
-        );
-        var avatarNode = document.querySelector('#overlay [data-v21-overlay-avatar]');
-        var image = safeImage(person.avatar);
-        if (avatarNode && image) avatarNode.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
-        var send = document.querySelector('#overlay [data-v21-profile-chat]');
-        if (send) {
-          send.addEventListener('click', function () {
-            if (typeof window.closeOverlay === 'function') window.closeOverlay();
-            window.v21OpenConversation(person.id, person.type, person.name);
-          });
-        }
-      }
+      function showProfile(person) { return showContactRootProfile(person, escapeHtml, safeImage); }
 
-      document.addEventListener('click', function (event) {
-        var actionButton = event.target.closest && event.target.closest('[data-v21-action]');
-        if (!actionButton) return;
-        var row = actionButton.closest('[data-v21-contact]');
-        if (!row) return;
-        var person = {
-          id: row.dataset.v21Contact,
-          type: row.dataset.v21Type,
-          name: row.dataset.v21Name
-        };
-        var data = runtime.listContacts();
-        var full = data.roles.concat(data.groups).find(function (item) { return String(item.id) === String(person.id); }) || person;
-        if (actionButton.dataset.v21Action === 'chat') {
-          window.v21OpenConversation(full.id, full.type, full.name);
-        } else if (actionButton.dataset.v21Action === 'profile') {
-          showProfile(full);
-        }
-      });
+      window.MaoRootContacts.bindActions(runtime, showProfile);
 
       var originalRouteForDirectory = window.renderRoute;
       if (typeof originalRouteForDirectory === 'function') {
@@ -3457,6 +3577,10 @@
       if (page) {
         window.setTimeout(function () {
           if (typeof window.go === 'function') window.go(page, true);
+          if(page==='contacts'&&params.get('add')==='1'&&typeof window.openPersona==='function'){
+            window.openPersona(-1);
+            params.delete('add');try{history.replaceState(history.state,'','r21.html?'+params.toString());}catch(_){}
+          }
         }, 0);
       }
     }
@@ -3465,7 +3589,7 @@
   function install() {
     installKeyboardAdapter();
     if(!isR34)installDesktopReturn();
-    if (isR34) installR34();
+    if (isR34) { installR34(); installR34RootContacts(); }
     if (isR21) installR21();
   }
 
