@@ -1,43 +1,29 @@
-name: Diagnose exact 733 failed files
+name: Diagnose remaining 733 WebKit page exception
 on:
   push:
     branches: [diagnostic/codex-studio-webkit]
 permissions:
   contents: read
 jobs:
-  four-files:
+  targeted:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 035f63a056eb191ef9eaa4a8b5d0bf8d5a688580
+          ref: 19f18278e04031162e5046d4ba2f5ad11773e243
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Exact static failures
-        id: static
-        continue-on-error: true
+      - name: Verify updated static contracts
         run: node --test tests/global-statusbar-wiring.test.mjs tests/workbench-v2-contract.test.mjs
       - run: npm ci
-      - run: npx playwright install --with-deps webkit chromium
+      - run: npx playwright install --with-deps webkit
       - run: npm run build
-      - name: Exact file writer
-        id: writer
-        continue-on-error: true
+      - name: WebKit direct synthetic file test with actual page error
         env:
+          ENGINE: webkit
           LANG: C.UTF-8
           LC_ALL: C.UTF-8
-        run: node --test tests/chat-file-writer.browser.test.mjs
-      - name: Exact image provider
-        id: image
-        continue-on-error: true
-        run: node --test tests/r21-provider-image-generation.browser.test.mjs
-      - name: Diagnostic result only
-        if: always()
-        run: |
-          echo "Static: ${{ steps.static.outcome }}, writer: ${{ steps.writer.outcome }}, image: ${{ steps.image.outcome }}"
-          test "${{ steps.static.outcome }}" = success
-          test "${{ steps.writer.outcome }}" = success
-          test "${{ steps.image.outcome }}" = success
+        run: node tests/chat-file-writer.browser.mjs
