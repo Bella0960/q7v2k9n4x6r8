@@ -68,9 +68,15 @@ async function capture(browser,engine,root,width){
   if(width===390){
    await ctx.setOffline(true);
    await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready===false&&document.body.inert);
-   assert.equal(await p.evaluate(()=>{try{localStorage.getItem('ai_custom_characters');return false}catch{return true}}),true);
+   assert.deepEqual(await p.evaluate(()=>{
+    const readBlocked=localStorage.getItem('ai_custom_characters')===null&&localStorage.length===0;
+    let writeBlocked=false;try{localStorage.setItem('__extraction_guard_probe','x')}catch{writeBlocked=true}
+    return {readBlocked,writeBlocked};
+   }),{readBlocked:true,writeBlocked:true});
    await ctx.setOffline(false);
    await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready===true&&!document.body.inert);
+   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('ai_custom_characters')||'[]').length),data.length);
+   assert.equal(await p.evaluate(()=>localStorage.getItem('__extraction_guard_probe')),null);
   }
   assert.deepEqual(errors,[]);
   return {info,png};

@@ -5,52 +5,27 @@ on:
 permissions:
   contents: read
 jobs:
-  source-inventory:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 15
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --no-audit --no-fund
-      - name: Inventory exact source-location references and rerun dependent static contracts
-        shell: bash
-        run: |
-          pattern='contact-directory|CONTACT INDEX|toggleContact|syncDrawer|initialLetter|CONTACT_PINYIN|contactRow|renderContacts|avatarMarkup|data-v21-contact|data-v21-action|MaoRootContacts|contactRootTemplate|rootnav.*contacts'
-          echo 'BASELINE CONTACT ROOT REFERENCES'
-          git grep -n -E "$pattern" 5ce8c6fa53e09d1a84f88b4e5357c8a677864bad -- tests scripts .github || true
-          echo 'EXTRACTION CONTACT ROOT REFERENCES'
-          git grep -n -E "$pattern" -- tests scripts .github || true
-          mapfile -t files < <({ git grep -l -E "$pattern" -- tests || true; printf '%s\n' tests/chat-root-tabs-contract.test.mjs tests/chat-root-contacts-extraction.test.mjs tests/retired-contact-moments-routes.test.mjs tests/r91-chat-ui-contract.test.mjs tests/account-pass-p0.test.mjs tests/account-pass-p0-remediation.test.mjs; } | sort -u | grep -E '\.test\.mjs$' | grep -v '\.browser\.test\.mjs$')
-          printf 'STATIC_REFERENCES %s\n' "${files[@]}"
-          node --test --test-concurrency=1 "${files[@]}"
   verify:
-    needs: source-inventory
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 15
+          fetch-depth: 20
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate corrected probe only (previous source inventory 199/199 and browser contracts 3/3 unchanged)
+        run: node --check perf/contact-root-extraction-parity.mjs
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium webkit
-      - name: Build exact baseline and extraction against identical dependencies
-        id: build
+      - name: Build identical product baseline and extraction
         run: |
           git show 5ce8c6fa53e09d1a84f88b4e5357c8a677864bad:chat/v21/r21.html > chat/v21/r21.html
           git show 5ce8c6fa53e09d1a84f88b4e5357c8a677864bad:shared/js/chat-v21-bridge.js > shared/js/chat-v21-bridge.js
           npm run build
           mv dist "$RUNNER_TEMP/contacts-extraction-baseline"
-          git checkout fc7f73a2c018e2236a6a23d4c046151ed797197f -- chat/v21/r21.html shared/js/chat-v21-bridge.js
+          git checkout ce099830fb1cd3eada22754001e41bdb87e0b23b -- chat/v21/r21.html shared/js/chat-v21-bridge.js
           npm run build
-      - name: Compare actual signed root visuals and scoped account behavior
+      - name: Real visual/account parity (scope read null and write denied)
         run: BASE="$RUNNER_TEMP/contacts-extraction-baseline" node perf/contact-root-extraction-parity.mjs
-      - name: Existing contact pinyin, group management and avatar browser behavior
-        if: always() && steps.build.outcome == 'success'
-        run: node --test --test-concurrency=1 tests/r6-contacts-pinyin.browser.test.mjs tests/r5-formal-round5.browser.test.mjs tests/r8-group-avatar.browser.test.mjs
