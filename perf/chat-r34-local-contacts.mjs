@@ -47,7 +47,8 @@ async function capture(browser,engine,root,width,candidate){
   const contacts=p.locator('#p-home.active .tabs button').filter({hasText:/^CONTACTS$/});
   const t=Date.now();await contacts.tap();
   await p.waitForFunction(()=>document.querySelectorAll('#p-contacts.active [data-v21-contact]').length===6&&document.querySelector('#p-contacts.active')?.inert===false);
-  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  await p.waitForFunction(()=>getComputedStyle(document.querySelector('#p-contacts.active')).opacity==='1');
+  await p.locator('#p-contacts.active .contact-head').first().tap({trial:true});
   const enter=Date.now()-t;
   assert.equal(await p.evaluate(()=>window.__mountDocumentToken===1),candidate);
   const names=await p.locator('#p-contacts.active .contact .name').allTextContents();
@@ -66,7 +67,8 @@ async function capture(browser,engine,root,width,candidate){
   await p.evaluate(()=>{const roles=JSON.parse(localStorage.getItem('ai_custom_characters'));roles[2].name='Aki 更名';localStorage.setItem('ai_custom_characters',JSON.stringify(roles));localStorage.setItem('chat_pin_r3','true');});
   const back=Date.now();await p.locator('#p-contacts.active .tabs button').filter({hasText:/^CHATS$/}).tap();
   await p.waitForFunction(()=>document.querySelector('#p-home.active')&&document.querySelector('#p-home.active .conversation .name')?.textContent==='Aki 更名');
-  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  await p.waitForFunction(()=>getComputedStyle(document.querySelector('#p-home.active')).opacity==='1');
+  await p.locator('#p-home.active .conversation').first().tap({trial:true});
   const exit=Date.now()-back;
   assert.equal(await p.evaluate(()=>window.__mountDocumentToken===1),candidate);
   if(width===390){
