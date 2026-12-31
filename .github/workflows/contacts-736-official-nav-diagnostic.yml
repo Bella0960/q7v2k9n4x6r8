@@ -1,0 +1,46 @@
+name: Contacts integration official route and contract checks
+on:
+  push:
+    branches: ['diagnostic/r34-contacts-736-official-nav-1231']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Actual old route and test-location inventory
+        run: |
+          git grep -nE 'page=contacts|page.{0,8}contacts|r21\\.html.{0,120}contacts|contacts.{0,120}r21\\.html|site-navigation\\.mjs|v21R34Go|#p-contacts\\.active' -- tests perf scripts .github | cut -c1-420 || true
+      - run: node --check perf/site-navigation.mjs && node --check tests/helpers/pwa-built-server.mjs && node --check shared/js/chat-v21-bridge.js
+      - name: Existing affected source and account contracts
+        run: node --test tests/account-pass-p0-remediation.test.mjs tests/account-pass-p0.test.mjs tests/chat-regression-contract.test.mjs tests/chat-root-contacts-extraction.test.mjs tests/chat-root-tabs-contract.test.mjs tests/npc-qa-integration.test.mjs tests/r91-chat-ui-contract.test.mjs tests/retired-contact-moments-routes.test.mjs tests/v19-return-routes.test.mjs
+  official-navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Build exact integrated candidate and already-live 736 baseline
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/integrated-contacts"
+          git checkout 1833fece16ef6524c05f3c4a9d6e257dafe7c42a -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js
+          npm run build
+          mv dist "$RUNNER_TEMP/live-736"
+      - name: Official actual entry and desktop-return budgets (Chromium)
+        run: BASE="$RUNNER_TEMP/live-736" DIST="$RUNNER_TEMP/integrated-contacts" ENGINE=chromium N=5 node perf/site-navigation.mjs --entry=contacts
+      - name: Official actual entry and desktop-return budgets (WebKit)
+        if: always()
+        run: BASE="$RUNNER_TEMP/live-736" DIST="$RUNNER_TEMP/integrated-contacts" ENGINE=webkit N=5 node perf/site-navigation.mjs --entry=contacts
