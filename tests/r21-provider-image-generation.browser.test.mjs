@@ -122,16 +122,28 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       assert.equal(turn.filter(m=>m.role==='user'&&m.text===text).length,1,'one user message per send');
       return turn;
     }
-    async function pixels(index) {
-      await page.waitForFunction(i=>[...document.querySelectorAll('#chatStream .msg .paperpic .photo')][i]?.style.backgroundImage.includes('data:image/'),index,{timeout:30000});
-      return cards.nth(index).evaluate(async el=>{
-        const url=/url\(["']?([^"')]+)["']?\)/.exec(el.style.backgroundImage)?.[1];
-        const img=new Image();img.src=url;await img.decode();
-        const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-        const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
-        return {format:url.split(';')[0],width:canvas.width,height:canvas.height,
-          left:[...ctx.getImageData(1,1,1,1).data],right:[...ctx.getImageData(14,1,1,1).data]};
+    async function pixels(index,phase) {
+      // A media repaint replaces the entire row. Snapshot the painted URL
+      // in the same DOM read that satisfies the wait, even with rAF paused.
+      const painted=await page.waitForFunction(i=>{
+        const el=document.querySelectorAll('#chatStream .msg .paperpic .photo')[i];
+        const bg=el?.style.backgroundImage;
+        return bg?.includes('data:image/') && bg;
+      },index,{timeout:30000,polling:100}).catch(error=>{
+        throw new Error('Image paint failed: '+phase,{cause:error});
       });
+      try {
+        return await painted.evaluate(async bg=>{
+          const url=/url\(["']?([^"')]+)["']?\)/.exec(bg)?.[1];
+          const img=new Image();img.src=url;await img.decode();
+          const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+          const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+          return {format:url.split(';')[0],width:canvas.width,height:canvas.height,
+            left:[...ctx.getImageData(1,1,1,1).data],right:[...ctx.getImageData(14,1,1,1).data]};
+        });
+      } finally {
+        await painted.dispose();
+      }
     }
     const footprint=()=>page.evaluate(()=>new Promise((resolve,reject)=>{
       const request=indexedDB.open('maomao-assets',2);
@@ -150,7 +162,7 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
 
     const successPng=await send('发张照片给我');
     assert.equal(successPng.filter(m=>m.role==='assistant'&&m.type==='image'&&m.photoAssetId).length,1);
-    const pngLook=await pixels(0);
+    const pngLook=await pixels(0,'png-send');
     assert.deepEqual(pngLook,{format:'data:image/png',width:16,height:12,left:[226,122,22,255],right:[40,89,189,255]});
     assert.deepEqual(counts,{images:1,chat:2,downloads:0});
     assert.equal(imageRequests[0].path,'/__image-fixture/render');
@@ -161,14 +173,14 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
     assert.equal(pngAssets.image_records,1);
     assert.equal(pngAssets.blobs,1);
     await page.reload();
-    assert.deepEqual(await pixels(0),pngLook);
+    assert.deepEqual(await pixels(0,'png-reload'),pngLook);
     assert.deepEqual(counts,{images:1,chat:2,downloads:0},'reload must read saved bytes, not generate again');
     assert.deepEqual(await footprint(),pngAssets);
 
     scenario='jpeg';
     const successJpeg=await send('给我拍张自拍');
     assert.equal(successJpeg.filter(m=>m.type==='image').length,1);
-    const jpegLook=await pixels(1);
+    const jpegLook=await pixels(1,'jpeg-send');
     assert.equal(jpegLook.format,'data:image/jpeg');
     assert.deepEqual([jpegLook.width,jpegLook.height],[16,12]);
     assert.ok(jpegLook.left[0]>200&&jpegLook.right[2]>160,'both native decoder pixel regions are visible');
@@ -195,6 +207,12 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       assert.ok(failed.every(m=>!m.text?.includes(failureClaim)&&!m.text?.includes('private provider body')),kind);
       assert.deepEqual(await footprint(),full,kind+' writes no media records or references');
     }
+    async function restoreHistory() {
+      await page.reload();
+      await page.waitForFunction(id=>window.MaoV21Chat?.current()?.id===id &&
+        document.querySelectorAll('#p-chat.active #chatStream .msg .paperpic .photo').length===2,roleId);
+      await cards.nth(0).waitFor({state:'attached'});
+    }
     const requestsBeforeReload={...counts}, historyBeforeReload=await rows();
     const firstStoredId=successPng.find(m=>m.type==='image'&&m.photoAssetId).photoAssetId;
     await page.addInitScript(firstId=>{
@@ -205,8 +223,7 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
         return actual.apply(this,arguments);
       };
     },firstStoredId);
-    await page.reload();
-    await cards.nth(0).waitFor({state:'attached'});
+    await restoreHistory();
     // History is restored at the latest message. Offscreen assets are deliberately
     // not decoded until the reader scrolls back; never eagerly load all history.
     const firstPosition=await cards.nth(0).evaluate(el=>{
@@ -218,14 +235,27 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
     assert.equal(firstPosition.painted,false,'offscreen image stays deferred until a real scroll');
     assert.equal(await page.evaluate(()=>window.__firstStoredImageBlobReads),0,'no offscreen read of the first stored blob');
     await cards.nth(0).scrollIntoViewIfNeeded();
-    assert.deepEqual(await pixels(0),pngLook);
+    assert.deepEqual(await pixels(0,'png-scroll'),pngLook);
     await cards.nth(1).scrollIntoViewIfNeeded();
-    assert.deepEqual(await pixels(1),jpegLook);
+    assert.deepEqual(await pixels(1,'jpeg-scroll'),jpegLook);
     assert.ok(await page.evaluate(()=>window.__firstStoredImageBlobReads>0),'revealing the image reads its original blob from storage');
     assert.deepEqual(await rows(),historyBeforeReload,'revealing stored pixels must not alter the persisted history');
     assert.deepEqual(counts,requestsBeforeReload,'scrolling stored images must not contact either provider or re-download the JPEG');
     assert.equal(await cards.count(),2);
     assert.deepEqual(await footprint(),full);
+
+    // A visible card must load even when the page delivers no animation
+    // frame (starved or occluded rendering): scroll hydration may not
+    // depend on requestAnimationFrame alone.
+    await restoreHistory();
+    await page.evaluate(()=>{window.__rafOrig=window.requestAnimationFrame;window.requestAnimationFrame=()=>999999;});
+    try {
+      await cards.nth(0).scrollIntoViewIfNeeded();
+      assert.deepEqual(await pixels(0,'png-no-frame'),pngLook,'visible stored image loads without an animation frame');
+    } finally {
+      await page.evaluate(()=>{window.requestAnimationFrame=window.__rafOrig;delete window.__rafOrig;});
+    }
+    assert.deepEqual(counts,requestsBeforeReload,'frame-starved reveal must not contact either provider');
 
     // The manual Settings generator shares the same image API and persistence gate.
     await page.goto(origin+'/settings/settings.html?page=02&sub=role-images');

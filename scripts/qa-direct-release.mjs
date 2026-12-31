@@ -20,7 +20,10 @@ import { readFileSync, writeFileSync, existsSync, writeSync } from 'node:fs';
 import { evaluateQaSnapshot } from './qa-snapshot-policy.mjs';
 import { assertPostUploadQaHttpReady } from './qa-postupload-readiness.mjs';
 import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { getReleasePlan } from './qa-release-plan.mjs';
+import { runLocalGate49 } from './qa-gate49-product-local.mjs';
 
 const QA = 'maomao-aw-qa-20261114';
 const CORE = 'maomao-identity-core';
@@ -116,6 +119,27 @@ const TESTS = [
   ['npm', ['run', 'test:fanwai:browser:build']]
 ];
 
+// Child processes never inherit formal gate49 proof material. Gate49's own
+// helper runs in this process and reads process.env directly; its test
+// shards already use an explicit allowlist. Deploy credentials are stripped
+// too, except for the explicit Wrangler upload calls that require them.
+export function sanitizedChildEnv(env = process.env, { keepDeployCredentials = false } = {}) {
+  const out = {...env};
+  delete out.SEALED_QA_GATE_FD;
+  // Only the release process may select scope. Child tests use independent fixtures.
+  delete out.QA_TRUSTED_SCOPE;
+  delete out.QA_REQUIRE_FULL;
+  for (const key of Object.keys(out)) {
+    if (key.startsWith('QA_GATE49_')) delete out[key];
+  }
+  if (!keepDeployCredentials) {
+    delete out.CLOUDFLARE_API_TOKEN;
+    delete out.CLOUDFLARE_ACCOUNT_ID;
+    delete out.GH_TOKEN;
+    delete out.GITHUB_TOKEN;
+  }
+  return out;
+}
 // Optional numeric progress, only through the isolated runner's separate FD.
 // No command line, output, credentials or test data can leave here. Telemetry
 // is never evidence of validation or permission to publish.
@@ -123,12 +147,8 @@ function gateTelemetry(number, total, status, elapsedMs) {
   if (process.env.SEALED_QA_GATE_FD !== '3') return;
   try { writeSync(3, 'QA_GATE_PROGRESS:'+number+':'+total+':'+status+':'+elapsedMs+'\n'); } catch (_) {}
 }
-function run(command, args, quiet = false) {
-  const env = {...process.env};
-  delete env.SEALED_QA_GATE_FD;
-  // Only the release process may select scope. Child tests use independent fixtures.
-  delete env.QA_TRUSTED_SCOPE;
-  delete env.QA_REQUIRE_FULL;
+function run(command, args, quiet = false, options = {}) {
+  const env = sanitizedChildEnv(process.env, options);
   if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=3') {
     // Gate 49 still discovers and runs the entire original Node suite. The
     // wrapper may retry only exact known intermittent browser files, once,
@@ -677,7 +697,7 @@ async function maintainQaIdentityCore() {
   const before = await Promise.all([liveWorkerVersion(CORE), liveWorkerVersion(QA)]);
   assert.equal(before[0].versionId, coreBefore.versionId, 'Identity core changed during preflight');
   assert.equal(before[1].versionId, qaBefore.versionId, 'QA gateway changed during preflight');
-  run('npx', ['--yes', 'wrangler@4.161.0', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc']);
+  run('npx', ['--yes', 'wrangler@4.161.0', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc'], false, { keepDeployCredentials: true });
   const [coreAfter, qaAfter, core] = await Promise.all([
     liveWorkerVersion(CORE), liveWorkerVersion(QA), cloudflare('/workers/scripts/' + CORE + '/settings')
   ]);
@@ -694,6 +714,171 @@ async function maintainQaIdentityCore() {
     'Existing preview identity status did not confirm core startup');
   await verifySocialCoreReadiness(core, binding, true);
   console.log('QA identity core upgraded and verified: ' + coreAfter.versionId);
+}
+
+const isGate49Entry = ([command, args]) => command === 'node' &&
+  args.length === 2 && args[0] === '--test' && args[1] === '--test-concurrency=3';
+
+// The one gate loop shared by the normal release path and the formal core
+// adapter. Without a plan every gate runs its original command unchanged.
+// With a trusted formal plan, gate 49 alone runs the sharded proof; the
+// other 50 gates keep their original commands and assertions. A gate is
+// recorded only after it actually passes.
+async function runGateSequence(selected, { plan = null, collectGates = false, standard = false } = {}) {
+  const gates = [];
+  const failedGates = [];
+  let gateNumber = 0;
+  for (const entry of selected) {
+    const [command, args] = entry;
+    gateNumber++;
+    const gateStart = performance.now();
+    gateTelemetry(gateNumber, selected.length, 'start', 0);
+    try {
+      if (plan && gateNumber === 49 && isGate49Entry(entry)) {
+        await runLocalGate49({ plan });
+      } else {
+        run(command, args);
+      }
+      if (standard && command === 'npx' && args.join(' ') === 'playwright install --with-deps chromium' && existsSync('tests/moments-publication.browser.mjs')) {
+        run('node', ['tests/moments-publication.browser.mjs']);
+      }
+      gateTelemetry(gateNumber, selected.length, 'pass', Math.round(performance.now()-gateStart));
+      gates.push({ number: gateNumber, total: selected.length, status: 'pass' });
+    } catch (error) {
+      gateTelemetry(gateNumber, selected.length, 'fail', Math.round(performance.now()-gateStart));
+      if (!collectGates) throw error;
+      failedGates.push(gateNumber);
+      // Raw subprocess output stays in the sealed runner. A failed gate
+      // is never converted into success or permission to deploy.
+      console.error('QA diagnostic gate ' + gateNumber + ' failed: ' + error.message);
+    }
+  }
+  return { gates, failedGates };
+}
+
+// The one QA web publish tail shared by the normal QA-only path and the
+// formal core adapter: re-check versions and origin immediately before the
+// Wrangler upload, then verify the deployed Worker, bindings and origin.
+async function publishQaWeb({ qaPrevious, coreVersion, baselineSource, coreInitialized, originalQaSecrets, allowPinned }) {
+  // Do not switch QA's old authority until the isolated core is configured.
+  // QA-only can publish the tested snapshot on a clean fast-forward history.
+  // Full --deploy (which can touch identity core) remains exact-HEAD-only.
+  assertReadyForUpload({ allowPinned });
+  // Re-check immediately before Wrangler upload. This narrows the race window
+  // and protects both the existing phone build and its identity authority.
+  const [qaCurrent, coreCurrent] = await Promise.all([
+    liveWorkerVersion(QA), liveWorkerVersion(CORE)
+  ]);
+  assert.equal(qaCurrent.versionId, qaPrevious.versionId,
+    'QA Worker changed after preflight; refusing to replace a newer deployment');
+  assert.equal(coreCurrent.versionId, coreVersion.versionId,
+    'QA identity authority changed after preflight; refusing unsafe QA deployment');
+  if (baselineSource) assert.equal(await readCurrentQaSource(), baselineSource,
+    'QA source changed before upload; refusing to replace a newer candidate');
+  const testedCommit = stampQaBuildReceipt();
+  run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc'], false, { keepDeployCredentials: true });
+  const qaVersion = await liveWorkerVersion(QA);
+  // A music-only release must not advance any identity-core deployment.
+  const coreAfter = await liveWorkerVersion(CORE);
+  assert.equal(coreAfter.versionId, coreVersion.versionId,
+    'Identity core changed unexpectedly during QA web release');
+  await verifyWorkerPublicRoutes();
+  assert.notEqual(qaVersion.versionId, qaPrevious.versionId,
+    'QA deployment version did not advance');
+  assert.equal(qaVersion.source, 'wrangler',
+    'QA latest deployment is not a Wrangler release');
+  const qa = await cloudflare('/workers/scripts/' + QA + '/settings');
+  const qaBinding = name => qa.bindings?.find(x => x.name === name);
+  verifyQaRuntimeVars(qa.bindings,
+    JSON.parse(readFileSync('wrangler.qa.jsonc', 'utf8')).vars);
+  assert.deepEqual(secretNames(qa), originalQaSecrets,
+    'Existing QA secrets changed during deployment: keep the original push and account credentials');
+  assert.equal(qaBinding('AI')?.type, 'ai', 'Existing QA AI binding was lost');
+  assert.equal(qaBinding('ASSETS')?.type, 'assets', 'Existing QA web assets binding was lost');
+  assert.equal(qaBinding('CLOUD_DB')?.namespace_id, QA_DB);
+  assert.equal(qaBinding('MAO_IDENTITY_AUTHORITY')?.service, CORE);
+  assert.equal(qaBinding('MAO_IDENTITY_MODE')?.text, 'delegated_preview');
+  assert.equal(qaBinding('MAO_IDENTITY_AUTHORITY_MODE')?.text, 'existing_worker');
+  assert.equal(qaBinding('MAO_QA_AUTHORITY_WORKER')?.text, CORE);
+  assert.equal(qaBinding('MAO_QA_IDENTITY_SETUP')?.text,
+    JSON.parse(readFileSync('wrangler.qa.jsonc', 'utf8')).vars?.MAO_QA_IDENTITY_SETUP);
+  // Only these two read-only HTTP checks may retry during edge propagation.
+  // All critical identity/DB/binding/Worker version proofs above stay strict.
+  // Every attempt must validate BOTH login readiness and exact owner-domain SHA.
+  const ready = await assertPostUploadQaHttpReady(async () => {
+    await qaHttpSmoke(coreInitialized);
+    await verifyOwnerQaOrigin(testedCommit);
+  });
+  console.log('Post-deployment QA HTTP readiness verified in ' +
+    ready.attempts + ' bounded attempt(s).');
+  console.log('Cloudflare active QA identity core version: ' + coreVersion.versionId);
+  console.log('Cloudflare active QA Worker version: ' + qaVersion.versionId);
+  console.log('QA published tested git SHA: ' + run('git', ['rev-parse', 'HEAD'], true));
+  console.log('QA deployed to the EXISTING Worker. Test bootstrap/login and disable one-time setup.');
+}
+
+// Formal core adapter entry points. These are module functions for the
+// trusted controller only; they add no CLI flag and no way to skip a gate.
+export async function formalPreflight({ candidate, baseline }) {
+  assert.match(candidate || '', /^[0-9a-f]{40}$/, 'Formal candidate is invalid');
+  assert.match(baseline || '', /^[0-9a-f]{40}$/, 'Formal baseline is invalid');
+  assert.equal(run('git', ['rev-parse', 'HEAD'], true), candidate,
+    'Formal candidate HEAD mismatch');
+  assert.notEqual(candidate, baseline, 'Candidate already deployed; refusing a duplicate release');
+  // Retain every original static guard: approved branch and exact remote
+  // head, origin identity, clean complete checkout, candidate config and
+  // bindings, and the ban on production routes/domains.
+  preflightCheckout();
+  assert.equal(process.env.MAOMAO_QA_DEPLOY_CONFIRM, QA,
+    'Set MAOMAO_QA_DEPLOY_CONFIRM to the exact existing QA Worker name');
+  assert.equal(await readCurrentQaSource(), baseline,
+    'QA source does not match the approved formal baseline');
+  await cloudflarePreflight();
+  const [qa, core] = await Promise.all([liveWorkerVersion(QA), liveWorkerVersion(CORE)]);
+  return { source: baseline, qaVersionId: qa.versionId, coreVersionId: core.versionId, lane: 'core' };
+}
+
+export async function runFormalGates({ plan }) {
+  assert.equal(TESTS.length, 51, 'Formal core requires the original 51 gates');
+  assert.ok(isGate49Entry(TESTS[48]), 'Gate 49 is not the original full Node suite');
+  assert.equal(run('git', ['rev-parse', 'HEAD'], true), plan?.bindings?.candidate,
+    'Formal candidate HEAD mismatch');
+  const { gates } = await runGateSequence(TESTS, { plan, standard: true });
+  assert.equal(gates.length, 51, 'Formal core gate list is incomplete');
+  // Stamp the QA build receipt only after every gate actually passed.
+  assert.equal(stampQaBuildReceipt(), plan.bindings.candidate,
+    'QA build receipt does not match the formal candidate');
+  return gates;
+}
+
+export async function formalPublish({ plan, snapshot }) {
+  const candidate = plan?.bindings?.candidate;
+  assert.match(candidate || '', /^[0-9a-f]{40}$/, 'Formal candidate is invalid');
+  assert.equal(snapshot?.source, plan.bindings.baseline, 'Formal snapshot baseline mismatch');
+  assert.equal(snapshot?.lane, 'core', 'Formal snapshot lane mismatch');
+  assert.equal(run('git', ['rev-parse', 'HEAD'], true), candidate,
+    'Formal candidate HEAD mismatch');
+  assert.equal(process.env.MAOMAO_QA_DEPLOY_CONFIRM, QA,
+    'Set MAOMAO_QA_DEPLOY_CONFIRM to the exact existing QA Worker name');
+  // Reuse the original target, version and origin protections immediately
+  // before upload; never overwrite a newer release or a changed core.
+  assert.equal(await readCurrentQaSource(), snapshot.source,
+    'QA source changed before upload; refusing to replace a newer candidate');
+  const { coreInitialized, originalQaSecrets } = await cloudflarePreflight();
+  assert.equal(coreInitialized, true,
+    'Refusing QA-only release until the existing isolated identity core is initialized');
+  const [qaPrevious, corePrevious] = await Promise.all([
+    liveWorkerVersion(QA), liveWorkerVersion(CORE)
+  ]);
+  assert.equal(qaPrevious.versionId, snapshot.qaVersionId,
+    'QA Worker changed after preflight; refusing to replace a newer deployment');
+  assert.equal(corePrevious.versionId, snapshot.coreVersionId,
+    'QA identity authority changed after preflight; refusing unsafe QA deployment');
+  await publishQaWeb({
+    qaPrevious, coreVersion: corePrevious, baselineSource: snapshot.source,
+    coreInitialized, originalQaSecrets, allowPinned: true
+  });
+  return { candidate, qaOnly: true, originVerified: true };
 }
 
 async function main() {
@@ -859,27 +1044,9 @@ async function main() {
   // deployment credentials. Never collect/continue on a deploy path.
   const collectGates = !deploy && releasePlan.mode === 'standard' &&
     process.env.SEALED_VERIFY_COLLECT_GATES === '1';
-  const failedGates = [];
-  let gateNumber = 0;
-  for (const [command, args] of selected) {
-    gateNumber++;
-    const gateStart = performance.now();
-    gateTelemetry(gateNumber, selected.length, 'start', 0);
-    try {
-      run(command, args);
-      if (releasePlan.mode === 'standard' && command === 'npx' && args.join(' ') === 'playwright install --with-deps chromium' && existsSync('tests/moments-publication.browser.mjs')) {
-        run('node', ['tests/moments-publication.browser.mjs']);
-      }
-      gateTelemetry(gateNumber, selected.length, 'pass', Math.round(performance.now()-gateStart));
-    } catch (error) {
-      gateTelemetry(gateNumber, selected.length, 'fail', Math.round(performance.now()-gateStart));
-      if (!collectGates) throw error;
-      failedGates.push(gateNumber);
-      // Raw subprocess output stays in the sealed runner. A failed gate
-      // is never converted into success or permission to deploy.
-      console.error('QA diagnostic gate ' + gateNumber + ' failed: ' + error.message);
-    }
-  }
+  const { failedGates } = await runGateSequence(selected, {
+    collectGates, standard: releasePlan.mode === 'standard'
+  });
   if (failedGates.length) {
     console.error('QA_DIAGNOSTIC_FAILED_GATES:' + failedGates.join(','));
     throw new Error('Required QA gates failed during diagnostic verification');
@@ -907,7 +1074,7 @@ async function main() {
     console.log('QA-only release: identity core will remain untouched.');
   } else {
     assertReadyForUpload();
-    run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc']);
+    run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa-identity-core.jsonc'], false, { keepDeployCredentials: true });
     coreVersion = await liveWorkerVersion(CORE);
     await verifyWorkerPublicRoutes();
     assert.notEqual(coreVersion.versionId, corePrevious.versionId,
@@ -927,64 +1094,16 @@ async function main() {
         'Core QA-only secret lost after deploy: ' + name);
     }
   }
-  // Do not switch QA's old authority until the isolated core is configured.
-  // QA-only can publish the tested snapshot on a clean fast-forward history.
-  // Full --deploy (which can touch identity core) remains exact-HEAD-only.
   assertReadyForUpload({ allowPinned: qaOnly });
-  // Re-check immediately before Wrangler upload. This narrows the race window
-  // and protects both the existing phone build and its identity authority.
-  const [qaCurrent, coreCurrent] = await Promise.all([
-    liveWorkerVersion(QA), liveWorkerVersion(CORE)
-  ]);
-  assert.equal(qaCurrent.versionId, qaPrevious.versionId,
-    'QA Worker changed after preflight; refusing to replace a newer deployment');
-  assert.equal(coreCurrent.versionId, coreVersion.versionId,
-    'QA identity authority changed after preflight; refusing unsafe QA deployment');
-  if (baselineSource) assert.equal(await readCurrentQaSource(), baselineSource,
-    'QA source changed before upload; refusing to replace a newer candidate');
-  const testedCommit = stampQaBuildReceipt();
-  run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);
-  const qaVersion = await liveWorkerVersion(QA);
-  // A music-only release must not advance any identity-core deployment.
-  const coreAfter = await liveWorkerVersion(CORE);
-  assert.equal(coreAfter.versionId, coreVersion.versionId,
-    'Identity core changed unexpectedly during QA web release');
-  await verifyWorkerPublicRoutes();
-  assert.notEqual(qaVersion.versionId, qaPrevious.versionId,
-    'QA deployment version did not advance');
-  assert.equal(qaVersion.source, 'wrangler',
-    'QA latest deployment is not a Wrangler release');
-  const qa = await cloudflare('/workers/scripts/' + QA + '/settings');
-  const qaBinding = name => qa.bindings?.find(x => x.name === name);
-  verifyQaRuntimeVars(qa.bindings,
-    JSON.parse(readFileSync('wrangler.qa.jsonc', 'utf8')).vars);
-  assert.deepEqual(secretNames(qa), originalQaSecrets,
-    'Existing QA secrets changed during deployment: keep the original push and account credentials');
-  assert.equal(qaBinding('AI')?.type, 'ai', 'Existing QA AI binding was lost');
-  assert.equal(qaBinding('ASSETS')?.type, 'assets', 'Existing QA web assets binding was lost');
-  assert.equal(qaBinding('CLOUD_DB')?.namespace_id, QA_DB);
-  assert.equal(qaBinding('MAO_IDENTITY_AUTHORITY')?.service, CORE);
-  assert.equal(qaBinding('MAO_IDENTITY_MODE')?.text, 'delegated_preview');
-  assert.equal(qaBinding('MAO_IDENTITY_AUTHORITY_MODE')?.text, 'existing_worker');
-  assert.equal(qaBinding('MAO_QA_AUTHORITY_WORKER')?.text, CORE);
-  assert.equal(qaBinding('MAO_QA_IDENTITY_SETUP')?.text,
-    JSON.parse(readFileSync('wrangler.qa.jsonc', 'utf8')).vars?.MAO_QA_IDENTITY_SETUP);
-  // Only these two read-only HTTP checks may retry during edge propagation.
-  // All critical identity/DB/binding/Worker version proofs above stay strict.
-  // Every attempt must validate BOTH login readiness and exact owner-domain SHA.
-  const ready = await assertPostUploadQaHttpReady(async () => {
-    await qaHttpSmoke(coreInitialized);
-    await verifyOwnerQaOrigin(testedCommit);
+  await publishQaWeb({
+    qaPrevious, coreVersion, baselineSource, coreInitialized,
+    originalQaSecrets, allowPinned: qaOnly
   });
-  console.log('Post-deployment QA HTTP readiness verified in ' +
-    ready.attempts + ' bounded attempt(s).');
-  console.log('Cloudflare active QA identity core version: ' + coreVersion.versionId);
-  console.log('Cloudflare active QA Worker version: ' + qaVersion.versionId);
-  console.log('QA published tested git SHA: ' + run('git', ['rev-parse', 'HEAD'], true));
-  console.log('QA deployed to the EXISTING Worker. Test bootstrap/login and disable one-time setup.');
 }
 
-main().catch(error => {
-  console.error('QA release stopped:', error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch(error => {
+    console.error('QA release stopped:', error.message);
+    process.exitCode = 1;
+  });
+}

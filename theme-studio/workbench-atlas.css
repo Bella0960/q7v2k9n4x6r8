@@ -142,9 +142,23 @@
 @keyframes folioEntry{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 /* Stop all entrance/interaction animations immediately during hidden state. */
 html.motion-hidden .shell *,html.motion-hidden .shell *:before,html.motion-hidden .shell *:after{animation:none!important;transition:none!important}
+/* Leaving: drop the atlas art layer (filter + mask + blend over a large
+   image) from compositing while the desktop loads. Text stays, the settled
+   frame is unchanged, and motion-hidden clears on return/cancel. */
+html.motion-hidden .atlas-art{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.shell *,.shell *:before,.shell *:after{animation:none!important;transition:none!important}}
 .index-colophon{animation-duration:.32s;animation-delay:.78s}
 .contents-spread.is-open .group-title:before{display:none;content:none;animation:none!important}
 /* WebKit may retain a pseudo-element animation even when display:none. */
 .atlas-wordmark::after{display:none;content:none;animation:none!important}
 .contents-spread.is-open .atlas-art,.contents-spread.is-open .atlas-art *,.contents-spread.is-open .atlas-art::after,.contents-spread.is-open>.index-colophon,.contents-spread.is-open>.group:not([open]),.contents-spread.is-open>.group:not([open]) *,.contents-spread.is-open>.group:not([open]) *::before,.contents-spread.is-open>.group:not([open]) *::after{animation:none!important;transition:none!important}
+/* Entrance plays once per document. Leaving or hiding marks it settled, so a
+   return (bfcache/foreground) shows the exact final frame instead of
+   replaying ~1.2s of animation; open/entry interaction motion stays live. */
+html.motion-settled .cover-b .cover-kicker,html.motion-settled .cover-b h1,html.motion-settled .cover-b .intro,html.motion-settled .atlas-wordmark span,html.motion-settled .atlas-art .atlas-base,html.motion-settled .atlas-art .atlas-fragment,html.motion-settled .atlas-art svg .trunk,html.motion-settled .atlas-art::after,html.motion-settled .contents-spread:not(.is-open) .group-title,html.motion-settled .contents-spread:not(.is-open) .group-title::before,html.motion-settled .index-colophon{animation:none!important}
+/* Studio label prepaint. WebKit otherwise first paints the blurred glyphs
+   during the staggered reveal, competing with a quick desktop return.
+   Only the first chapter number needs a layer. Release it on departure. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-settled) .group:first-of-type .group-index { will-change: opacity }
+}

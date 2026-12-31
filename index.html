@@ -113,7 +113,6 @@
     <link rel="stylesheet" href="shared/css/custom-desktop-widgets.css">
     <script src="shared/js/custom-desktop-widgets.js"></script>
   <link rel="stylesheet" href="shared/css/mobile-fit.css?v=20261106-home-layout2">
-    <link rel="stylesheet" href="shared/vendor/liquid-glass/liquid-glass.css?v=1.2.0">
     <script>window.LiquidGlassConfig = { selector: '.maomao-liquid-glass-icon:not([data-home-drag-ghost])', deferDuring: 'body.maomao-home:is(.home-editing,.home-dragging,.home-paging):not(.lg-controls-open)', preset: 'ios26', refraction: window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'off' : 'auto', maxRefractive: 2, maxRefractiveAreaRatio: 0.12, observe: true, debug: false };</script>
     <script>
 (function(){
@@ -127,6 +126,10 @@
     var native=document.querySelector('script[src*="native-feel"]');
     var release='';
     try{release=new URL(native.src).searchParams.get('mao_rev')||''}catch(_){}
+    var css=document.createElement('link');
+    css.rel='stylesheet';
+    css.href='shared/vendor/liquid-glass/liquid-glass.css?v=1.2.0'+(release?'&mao_rev='+release:'');
+    document.head.appendChild(css);
     var s=document.createElement('script');
     s.src='shared/vendor/liquid-glass/liquid-glass.js?v=1.2.0-mao-motion1'+(release?'&mao_rev='+release:'');
     s.defer=true;
@@ -3945,8 +3948,8 @@
       function readVisibleIcons(confirmed) {
         if (document.hidden) return Promise.resolve([]);
         var revision = iconRefreshRevision;
-        var reads = new Map();
-        var work = [];
+        var entries = [];
+        var appIds = [];
         (confirmed||visibleIcons).forEach(function (btn) {
           if (!btn.isConnected || requestedIcons.get(btn) === revision) return;
           requestedIcons.set(btn, revision);
@@ -3954,10 +3957,30 @@
           if (!appId || appId.indexOf('app_') !== 0) return;
           var iconEl = btn.querySelector('.app-icon');
           if (!iconEl) return;
-          if (!reads.has(appId)) reads.set(appId, store.getDesktopIcon ? store.getDesktopIcon(KEY_PREFIX + appId) : store.getByKey(KEY_PREFIX + appId).then(function(url){return {dataUrl:url};}));
-          work.push(applyIcon(reads.get(appId), iconEl, revision));
+          entries.push({appId:appId, iconEl:iconEl});
+          if (appIds.indexOf(appId) === -1) appIds.push(appId);
         });
-        return Promise.all(work);
+        if (!entries.length) return Promise.resolve([]);
+        // One batched read for the whole visible grid: per-tile transactions
+        // used to burst into the first frames of a cold desktop return.
+        var batch = store.getDesktopIcons
+          ? store.getDesktopIcons(appIds.map(function(id){return KEY_PREFIX + id;}))
+          : null;
+        // Legacy stores without the batch API read per app, not per tile:
+        // duplicate tiles for one app share a single read, as before.
+        var reads = batch ? null : new Map();
+        return Promise.all(entries.map(function (entry) {
+          var source;
+          if (batch) {
+            source = batch.then(function(rows){return rows[KEY_PREFIX + entry.appId] || {dataUrl:'',shape:''};});
+          } else {
+            if (!reads.has(entry.appId)) reads.set(entry.appId, store.getDesktopIcon
+              ? store.getDesktopIcon(KEY_PREFIX + entry.appId)
+              : store.getByKey(KEY_PREFIX + entry.appId).then(function(url){return {dataUrl:url};}));
+            source = reads.get(entry.appId);
+          }
+          return applyIcon(source, entry.iconEl, revision);
+        }));
       }
       function scheduleIconRefresh() {
         if (iconRefreshTimer !== null) return;

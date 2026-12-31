@@ -35,6 +35,11 @@
       highlights: ['从已有聊天导航进入通讯录或朋友圈即可。通过以前保存的入口也会打开当前界面，原有联系人、动态和聊天记录保持不变。']
     },
     {
+      date: '2026-12-31', pr: 724, taskId: 'CHAT-FONT-FIX-1231',
+      guideIds: ['font-library-1229', 'chat-list-actions'], title: '聊天 · 表情图片与字体加载', status: 'qa-pending',
+      highlights: ['角色能看见你刚发的表情和图片并自然回应，拍一拍按真实顺序显示，带空行的引用不再被拆开。聊天首页字体只加载一次，进入聊天不再反复闪烁。']
+    },
+    {
       date: '2026-12-30', pr: 713, taskId: 'FIX705-QUEUE-1230',
       guideIds: ['other-apps'], title: '组装候选 · 足迹与队列修复', status: 'qa-pending',
       highlights: ['足迹图片保存、角色库输入框展开、音乐搜索、商店颜色、桌面回原页与游戏人设修复组装为同一候选，待验收后发布。']
