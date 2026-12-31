@@ -409,10 +409,14 @@ test('Archive V19 root bodies replace the old cards rather than adding a second 
   assert.match(home,/portrait\.append\(label,avatar,line\)/);
   assert.match(home,/group-invite-accept/);
   assert.match(home,/safeImgSrc/);
-  assert.match(contacts,/class="contact-directory"/);
-  assert.match(contacts,/CONTACT INDEX/);
-  assert.match(contacts,/function toggleContact\(b\)/);
-  assert.match(contacts,/syncDrawer\(p\)/);
+  // Root contacts template moved without changing R21 route ownership.
+  // Verify the real delegated source and its call site, not a dead HTML copy.
+  assert.match(contacts,/create\('contacts',rootnav\('contacts'\)\+window\.MaoRootContacts\.template\(folder,row,members,pic\)\)/);
+  assert.match(directory,/class="contact-directory"/);
+  assert.match(directory,/CONTACT INDEX/);
+  assert.match(contacts,/function toggleContact\(b\)\{window\.MaoRootContacts\.toggle\(b,\$\$,syncDrawer\)\}/);
+  assert.match(directory,/function toggleContactRoot\(b, queryAll, syncDrawer\)/);
+  assert.match(directory,/syncDrawer\(p\)/);
   assert.match(directory,/window\.v21OpenConversation\(full\.id, full\.type, full\.name\)/);
   assert.match(directory,/runtime\.listContactGroups\(\)/);
   assert.match(directory,/initialLetter\(person\.name\)/);
