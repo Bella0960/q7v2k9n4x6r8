@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const source=read('theme-studio/workbench.html'),html=source.split('<template id="workbenchDirectory">')[1].split('</template>')[0],css=read('theme-studio/workbench-editor.css');
 test('approved original editorial cover restores exact atlas asset and its chapter route',()=>{
- assert.match(source,/Mao\. \/ EDITORIAL/);assert.match(source,/class="atlas-wordmark"/);assert.match(source,/r21-ridge\.jpg/);assert.match(source,/workbench-atlas\.css/);assert.match(source,/summary class="group-title" data-area="chat"/);
+ assert.match(source,/Mao\. \/ EDITORIAL/);assert.match(source,/class="atlas-wordmark"/);assert.match(source,/<img class="atlas-base" alt="" src="\.\/assets\/workbench-ridge-filtered\.webp">/);assert.ok(existsSync(resolve('theme-studio/assets/workbench-ridge-filtered.webp')));assert.ok(existsSync(resolve('chat/chat/assets/r21-ridge.jpg')));const raster=readFileSync(resolve('theme-studio/assets/workbench-ridge-filtered.webp'));assert.equal(raster.toString('ascii',0,4),'RIFF');assert.equal(raster.toString('ascii',8,12),'WEBP');assert.match(source,/workbench-atlas\.css/);assert.match(source,/summary class="group-title" data-area="chat"/);
 });
 const originalIds=['chat-list','chat-detail','bubble','css','desktop','widgets','font','icons','presets','market'];
 test('new workspace preserves every original tool and has actual scoped destinations',()=>{

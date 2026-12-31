@@ -63,10 +63,18 @@ test('every real HTML page with .status-bar loads the existing shared controller
     assert.match(html, /<script\b[^>]*src=["'][^"']*shared\/js\/statusbar-control\.js/i,
       'status-bar missing shared control script: ' + path.relative(projectRoot, page));
   }
-  // Owner directive 2026-12-14 removed the fake status bar only from signed-off
-  // new-UI pages and the desktop shell; the remaining legacy app pages restored
-  // theirs (19 pages, range-corrected per total-control review 7679908642).
-  assert.ok(checked >= 15, 'status-bar-bearing app pages were not scanned');
+  // The three owner-approved retired pages used to supply one simulated bar
+  // each. They must now be redirect-only, and every actual remaining bar above
+  // must still load the controller. Preserve the original inventory guard
+  // without requiring dead UI to exist.
+  const retired = ['chat/contacts/contacts.html','chat/moments/moments.html','chat/moments/my-moments.html'];
+  for (const rel of retired) {
+    const html = fs.readFileSync(path.join(projectRoot, rel), 'utf8');
+    assert.doesNotMatch(html, /class\s*=\s*["'][^"']*\bstatus-bar\b/i, 'retired page must not mount a fake bar: '+rel);
+    assert.match(html, /location\.replace\(['"]\.\.\/v21\/r21\.html\?/);
+    assert.doesNotMatch(html, /data-maomao-system-statusbar/);
+  }
+  assert.ok(checked + retired.length >= 15, 'remaining bars or verified retired routes were not scanned');
 });
 
 test('signed-off new-UI pages and desktop shell keep no fake status bar (owner directive 2026-12-14)', () => {
