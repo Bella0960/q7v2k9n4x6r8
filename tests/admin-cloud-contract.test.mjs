@@ -115,8 +115,8 @@ test('integration: app.js mounts the module before accountAuth.handle and reuses
   assert.match(app, /from '\.\/admin-cloud\/index\.js'/, 'patch 0001 not applied: import missing');
   assert.match(app, /createAdminGuard\(accountAuth\)/);
   const mount = app.indexOf('adminCloud.handle(request, path, method)');
-  const accounts = app.indexOf('accountAuth.handle(request, path, method)');
-  const context = app.indexOf('await assertAccountPageContext(request, path)');
+  const accounts = app.indexOf('accountAuth.handle(request, path, method, gateSession)');
+  const context = app.indexOf('await assertAccountPageContext(request, path, gateSession)');
   assert.ok(context > 0 && context < mount && mount < accounts, 'must run after the account-context check and before accountAuth.handle');
   assert.equal(app.split('adminCloud.handle(').length - 1, 1);
 });

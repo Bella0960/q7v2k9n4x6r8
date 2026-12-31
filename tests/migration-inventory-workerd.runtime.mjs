@@ -19,7 +19,7 @@ assert.ok(prefix, 'Set MIGRATION_WORKERD_DEPS to the isolated Miniflare installa
 const require = createRequire(resolve(prefix, 'package.json'));
 const { Miniflare } = require('miniflare');
 const versions = MIGRATIONS.filter(({version})=>!['0023_creator_market','0024_creator_market_media'].includes(version)).map(({ version }) => version);
-assert.equal(versions.length, 22);
+assert.equal(versions.length, 24); // 001-0026 excluding creator-market 0023/0024
 
 const bundle = await build({
   bundle: true, write: false, format: 'esm', external: ['cloudflare:workers'],

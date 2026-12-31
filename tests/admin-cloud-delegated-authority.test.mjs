@@ -80,7 +80,7 @@ test('delegated health: opt-in marketplace requires its selected migrations, not
     assert.equal(result.status, 200);
     return result.json.section.checks.find(check => check.id === 'schema_migrations');
   };
-  assert.deepEqual((await health()).facts, { applied: 23, expected: 23, pending: [], unknownApplied: 0 });
+  assert.deepEqual((await health()).facts, { applied: 24, expected: 24, pending: [], unknownApplied: 0 });
   h.exec("DELETE FROM schema_migrations WHERE version = '0024_creator_market_media'");
   const s = await health();
   assert.equal(s.state, 'degraded');

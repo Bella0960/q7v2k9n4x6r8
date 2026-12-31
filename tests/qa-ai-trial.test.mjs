@@ -15,7 +15,8 @@ function fixture(t) {
   const username='mao_qa_trial_fixture';
   exec("INSERT INTO mao_accounts(id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,'user','active',?,?)",userId,username,username,'fixture','fixture',clock.t,clock.t);
   exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)',sessionId,userId,'a'.repeat(64),clock.t,clock.t+3600000,clock.t);
-  for(const id of [deviceId,'other-device']) exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at) VALUES(?,?,?,?,?)',id,'fixture',userId,clock.t,clock.t);
+  exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)','other-session',userId,'b'.repeat(64),clock.t,clock.t+3600000,clock.t);
+  for(const [id,sid] of [[deviceId,sessionId],['other-device','other-session']]) exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at,session_id) VALUES(?,?,?,?,?,?)',id,'fixture',userId,clock.t,clock.t,sid);
   store.setUserAutonomy(userId,true,clock.t,deviceId);
   store.setCharacterAutonomy(userId,characterId,true,clock.t,deviceId);
   exec('INSERT INTO character_context_versions(user_id,character_id,version,updated_at,updated_by_device_id) VALUES(?,?,?,?,?)',userId,characterId,2,clock.t,deviceId);
