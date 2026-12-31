@@ -442,6 +442,7 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 <script defer src="../../shared/js/theme-studio-live.js"></script>
 <style id="r34-local-contacts-style">
 /* The signed R21 contact root only; never affect the R34 sidebar or chat list. */
+#pages > .page.root-swap-reset{transition:none}
 #p-contacts .scroll.pad.contacts{padding-top:12px}
 #p-contacts .contact-directory{margin-bottom:18px}
 #p-contacts .drawer{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;pointer-events:none;transition:grid-template-rows .45s var(--ease),opacity .35s var(--route-ease),visibility .45s}
@@ -542,12 +543,12 @@ function pic(name,cls='photo'){const bg=photoCss(name);return `<div class="${cls
 function create(id,html){let p=document.createElement('section');p.id='p-'+id;p.className='page';p.inert=true;p.setAttribute('aria-hidden','true');p.innerHTML=html;$('#pages').append(p);return p}
 function activatePage(p){p.inert=false;p.setAttribute('aria-hidden','false');p.classList.add('active')}
 // Only the existing two root sections; child routes keep their original documents.
-window.v21R34ShowRoot=function(page){const target=$('#p-'+page);if(!target)return false;closeOverlay();closeDrawer();closeLyricSheet();closeSwipeRows();for(const panel of $$('#pages > .page')){if(panel===target)activatePage(panel);else{panel.inert=true;panel.setAttribute('aria-hidden','true');panel.classList.remove('active')}}state.page=page;syncHomeMusicTimer();return true;};
+window.v21R34ShowRoot=function(page){const target=$('#p-'+page);if(!target)return false;closeOverlay();closeDrawer();closeLyricSheet();closeSwipeRows();const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,panels=$$('#pages > .page');for(const panel of panels){if(reduced)panel.classList.add('root-swap-reset');if(panel===target)activatePage(panel);else{if(panel.contains(document.activeElement))document.activeElement.blur();panel.inert=true;panel.setAttribute('aria-hidden','true');panel.classList.remove('active')}}if(reduced){void $('#pages').offsetWidth;panels.forEach(panel=>panel.classList.remove('root-swap-reset'));}state.page=page;syncHomeMusicTimer();return true;};
 window.v21R34CreateContactRoot=function(){if($('#p-contacts'))return $('#p-contacts');const row=(i,n,v,action)=>`<button class="setting-row" data-i="${i}" onclick="${action}"><span>${n}</span><span class="value">${v}</span></button>`;const folder=(i,n,en,rows)=>`<div class="folder "><button class="folder-head" onclick="toggleOpen(this.parentElement)"><span class="folder-title"><small>${i}</small>${n}<small>${en}</small></span><span class="folder-sign">+</span></button><div class="drawer"><div>${rows}</div></div></div>`;return create('contacts',rootnav('contacts')+window.MaoRootContacts.template(folder,row,members,pic));};
 window.syncDrawer=function(el){const open=el.classList.contains('open'),d=el.querySelector(':scope > .drawer');if(d){d.inert=!open;d.setAttribute('aria-hidden',String(!open))}const button=el.querySelector('.folder-head,.contact-head');if(button)button.setAttribute('aria-expanded',String(open))};
 window.toggleOpen=function(el){el.classList.toggle('open');window.syncDrawer(el)};
 window.toggleContact=function(button){window.MaoRootContacts.toggle(button,s=>$$('#p-contacts '+s),window.syncDrawer)};
-window.openPersona=function(i){if(i===-1)location.href='r21.html?page=contacts&addPersona=1';};
+window.openPersona=function(i){if(i===-1)location.href='r21.html?page=contacts&add=1';};
 function toast(text){$('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.textContent=text;$('#phone').append(el);setTimeout(()=>el.remove(),1800)}
 let overlayFocusTimer=0;function showOverlay(html,focus=false){clearTimeout(overlayFocusTimer);closeDrawer();const overlay=$('#overlay');$('#overlayContent').innerHTML=html;overlay.classList.toggle('is-confirm',!!$('#confirmAction'));overlay.classList.toggle('chat-mode-sheet',!!$('#chatModeSheet'));overlay.classList.add('active');if(focus)overlayFocusTimer=setTimeout(()=>{if(overlay.classList.contains('active'))$('#overlayContent input')?.focus({preventScroll:true})},300)}function closeOverlay(){clearTimeout(overlayFocusTimer);$('#overlay').classList.remove('active');if($('#overlay').contains(document.activeElement))document.activeElement.blur()}
 $('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay')){if($('#noticeTitle')&&$('#noticeBody'))cancelNotice();else closeOverlay()}});const closeBtn='<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';

@@ -3577,9 +3577,9 @@
       if (page) {
         window.setTimeout(function () {
           if (typeof window.go === 'function') window.go(page, true);
-          if(page==='contacts'&&params.get('addPersona')==='1'&&typeof window.openPersona==='function'){
+          if(page==='contacts'&&params.get('add')==='1'&&typeof window.openPersona==='function'){
             window.openPersona(-1);
-            params.delete('addPersona');try{history.replaceState(history.state,'','r21.html?'+params.toString());}catch(_){}
+            params.delete('add');try{history.replaceState(history.state,'','r21.html?'+params.toString());}catch(_){}
           }
         }, 0);
       }
