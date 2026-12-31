@@ -242,6 +242,153 @@
   }
   window.MaoRootMe=Object.freeze({template:meRootTemplate,render:renderRootMe,syncHeader:syncRootMeHeader,showSelfProfile:showRootMeSelfProfile,safeAvatar:safeRootMeAvatar});
 
+  // The exact R21 timeline root, formal projection, and visible-only media
+  // controller. No private reads or DOM work occur until an owner mounts it.
+  function momentRootTemplate(){return `<div class="scroll"><div class="moment-cover"><div class="photo snow"></div><span class="coverstamp">ARCHIVE / 2026</span></div><div class="profile-head"><div class="left"><div style="position:relative"><div class="photo sheet-photo photo-gray"></div></div><div><div class="name">我</div><span class="mono muted" data-moment-handle hidden></span></div></div><div class="stats"><div class="stat"><strong id="postCount">00</strong><small>POSTS</small></div><div class="stat"><strong data-moment-friends>00</strong><small>FRIENDS</small></div></div></div><div class="pad" style="padding-top:0"><div class="mono muted" style="margin-bottom:25px">TIMELINE / NOV 2026</div><div class="timeline" id="postList"></div></div></div>`;}
+  function createMomentProjection(runtime,getState,safeImage,getAvatars) {
+    function momentDate(value) {
+      var date = new Date(Number(value) || Date.now());
+      var month = String(date.getMonth() + 1).padStart(2, '0');
+      var day = String(date.getDate()).padStart(2, '0');
+      return month + '.' + day;
+    }
+
+    function momentComments(post) {
+      var source = Array.isArray(post.commentList) ? post.commentList :
+        (Array.isArray(post.comments) ? post.comments : []);
+      return source.map(function (comment, index) {
+        if (typeof comment === 'string') {
+          var split = comment.indexOf(':');
+          return split > 0 ? { id: '', legacyIndex: index, name: comment.slice(0, split), text: comment.slice(split + 1).trim(), own: false } :
+            { id: '', legacyIndex: index, name: '', text: comment, own: false };
+        }
+        return {
+          id: comment.id ? String(comment.id) : '',
+          legacyIndex: index,
+          authorId: comment.authorId || '',
+          name: comment.authorName || comment.name || '',
+          text: comment.content || comment.text || '',
+          image: comment.image || '',
+          own: comment.authorId === 'me' || comment.own === true,
+          replyToId: comment.replyToId ? String(comment.replyToId) : '',
+          replyToName: comment.replyToName || ''
+        };
+      }).filter(function (comment) { return comment.text || comment.image; });
+    }
+
+    function momentLegacyImages(post) {
+      // Preserve each original slot/order, including a missing historical blob.
+      // The formal timeline renders missing bytes explicitly, never a fake sample.
+      var raw = Array.isArray(post.images) && post.images.length ? post.images :
+        (post.image || post.imageData ? [post.image || post.imageData] : []);
+      return raw.map(function (image) { return typeof image === 'string' && !/^blob:/.test(image) ? image : ''; });
+    }
+
+    function mapMoment(post, roleById) {
+      var role = roleById.get(String(post.authorId));
+      var name = post.author || post.authorName || (role && role.name) || '动态';
+      var avatar = safeImage(post.avatar || (role && role.avatar) || '');
+      var avatarKey = avatar ? 'v21-avatar:' + String(post.authorId || '') : name;
+      var assetIds = Array.isArray(post.imageAssetIds) ? post.imageAssetIds.slice() : [];
+      var images = assetIds.length ? [] : momentLegacyImages(post);
+      return {
+        formalId: String(post.id || ''),
+        name: name,
+        pic: avatarKey,
+        avatar: avatar,
+        date: post.date || momentDate(post.time || post.createdAt),
+        text: post.content || post.text || '',
+        sub: post.sub || post.subtitle || '',
+        images: images,
+        imageAssetIds: assetIds,
+        mediaItemsV1: Array.isArray(post.mediaItemsV1)?post.mediaItemsV1.slice():undefined,
+        location: post.location || '',
+        visibility: post.visibility || null,
+        syncArchive: post.syncArchive,
+        authorRole: post.authorRole,
+        comments: momentComments(post),
+        liked: post.liked === true,
+        likeCount: Number(post.likes != null ? post.likes : post.likeCount || 0),
+        own: post.authorId === 'me' || post.mine === true || post.own === true || post.byAI === false,
+        open: false
+      };
+    }
+
+    function syncMoments() {
+      var state = getState();
+      if (!state || !Array.isArray(state.posts)) return;
+      var previous = new Map(state.posts.filter(function (p) { return p && p.formalId; }).map(function (p) { return [p.formalId,p]; }));
+      var rows = runtime.listMoments().filter(function (post) { return post && post.deletedInV21 !== true; });
+      // Take one fresh account-scoped contact snapshot per route render.
+      // Each post previously reparsed the full role/group/profile stores.
+      // Keep the first matching ID (the previous Array.find semantics).
+      var roleById = new Map();
+      if (rows.length) runtime.listContacts().roles.forEach(function (role) {
+        var id = String(role.id);
+        if (!roleById.has(id)) roleById.set(id, role);
+      });
+      var posts = rows.map(function (post) { return mapMoment(post, roleById); });
+      state.posts.splice(0, state.posts.length);
+      posts.forEach(function (post) {
+        var old = previous.get(post.formalId);
+        if (old) ['open','commentText','commentImage','replyTo','replyToId','replyToName'].forEach(function (key) {
+          if (old[key] !== undefined) post[key] = old[key];
+        });
+        state.posts.push(post);
+      });
+      // Rendering binds the viewport observer; no all-feed photo reads here.
+    }
+
+    function paintMomentAvatars() {
+      var state = getState();
+      if (!state) return;
+      document.querySelectorAll('#postList .timeline-item').forEach(function (node, index) {
+        var post = state.posts[index];
+        var avatar = post && safeImage(post.avatar);
+        var avatarNode = node.querySelector('.author .photo');
+        if (avatar && avatarNode) {
+          avatarNode.style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
+        } else if (avatarNode) {
+          var key = getAvatars() && getAvatars().get(String(post && post.pic || ''));
+          if (key) avatarNode.style.backgroundImage = 'url("' + String(key).replace(/"/g, '\\"') + '")';
+        }
+        // Post media are exclusively owned by the timeline viewport observer.
+        // Painting avatars must never materialize offscreen legacy photo URLs.
+      });
+    }
+    return Object.freeze({syncMoments:syncMoments,paintMomentAvatars:paintMomentAvatars});
+  }
+  function createRootMomentMedia(options){
+    var state=options.state,$=options.$,$$=options.$$,photoCss=options.photoCss,showOverlay=options.showOverlay,closeOverlay=options.closeOverlay,closeBtn=options.closeBtn;
+    var momentPreviewUrl='',momentVideoUrl='',momentLiveSelection=null,momentPreviewSeq=0;function releaseMomentPreview(){momentPreviewSeq++;momentLiveSelection=null;const v=$('#momentLiveVideo');if(v){v.pause();v.removeAttribute('src');v.load()}if(momentVideoUrl){URL.revokeObjectURL(momentVideoUrl);momentVideoUrl=''}if(momentPreviewUrl){URL.revokeObjectURL(momentPreviewUrl);momentPreviewUrl=''}}
+    var momentThumbObserver=null,momentThumbs=new Map(),momentThumbQueue=[],momentThumbRunning=0;
+function resetMomentThumbnails(){if(momentThumbObserver){momentThumbObserver.disconnect();momentThumbObserver=null}momentThumbQueue=[];for(const [node,entry] of momentThumbs){entry.visible=false;if(entry.url)URL.revokeObjectURL(entry.url);node.style.backgroundImage='none'}momentThumbs.clear()}
+function momentSources(post){if(Array.isArray(post.imageAssetIds)&&post.imageAssetIds.length)return post.imageAssetIds.map((id,i)=>{const item=post.mediaItemsV1?.[i];return {id:String(id||''),live:item?.kind==='livePhoto'&&item.photoAssetId===id&&window.MaoLivePhoto?.descriptor(item.livePhoto)?item.livePhoto:null}});const images=Array.isArray(post.images)&&post.images.length?post.images:(post.image||post.imageData?[post.image||post.imageData]:[]);return images.map(src=>({src:typeof src==='string'&&!/^blob:/.test(src)?src:''}))}
+function momentPhotoMarkup(post,index){const items=momentSources(post);if(!items.length)return '';const single=items.length===1;const markup=items.map((v,j)=>`<button class="paperpic moment-photo-slot" data-moment-post="${index}" data-moment-slot="${j}" style="${single?'margin-bottom:12px':''}" aria-label="${v.live?'查看动态照片':'查看图片'} ${j+1}" onclick="openMomentPhoto(${index},${j})"><div class="photo"></div>${v.live?'<span class="live-photo-mark">[ LIVE ]</span>':''}</button>`).join('');return single?markup:`<div class="moment-photo-grid ${items.length===2||items.length===4?'two-cols':''}">${markup}</div>`}
+function markMomentMissing(picture){const button=picture.parentElement;button.dataset.missing='true';picture.textContent='图片不可用';picture.style.backgroundImage='none'}
+function setMomentPhoto(picture,src){if(!src){markMomentMissing(picture);return}const css=photoCss(src);if(css==='none'){markMomentMissing(picture);return}picture.parentElement.removeAttribute('data-missing');picture.textContent='';picture.style.backgroundImage=css}
+function runMomentThumbQueue(){while(momentThumbRunning<2&&momentThumbQueue.length){const entry=momentThumbQueue.shift();if(!entry.visible||entry.busy||entry.url||!momentThumbs.has(entry.node))continue;entry.busy=true;momentThumbRunning++;Promise.resolve(window.MaoV21Chat?.momentImageBlob(entry.id)).then(blob=>{if(!entry.visible||!momentThumbs.has(entry.node)||momentThumbs.get(entry.node)!==entry||state.page!=='moments'||document.hidden||!scopeReady())return;if(!blob){markMomentMissing(entry.node);return}entry.url=URL.createObjectURL(blob);setMomentPhoto(entry.node,entry.url)}).catch(()=>{if(entry.visible&&momentThumbs.get(entry.node)===entry)markMomentMissing(entry.node)}).finally(()=>{entry.busy=false;momentThumbRunning--;runMomentThumbQueue()})}}
+function bindMomentPhotos(){if(state.page!=='moments'||document.hidden||!scopeReady())return;resetMomentThumbnails();const scroll=$('#p-moments .scroll');if(!scroll)return;momentThumbObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(changes=>{for(const change of changes){const node=change.target.querySelector('.photo'),entry=momentThumbs.get(node);if(!entry)continue;entry.visible=change.isIntersecting;if(!entry.visible){if(entry.url){URL.revokeObjectURL(entry.url);entry.url=''}node.style.backgroundImage='none';if(!entry.id&&entry.src)node.parentElement.removeAttribute('data-missing');continue}if(entry.id){if(!entry.url&&!entry.busy)momentThumbQueue.push(entry)}else setMomentPhoto(node,entry.src)}runMomentThumbQueue()},{root:scroll,threshold:0.01}):null;for(const button of $$('#postList .moment-photo-slot')){const picture=button.querySelector('.photo'),post=state.posts[Number(button.dataset.momentPost)],source=post&&momentSources(post)[Number(button.dataset.momentSlot)];if(!source)continue;const entry={...source,node:picture,visible:false,busy:false,url:''};momentThumbs.set(picture,entry);if(momentThumbObserver)momentThumbObserver.observe(button);else if(button.getBoundingClientRect().bottom>scroll.getBoundingClientRect().top&&button.getBoundingClientRect().top<scroll.getBoundingClientRect().bottom){entry.visible=true;if(entry.id)momentThumbQueue.push(entry);else setMomentPhoto(picture,entry.src)}}runMomentThumbQueue()}
+async function openMomentPhoto(index,slot){if(state.page!=='moments'||!scopeReady())return;const post=state.posts[index],source=post&&momentSources(post)[slot];if(!source)return;showOverlay(`<div class="fullphoto moment-full-photo" style="width:100%;aspect-ratio:3/4" id="momentFullPhoto"></div><span class="mono muted" id="momentFullStatus">${slot+1} / ${momentSources(post).length}</span>${source.live?'<button class="mono muted" id="momentLivePlay" onclick="playMomentLive()">[ PLAY LIVE ]</button><video id="momentLiveVideo" class="live-photo-player" controls playsinline preload="none" hidden></video>':''}${closeBtn}`);const seq=momentPreviewSeq;if(source.live&&post.formalId)momentLiveSelection={postId:post.formalId,slot,live:source.live,seq};let src=source.src||'';if(source.id){const blob=await window.MaoV21Chat?.momentImageBlob(source.id);if(seq!==momentPreviewSeq||state.page!=='moments'||document.hidden||!scopeReady()||!$('#momentFullPhoto')||!$('#overlay').classList.contains('active'))return;if(blob){momentPreviewUrl=URL.createObjectURL(blob);src=momentPreviewUrl}}if(seq!==momentPreviewSeq||!scopeReady()||!$('#momentFullPhoto'))return;$('#momentFullPhoto').style.backgroundImage=photoCss(src);if(!src||photoCss(src)==='none')$('#momentFullStatus').textContent='图片不可用'}
+async function playMomentLive(){
+  const selection=momentLiveSelection,v=$('#momentLiveVideo'),b=$('#momentLivePlay'),seq=momentPreviewSeq;
+  if(!v||!b||b.disabled||!selection||selection.seq!==seq||!scopeReady())return;
+  b.disabled=true;
+  try{
+    const blob=await window.MaoV21Chat?.momentLivePhotoBlob(selection.postId,selection.slot,selection.live.videoAssetId);
+    if(seq!==momentPreviewSeq||document.hidden||state.page!=='moments'||!scopeReady()||!v.isConnected)return;
+    if(!blob){$('#momentFullStatus').textContent='动态视频不可用，原图仍保留';b.disabled=false;return;}
+    momentVideoUrl=URL.createObjectURL(blob);v.src=momentVideoUrl;v.hidden=false;$('#momentFullPhoto').hidden=true;b.hidden=true;
+    $('#momentFullStatus').textContent='点击播放 · '+(selection.live.durationMs/1000)+'秒';
+  }catch(e){if(seq===momentPreviewSeq&&b.isConnected){b.disabled=false;$('#momentFullStatus').textContent='动态视频无法读取';}}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomentThumbnails();releaseMomentPreview();if($('#momentFullPhoto'))closeOverlay()}else if(state.page==='moments')bindMomentPhotos()});window.addEventListener('pagehide',()=>{resetMomentThumbnails();releaseMomentPreview()});
+    function scopeReady(){return !options.scopeReady||options.scopeReady();}
+    window.addEventListener('mao:account-scope-paused',()=>{resetMomentThumbnails();releaseMomentPreview();if($('#momentFullPhoto'))closeOverlay()});
+    return Object.freeze({resetMomentThumbnails,releaseMomentPreview,momentSources,momentPhotoMarkup,bindMomentPhotos,openMomentPhoto,playMomentLive});
+  }
+  window.MaoRootMoments=Object.freeze({template:momentRootTemplate,createProjection:createMomentProjection,createMediaController:createRootMomentMedia});
+
   var meChildPages=['favorites','blocked','privacy','library','settings','editRecord'];
   var params = new URLSearchParams(location.search);
   var isR21 = /\/chat\/v21\/r21\.html(?:[?#]|$)/.test(location.pathname + location.search);
@@ -3149,116 +3296,8 @@
         }
       });
 
-      function momentDate(value) {
-        var date = new Date(Number(value) || Date.now());
-        var month = String(date.getMonth() + 1).padStart(2, '0');
-        var day = String(date.getDate()).padStart(2, '0');
-        return month + '.' + day;
-      }
-
-      function momentComments(post) {
-        var source = Array.isArray(post.commentList) ? post.commentList :
-          (Array.isArray(post.comments) ? post.comments : []);
-        return source.map(function (comment, index) {
-          if (typeof comment === 'string') {
-            var split = comment.indexOf(':');
-            return split > 0 ? { id: '', legacyIndex: index, name: comment.slice(0, split), text: comment.slice(split + 1).trim(), own: false } :
-              { id: '', legacyIndex: index, name: '', text: comment, own: false };
-          }
-          return {
-            id: comment.id ? String(comment.id) : '',
-            legacyIndex: index,
-            authorId: comment.authorId || '',
-            name: comment.authorName || comment.name || '',
-            text: comment.content || comment.text || '',
-            image: comment.image || '',
-            own: comment.authorId === 'me' || comment.own === true,
-            replyToId: comment.replyToId ? String(comment.replyToId) : '',
-            replyToName: comment.replyToName || ''
-          };
-        }).filter(function (comment) { return comment.text || comment.image; });
-      }
-
-      function momentLegacyImages(post) {
-        // Preserve each original slot/order, including a missing historical blob.
-        // The formal timeline renders missing bytes explicitly, never a fake sample.
-        var raw = Array.isArray(post.images) && post.images.length ? post.images :
-          (post.image || post.imageData ? [post.image || post.imageData] : []);
-        return raw.map(function (image) { return typeof image === 'string' && !/^blob:/.test(image) ? image : ''; });
-      }
-
-      function mapMoment(post, roleById) {
-        var role = roleById.get(String(post.authorId));
-        var name = post.author || post.authorName || (role && role.name) || '动态';
-        var avatar = safeImage(post.avatar || (role && role.avatar) || '');
-        var avatarKey = avatar ? 'v21-avatar:' + String(post.authorId || '') : name;
-        var assetIds = Array.isArray(post.imageAssetIds) ? post.imageAssetIds.slice() : [];
-        var images = assetIds.length ? [] : momentLegacyImages(post);
-        return {
-          formalId: String(post.id || ''),
-          name: name,
-          pic: avatarKey,
-          avatar: avatar,
-          date: post.date || momentDate(post.time || post.createdAt),
-          text: post.content || post.text || '',
-          sub: post.sub || post.subtitle || '',
-          images: images,
-          imageAssetIds: assetIds,
-          mediaItemsV1: Array.isArray(post.mediaItemsV1)?post.mediaItemsV1.slice():undefined,
-          location: post.location || '',
-          visibility: post.visibility || null,
-          syncArchive: post.syncArchive,
-          authorRole: post.authorRole,
-          comments: momentComments(post),
-          liked: post.liked === true,
-          likeCount: Number(post.likes != null ? post.likes : post.likeCount || 0),
-          own: post.authorId === 'me' || post.mine === true || post.own === true || post.byAI === false,
-          open: false
-        };
-      }
-
-      function syncMoments() {
-        var state = window.__MAO_V21_R21_STATE__;
-        if (!state || !Array.isArray(state.posts)) return;
-        var previous = new Map(state.posts.filter(function (p) { return p && p.formalId; }).map(function (p) { return [p.formalId,p]; }));
-        var rows = runtime.listMoments().filter(function (post) { return post && post.deletedInV21 !== true; });
-        // Take one fresh account-scoped contact snapshot per route render.
-        // Each post previously reparsed the full role/group/profile stores.
-        // Keep the first matching ID (the previous Array.find semantics).
-        var roleById = new Map();
-        if (rows.length) runtime.listContacts().roles.forEach(function (role) {
-          var id = String(role.id);
-          if (!roleById.has(id)) roleById.set(id, role);
-        });
-        var posts = rows.map(function (post) { return mapMoment(post, roleById); });
-        state.posts.splice(0, state.posts.length);
-        posts.forEach(function (post) {
-          var old = previous.get(post.formalId);
-          if (old) ['open','commentText','commentImage','replyTo','replyToId','replyToName'].forEach(function (key) {
-            if (old[key] !== undefined) post[key] = old[key];
-          });
-          state.posts.push(post);
-        });
-        // Rendering binds the viewport observer; no all-feed photo reads here.
-      }
-
-      function paintMomentAvatars() {
-        var state = window.__MAO_V21_R21_STATE__;
-        if (!state) return;
-        document.querySelectorAll('#postList .timeline-item').forEach(function (node, index) {
-          var post = state.posts[index];
-          var avatar = post && safeImage(post.avatar);
-          var avatarNode = node.querySelector('.author .photo');
-          if (avatar && avatarNode) {
-            avatarNode.style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
-          } else if (avatarNode) {
-            var key = window.__MAO_V21_AVATARS__ && window.__MAO_V21_AVATARS__.get(String(post && post.pic || ''));
-            if (key) avatarNode.style.backgroundImage = 'url("' + String(key).replace(/"/g, '\\"') + '")';
-          }
-          // Post media are exclusively owned by the timeline viewport observer.
-          // Painting avatars must never materialize offscreen legacy photo URLs.
-        });
-      }
+      var rootMomentProjection=window.MaoRootMoments.createProjection(runtime,function(){return window.__MAO_V21_R21_STATE__;},safeImage,function(){return window.__MAO_V21_AVATARS__;});
+      var syncMoments=rootMomentProjection.syncMoments,paintMomentAvatars=rootMomentProjection.paintMomentAvatars;
 
       function liveMomentCommentBlock(state, index) {
         var post = state && state.posts && state.posts[index];

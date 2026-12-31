@@ -6,16 +6,18 @@ const read=(p)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const bridge=read('shared/js/chat-v21-bridge.js');
 const r21=read('chat/v21/r21.html');
 test('Moments maps one fresh contact snapshot per render, with first-ID and draft semantics',()=>{
- const start=bridge.indexOf('      function momentDate(value)');
- const end=bridge.indexOf('      function paintMomentAvatars()',start);
+ const start=bridge.indexOf('  function createMomentProjection(');
+ const end=bridge.indexOf('  function createRootMomentMedia(',start);
  assert.ok(start>=0&&end>start);
  let reads=0;
  const roles=[{id:'a',name:'首个角色',avatar:'https://example.test/avatar.webp'},{id:'a',name:'重复ID'}];
  const rows=Array.from({length:60},(_,i)=>({id:String(i),authorId:i===59?'missing':'a',content:'消息'+i,createdAt:1700000000000,comments:[{id:'c',authorName:'评论者',content:'评论'}]}));
  const state={posts:[{formalId:'0',open:true,commentText:'未发送',replyToId:'c'}]};
  const runtime={listMoments:()=>rows,listContacts:()=>{reads++;return {roles}}};
- const scope={runtime,window:{__MAO_V21_R21_STATE__:state},safeImage:v=>String(v||'')};
- vm.runInNewContext(bridge.slice(start,end)+'\nsyncMoments();',scope);
+ const scope={runtime,state,window:{},safeImage:v=>String(v||'')};
+ vm.runInNewContext(bridge.slice(start,end)+'\nvar projection=createMomentProjection(runtime,()=>state,safeImage,()=>null);',scope);
+ assert.equal(reads,0,'shared projection creation stays inert');
+ vm.runInNewContext('projection.syncMoments()',scope);
  assert.equal(reads,1);
  assert.equal(state.posts.length,60);
  assert.equal(state.posts[0].name,'首个角色');
@@ -25,9 +27,9 @@ test('Moments maps one fresh contact snapshot per render, with first-ID and draf
  assert.equal(state.posts[0].replyToId,'c');
  assert.equal(state.posts[59].name,'动态');
  roles[0].name='新角色';
- vm.runInNewContext('syncMoments()',scope);
+ vm.runInNewContext('projection.syncMoments()',scope);
  assert.equal(reads,2);assert.equal(state.posts[0].name,'新角色');
- rows.length=0;vm.runInNewContext('syncMoments()',scope);
+ rows.length=0;vm.runInNewContext('projection.syncMoments()',scope);
  assert.equal(reads,2);assert.equal(state.posts.length,0);
 });
 test('route settle skips already-correct inert pages, but repairs all inconsistent and transitioning pages',()=>{
