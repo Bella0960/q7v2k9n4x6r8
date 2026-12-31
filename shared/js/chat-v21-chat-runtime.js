@@ -392,7 +392,7 @@
 
   NS.momentLivePhotoBlob=async function(postId,slot,expected){
     var core=global.MaoLivePhoto,repo=mediaRepository(),scope=global.__MAO_ACCOUNT_SCOPE__,account=accountIdNow();
-    function owns(){return scope&&scope.ready===true&&global.__MAO_ACCOUNT_SCOPE__===scope&&accountIdNow()===account&&!global.document.hidden&&global.__MAO_V21_R21_STATE__?.page==='moments';}
+    function owns(){return scope&&scope.ready===true&&global.__MAO_ACCOUNT_SCOPE__===scope&&accountIdNow()===account&&!global.document.hidden&&(global.__MAO_V21_R21_STATE__||global.__MAO_V21_STATE__)?.page==='moments'&&!!global.document.querySelector('#p-moments.active');}
     function source(){var p=readJSON('moments',[]).find(function(x){return x&&x.id===postId&&!x.deletedInV21;});var item=p?.mediaItemsV1?.[slot];return item&&item.kind==='livePhoto'&&item.photoAssetId===p.imageAssetIds?.[slot]&&core?.descriptor(item.livePhoto)&&item.livePhoto.videoAssetId===expected?item.livePhoto:null;}
     if(!owns()||!repo)return null;
     var before=source();if(!before)return null;

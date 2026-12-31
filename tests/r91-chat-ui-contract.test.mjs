@@ -420,8 +420,11 @@ test('Archive V19 root bodies replace the old cards rather than adding a second 
   assert.match(directory,/window\.v21OpenConversation\(full\.id, full\.type, full\.name\)/);
   assert.match(directory,/runtime\.listContactGroups\(\)/);
   assert.match(directory,/initialLetter\(person\.name\)/);
-  assert.match(moments,/class="moment-cover"/);
-  assert.match(moments,/id="postList"/);
+  assert.match(moments,/create\('moments',rootnav\('moments',[\s\S]*?window\.MaoRootMoments\.template\(\)/);
+  assert.match(directory,/class="moment-cover"/);
+  assert.match(directory,/id="postList"/);
+  assert.match(moments,/MaoRootMoments\.createMediaController\(/);
+  assert.match(directory,/function createRootMomentMedia\(/);
   assert.match(moments,/function renderPosts\(/);
   assert.match(directory,/runtime\.addMomentComment\(post\.formalId, payload\)/);
   assert.match(directory,/runtime\.listMoments\(\)/);
