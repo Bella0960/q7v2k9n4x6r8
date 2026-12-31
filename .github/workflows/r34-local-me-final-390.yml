@@ -1,0 +1,41 @@
+name: Final Me live editor and unchanged performance gate
+on:
+  push:
+    branches: ['diagnostic/r34-local-me-final-390-1231']
+permissions:
+  contents: read
+jobs:
+  final:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: node --check shared/js/chat-poke-r21.js && node --check perf/chat-r34-local-me-parity.mjs && node --test tests/chat-root-me-contract.test.mjs tests/chat-poke.test.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Build exact final candidate and planned 740 baseline
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/me-final"
+          git checkout 515af8ce66be6f0ca89c1a2c91e0da46870811c8 -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-poke-r21.js shared/js/chat-ui-grayscale.js
+          npm run build
+          mv dist "$RUNNER_TEMP/me-baseline"
+          mv "$RUNNER_TEMP/me-final" dist
+          git checkout HEAD -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-poke-r21.js shared/js/chat-ui-grayscale.js
+      - name: Focused Me actual 390px edits, native select and account isolation
+        run: ME_WIDTHS=390 BASE="$RUNNER_TEMP/me-baseline" DIST=dist node perf/chat-r34-local-me-parity.mjs
+      - name: Shared original WebKit Poke settings and gesture
+        if: always()
+        run: ENGINE=webkit node tests/chat-poke.browser.mjs
+      - name: Exact official Me N5 Chromium
+        if: always()
+        run: DIST=dist ENGINE=chromium N=5 node perf/site-navigation.mjs --entry=me
+      - name: Exact official Me N5 WebKit
+        if: always()
+        run: DIST=dist ENGINE=webkit N=5 node perf/site-navigation.mjs --entry=me
