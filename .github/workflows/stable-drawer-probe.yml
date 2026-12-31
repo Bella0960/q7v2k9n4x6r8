@@ -1,0 +1,28 @@
+name: Isolated stable drawer check
+on:
+  push:
+    branches: ['diagnostic/chat-r34-drawer-stable-probe-1231']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: node --check perf/chat-r34-drawer-stable-probe.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/stable-candidate"
+          git checkout ce099830fb1cd3eada22754001e41bdb87e0b23b -- chat/v21/home.html shared/js/chat-v21-bridge.js
+          npm run build
+          mv dist "$RUNNER_TEMP/stable-parent"
+      - run: BASE="$RUNNER_TEMP/stable-parent" DIST="$RUNNER_TEMP/stable-candidate" node perf/chat-r34-drawer-stable-probe.mjs
