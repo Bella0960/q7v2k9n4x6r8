@@ -791,7 +791,7 @@ create('chatSettings',nav('Chat Settings')+`<div class="scroll">${hero('对话�
 $('#p-chatSettings .folder').classList.add('settings-index-root');
 create('moments',rootnav('moments','<button onclick="go(\'composeMoment\')">[ NEW ]</button>')+window.MaoRootMoments.template());
 // Keep asset slots even when a file is missing. Only these visible slots read the binary.
-momentMedia=window.MaoRootMoments.createMediaController({state,$,$$,photoCss,showOverlay,closeOverlay,closeBtn});
+momentMedia=window.MaoRootMoments.createMediaController({state,$,$,photoCss,showOverlay:(...args)=>window.showOverlay(...args),closeOverlay:()=>window.closeOverlay(),closeBtn});
 function resetMomentThumbnails(){return momentMedia.resetMomentThumbnails()}
 function momentSources(post){return momentMedia.momentSources(post)}
 function momentPhotoMarkup(post,index){return momentMedia.momentPhotoMarkup(post,index)}
