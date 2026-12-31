@@ -54,10 +54,15 @@ test('style, inline handlers and scripts cannot gain behavior through local pres
 test('controller flags cannot change the scope of nested fixture processes',async()=>{
   const {spawnSync}=await import('node:child_process');
   const runner=read('scripts/qa-direct-release.mjs');
-  const body=runner.slice(runner.indexOf('function run(command'),runner.indexOf('function assertQaCandidate('));
+  const helperStart=runner.indexOf('export function sanitizedChildEnv(');
+  const helperEnd=runner.indexOf('// Optional numeric progress',helperStart);
+  assert.ok(helperStart>=0&&helperEnd>helperStart,'sanitizedChildEnv helper must exist');
+  const body=runner.slice(helperStart,helperEnd).replace('export function','function')+
+    runner.slice(runner.indexOf('function run(command'),runner.indexOf('function assertQaCandidate('));
+  const leaked=['QA_TRUSTED_SCOPE','QA_REQUIRE_FULL','QA_GATE49_PROOF','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','GH_TOKEN','GITHUB_TOKEN'];
   const script="const {spawnSync}=require('node:child_process');"+body+
-    "run(process.execPath,['-e','if(process.env.QA_TRUSTED_SCOPE||process.env.QA_REQUIRE_FULL)process.exit(19)']);";
-  const result=spawnSync(process.execPath,['-e',script],{env:{...process.env,QA_TRUSTED_SCOPE:'1',QA_REQUIRE_FULL:'1'}});
+    "run(process.execPath,['-e','if("+leaked.map(k=>'process.env.'+k).join('||')+")process.exit(19)']);";
+  const result=spawnSync(process.execPath,['-e',script],{env:{...process.env,...Object.fromEntries(leaked.map(k=>[k,'1']))}});
   assert.equal(result.status,0,result.stderr.toString());
 });
 

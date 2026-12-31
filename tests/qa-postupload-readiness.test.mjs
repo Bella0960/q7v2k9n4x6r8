@@ -81,7 +81,7 @@ test('real QA release keeps every sensitive guard before bounded GET retry',()=>
   const source=readFileSync(new URL('../scripts/qa-direct-release.mjs',import.meta.url),'utf8');
   const last=source.lastIndexOf('await assertPostUploadQaHttpReady(async () => {');
   const raw=source.indexOf('  const testedCommit = stampQaBuildReceipt();');
-  const deploy=source.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);",raw);
+  const deploy=source.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc'], false, { keepDeployCredentials: true });",raw);
   assert.ok(raw>0 && deploy>raw && last>deploy);
   for(const invariant of [
     'assertReadyForUpload({ allowPinned });',
