@@ -19,14 +19,14 @@ jobs:
       - env:
           ENGINE: webkit
           IDS: music,theme_studio
-          N: 2
+          N: 1
         run: |
           f=$(echo dist/assets/workbench-atlas-*.css)
           grep -q "$(basename "$f")" dist/theme-studio/workbench.html
           cp "$f" /tmp/original
-          for rule in "" "mix-blend-mode:normal" "filter:none" "mask-image:none" "clip-path:none" "text-shadow:none" "animation:none"; do
+          for rule in '' 'html.motion-hidden .group-title,html.motion-hidden .group-title *{text-shadow:none!important}' 'html.motion-hidden .group-title{visibility:hidden}' '.group-title{animation:none!important}' '.group-title{will-change:transform,opacity}' '.group-title{transform:translateZ(0)}' '.group-title{contain:layout style}'; do
             echo "Testing $rule"
             cp /tmp/original "$f"
-            if [ -n "$rule" ]; then echo "*{$rule!important}" >> "$f"; fi
+            echo "$rule" >> "$f"
             MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Diagnostic exceeded budget"
           done
