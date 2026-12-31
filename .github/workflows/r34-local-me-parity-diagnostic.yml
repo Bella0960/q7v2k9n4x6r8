@@ -1,0 +1,39 @@
+name: Isolated authenticated Me root parity
+on:
+  push:
+    branches: ['diagnostic/r34-local-me-740-parity-test-1231']
+permissions:
+  contents: read
+jobs:
+  source-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check shared/js/chat-v21-bridge.js && node --check shared/js/chat-v21-p0.js && node --check shared/js/chat-poke-r21.js && node --check perf/chat-r34-local-me-parity.mjs
+      - name: Me source and current route test references
+        run: git grep -nE 'p-me|me-portrait|me-hero|syncMe|MaoChatPoke|data-mao-own-photo-opening|data-identity|page=me|r21\\.html.{0,120}me' -- tests perf | cut -c1-400 || true
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Build actual Me local root and planned 740 baseline
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/me-local"
+          git checkout 515af8ce66be6f0ca89c1a2c91e0da46870811c8 -- chat/v21/home.html chat/v21/r21.html shared/js/chat-v21-bridge.js shared/js/chat-v21-p0.js shared/js/chat-poke-r21.js
+          npm run build
+          mv dist "$RUNNER_TEMP/me-baseline"
+      - run: BASE="$RUNNER_TEMP/me-baseline" DIST="$RUNNER_TEMP/me-local" node perf/chat-r34-local-me-parity.mjs
