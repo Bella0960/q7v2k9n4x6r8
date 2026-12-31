@@ -5,6 +5,9 @@ plugins {
 android {
     namespace 'com.maomao.phone'
     compileSdk 35
+    // Connected shells must not contain the legacy offline website copied by older build jobs.
+    sourceSets.main.assets.srcDirs = ["src/main/connectedAssets"]
+    buildTypes.debug.applicationIdSuffix = ".debug"
 
     defaultConfig {
         applicationId 'com.maomao.phone'
