@@ -55,7 +55,7 @@ async function capture(browser,engine,root,width,candidate){
   assert.deepEqual(names,['Aki','测试群聊','苏北川','夏景辞','zoe','123 档案']);
   const actual=await p.evaluate(()=>[...document.querySelectorAll('#p-contacts.active .rootnav,#p-contacts.active .letter,#p-contacts.active .contact-head,#p-contacts.active .contact-directory')].map(x=>{const r=x.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(v=>Math.round(v*100)/100)}));
   const png=await p.screenshot({animations:'disabled',caret:'hide'});
-  const styles=await p.evaluate(()=>Object.fromEntries(['.rootnav','.tabs button','.rootactions button','.folder-head','.folder-title','.folder-title small:last-child','.folder-sign','.contact-head','.contact-head .index','.contact-head .photo','.contact-head .name','.contact-head .mono.muted','.role-label','.fold-glyph','.letter'].map(s=>{let x=document.querySelector('#p-contacts.active '+s),c=getComputedStyle(x);return [s,{text:x.textContent,classes:x.className,props:Object.fromEntries(['fontFamily','fontSize','lineHeight','fontWeight','letterSpacing','color','backgroundColor','borderBottomColor','opacity','filter','transform','textDecoration','padding','margin','borderRadius','display','alignItems','justifyContent','position'].map(k=>[k,c[k]]))}]})));
+  const styles=await p.evaluate(()=>Object.fromEntries(['.rootnav','.tabs','.tabs button:nth-child(1)','.tabs button:nth-child(2)','.tabs button:nth-child(3)','.tabs button:nth-child(4)','.rootactions','.rootactions button:nth-child(1)','.rootactions button:nth-child(2)','.folder-head','.folder-title','.folder-title small:last-child','.folder-sign','.contact-head','.contact-head .index','.contact-head .photo','.contact-head .name','.contact-head .mono.muted','.role-label','.fold-glyph','.letter'].map(s=>{let x=document.querySelector('#p-contacts.active '+s),c=getComputedStyle(x);const r=x.getBoundingClientRect();return [s,{text:x.textContent,classes:x.className,rect:[r.x,r.y,r.width,r.height],props:Object.fromEntries(['fontFamily','fontSize','lineHeight','fontWeight','letterSpacing','color','backgroundColor','borderBottomColor','opacity','filter','transform','textDecoration','padding','margin','borderRadius','display','alignItems','justifyContent','position'].map(k=>[k,c[k]]))}]})));
   const row=p.locator('#p-contacts [data-v21-contact="r3"]');
   const label=row.locator('.role-label');assert.equal(await label.innerText(),'FRIEND');
   await label.tap();assert.match(await label.innerText(),/好友/);
@@ -88,7 +88,8 @@ async function capture(browser,engine,root,width,candidate){
       await p.goto(server.origin+'/chat/v21/home.html');
       await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
       await p.locator('#p-home.active .tabs button').filter({hasText:/^CONTACTS$/}).tap();await p.locator('#p-contacts.active').waitFor();
-      await p.locator('#p-contacts .contact-directory .folder-head').tap();
+      await p.locator('#p-contacts .contact-directory .folder-sign').tap();
+      await p.waitForFunction(()=>document.querySelector('#p-contacts .contact-directory .folder-head').getAttribute('aria-expanded')==='true');
       await p.locator('#p-contacts .contact-directory .setting-row').filter({hasText:'添加角色与人设'}).tap();
       await p.waitForFunction(()=>document.querySelector('#p-contactPersona.active #personaName'));
       await p.goto(server.origin+'/chat/v21/home.html');await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
@@ -127,7 +128,8 @@ for(const engine of [chromium,webkit]){
     const contacts=await diffPixels(browser,before.png,after.png),chats=await diffPixels(browser,before.beforeHome,after.beforeHome);
     console.log('LOCAL_ROOT_RESULT '+JSON.stringify({engine:engine.name(),width,before:{enter:before.enter,exit:before.exit},after:{enter:after.enter,exit:after.exit},contacts,chats,geometry:{before:before.actual,after:after.actual}}));
     const styles=Object.entries(before.styles).flatMap(([k,v])=>Object.entries(v.props).filter(([p,val])=>after.styles[k]?.props[p]!==val).map(([p,val])=>[k,p,val,after.styles[k]?.props[p]]));
-    console.log('LOCAL_ROOT_STYLE_DIFF '+JSON.stringify({engine:engine.name(),width,styles}));
+    const rects=Object.entries(before.styles).filter(([k,v])=>JSON.stringify(v.rect)!==JSON.stringify(after.styles[k]?.rect)).map(([k,v])=>[k,v.rect,after.styles[k]?.rect]);
+    console.log('LOCAL_ROOT_STYLE_DIFF '+JSON.stringify({engine:engine.name(),width,styles,rects}));
     assert.deepEqual(after.actual,before.actual,'contact geometry');
     assert.ok(contacts.mean<=.25&&contacts.fraction<=.001,'contact pixels '+JSON.stringify(contacts));
     assert.ok(chats.mean<=.25&&chats.fraction<=.001,'chat pixels '+JSON.stringify(chats));
