@@ -387,7 +387,253 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
     window.addEventListener('mao:account-scope-paused',()=>{resetMomentThumbnails();releaseMomentPreview();if($('#momentFullPhoto'))closeOverlay()});
     return Object.freeze({resetMomentThumbnails,releaseMomentPreview,momentSources,momentPhotoMarkup,bindMomentPhotos,openMomentPhoto,playMomentLive});
   }
-  window.MaoRootMoments=Object.freeze({template:momentRootTemplate,createProjection:createMomentProjection,createMediaController:createRootMomentMedia});
+  function installRootMomentInteractions(runtime,getState,paintMomentAvatars,isActive){
+    var active=typeof isActive==='function'?isActive:function(){return true;};
+    function liveMomentCommentBlock(state, index) {
+      var post = state && state.posts && state.posts[index];
+      var list = document.getElementById('postList');
+      var item = list && list.children[index];
+      var block = post && post.formalId && item && item.querySelector('.comments');
+      var draft = block && block.querySelector('.comment-draft');
+      var editor = block && block.querySelector('form.comment-form input');
+      return draft && editor ? { post: post, item: item, block: block, draft: draft, editor: editor } : null;
+    }
+    function clearMomentReplyChip(block) {
+      var chip = block.querySelector('.b3-reply-draft');
+      if (chip) chip.remove();
+    }
+    function paintMomentOwnComment(state, index) {
+      var live = liveMomentCommentBlock(state, index);
+      if (!live || typeof window.commentHTML !== 'function') return false;
+      var i = live.post.comments.length - 1;
+      if (i < 0) return false;
+      var hint = live.block.querySelector('.b2-hint');
+      if (hint) hint.remove();
+      live.draft.insertAdjacentHTML('beforebegin', window.commentHTML(live.post.comments[i], i));
+      live.draft.replaceChildren();
+      live.editor.value = '';
+      clearMomentReplyChip(live.block);
+      return true;
+    }
+    if (typeof window.b3Reply === 'function' && typeof window.b3CancelReply === 'function') {
+      var originalMomentReply = window.b3Reply, originalMomentCancelReply = window.b3CancelReply;
+      window.b3Reply = function (index, commentIndex) {
+        if(!active())return;
+        var live = liveMomentCommentBlock(getState(), index);
+        var comment = live && live.post.comments && live.post.comments[commentIndex];
+        if (!comment) return originalMomentReply.apply(this, arguments);
+        var post = live.post;
+        var name = typeof comment === 'string' ? comment.split(':')[0] : comment.name;
+        post.replyTo = post.replyToName = name || '评论';
+        post.replyToId = typeof comment === 'object' && comment.id ? String(comment.id) : '';
+        post.open = true;
+        live.item.classList.add('open');
+        if (typeof window.syncDrawer === 'function') window.syncDrawer(live.item);
+        clearMomentReplyChip(live.block);
+        var chip = document.createElement('div'), text = document.createElement('span'), button = document.createElement('button');
+        chip.className = 'b3-reply-draft';
+        text.textContent = '回复 ' + post.replyToName;
+        button.type = 'button';
+        button.className = 'mono';
+        button.textContent = '[ CANCEL ]';
+        button.addEventListener('click', function () { window.b3CancelReply(index); });
+        chip.append(text, button);
+        live.draft.before(chip);
+        live.editor.focus({ preventScroll: true });
+      };
+      window.b3CancelReply = function (index) {
+        if(!active())return;
+        var live = liveMomentCommentBlock(getState(), index);
+        if (!live) return originalMomentCancelReply.apply(this, arguments);
+        delete live.post.replyTo;
+        delete live.post.replyToId;
+        delete live.post.replyToName;
+        clearMomentReplyChip(live.block);
+      };
+    }
+
+    document.addEventListener('click', function (event) {
+      if(!active())return;
+      var button = event.target.closest && event.target.closest('#postList .momentbar button');
+      if (!button || !/赞|LIKE/i.test(button.textContent || '')) return;
+      var stateAtClick = getState();
+      var itemAtClick = button.closest('.timeline-item');
+      var listAtClick = document.querySelector('#postList');
+      var indexAtClick = stateAtClick && itemAtClick && listAtClick ?
+        Array.from(listAtClick.children).indexOf(itemAtClick) : -1;
+      var postAtClick = indexAtClick >= 0 ? stateAtClick.posts[indexAtClick] : null;
+      if (!postAtClick || !postAtClick.formalId) return;
+      var momentId = postAtClick.formalId;
+      var nextLiked = postAtClick.liked !== true;
+      try {
+        var saved = runtime.setMomentLike(momentId, nextLiked);
+        if (!saved.ok) throw new Error('LIKE_FAILED');
+        postAtClick.likeCount = saved.post.likes;
+        // This is the formal button: prevent the prototype handler from rebuilding every card.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        postAtClick.liked = nextLiked;
+        button.classList.toggle('liked', nextLiked);
+        button.setAttribute('aria-pressed', String(nextLiked));
+        button.textContent = '[ ' + (nextLiked ? '已赞' : '赞') + ' ]';
+        if (button.isConnected) return;
+        // 样机点赞按钮会在捕获后同步重绘列表；下一拍只恢复正式头像引用，不重建动态数据。
+        setTimeout(function () {
+          if (document.querySelector('#p-moments.active')) {
+            try { paintMomentAvatars(); } catch (_) {}
+          }
+        }, 0);
+      } catch (_) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        window.toast('点赞状态未保存，请重试。');
+      }
+    }, true);
+
+    var pendingMomentDeleteId = '';
+    if (typeof window.deletePost === 'function') {
+      var originalDeletePost = window.deletePost;
+      window.deletePost = function (index) {
+        if(!active())return;
+        var state = getState();
+        var post = state && state.posts ? state.posts[index] : null;
+        pendingMomentDeleteId = post && post.formalId ? String(post.formalId) : '';
+        return originalDeletePost.apply(this, arguments);
+      };
+    }
+
+    if (typeof window.confirmAction === 'function') {
+      var originalMomentConfirm = window.confirmAction;
+      window.confirmAction = function (title, description, action) {
+        if (pendingMomentDeleteId && /删除这条动态/.test(String(title || ''))) {
+          var momentId = pendingMomentDeleteId;
+          pendingMomentDeleteId = '';
+          var wrappedAction = function () {
+            if(!active())return window.toast('动态未移除，请重试。');
+            try {
+              if (!runtime.hideMoment(momentId).ok) throw new Error('HIDE_FAILED');
+            } catch (_) {
+              return window.toast('动态未移除，请重试。');
+            }
+            if (typeof action === 'function') return action.apply(this, arguments);
+          };
+          return originalMomentConfirm.call(this, title, description, wrappedAction);
+        }
+        pendingMomentDeleteId = '';
+        return originalMomentConfirm.apply(this, arguments);
+      };
+    }
+
+    window.__MAO_V21_DELETE_COMMENT__ = function (postId, comment) {
+      if (!active()||!postId || !comment) return { ok: false, code: 'COMMENT_NOT_FOUND' };
+      try {
+        return runtime.deleteMomentComment(postId, comment.id);
+      } catch (_) { return { ok: false, code: 'COMMENT_DELETE_FAILED' }; }
+    };
+
+    if (typeof window.addComment === 'function') {
+      var originalAddComment = window.addComment;
+      window.addComment = function (event, index) {
+        if(!active()){event.preventDefault();return;}
+        var state = getState();
+        var post = state && state.posts ? state.posts[index] : null;
+        if (!post) return originalAddComment.apply(this, arguments);
+        if (post.formalId) {
+          event.preventDefault();
+          var text = event.target.querySelector('input').value.trim();
+          if (post.commentImage) return window.toast('图片评论尚未接入，内容已保留。');
+          if (!text) return;
+          var payload = { text: text };
+          if (post.replyToId) payload.replyToId = post.replyToId;
+          var saved;
+          try {
+            saved = runtime.addMomentComment(post.formalId, payload);
+            if (!saved || !saved.ok) throw new Error((saved && saved.code) || 'COMMENT_FAILED');
+          } catch (error) {
+            if (error && error.message === 'REPLY_TARGET_NOT_FOUND') return window.toast('回复的评论已不存在，请重新选择。');
+            return window.toast('评论未保存，请重试。');
+          }
+          var record = saved.comment || {};
+          post.comments = Array.isArray(post.comments) ? post.comments : [];
+          post.comments.push({
+            id: record.id ? String(record.id) : '',
+            authorId: record.authorId || 'me',
+            name: record.authorName || '',
+            text: record.content || '',
+            image: record.image || '',
+            own: true,
+            replyToId: record.replyToId || '',
+            replyToName: record.replyToName || ''
+          });
+          delete post.commentImage;
+          delete post.commentText;
+          delete post.replyTo;
+          delete post.replyToId;
+          delete post.replyToName;
+          if (!paintMomentOwnComment(state, index))
+          if (typeof window.renderPosts === 'function') window.renderPosts();
+          var formalId = post.formalId;
+          var commentAccount = (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId;
+          if (record.id && typeof runtime.replyToMomentComment === 'function') {
+            Promise.resolve(runtime.replyToMomentComment(formalId, record.id)).then(function (reply) {
+              if (!active() || (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId !== commentAccount || state.page !== 'moments') return;
+              var live = state.posts.find(function (item) { return item.formalId === formalId; });
+              if (!live) return;
+              if (reply && reply.comment) {
+                var added = reply.comment;
+                if (!live.comments.some(function (item) { return item.id === String(added.id); })) {
+                  live.comments.push({ id: String(added.id), authorId: added.authorId, name: added.authorName,
+                    text: added.content, own: false, replyToId: added.replyToId, replyToName: added.replyToName });
+                }
+                // Insert one comment in place; never replace a live comment editor or steal its focus.
+                var item = document.getElementById('postList')?.children[state.posts.indexOf(live)];
+                var commentBlock = item && item.querySelector('.comments');
+                var marker = commentBlock && commentBlock.querySelector('.comment-draft');
+                var index = live.comments.findIndex(function (entry) { return entry.id === String(added.id); });
+                if (marker && index >= 0 && typeof window.commentHTML === 'function' &&
+                    !commentBlock.querySelector('[data-comment-index="' + index + '"]')) {
+                  commentBlock.querySelector('.b2-hint')?.remove();
+                  marker.insertAdjacentHTML('beforebegin', window.commentHTML(live.comments[index], index));
+                }
+              } else if (reply && reply.ok === false) window.toast(
+                reply.code === 'PROVIDER_QUOTA_EXHAUSTED' ? '评论已保存；模型额度用完，角色未回复。' :
+                reply.code === 'MISSING_API_KEY' ? '评论已保存；未配置模型，角色未回复。' :
+                '评论已保存，角色暂时没能回复。');
+            }).catch(function () {
+              if (active() && (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId === commentAccount && state.page === 'moments')
+                window.toast('评论已保存，角色暂时没能回复。');
+            });
+          }
+          return;
+        }
+        return originalAddComment.apply(this, arguments);
+      };
+    }
+
+
+  }
+
+  function renderRootMomentPosts(state,$,pic,esc,media,commentHTML,commentDraftHTML){media.resetMomentThumbnails();$('#postCount').textContent=String(state.posts.length).padStart(2,'0');$('#postList').innerHTML=state.posts.map((p,i)=>`<article class="timeline-item ${p.open?'open':''}"><div class="momenthead"><span class="author">${pic(p.pic)}${esc(p.name)}</span><button class="mono muted" onclick="flip(this,'${esc(p.date)}','${p.date.replace('.','月')}日')">${esc(p.date)}</button></div><div class="momenttext">${esc(p.text)}${p.sub?`<span class="sub">${esc(p.sub)}</span>`:''}</div>${media.momentPhotoMarkup(p,i)}<div class="momentbar"><span style="display:flex;gap:20px"><button class="${p.liked?'liked':''}" onclick="state.posts[${i}].liked=!state.posts[${i}].liked;renderPosts()">[ ${p.liked?'已赞':'赞'} ]</button><button data-fold onclick="togglePostDrawer(${i},this)">[ 评论 ]</button></span>${p.own?`<button class="delete" onclick="deletePost(${i},this)">DELETE</button>`:''}</div><div class="drawer"><div><div class="comments">${p.comments.map((c,j)=>commentHTML(c,j)).join('')}<div class="comment-draft" id="commentDraft${i}">${commentDraftHTML(p)}</div><form class="comment-form" onsubmit="addComment(event,${i})"><input placeholder="写下评论…" aria-label="评论" value="${esc(p.commentText||'')}" oninput="state.posts[${i}].commentText=this.value"><button type="button" class="comment-add mono" onclick="pickCommentImage(${i})" aria-label="添加评论图片">[ + ]</button><button class="text-action">[ SEND ]</button></form></div></div></div></article>`).join('')||'<p class="list-empty">暂无动态。</p>';media.bindMomentPhotos()}
+  function decorateMomentComments(state,$,$$,esc,syncDrawer,oldPosts){const scroll=$('#p-moments .scroll'),y=scroll?.scrollTop||0;oldPosts();$$('#postList .timeline-item').forEach((el,i)=>{const p=state.posts[i];syncDrawer(el);const comments=el.querySelector('.comments');if(!comments)return;const draft=el.querySelector('.comment-draft');if(!p.comments.length)comments.insertBefore(Object.assign(document.createElement('p'),{className:'b2-hint',textContent:'暂无评论。'}),draft);[...comments.children].filter(x=>x!==draft&&!x.matches('form,.b2-hint')).forEach((x,j)=>{if(p.comments[j]!==undefined)x.classList.add('b3-comment')});if(p.replyTo){const d=document.createElement('div');d.className='b3-reply-draft';d.innerHTML=`<span>回复 ${esc(p.replyToName||p.replyTo)}</span><button class="mono" onclick="b3CancelReply(${i})">[ CANCEL ]</button>`;draft.before(d)}});if(scroll)scroll.scrollTop=y}
+  function decorateMomentVisibility(state,$$,oldPosts){oldPosts();$$('#postList .timeline-item').forEach((el,i)=>{const p=state.posts[i];if(!p.visibility)return;const meta=document.createElement('div');meta.className='b4-meta';const v=['PUBLIC','PRIVATE','PARTIAL','EXCLUDE'][p.visibility.mode];for(const t of [v,p.location,p.syncArchive===false?'SYNC / OFF':null].filter(Boolean)){const s=document.createElement('span');s.textContent=t;meta.append(s)}el.querySelector('.momenttext').after(meta)})}
+  function bindRootMomentCommentActions(state,$,$$,isActive){var active=typeof isActive==='function'?isActive:function(){return true;};const list=$('#postList');if(!list||list.dataset.r6CommentBound)return;list.dataset.r6CommentBound='1';let pressTimer=0,pressStart=null,pressComment=null,suppressUntil=0;function commentTarget(e){if(!active())return null;const item=e.target.closest('.timeline-item');const node=e.target.closest('[data-comment-index]');if(!item||!node)return null;const postIndex=$$('#postList .timeline-item').indexOf(item);const j=+node.dataset.commentIndex;const p=state.posts[postIndex];const c=p?.comments?.[j];if(c===undefined)return null;return{item,node,postIndex,j,p,c}}function clearPress(){if(pressTimer){clearTimeout(pressTimer);pressTimer=0}pressStart=null;pressComment=null}list.addEventListener('pointerdown',e=>{if(e.target.closest('button,a,input,textarea'))return;const t=commentTarget(e);if(!t)return;clearPress();pressComment=t;pressStart={x:e.clientX,y:e.clientY};pressTimer=setTimeout(()=>{if(!pressComment||!active()){clearPress();return;}const cur=pressComment;pressTimer=0;suppressUntil=Date.now()+800;if(window.b3CommentOwned(cur.c)){if(typeof window.closeMatrix==='function')window.closeMatrix();window.b3DeleteComment(cur.postIndex,cur.j)}},550)});list.addEventListener('pointermove',e=>{if(!pressStart)return;if(Math.abs(e.clientX-pressStart.x)>10||Math.abs(e.clientY-pressStart.y)>10)clearPress()});list.addEventListener('pointerup',clearPress);list.addEventListener('pointercancel',clearPress);list.addEventListener('pointerleave',clearPress);list.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopPropagation();return}if(e.target.closest('button,a,input,textarea,form'))return;const t=commentTarget(e);if(!t)return;e.preventDefault();e.stopPropagation();window.b3Reply(t.postIndex,t.j)},true);list.addEventListener('contextmenu',e=>{if(commentTarget(e))e.preventDefault()})}
+  function syncRootMomentsHeader(p,profileNameValue,safeAvatar,roleCount){
+  var moment = document.querySelector('#p-moments .profile-head');
+  if (moment) {
+    var mn = moment.querySelector('.name'); if (mn) mn.textContent = profileNameValue;
+    var mh = moment.querySelector('[data-moment-handle]');
+    var handle = String(p.wechatId || p.wechat_id || '').trim().replace(/^@+/, '');
+    if (mh) { mh.textContent = handle ? '@' + handle : ''; mh.hidden = !handle; }
+    var ma = moment.querySelector('.sheet-photo');
+    if (ma) {
+      var src = safeAvatar(p.avatar || p.avatarUrl || p.portrait);
+      ma.style.backgroundImage = src ? 'url(' + JSON.stringify(src) + ')' : '';
+    }
+    var friends = moment.querySelector('[data-moment-friends]');
+    if (friends) friends.textContent = String(roleCount).padStart(2, '0');
+  }
+  }
+  window.MaoRootMoments=Object.freeze({template:momentRootTemplate,syncHeader:syncRootMomentsHeader,createProjection:createMomentProjection,createMediaController:createRootMomentMedia,installInteractions:installRootMomentInteractions,renderBaseFeed:renderRootMomentPosts,decorateComments:decorateMomentComments,decorateVisibility:decorateMomentVisibility,bindCommentActions:bindRootMomentCommentActions});
 
   var meChildPages=['favorites','blocked','privacy','library','settings','editRecord'];
   var params = new URLSearchParams(location.search);
@@ -1584,7 +1830,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         empty.style.width = '100%';
         empty.style.textAlign = 'left';
         empty.textContent = '暂无朋友圈，点击进入朋友圈。';
-        empty.addEventListener('click', function () { location.href = 'r21.html?page=moments'; });
+        empty.addEventListener('click', function () { if(typeof window.go==='function')window.go('moments',true);else location.href='r21.html?page=moments'; });
         box.appendChild(empty);
         return;
       }
@@ -1602,7 +1848,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       var avatar = isRetiredAvatar(rawAvatar) ? '' : imageValue(rawAvatar);
       if (avatar) card.querySelector('.m-av').style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
       if (image) card.querySelector('.m-photo').style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
-      card.addEventListener('click', function () { location.href = 'r21.html?page=moments'; });
+      card.addEventListener('click', function () { if(typeof window.go==='function')window.go('moments',true);else location.href='r21.html?page=moments'; });
       box.appendChild(card);
     }
     renderMomentCard();
@@ -1635,7 +1881,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
   function installR34RootContacts() {
     var initialScope = window.__MAO_ACCOUNT_SCOPE__;
     if (!initialScope || !initialScope.ready || typeof initialScope.retry !== 'function') return;
-    var owner=initialScope.accountId, epoch=0, renderContacts=null, bound=false, pokeLoader=null, avatarLoader=null;
+    var owner=initialScope.accountId, epoch=0, renderContacts=null, bound=false, pokeLoader=null, avatarLoader=null, momentsLoader=null, momentLocal=null;
     var originalGo=window.go;
     function ready() {
       var scope=window.__MAO_ACCOUNT_SCOPE__;
@@ -1713,6 +1959,103 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         script.onload=function(){finish(!!window.MaoAvatarAppearance?.isEnabled);};script.onerror=function(){finish(false);};document.head.appendChild(script);
       });return avatarLoader;
     }
+
+    function loadMomentDependencies(){
+      if(window.PhoneStorage?.MediaRepository&&window.MaoLivePhoto?.descriptor)return Promise.resolve(true);
+      if(momentsLoader)return momentsLoader;
+      function load(name,present){if(present())return Promise.resolve(true);return new Promise(function(resolve){var script=document.createElement('script'),finished=false;
+        script.src=base?new URL(name+'.js'+new URL(base).search,base).href:new URL('../../shared/js/'+name+'.js',location.href).href;
+        var timer=setTimeout(function(){finish(false);},1800);function finish(ok){if(finished)return;finished=true;clearTimeout(timer);resolve(ok);}
+        script.onload=function(){finish(present());};script.onerror=function(){finish(false);};document.head.appendChild(script);
+      });}
+      momentsLoader=Promise.all([load('phone/storage/media-repository',function(){return typeof window.PhoneStorage?.MediaRepository==='function';}),load('phone/live-photo',function(){return typeof window.MaoLivePhoto?.descriptor==='function';})]).then(function(results){if(!results.every(Boolean))momentsLoader=null;return results.every(Boolean);});
+      return momentsLoader;
+    }
+    function bindMomentLabels(root){
+      // Only the existing visible timeline labels; do not translate user text.
+      var labels={'POSTS':'动态','FRIENDS':'好友','ARCHIVE / 2026':'档案 / 2026','TIMELINE / NOV 2026':'时间轴 / 11月 2026','COMMENT':'评论','ACTION':'操作','CONFIRM':'确认'};
+      root.querySelectorAll('.stat small,.coverstamp,.mono.muted,.b4-meta>span,.sysheader>span').forEach(function(el){
+        if(el.children.length||el.matches('button,input,textarea,select,option,[onclick]')||el.dataset.translateReady)return;
+        var en=el.textContent.trim(),zh=labels[en]||meLabelChinese(en);if(!zh)return;
+        el.dataset.translateReady='1';el.classList.add('translate-label');if(!el.closest('button')){el.setAttribute('role','button');el.tabIndex=0;}
+        function turn(e){e.stopPropagation();window.flip(el,en,'[ '+zh+' ]');}
+        el.addEventListener('click',turn);if(!el.closest('button'))el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();turn(e);}});
+      });
+    }
+    function installLocalMoments(){
+      if(momentLocal)return momentLocal;
+      var runtime=window.MaoV21Chat,d=window.v21R34MomentDependencies(),state=d.state;
+      if(!Array.isArray(state.posts))state.posts=[];
+      var rootMedia=window.MaoRootMoments.createMediaController(Object.assign({},d,{scopeReady:ready}));
+      var projection=window.MaoRootMoments.createProjection(runtime,function(){return state;},safeImage,function(){return window.__MAO_V21_AVATARS__;});
+      var temporaryCommentUrls=new Set(),labelStyles=new WeakMap();
+      function active(){return ready()&&state.page==='moments'&&!!document.querySelector('#p-moments.active');}
+      var priorShow=window.showOverlay,priorClose=window.closeOverlay;
+      window.showOverlay=function(){rootMedia.releaseMomentPreview();return priorShow.apply(this,arguments);};
+      window.closeOverlay=function(){rootMedia.releaseMomentPreview();return priorClose.apply(this,arguments);};
+      window.flip=function(el,en,zh){
+        if(!labelStyles.has(el))labelStyles.set(el,{font:el.style.fontFamily,spacing:el.style.letterSpacing});
+        var original=labelStyles.get(el),toZh=el.textContent.trim()===en;el.style.transition='all .3s var(--route-ease)';el.textContent=toZh?zh:en;el.classList.toggle('translated',toZh);el.style.fontFamily=toZh?'var(--serif)':original.font;el.style.letterSpacing=toZh?'1.5px':original.spacing;
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&el.animate){el.getAnimations().filter(function(a){return a.id==='archive-label';}).forEach(function(a){a.cancel();});var a=el.animate([{opacity:.25},{opacity:1}],{duration:300,easing:'cubic-bezier(.25,.8,.25,1)'});a.id='archive-label';}
+      };
+      function commentPic(src,remove){
+        src=safeImage(src);if(!src)return '';
+        var style='background-image:url('+JSON.stringify(src)+')';
+        return '<button class="paperpic comment-paper" aria-label="'+(remove?'移除待发送图片':'查看评论图片')+'" data-comment-image="'+esc(src)+'" onclick="'+(remove?'removeCommentImage(this)':'imageOverlay(this.dataset.commentImage)')+'"><div class="photo" style="'+esc(style)+'"></div></button>';
+      }
+      window.commentHTML=function(c,j){
+        if(typeof c==='string')return '<p class="b3-comment" data-comment-index="'+j+'">'+esc(c)+'</p>';
+        return '<div class="image-comment b3-comment" data-comment-index="'+j+'"><span>'+esc(c.name||'')+(c.replyToName?' 回复 '+esc(c.replyToName):'')+': '+esc(c.text)+'</span>'+commentPic(c.image,false)+'</div>';
+      };
+      function commentDraftHTML(post){return post.commentImage?commentPic(post.commentImage,true)+'<span class="mono muted">[ REMOVE ]</span>':'';}
+      function releaseCommentUrl(url){if(temporaryCommentUrls.delete(url))URL.revokeObjectURL(url);}
+      window.pickCommentImage=function(i){
+        var post=state.posts[i],owner=window.__MAO_ACCOUNT_SCOPE__;if(!post||!active())return;
+        var input=document.createElement('input');input.type='file';input.accept='image/*';input.hidden=true;document.body.appendChild(input);
+        input.addEventListener('cancel',function(){input.remove();},{once:true});
+        input.onchange=function(){var file=input.files&&input.files[0];input.remove();if(!file||!active()||window.__MAO_ACCOUNT_SCOPE__!==owner||!state.posts.includes(post))return;
+          releaseCommentUrl(post.commentImage);var url=URL.createObjectURL(file);temporaryCommentUrls.add(url);post.commentImage=url;
+          var draft=d.$('#commentDraft'+state.posts.indexOf(post));if(draft)draft.innerHTML=commentDraftHTML(post);
+        };input.click();
+      };
+      window.removeCommentImage=function(button){if(!active())return;var draft=button.closest('.comment-draft'),post=state.posts[Number(draft.id.replace('commentDraft',''))];if(!post)return;releaseCommentUrl(post.commentImage);delete post.commentImage;draft.innerHTML='';};
+      window.togglePostDrawer=function(i,button){if(!active()||!state.posts[i])return;var post=state.posts[i];post.open=!post.open;var item=button.closest('.timeline-item');item.classList.toggle('open',post.open);window.syncDrawer(item);if(post.open)item.querySelector('input')?.focus({preventScroll:true});};
+      window.renderPosts=function(){if(!active())return;
+        window.MaoRootMoments.decorateComments(state,d.$,d.$$,esc,window.syncDrawer,function(){window.MaoRootMoments.renderBaseFeed(state,d.$,d.pic,esc,rootMedia,window.commentHTML,commentDraftHTML);});
+        window.MaoRootMoments.decorateVisibility(state,d.$$,function(){});projection.paintMomentAvatars();bindMomentLabels(document.getElementById('p-moments'));
+      };
+      window.openMomentPhoto=rootMedia.openMomentPhoto;window.playMomentLive=rootMedia.playMomentLive;
+      window.b3CommentOwned=function(c){return typeof c==='object'&&c!==null&&(c.own===true||c.authorId==='me');};
+      window.b3Reply=function(){window.toast('评论已变化，请重新选择。');};window.b3CancelReply=function(){};
+      window.b3DeleteComment=function(i,j){if(!active())return;var post=state.posts[i],c=post?.comments?.[j];if(!c)return;if(!window.b3CommentOwned(c))return window.toast('只能删除自己的评论');
+        window.showOverlay('<div class="sysheader b2-head"><span>COMMENT</span><span>ACTION</span></div><button class="setting-row" data-i="01" onclick="b3ConfirmDeleteComment('+i+','+j+')"><span>删除这条评论</span><span class="value">[ DELETE ]</span></button>'+d.closeBtn);
+        bindMomentLabels(document.getElementById('overlayContent'));
+      };
+      window.b3ConfirmDeleteComment=function(i,j){if(!active())return;var post=state.posts[i],c=post?.comments?.[j];if(!c||!window.b3CommentOwned(c))return window.toast('只能删除自己的评论');window.closeOverlay();var res=window.__MAO_V21_DELETE_COMMENT__(post.formalId,c);if(!res?.ok)return window.toast(res?.code==='FORBIDDEN'?'只能删除自己的评论':'评论未删除，请重试。');post.comments.splice(j,1);window.renderPosts();};
+      window.deletePost=function(i){if(!active())return;var post=state.posts[i];if(!post?.own)return;window.confirmAction('删除这条动态？','仅删除当前样机的动态及其评论。',function(){var at=state.posts.indexOf(post);if(at>=0){releaseCommentUrl(post.commentImage);state.posts.splice(at,1);window.renderPosts();}});};
+      window.addComment=function(event){event.preventDefault();window.toast('评论未保存，请重试。');};
+      window.MaoRootMoments.installInteractions(runtime,function(){return state;},projection.paintMomentAvatars,active);
+      momentLocal={
+        mount:function(){var root=window.v21R34CreateMomentsRoot();window.MaoRootMoments.bindCommentActions(state,d.$,d.$$,active);return root;},
+        refresh:function(){if(!active())return;var profile=myProfile();var people=window.PhoneStorage?.getCharacters?window.PhoneStorage.getCharacters():readJSON('ai_custom_characters',[]);var count=(Array.isArray(people)?people:[]).filter(function(item){return item&&item.id!=null&&String(item.id).charAt(0)!=='g';}).length;
+          window.MaoRootMoments.syncHeader(profile,safeProfileName(profile),window.MaoRootMe.safeAvatar,count);projection.syncMoments();window.renderPosts();window.v21LoadMomentsCover?.();
+        },
+        prepareCompose:function(){if(!active())return false;
+          // Historical image-comment previews cannot be sent by the current
+          // formal comment API. Never silently discard one when handing off
+          // to a different document; keep it here until explicitly removed.
+          if(state.posts.some(function(post){return !!post.commentImage;})){window.toast('请先处理待发送的图片评论草稿，避免切换后丢失。');return false;}
+          var rows=state.posts.filter(function(post){return post.formalId&&(post.open||post.commentText||post.replyToId||post.replyTo);}).map(function(post){return {formalId:post.formalId,open:post.open,commentText:post.commentText,replyTo:post.replyTo,replyToId:post.replyToId,replyToName:post.replyToName};});
+          try{if(rows.length)sessionStorage.setItem('mao_local_moment_drafts',JSON.stringify({owner:initialScope.accountId,rows:rows}));else sessionStorage.removeItem('mao_local_moment_drafts');return true;}catch(_){window.toast('评论草稿暂无法保留，请重试。');return false;}
+        },
+        leave:function(){rootMedia.resetMomentThumbnails();rootMedia.releaseMomentPreview();},
+        clear:function(){rootMedia.resetMomentThumbnails();rootMedia.releaseMomentPreview();temporaryCommentUrls.forEach(function(url){URL.revokeObjectURL(url);});temporaryCommentUrls.clear();state.posts.splice(0);document.getElementById('p-moments')?.remove();}
+      };
+      window.addEventListener('mao:role-moments-saved',function(){if(active()&&!document.activeElement?.matches('textarea,input,[contenteditable]'))momentLocal.refresh();});
+      window.addEventListener('pagehide',function(){momentLocal.clear();});
+      return momentLocal;
+    }
+
     function meLabelChinese(en){
       var labels={'FRIENDS':'好友','MOMENTS':'动态','ARCHIVES':'档案','SYSTEM ARCHIVE':'系统档案','PERSONAL':'个人功能','FAVORITES':'收藏','BLOCKED':'黑名单','PRIVACY':'隐私','LIBRARY':'资料库','SHAKE':'摇一摇','PREVIEW':'预览','PORTRAIT':'肖像'};
       if(labels[en])return labels[en];var m;
@@ -1759,7 +2102,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       location.href='r21.html?'+query.toString();
     };
     async function route(page, historyMode) {
-      var turn=++epoch, requestedAt=Date.now(),pokeReady=page==='me'?Promise.all([waitMeRuntime(),loadMePokeSettings(),loadMeAvatarAppearance()]):null;
+      var turn=++epoch, requestedAt=Date.now(),pokeReady=page==='me'?Promise.all([waitMeRuntime(),loadMePokeSettings(),loadMeAvatarAppearance()]):page==='moments'?Promise.all([waitMeRuntime(),loadMomentDependencies(),loadMeAvatarAppearance()]):null;
       await initialScope.retry();
       if(pokeReady)await pokeReady;
       if(turn!==epoch || !ready() || initialScope.lastVerifiedAt<requestedAt) return;
@@ -1768,12 +2111,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         location.href='r21.html?page=contacts';return;
       }
       if(page==='me'&&!refreshMe()){location.href='r21.html?page=me';return;}
+      if(page==='moments'){if(typeof window.MaoV21Chat?.listMoments!=='function'||!window.PhoneStorage?.MediaRepository||!window.MaoLivePhoto?.descriptor){location.href='r21.html?page=moments';return;}installLocalMoments().mount();}
       if(page==='home')refreshList();
       if(turn!==epoch||!ready())return;
+      if(page!=='moments')momentLocal?.leave();
       window.v21R34ShowRoot(page);
+      if(page==='moments')momentLocal.refresh();
       if(historyMode!=='pop'){
         var url=new URL(location.href);
-        if(page==='contacts'||page==='me')url.searchParams.set('page',page);else url.searchParams.delete('page');
+        if(page==='contacts'||page==='me'||page==='moments')url.searchParams.set('page',page);else url.searchParams.delete('page');
         if(url.href!==location.href)history[historyMode==='replace'?'replaceState':'pushState'](history.state,'',url.href);
       }
     }
@@ -1785,15 +2131,18 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         return route('contacts');
       }
       if(page==='me'){if(active==='me'&&ready()){window.closeOverlay();return;}return route('me');}
-      if(page==='home'&&(active==='contacts'||active==='me'))return route('home');
+      if(page==='moments')return route('moments');
+      if(page==='home'&&['contacts','me','moments'].includes(active))return route('home');
+      if(active==='moments'&&page==='composeMoment'){if(!momentLocal?.prepareCompose())return;++epoch;momentLocal.leave();window.closeOverlay();location.href='r21.html?page=composeMoment&fromRoot=moments';return;}
       if(active==='me'&&meChildPages.includes(page)){++epoch;window.closeOverlay();location.href='r21.html?'+new URLSearchParams({page:page,fromRoot:'me'}).toString();return;}
       ++epoch;return originalGo.apply(this,arguments);
     };
     window.addFriend=function(){window.closeDrawer();window.closeOverlay();window.go('contacts');};
-    window.addEventListener('popstate',function(){var page=new URL(location.href).searchParams.get('page');route(page==='contacts'||page==='me'?page:'home','pop');});
-    window.addEventListener('mao:account-scope-paused',function(){++epoch;var root=document.getElementById('p-contacts');if(root)root.querySelectorAll('.contact,.letter,.list-empty').forEach(function(el){el.remove();});var me=document.getElementById('p-me');if(me)me.remove();window.closeOverlay();if(['contacts','me'].includes(window.__MAO_V21_STATE__?.page)){var content=document.getElementById('overlayContent');if(content)content.replaceChildren();}});
-    window.addEventListener('mao:account-scope-ready',function(){if(ready()){if(window.__MAO_V21_STATE__?.page==='contacts')refreshContacts();else if(window.__MAO_V21_STATE__?.page==='me'){if(refreshMe())window.v21R34ShowRoot('me');}else refreshList();}});
-    if(params.get('page')==='contacts'||params.get('page')==='me')route(params.get('page'),'replace');
+    window.addEventListener('popstate',function(){var page=new URL(location.href).searchParams.get('page');route(['contacts','me','moments'].includes(page)?page:'home','pop');});
+    window.addEventListener('pageshow',function(event){if(event.persisted&&window.__MAO_V21_STATE__?.page==='moments'&&!document.getElementById('p-moments'))route('moments','pop');});
+    window.addEventListener('mao:account-scope-paused',function(){++epoch;var root=document.getElementById('p-contacts');if(root)root.querySelectorAll('.contact,.letter,.list-empty').forEach(function(el){el.remove();});var me=document.getElementById('p-me');if(me)me.remove();momentLocal?.clear();window.closeOverlay();if(['contacts','me','moments'].includes(window.__MAO_V21_STATE__?.page)){var content=document.getElementById('overlayContent');if(content)content.replaceChildren();}});
+    window.addEventListener('mao:account-scope-ready',function(){if(ready()){if(window.__MAO_V21_STATE__?.page==='contacts')refreshContacts();else if(window.__MAO_V21_STATE__?.page==='me'){if(refreshMe())window.v21R34ShowRoot('me');}else if(window.__MAO_V21_STATE__?.page==='moments'&&momentLocal){momentLocal.mount();window.v21R34ShowRoot('moments');momentLocal.refresh();}else refreshList();}});
+    if(['contacts','me','moments'].includes(params.get('page')))route(params.get('page'),'replace');
   }
 
   function installR34() {
@@ -3299,220 +3648,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       var rootMomentProjection=window.MaoRootMoments.createProjection(runtime,function(){return window.__MAO_V21_R21_STATE__;},safeImage,function(){return window.__MAO_V21_AVATARS__;});
       var syncMoments=rootMomentProjection.syncMoments,paintMomentAvatars=rootMomentProjection.paintMomentAvatars,momentDate=rootMomentProjection.date;
 
-      function liveMomentCommentBlock(state, index) {
-        var post = state && state.posts && state.posts[index];
-        var list = document.getElementById('postList');
-        var item = list && list.children[index];
-        var block = post && post.formalId && item && item.querySelector('.comments');
-        var draft = block && block.querySelector('.comment-draft');
-        var editor = block && block.querySelector('form.comment-form input');
-        return draft && editor ? { post: post, item: item, block: block, draft: draft, editor: editor } : null;
-      }
-      function clearMomentReplyChip(block) {
-        var chip = block.querySelector('.b3-reply-draft');
-        if (chip) chip.remove();
-      }
-      function paintMomentOwnComment(state, index) {
-        var live = liveMomentCommentBlock(state, index);
-        if (!live || typeof window.commentHTML !== 'function') return false;
-        var i = live.post.comments.length - 1;
-        if (i < 0) return false;
-        var hint = live.block.querySelector('.b2-hint');
-        if (hint) hint.remove();
-        live.draft.insertAdjacentHTML('beforebegin', window.commentHTML(live.post.comments[i], i));
-        live.draft.replaceChildren();
-        live.editor.value = '';
-        clearMomentReplyChip(live.block);
-        return true;
-      }
-      if (typeof window.b3Reply === 'function' && typeof window.b3CancelReply === 'function') {
-        var originalMomentReply = window.b3Reply, originalMomentCancelReply = window.b3CancelReply;
-        window.b3Reply = function (index, commentIndex) {
-          var live = liveMomentCommentBlock(window.__MAO_V21_R21_STATE__, index);
-          var comment = live && live.post.comments && live.post.comments[commentIndex];
-          if (!comment) return originalMomentReply.apply(this, arguments);
-          var post = live.post;
-          var name = typeof comment === 'string' ? comment.split(':')[0] : comment.name;
-          post.replyTo = post.replyToName = name || '评论';
-          post.replyToId = typeof comment === 'object' && comment.id ? String(comment.id) : '';
-          post.open = true;
-          live.item.classList.add('open');
-          if (typeof window.syncDrawer === 'function') window.syncDrawer(live.item);
-          clearMomentReplyChip(live.block);
-          var chip = document.createElement('div'), text = document.createElement('span'), button = document.createElement('button');
-          chip.className = 'b3-reply-draft';
-          text.textContent = '回复 ' + post.replyToName;
-          button.type = 'button';
-          button.className = 'mono';
-          button.textContent = '[ CANCEL ]';
-          button.addEventListener('click', function () { window.b3CancelReply(index); });
-          chip.append(text, button);
-          live.draft.before(chip);
-          live.editor.focus({ preventScroll: true });
-        };
-        window.b3CancelReply = function (index) {
-          var live = liveMomentCommentBlock(window.__MAO_V21_R21_STATE__, index);
-          if (!live) return originalMomentCancelReply.apply(this, arguments);
-          delete live.post.replyTo;
-          delete live.post.replyToId;
-          delete live.post.replyToName;
-          clearMomentReplyChip(live.block);
-        };
-      }
-
-      document.addEventListener('click', function (event) {
-        var button = event.target.closest && event.target.closest('#postList .momentbar button');
-        if (!button || !/赞|LIKE/i.test(button.textContent || '')) return;
-        var stateAtClick = window.__MAO_V21_R21_STATE__;
-        var itemAtClick = button.closest('.timeline-item');
-        var listAtClick = document.querySelector('#postList');
-        var indexAtClick = stateAtClick && itemAtClick && listAtClick ?
-          Array.from(listAtClick.children).indexOf(itemAtClick) : -1;
-        var postAtClick = indexAtClick >= 0 ? stateAtClick.posts[indexAtClick] : null;
-        if (!postAtClick || !postAtClick.formalId) return;
-        var momentId = postAtClick.formalId;
-        var nextLiked = postAtClick.liked !== true;
-        try {
-          var saved = runtime.setMomentLike(momentId, nextLiked);
-          if (!saved.ok) throw new Error('LIKE_FAILED');
-          postAtClick.likeCount = saved.post.likes;
-          // This is the formal button: prevent the prototype handler from rebuilding every card.
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          postAtClick.liked = nextLiked;
-          button.classList.toggle('liked', nextLiked);
-          button.setAttribute('aria-pressed', String(nextLiked));
-          button.textContent = '[ ' + (nextLiked ? '已赞' : '赞') + ' ]';
-          if (button.isConnected) return;
-          // 样机点赞按钮会在捕获后同步重绘列表；下一拍只恢复正式头像引用，不重建动态数据。
-          setTimeout(function () {
-            if (document.querySelector('#p-moments.active')) {
-              try { paintMomentAvatars(); } catch (_) {}
-            }
-          }, 0);
-        } catch (_) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          window.toast('点赞状态未保存，请重试。');
-        }
-      }, true);
-
-      var pendingMomentDeleteId = '';
-      if (typeof window.deletePost === 'function') {
-        var originalDeletePost = window.deletePost;
-        window.deletePost = function (index) {
-          var state = window.__MAO_V21_R21_STATE__;
-          var post = state && state.posts ? state.posts[index] : null;
-          pendingMomentDeleteId = post && post.formalId ? String(post.formalId) : '';
-          return originalDeletePost.apply(this, arguments);
-        };
-      }
-
-      if (typeof window.confirmAction === 'function') {
-        var originalMomentConfirm = window.confirmAction;
-        window.confirmAction = function (title, description, action) {
-          if (pendingMomentDeleteId && /删除这条动态/.test(String(title || ''))) {
-            var momentId = pendingMomentDeleteId;
-            pendingMomentDeleteId = '';
-            var wrappedAction = function () {
-              try {
-                if (!runtime.hideMoment(momentId).ok) throw new Error('HIDE_FAILED');
-              } catch (_) {
-                return window.toast('动态未移除，请重试。');
-              }
-              if (typeof action === 'function') return action.apply(this, arguments);
-            };
-            return originalMomentConfirm.call(this, title, description, wrappedAction);
-          }
-          pendingMomentDeleteId = '';
-          return originalMomentConfirm.apply(this, arguments);
-        };
-      }
-
-      window.__MAO_V21_DELETE_COMMENT__ = function (postId, comment) {
-        if (!postId || !comment) return { ok: false, code: 'COMMENT_NOT_FOUND' };
-        try {
-          return runtime.deleteMomentComment(postId, comment.id);
-        } catch (_) { return { ok: false, code: 'COMMENT_DELETE_FAILED' }; }
-      };
-
-      if (typeof window.addComment === 'function') {
-        var originalAddComment = window.addComment;
-        window.addComment = function (event, index) {
-          var state = window.__MAO_V21_R21_STATE__;
-          var post = state && state.posts ? state.posts[index] : null;
-          if (!post) return originalAddComment.apply(this, arguments);
-          if (post.formalId) {
-            event.preventDefault();
-            var text = event.target.querySelector('input').value.trim();
-            if (post.commentImage) return window.toast('图片评论尚未接入，内容已保留。');
-            if (!text) return;
-            var payload = { text: text };
-            if (post.replyToId) payload.replyToId = post.replyToId;
-            var saved;
-            try {
-              saved = runtime.addMomentComment(post.formalId, payload);
-              if (!saved || !saved.ok) throw new Error((saved && saved.code) || 'COMMENT_FAILED');
-            } catch (error) {
-              if (error && error.message === 'REPLY_TARGET_NOT_FOUND') return window.toast('回复的评论已不存在，请重新选择。');
-              return window.toast('评论未保存，请重试。');
-            }
-            var record = saved.comment || {};
-            post.comments = Array.isArray(post.comments) ? post.comments : [];
-            post.comments.push({
-              id: record.id ? String(record.id) : '',
-              authorId: record.authorId || 'me',
-              name: record.authorName || '',
-              text: record.content || '',
-              image: record.image || '',
-              own: true,
-              replyToId: record.replyToId || '',
-              replyToName: record.replyToName || ''
-            });
-            delete post.commentImage;
-            delete post.commentText;
-            delete post.replyTo;
-            delete post.replyToId;
-            delete post.replyToName;
-            if (!paintMomentOwnComment(state, index))
-            if (typeof window.renderPosts === 'function') window.renderPosts();
-            var formalId = post.formalId;
-            var commentAccount = (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId;
-            if (record.id && typeof runtime.replyToMomentComment === 'function') {
-              Promise.resolve(runtime.replyToMomentComment(formalId, record.id)).then(function (reply) {
-                if ((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId !== commentAccount || state.page !== 'moments') return;
-                var live = state.posts.find(function (item) { return item.formalId === formalId; });
-                if (!live) return;
-                if (reply && reply.comment) {
-                  var added = reply.comment;
-                  if (!live.comments.some(function (item) { return item.id === String(added.id); })) {
-                    live.comments.push({ id: String(added.id), authorId: added.authorId, name: added.authorName,
-                      text: added.content, own: false, replyToId: added.replyToId, replyToName: added.replyToName });
-                  }
-                  // Insert one comment in place; never replace a live comment editor or steal its focus.
-                  var item = document.getElementById('postList')?.children[state.posts.indexOf(live)];
-                  var commentBlock = item && item.querySelector('.comments');
-                  var marker = commentBlock && commentBlock.querySelector('.comment-draft');
-                  var index = live.comments.findIndex(function (entry) { return entry.id === String(added.id); });
-                  if (marker && index >= 0 && typeof window.commentHTML === 'function' &&
-                      !commentBlock.querySelector('[data-comment-index="' + index + '"]')) {
-                    commentBlock.querySelector('.b2-hint')?.remove();
-                    marker.insertAdjacentHTML('beforebegin', window.commentHTML(live.comments[index], index));
-                  }
-                } else if (reply && reply.ok === false) window.toast(
-                  reply.code === 'PROVIDER_QUOTA_EXHAUSTED' ? '评论已保存；模型额度用完，角色未回复。' :
-                  reply.code === 'MISSING_API_KEY' ? '评论已保存；未配置模型，角色未回复。' :
-                  '评论已保存，角色暂时没能回复。');
-              }).catch(function () {
-                if ((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId === commentAccount && state.page === 'moments')
-                  window.toast('评论已保存，角色暂时没能回复。');
-              });
-            }
-            return;
-          }
-          return originalAddComment.apply(this, arguments);
-        };
-      }
+      window.MaoRootMoments.installInteractions(runtime,function(){return window.__MAO_V21_R21_STATE__;},paintMomentAvatars);
 
       // R21 inserts a preview before calling the persistence hook. Abort before
       // clearMoment() on failure so the composer keeps the draft.
@@ -3749,6 +3885,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
           if(meBack&&page==='editRecord'&&typeof window.editProfile==='function'){window.editProfile();}
           else if (typeof window.go === 'function') window.go(page, true);
           if(meBack&&window.__MAO_V21_R21_STATE__)window.__MAO_V21_R21_STATE__.stack=['me'];
+          // Compose remains in its original R21 document. A retained draft
+          // returns to that timeline without discarding in-memory media.
+          if(page==='composeMoment'&&params.get('fromRoot')==='moments'&&window.__MAO_V21_R21_STATE__)window.__MAO_V21_R21_STATE__.stack=['moments'];
           if(page==='contacts'&&params.get('add')==='1'&&typeof window.openPersona==='function'){
             window.openPersona(-1);
             params.delete('add');try{history.replaceState(history.state,'','r21.html?'+params.toString());}catch(_){}
