@@ -148,3 +148,7 @@ html.motion-hidden .shell *,html.motion-hidden .shell *:before,html.motion-hidde
 /* WebKit may retain a pseudo-element animation even when display:none. */
 .atlas-wordmark::after{display:none;content:none;animation:none!important}
 .contents-spread.is-open .atlas-art,.contents-spread.is-open .atlas-art *,.contents-spread.is-open .atlas-art::after,.contents-spread.is-open>.index-colophon,.contents-spread.is-open>.group:not([open]),.contents-spread.is-open>.group:not([open]) *,.contents-spread.is-open>.group:not([open]) *::before,.contents-spread.is-open>.group:not([open]) *::after{animation:none!important;transition:none!important}
+/* Entrance plays once per document. Leaving or hiding marks it settled, so a
+   return (bfcache/foreground) shows the exact final frame instead of
+   replaying ~1.2s of animation; open/entry interaction motion stays live. */
+html.motion-settled .cover-b .cover-kicker,html.motion-settled .cover-b h1,html.motion-settled .cover-b .intro,html.motion-settled .atlas-wordmark span,html.motion-settled .atlas-art .atlas-base,html.motion-settled .atlas-art .atlas-fragment,html.motion-settled .atlas-art svg .trunk,html.motion-settled .atlas-art::after,html.motion-settled .contents-spread:not(.is-open) .group-title,html.motion-settled .contents-spread:not(.is-open) .group-title::before,html.motion-settled .index-colophon{animation:none!important}

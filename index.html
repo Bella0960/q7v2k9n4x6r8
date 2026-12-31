@@ -3963,11 +3963,19 @@
         var batch = store.getDesktopIcons
           ? store.getDesktopIcons(appIds.map(function(id){return KEY_PREFIX + id;}))
           : null;
+        // Legacy stores without the batch API read per app, not per tile:
+        // duplicate tiles for one app share a single read, as before.
+        var reads = batch ? null : new Map();
         return Promise.all(entries.map(function (entry) {
-          var source = batch
-            ? batch.then(function(rows){return rows[KEY_PREFIX + entry.appId] || {dataUrl:'',shape:''};})
-            : store.getDesktopIcon ? store.getDesktopIcon(KEY_PREFIX + entry.appId)
-              : store.getByKey(KEY_PREFIX + entry.appId).then(function(url){return {dataUrl:url};});
+          var source;
+          if (batch) {
+            source = batch.then(function(rows){return rows[KEY_PREFIX + entry.appId] || {dataUrl:'',shape:''};});
+          } else {
+            if (!reads.has(entry.appId)) reads.set(entry.appId, store.getDesktopIcon
+              ? store.getDesktopIcon(KEY_PREFIX + entry.appId)
+              : store.getByKey(KEY_PREFIX + entry.appId).then(function(url){return {dataUrl:url};}));
+            source = reads.get(entry.appId);
+          }
           return applyIcon(source, entry.iconEl, revision);
         }));
       }
