@@ -72,8 +72,8 @@ test('direct QA release must compare pre/post versions of BOTH existing Workers'
   assert.match(source, /assert\.notEqual\(qaVersion\.versionId, qaPrevious\.versionId/);
   assert.match(source, /assert\.equal\(coreVersion\.source, 'wrangler'/);
   assert.match(source, /assert\.equal\(qaVersion\.source, 'wrangler'/);
-  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\]\)/);
-  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\]\)/);
+  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/);
+  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/);
 });
 
 
@@ -332,10 +332,11 @@ test('release retains the full core and QA secret sets and critical bindings', (
   assert.match(source, /assert\.deepEqual\(secretNames\(qa\), originalQaSecrets/);
   assert.match(source, /qaBinding\('AI'\)\?\.type, 'ai'/);
   assert.match(source, /qaBinding\('ASSETS'\)\?\.type, 'assets'/);
-  assert.match(source, /assertReadyForUpload\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\]\)/,
+  assert.match(source, /assertReadyForUpload\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/,
     'identity-core upload must require the strict latest HEAD');
-  assert.match(source, /assertReadyForUpload\(\{ allowPinned: qaOnly \}\);[\s\S]*?const testedCommit = stampQaBuildReceipt\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\]\)/,
+  assert.match(source, /assertReadyForUpload\(\{ allowPinned \}\);[\s\S]*?const testedCommit = stampQaBuildReceipt\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/,
     'web QA upload must recheck source, history, Worker versions and build receipt');
+  assert.match(source, /originalQaSecrets, allowPinned: qaOnly/);
 });
 
 
