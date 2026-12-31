@@ -480,6 +480,9 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 </style>
 <style id="r34-local-me-style">
 /* Signed R21 personal-root styles, scoped to Me and its existing overlays. */
+#phone:has(#p-me.active) > #overlay.active:not(.matrix){padding-top:24px;padding-bottom:24px;align-items:center}
+#phone:has(#p-me.active) > #overlay.active:not(.matrix) #overlayContent{max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;min-width:0}
+#phone:has(#p-me.active) > #overlay:not(.matrix) .sysheader{border-bottom-color:var(--line)}
 #phone:has(#p-me.active) > #drawer[aria-hidden="true"]{visibility:hidden}
 #p-me .section-label{display:flex;justify-content:space-between;align-items:baseline;font:9px var(--mono);letter-spacing:1.7px;color:var(--muted);border-bottom:1px dashed var(--line);padding-bottom:10px;margin:0 0 16px}
 #p-me .timeline{border-left:1px solid #e0e0e0;margin-left:5px;padding-left:20px}

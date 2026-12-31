@@ -3,6 +3,10 @@
 (function (w, d) {
   'use strict';
   var rt=function(){return w.MaoV21Chat;};
+  // WebKit can retain the closed overlay's inherited visibility after its
+  // content is replaced. Only the live, unblocked Poke editor may reveal
+  // its original rows; account-pause and closed-overlay states stay hidden.
+  if(!d.getElementById('mao-poke-settings-visible')){var settingsStyle=d.createElement('style');settingsStyle.id='mao-poke-settings-visible';settingsStyle.textContent='body:not([inert]):not([aria-hidden="true"]) #phone > #overlay.active #overlayContent:has(#maoPokeVerb) > label.setting-row{visibility:visible}';d.head.appendChild(settingsStyle);}
   // Settings are usable from the authenticated personal root without allocating a chat stream.
   w.MaoChatPoke={
     openSettings:function(){
