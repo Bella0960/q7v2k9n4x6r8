@@ -156,3 +156,9 @@ html.motion-hidden .atlas-art{visibility:hidden}
    return (bfcache/foreground) shows the exact final frame instead of
    replaying ~1.2s of animation; open/entry interaction motion stays live. */
 html.motion-settled .cover-b .cover-kicker,html.motion-settled .cover-b h1,html.motion-settled .cover-b .intro,html.motion-settled .atlas-wordmark span,html.motion-settled .atlas-art .atlas-base,html.motion-settled .atlas-art .atlas-fragment,html.motion-settled .atlas-art svg .trunk,html.motion-settled .atlas-art::after,html.motion-settled .contents-spread:not(.is-open) .group-title,html.motion-settled .contents-spread:not(.is-open) .group-title::before,html.motion-settled .index-colophon{animation:none!important}
+/* Studio label prepaint. WebKit otherwise first paints the blurred glyphs
+   during the staggered reveal, competing with a quick desktop return.
+   Only the first chapter number needs a layer. Release it on departure. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-settled) .group:first-of-type .group-index { will-change: opacity }
+}

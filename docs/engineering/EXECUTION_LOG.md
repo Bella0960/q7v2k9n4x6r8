@@ -4,6 +4,12 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-31 · STUDIO-FIRST-FRAME · 工作台冷返回
+
+- 总控 #10 / 8241859902，基于 #724 的 033b1484。只为首章编号提示独立合成，沿用既有离场状态撤销提示，减少动态效果时不启用。保留原阴影、山图、动画时间、入口与全部性能门禁，无存储或接口迁移。回退本次变更即可撤销。
+- GitHub WebKit 27.2 窄测 job 163731101597 首返 787 ms，桌面 DCL 在 85 ms，诊断去掉文字阴影后为 223 ms。job 163735437830 同机原版首入/首返 951/782 ms，单独提示首章编号后 1233/223 ms。单次对照不代表验收，换序五轮和完整门禁以 PR 回件为准。
+- 本地构建、WebKit 封面与目录回归通过。双引擎 390px 下对照编号分层前后 200、500、760、1600 ms 定帧，像素差均为零。真实 iOS/Android 仍需复核。未合并、未发布。
+
 ## 2026-12-31 · NEXT-CANDIDATE · 722+723+Gate49
 
 - 以 722 exact d0856ec2 为基底组装下一候选，未发布、未合并，线上仍 716（a67ba4f6）。叠加 723 字体 exact 62a91432 三文件：home.html 与 722 同版直接接入；chat-v21-bridge.js 与 719 同文件逐段合并，仅移除 font-loader 注入项，719 表情修复保留；字体契约测试原样接入。
