@@ -1,0 +1,30 @@
+name: Isolated local contacts root parity
+on:
+  push:
+    branches: ['diagnostic/chat-r34-local-contacts-test-1231']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: node --check shared/js/chat-v21-bridge.js && node --check perf/chat-r34-local-contacts.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Build exact candidate and parent
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/local-contact-candidate"
+          git checkout ce099830fb1cd3eada22754001e41bdb87e0b23b -- chat/v21/home.html shared/js/chat-v21-bridge.js
+          npm run build
+          mv dist "$RUNNER_TEMP/local-contact-baseline"
+      - name: Real clicks and contact/chat pixels
+        run: BASE="$RUNNER_TEMP/local-contact-baseline" DIST="$RUNNER_TEMP/local-contact-candidate" node perf/chat-r34-local-contacts.mjs
