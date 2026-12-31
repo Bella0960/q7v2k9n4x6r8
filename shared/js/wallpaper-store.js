@@ -172,21 +172,21 @@
     // migration commits, undo only this exact migrated record, never a newer image.
     function finishLate() {
       return openDB().then(function(db){return new Promise(function(resolve,reject){
-        var tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),req=store.get(key),actual='';
-        req.onsuccess=function(){var row=req.result;actual=actualValue(row);if(row&&row.migrationToken===stamp&&!stillCurrent()){
-          store.delete(key);actual=isDeleted(key)?'':readLegacy(key);
+        var tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),req=store.get(key),actual='',shape='';
+        req.onsuccess=function(){var row=req.result;actual=actualValue(row);shape=row&&row.iconShape||'';if(row&&row.migrationToken===stamp&&!stillCurrent()){
+          store.delete(key);actual=isDeleted(key)?'':readLegacy(key);shape='';
         }};
         req.onerror=function(){reject(req.error||new Error('Wallpaper migration cleanup read failed'));};
-        tx.oncomplete=function(){resolve(actual);};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Wallpaper migration cleanup failed'));};
+        tx.oncomplete=function(){resolve({dataUrl:actual,shape:shape});};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Wallpaper migration cleanup failed'));};
       });});
     }
     return openDB().then(function (db) {return new Promise(function(resolve,reject){
-      var tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),req=store.get(key),migrated=false,actual='';
+      var tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),req=store.get(key),migrated=false,actual='',shape='';
       req.onsuccess=function(){
-        actual=actualValue(req.result);
+        actual=actualValue(req.result);shape=req.result&&req.result.iconShape||'';
         if(actual)return; // A real write from another tab/package already won.
-        if(!stillCurrent()){actual=isDeleted(key)?'':readLegacy(key);return;}
-        var put=store.put({dataUrl:legacy,updatedAt:Date.now(),migrationToken:stamp},key);migrated=true;actual=legacy;
+        if(!stillCurrent()){actual=isDeleted(key)?'':readLegacy(key);shape='';return;}
+        var put=store.put({dataUrl:legacy,updatedAt:Date.now(),migrationToken:stamp},key);migrated=true;actual=legacy;shape='';
         put.onerror=function(){reject(put.error||new Error('Wallpaper migration write failed'));};
       };
       req.onerror=function(){reject(req.error||new Error('Wallpaper migration read failed'));};
@@ -194,7 +194,9 @@
         if(migrated&&!stillCurrent()){finishLate().then(resolve,reject);return;}
         // Only remove the legacy bytes when they are still the same bytes we copied.
         if(migrated&&stillCurrent())removeLegacyQuietly(key);
-        resolve(actual);
+        // Carry the winning row's shape so desktop-icon callers need no
+        // extra read just to recover it after a concurrent write.
+        resolve({dataUrl:actual,shape:shape});
       };
       tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Wallpaper migration aborted'));};
     });});
@@ -213,7 +215,7 @@
       }
       var legacy = readLegacy(key);
       if (!legacy || isDeleted(key)) return '';
-      return migrateLegacyIfCurrent(key,legacy,generation).catch(function(){
+      return migrateLegacyIfCurrent(key,legacy,generation).then(function(result){return result.dataUrl;}).catch(function(){
         // A failed migration must preserve its legacy value, and must not hide a
         // successfully committed IDB image if a concurrent writer actually won.
         return readDB(key).catch(function(){return '';}).then(function(saved){return saved||(isDeleted(key)?'':readLegacy(key));});
@@ -229,13 +231,55 @@
 
   function iconShape(value) { return ['original','square','circle','heart'].indexOf(value)>=0 ? value : ''; }
   function isDesktopIconKey(key){return /^home_icon_(?:img_|preset_img_v1_icons_[a-z0-9_]+_)app_[a-z0-9_-]+$/.test(key);}
+  function desktopIconRecord(value){return value&&typeof value==='object'?{dataUrl:value.dataUrl||'',shape:iconShape(value.iconShape)}:{dataUrl:value||'',shape:''};}
+  // The caller has already read this key and found no IDB row, and captured
+  // the still-current legacy value. Go straight to the CAS migration: its
+  // readwrite get is the guard against a concurrent writer (and returns that
+  // writer's shape), so re-reading the known-missing key first — as a fresh
+  // getDesktopIcon/getByKey round trip would — is pure duplicate work. Only
+  // a failed migration re-reads once, preferring a row that landed meanwhile
+  // and otherwise falling back to the preserved legacy bytes.
+  function migrateDesktopIconLegacy(key,legacy) {
+    return migrateLegacyIfCurrent(key,legacy,migrationGen[key]||0).then(function(result){
+      return {dataUrl:result.dataUrl,shape:iconShape(result.shape)};
+    }).catch(function(){
+      return readDB(key,true).then(function(row){
+        return row?desktopIconRecord(row):desktopIconRecord(isDeleted(key)?'':readLegacy(key));
+      },function(){return desktopIconRecord(isDeleted(key)?'':readLegacy(key));});
+    });
+  }
   function getDesktopIcon(key) {
     if(!isDesktopIconKey(key))return Promise.reject(Error('Invalid desktop icon key'));
-    function record(value){return value&&typeof value==='object'?{dataUrl:value.dataUrl||'',shape:iconShape(value.iconShape)}:{dataUrl:value||'',shape:''};}
     return readDB(key,true).catch(function(){return null;}).then(function(row){
-      if(row)return record(row);
-      if(isDeleted(key)||!readLegacy(key))return record('');
-      return getByKey(key).then(function(url){return readDB(key,true).then(function(saved){return record(saved||url);},function(){return record(url);});});
+      if(row)return desktopIconRecord(row);
+      var legacy=isDeleted(key)?'':readLegacy(key);
+      if(!legacy)return desktopIconRecord('');
+      return migrateDesktopIconLegacy(key,legacy);
+    });
+  }
+
+  // Batch variant for the desktop first paint: one readonly transaction for
+  // every visible icon instead of one transaction per tile competing with
+  // the first frames after a cold return. Keys the batch found missing but
+  // with a legacy value migrate directly from that known-missing state;
+  // delegating to getDesktopIcon would re-read each such key individually.
+  function getDesktopIcons(keys) {
+    if(!Array.isArray(keys)||keys.length>160||keys.some(function(k){return !isDesktopIconKey(k);})||new Set(keys).size!==keys.length)
+      return Promise.reject(new Error('Invalid desktop icon selection'));
+    if(!keys.length)return Promise.resolve({});
+    return openDB().then(function(db){return new Promise(function(resolve,reject){
+      var tx=db.transaction(STORE_NAME,'readonly'),store=tx.objectStore(STORE_NAME),rows={};
+      keys.forEach(function(k){var req=store.get(k);req.onsuccess=function(){rows[k]=req.result;};req.onerror=function(){reject(req.error||new Error('Desktop icon read failed'));};});
+      tx.oncomplete=function(){resolve(rows);};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Desktop icon read aborted'));};
+    });}).catch(function(){return {};}).then(function(rows){
+      var out={},pending=[];
+      keys.forEach(function(k){
+        if(rows[k]){out[k]=desktopIconRecord(rows[k]);return;}
+        var legacy=isDeleted(k)?'':readLegacy(k);
+        if(!legacy)out[k]=desktopIconRecord('');
+        else pending.push(migrateDesktopIconLegacy(k,legacy).then(function(r){out[k]=r;}));
+      });
+      return Promise.all(pending).then(function(){return out;});
     });
   }
 
@@ -471,6 +515,7 @@
     },
     saveDesktopIconBatch: saveDesktopIconBatch,
     getDesktopIcon: getDesktopIcon,
+    getDesktopIcons: getDesktopIcons,
     saveByKey: saveByKey,
     removeByKey: removeByKey
   };

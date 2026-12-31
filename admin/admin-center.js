@@ -151,8 +151,6 @@
     $('adminConfirmDescription').textContent = options.description || '请核对操作对象和影响范围。';
     $('adminConfirmSubmit').textContent = options.confirmLabel || '确认操作';
     $('adminConfirmSubmit').classList.toggle('danger', Boolean(options.danger));
-    $('adminConfirmReasonField').hidden = !options.requiresReason;
-    $('adminConfirmReason').value = '';
     dialog.showModal();
     $('adminConfirmCancel').focus();
     return true;
@@ -162,7 +160,6 @@
     const dialog = $('adminConfirmDialog');
     pendingConfirmation = null;
     if (dialog?.open) dialog.close();
-    $('adminConfirmReason').value = '';
   }
 
   function showError(message, retry) {
@@ -764,7 +761,7 @@
     $('accountDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function createActionButton(label, className, action, requiresReason = false) {
+  function createActionButton(label, className, action) {
     // Bind this button to the account whose verified detail created it.
     // Never let an asynchronous selection change retarget a destructive action.
     const targetAccountId = selectedAccountId;
@@ -775,28 +772,37 @@
       const descriptions = {
         disable: '账号将暂时无法使用，所有登录设备和会话凭据会失效；关联的有效邀请码也会自动撤销。',
         restore: '系统会按账号停用前保存的授权状态恢复，不能借此跳过邀请码验证。',
-        revoke: '这是不可逆操作。账号将永久失去使用资格，相关设备、会话和有效邀请码会失效。'
+        revoke: '这是不可逆操作。账号将永久失去使用资格，相关设备、会话和有效邀请码会失效。',
+        'force-offline': '账号状态不变，但全部登录会话立即失效、推送停止，对方需要重新登录。'
       };
       const titles = {
         disable: '确认临时停用账号？',
         restore: '确认恢复账号？',
-        revoke: '确认永久撤销账号？'
+        revoke: '确认永久撤销账号？',
+        'force-offline': '确认强制下线该账号？'
       };
-      const confirmLabels = { disable: '确认停用', restore: '确认恢复', revoke: '确认永久撤销' };
+      const confirmLabels = { disable: '确认停用', restore: '确认恢复', revoke: '确认永久撤销', 'force-offline': '确认强制下线' };
       openAdminConfirmation({
         title: titles[action] || ('确认' + label + '？'),
         description: (descriptions[action] || '请核对账号及本次操作影响。') + ' 目标账号：' + targetAccountId,
         confirmLabel: confirmLabels[action] || '确认操作',
-        danger: action === 'disable' || action === 'revoke',
-        requiresReason,
-        onConfirm: async reason => {
+        danger: action === 'disable' || action === 'revoke' || action === 'force-offline',
+        onConfirm: async () => {
           if (selectedAccountId !== targetAccountId) {
             throw new Error('当前查看的账号已变化，操作已取消。请重新打开详情核对。');
           }
-          await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/action', 'POST', {
-            action,
-            reason: String(reason || '').trim()
-          });
+          // Audit stores only a controlled reason code; no free-text note
+          // is collected or sent for any account-state action.
+          if (action === 'force-offline') {
+            await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/force-offline', 'POST', {
+              reasonCode: 'admin_action'
+            });
+          } else {
+            await api('/api/admin/accounts/' + encodeURIComponent(targetAccountId) + '/action', 'POST', {
+              action,
+              reasonCode: 'admin_action'
+            });
+          }
           await refreshAll();
         }
       });
@@ -932,12 +938,14 @@
         }));
         actions.appendChild(inviteButton);
       }
-      createActionButton('停用账号', 'danger', 'disable', true);
+      createActionButton('强制下线', 'danger', 'force-offline');
+      createActionButton('停用账号', 'danger', 'disable');
     } else if (currentAccount.status === 'active') {
-      createActionButton('停用账号', 'danger', 'disable', true);
+      createActionButton('强制下线', 'danger', 'force-offline');
+      createActionButton('停用账号', 'danger', 'disable');
     } else if (currentAccount.status === 'disabled') {
-      createActionButton('恢复授权', 'primary', 'restore', true);
-      createActionButton('永久撤销', 'danger', 'revoke', true);
+      createActionButton('恢复授权', 'primary', 'restore');
+      createActionButton('永久撤销', 'danger', 'revoke');
     } else if (currentAccount.status === 'revoked') {
       actions.appendChild(el('p', 'empty-note', '该账号已永久撤销，不能恢复。'));
     }
@@ -982,9 +990,25 @@
           revoke: '永久撤销',
           invite_create: '生成专属邀请码',
           invite_redeem: '用户核销邀请码',
-          invite_revoke: '撤销专属邀请码'
+          invite_revoke: '撤销专属邀请码',
+          login_success: '登录成功',
+          login_failed: '登录失败',
+          logout: '退出登录',
+          session_revoke: '退出单个会话',
+          sessions_revoke_others: '退出其他会话',
+          session_cap_evict: '会话上限淘汰旧会话',
+          session_rotate: '会话令牌轮换',
+          session_idle_expire: '会话空闲过期',
+          password_change: '修改密码',
+          device_revoke: '移除设备',
+          admin_force_offline: '管理员强制下线',
+          admin_session_revoke: '管理员退出单个会话',
+          founder_sessions_revoke: '创始人其他会话撤销'
         })[record.action] || record.action;
-        const actorLabel = record.action === 'invite_redeem' || record.action === 'account_register'
+        const actorLabel = ['invite_redeem', 'account_register', 'login_success', 'login_failed',
+            'logout', 'session_revoke', 'sessions_revoke_others', 'session_cap_evict',
+            'session_rotate', 'session_idle_expire', 'password_change', 'device_revoke']
+            .includes(record.action)
           ? '账号 '
           : (record.action === 'admin_bootstrap' ? '系统 ' : '管理员 ');
         const actorId = record.actorAccountId ||
@@ -1006,10 +1030,10 @@
         item.append(
           el('div', 'audit-title', actionLabel),
           el('div', 'audit-sub', subline.join(' · ')),
-          el('div', 'audit-reason', record.reason ? '备注：' + record.reason :
+          el('div', 'audit-reason', record.reasonCode ? '原因码：' + record.reasonCode :
             (['invite_create', 'invite_redeem', 'invite_revoke'].includes(record.action)
               ? '仅记录授权事件和邀请码元数据，不保存邀请码明文。'
-              : '未填写备注'))
+              : '仅记录动作、主体、目标与时间。'))
         );
         list.appendChild(item);
       });
@@ -1047,7 +1071,20 @@
       revoke: '永久撤销账号',
       invite_create: '生成专属邀请码',
       invite_redeem: '用户核销邀请码',
-      invite_revoke: '撤销专属邀请码'
+      invite_revoke: '撤销专属邀请码',
+      login_success: '登录成功',
+      login_failed: '登录失败',
+      logout: '退出登录',
+      session_revoke: '退出单个会话',
+      sessions_revoke_others: '退出其他会话',
+      session_cap_evict: '会话上限淘汰旧会话',
+      session_rotate: '会话令牌轮换',
+      session_idle_expire: '会话空闲过期',
+      password_change: '修改密码',
+      device_revoke: '移除设备',
+      admin_force_offline: '管理员强制下线',
+      admin_session_revoke: '管理员退出单个会话',
+      founder_sessions_revoke: '创始人其他会话撤销'
     })[action] || String(action || '未知操作');
   }
 
@@ -1095,8 +1132,8 @@
         Number(record.usedCount || 0) + ' / ' + Number(record.maxUses || 1)
       ));
     }
-    if (record.reason) {
-      detail.append(el('p', 'global-audit-description', '管理员备注：' + record.reason));
+    if (record.reasonCode) {
+      detail.append(globalAuditDetailRow('原因码', record.reasonCode));
     }
     detail.append(el('p', 'global-audit-description',
       '审计仅包含授权事件和必要元数据，不保存邀请码明文、密码摘要或会话令牌。'));
@@ -1182,17 +1219,13 @@
   $('adminConfirmCancel').addEventListener('click', closeAdminConfirmation);
   $('adminConfirmDialog').addEventListener('cancel', () => {
     pendingConfirmation = null;
-    $('adminConfirmReason').value = '';
   });
   $('adminConfirmSubmit').addEventListener('click', async () => {
     const confirmation = pendingConfirmation;
     if (!confirmation || busy) return;
-    const reason = confirmation.requiresReason
-      ? String($('adminConfirmReason').value || '').trim()
-      : '';
     let completed = false;
     await run(async () => {
-      await confirmation.onConfirm(reason);
+      await confirmation.onConfirm();
       completed = true;
     });
     if (completed && pendingConfirmation === confirmation) closeAdminConfirmation();

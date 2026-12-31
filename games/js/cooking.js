@@ -103,7 +103,7 @@ function roleAvatar(r){return r&&(r.avatar||r.avatarUrl||r.avatarData||r.image||
 function renderRole(){
  loadTasteMemory();
  $('roleName').textContent=roleName(activeRole);
- $('roleDescription').textContent=activeRole.description||activeRole.bio||activeRole.personality||'做好之后，TA 会给出反应';
+ $('roleDescription').textContent=String(activeRole.description||activeRole.bio||activeRole.personality||'做好之后，TA 会给出反应').replace(/\s+/g,' ').slice(0,56);
  var src=roleAvatar(activeRole),mono=$('roleMonogram'),taste=$('tastingMonogram');
  mono.textContent=(roleName(activeRole).trim().charAt(0)||'?');mono.innerHTML='';
  taste.textContent=(roleName(activeRole).trim().charAt(0)||'?');taste.innerHTML='';
@@ -237,7 +237,7 @@ function cook(){
  },isThem?1500:1000);
 }
 function localReaction(profile){
- var name=roleName(activeRole),personality=String(activeRole.personality||activeRole.character||activeRole.profile||'').toLowerCase();
+ var name=roleName(activeRole),personality=String([activeRole.persona,activeRole.tone,activeRole.personality,activeRole.character,activeRole.profile,activeRole.style].filter(Boolean).join(' ')).replace(/外冷内热/g,'温柔').replace(/(绝不|不是|并非|没有|不太|不|没)(冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇|活泼|开朗|热情|元气|调皮|话痨|搞笑|温柔|体贴|治愈|软糯|乖巧|害羞|内向|沉稳|成熟|理性|冷静|睿智|好胜|强势|霸道|自信|胜负欲|不服输|谨慎|敏锐|温和|倾听|行动派|黏人)/g,'').toLowerCase();
  var kind=profile.odd?'奇怪但有趣':profile.flavor.indexOf('甜')>=0?'甜口':profile.flavor.indexOf('辛')>=0?'重口':profile.flavor.indexOf('均衡')>=0?'均衡':'新鲜';
  var lines=profile.odd?['……你真的把这些放在一起了？我得承认，我很好奇。','这味道有点出乎意料。下次我们可以试试少放一点特别的那种。','我先观察一下。你是不是故意想看我的反应？']:profile.flavor.indexOf('甜')>=0?['这个味道意外地讨喜。你是不是记得我会喜欢这种？','甜度挺明显的，不过还蛮有你的风格。','嗯，这一口有点像今天的小惊喜。']:profile.flavor.indexOf('辛')>=0?['第一口就很有存在感……你这是在考验我的接受能力吗？','这个味道很直接，我喜欢你敢这么搭。','有点刺激，不过我愿意再尝一口。']:['搭配比我想象中更协调。你还挺会给人惊喜。','这个组合有点意思。下次要不要让我也来选两样？','能看出来你有认真想过怎么搭，味道也挺舒服。'];
  if(/冷淡|寡言|高冷/.test(personality))lines=['我尝过了。比想象中好。','……可以，再做一次。','搭配有点大胆，但不算差。'];
@@ -303,7 +303,7 @@ function requestReaction(token,dish){
   pushHistory(currentDish);
  }
  if(!canCall){finish(local.quote,'local');return}
- var rolePrompt=[activeRole.description,activeRole.bio,activeRole.personality,activeRole.character,activeRole.speechStyle,activeRole.prompt,activeRole.systemPrompt].filter(Boolean).join('\n');
+ var seenPrompt={},rolePrompt=[[activeRole.persona,'人设设定（最高优先）：',3000],[activeRole.tone,'聊天语气：',800],[activeRole.description,'',1200],[activeRole.bio,'',1200],[activeRole.personality,'',1200],[activeRole.character,'',1200],[activeRole.profile,'',1200],[activeRole.background,'',1200],[activeRole.speechStyle,'',800],[activeRole.speech,'',800],[activeRole.style,'',800],[activeRole.prompt,'',1200],[activeRole.systemPrompt,'',1200],[activeRole.system_prompt,'',1200],[activeRole.rolePrompt,'',1200]].filter(function(item){var t=String(item[0]||'').trim();if(!t||seenPrompt[t])return false;seenPrompt[t]=1;return true;}).map(function(item){return item[1]+String(item[0]).trim().slice(0,item[2]);}).join('\n');
  var items=profile.ingredients.map(function(x){return x.name+(x.quantity>1?' ×'+x.quantity:'')}).join('、');
  var memory=tasteMemory||{},memoryLine=(memory.likes||memory.dislikes)?'过往一起做饭的口味记忆：你记得用户喜欢的风味有'+Object.keys(memory.flavors||{}).filter(function(k){return memory.flavors[k]>0}).join('、')+'，不太喜欢的有'+Object.keys(memory.flavors||{}).filter(function(k){return memory.flavors[k]<0}).join('、')+'。这些是你们一起在厨房做饭时慢慢积累的记忆，自然地融入反应里，不要机械复述。':'这是你们第一次一起在厨房做饭，还没有太多口味记忆，请自然地表达第一反应。';
  var isThem=cookBy==='them';
@@ -312,7 +312,7 @@ function requestReaction(token,dish){
    : '用户刚刚在你们俩的厨房里亲手做了一道菜，端到你（'+roleName(activeRole)+'）面前请你试吃。菜名：'+currentDish.name+'。食材：'+items+'。风味：'+profile.flavor+'。组合特点：'+profile.description+'。'+(profile.specialRecipe?'这是你们一起发现的隐藏料理「'+profile.specialRecipe.name+'」，触发了「'+profile.specialRecipe.event+'」的专属时刻。':'')+memoryLine+'\n\n请以你本人的身份，说出你看到这道菜、尝第一口时会说的话——可以惊喜、吐槽、温柔回应，或者有点小感动。这是你们在自己厨房里的亲密互动，不是外面买的外卖，也不是餐厅点菜。像真实情侣在家做饭的感觉，不要客服口吻，不要分析菜谱，不超过90个汉字。';
  /* 真正花钱的一步：发请求前再确认一次，避免为已失效的试吃付一次调用。 */
  if(!reactionIsCurrent(token,dish))return;
- window.PhoneAPI.complete({system:'你正在 MAOMAO 小手机里扮演用户选定的聊天角色。保持角色人设和语气，不要声称真实存在。角色设定：'+rolePrompt+'\n\n【场景说明】\n这是你们两个人的专属厨房——不是外面的餐厅，不是外卖，不是买的菜。是你们俩一起在厨房里，一个人做饭、另一个人等着尝，或者两个人一起忙活的亲密日常。\n你要清楚地知道：这道菜是谁做的、是在你们自己的厨房里做的，而不是外面买来的。你的反应要带着「我们在自己家厨房」的那种熟悉感和亲密感。\n只输出角色会说的话，不要解释场景，不要分析菜谱。',user:userPrompt,temperature:0.85,timeoutMs:12000}).then(function(text){finish(text||local.quote,text?'ai':'local')}).catch(function(){finish(local.quote,'local')});
+ window.PhoneAPI.complete({system:'你正在我的项目里扮演用户选定的聊天角色。严格保持角色人设和语气，说话和反应都必须符合人设，不要声称真实存在。角色设定：'+rolePrompt+'\n\n【场景说明】\n这是你们两个人的专属厨房——不是外面的餐厅，不是外卖，不是买的菜。是你们俩一起在厨房里，一个人做饭、另一个人等着尝，或者两个人一起忙活的亲密日常。\n你要清楚地知道：这道菜是谁做的、是在你们自己的厨房里做的，而不是外面买来的。你的反应要带着「我们在自己家厨房」的那种熟悉感和亲密感。\n只输出角色会说的话，不要解释场景，不要分析菜谱。',user:userPrompt,temperature:0.85,timeoutMs:12000}).then(function(text){finish(text||local.quote,text?'ai':'local')}).catch(function(){finish(local.quote,'local')});
 }
 function saveHistory(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(history));return true}catch(e){showToast('记录空间不足，这次菜品没有记进历史');return false}}
 /* 先入栈再写盘：写失败就撤销本次入栈，界面条数不会领先于存档。 */

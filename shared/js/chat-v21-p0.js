@@ -2793,15 +2793,24 @@
       host.replaceChildren();
       if (!rows.length) { var empty = document.createElement('p'); empty.className = 'list-empty'; empty.textContent = '暂无共享文件'; host.appendChild(empty); return; }
       rows.forEach(function(row,index){
-        var f=row.file, size=Number(f.size)||0, item=document.createElement('button');
+        var f=row.file, size=Number(f.size)||0, item=document.createElement('button'), originalTextUrl='';
+        // Older created TXT assets may have been coerced from a Unicode data URL
+        // by a binary decoder. The preserved original message text is the
+        // authority for this specific created type. Never rewrite stored assets.
+        if(f.created===true&&f.kind==='TXT'&&typeof f.text==='string'){
+          try{
+            originalTextUrl='data:text/plain;charset=utf-8,'+encodeURIComponent(f.text);
+            size=new Blob([f.text]).size;
+          }catch(_){originalTextUrl='';}
+        }
         item.type='button';item.className='file-row';item.dataset.groupArchiveFile=row.mid;
         item.innerHTML='<span class="file-meta"><span>F-'+String(index+1).padStart(2,'0')+'</span><span>'+esc(window.chatFileSize(size))+'</span></span><div class="file-name">'+esc(f.name)+'</div><span class="file-footer"><span>POSTED BY: '+esc(row.author)+'</span><span class="file-type">[ '+esc(f.kind||'FILE')+' ]</span></span>';
         item.onclick=async function(){
           function live(){return document.querySelector('#p-files.active')&&scope.accountId===account&&groupFileArchiveRows(owner,scope).find(function(x){return x.mid===row.mid;});}
           var fresh=live();
           if(!fresh||JSON.stringify(fresh.file)!==JSON.stringify(f)){paintGroupFileArchive();return;}
-          var url=typeof f.url==='string'?f.url:'';
-          if(f.assetId&&typeof runtime.mediaDataUrl==='function')try{url=await runtime.mediaDataUrl(f.assetId)||url;}catch(_){}
+          var url=originalTextUrl||(typeof f.url==='string'?f.url:'');
+          if(!originalTextUrl&&f.assetId&&typeof runtime.mediaDataUrl==='function')try{url=await runtime.mediaDataUrl(f.assetId)||url;}catch(_){}
           fresh=live();
           if(!fresh||JSON.stringify(fresh.file)!==JSON.stringify(f)){if(document.querySelector('#p-files.active'))paintGroupFileArchive();return;}
           // Local attachment downloads only. Never navigate to a stored remote or script URL.
@@ -3109,14 +3118,15 @@
       if (!name || !text.trim()) { if (errEl) errEl.textContent = '请填写文档名称和内容。'; return; }
       if (!/\.txt$/i.test(name)) name += '.txt';
       var dataUrl = 'data:text/plain;charset=utf-8,' + encodeURIComponent(text);
+      var textBlob = new Blob([text], { type: 'text/plain;charset=utf-8' });
       var prepare = typeof runtime.prepareOutgoingMedia === 'function'
-        ? runtime.prepareOutgoingMedia(dataUrl, 'text/plain') : Promise.resolve({ ok: false });
+        ? runtime.prepareOutgoingMedia(textBlob, 'text/plain') : Promise.resolve({ ok: false });
       prepare.then(function (prepared) {
         if (prepared && prepared.ok) {
           return runtime.appendOutgoing({
             type: 'file', mid: prepared.mid,
             file: {
-              name: name, size: text.length, kind: 'TXT',
+              name: name, size: textBlob.size, kind: 'TXT',
               url: legacyMediaMirror(dataUrl, LEGACY_FILE_MIRROR_MAX),
               assetId: prepared.assetId, created: true, text: text
             }
@@ -3131,7 +3141,7 @@
             throw err;
           });
         }
-        return runtime.appendOutgoing({ type: 'file', file: { name: name, size: text.length, kind: 'TXT', url: dataUrl, created: true, text: text } });
+        return runtime.appendOutgoing({ type: 'file', file: { name: name, size: textBlob.size, kind: 'TXT', url: dataUrl, created: true, text: text } });
       }).then(function (saved) {
         if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '文件未保存，请重试。'; return; }
         closeOverlay();

@@ -36,7 +36,7 @@ test('empty covers are clear grey upload targets and uploaded photos are never b
   const css = read('shared/css/r91-chat-ui.css');
   const chatHome = read('chat/chat/chat.html');
   const profile = read('profile/profile.html');
-  const moments = read('chat/moments/moments.html');
+  const moments = read('shared/js/chat-v21-p0.js');
   const myMoments = read('chat/moments/my-moments.html');
   assert.match(runtime, /r91-empty-cover/);
   assert.match(css, /\.main-stage\.r91-empty-cover/);
@@ -45,8 +45,12 @@ test('empty covers are clear grey upload targets and uploaded photos are never b
   assert.doesNotMatch(css, /blur\(/i);
   assert.match(chatHome, /getElementById\('coverClickArea'\)\.addEventListener\('click'/);
   assert.match(profile, /getElementById\('profileCover'\)\.addEventListener\('click'/);
-  assert.match(moments, /coverBlock\.addEventListener\('click'/);
-  assert.match(myMoments, /class="cover-upload-label"/);
+  assert.match(moments, /\['#p-moments \.moment-cover', 'moments', '朋友圈封面'\]/);
+  assert.match(moments, /chooseCover\(currentKeyFor\(SURFACES\[i\]\[1\]\)\)/);
+  assert.match(moments, /document\.addEventListener\('click', onCaptureClick, true\)/);
+  assert.match(myMoments,/location\.replace\('\.\.\/v21\/r21\.html\?/);
+  assert.doesNotMatch(myMoments,/<script[^>]*src=|cover-upload-label/);
+  assert.match(moments,/function chooseCover\(key\)/);
 });
 
 test('chat-list swipe actions use pale red for delete and never delete chat history', () => {
@@ -84,11 +88,15 @@ test('contacts removes the redundant tagline without adding a second group syste
 
 test('Moments strips only preview/test seed records and preserves real posts', () => {
   const moments = read('chat/moments/moments.html');
-  assert.match(moments, /id\.indexOf\('m_seed_'\) === 0/);
-  assert.match(moments, /id\.indexOf\('m_test_'\) === 0/);
-  assert.match(moments, /cleaned\.push\(item\)/);
-  assert.match(moments, /if \(changed\) saveMoments\(cleaned\)/);
-  assert.doesNotMatch(moments, /localStorage\.clear\(\)/);
+  const r21 = read('chat/v21/r21.html');
+  const bridge = read('shared/js/chat-v21-bridge.js');
+  // The obsolete page never ran its destructive seed migration after redirect.
+  // The actual feed starts empty and only renders formal persisted non-deleted posts.
+  assert.doesNotMatch(moments, /localStorage|saveMoments|m_seed_|m_test_/);
+  assert.match(r21, /posts:\[\]/);
+  assert.match(bridge, /runtime\.listMoments\(\)\s*\.filter\(function \(post\) \{ return post && post\.deletedInV21 !== true; \}\)/);
+  assert.match(bridge, /state\.posts\.splice\(0, state\.posts\.length\)/);
+  assert.match(bridge, /state\.posts\.push\(post\)/);
 });
 
 test('V19 defaults are solid gray and preserve actual avatar images', () => {
@@ -382,8 +390,9 @@ test('Archive V19 chat roots use only the top text navigation and preserve live 
 
 test('Archive V19 root bodies replace the old cards rather than adding a second home layout', () => {
   const home=read('chat/chat/chat.html');
-  const contacts=read('chat/contacts/contacts.html');
-  const moments=read('chat/moments/moments.html');
+  const contacts=read('chat/v21/r21.html');
+  const moments=contacts;
+  const directory=read('shared/js/chat-v21-bridge.js');
   const profile=read('profile/profile.html');
   assert.match(home,/class="archive-homebanner" id="coverClickArea"/);
   assert.match(home,/id="chatListContainer" class="archive-conversation-list"/);
@@ -400,19 +409,19 @@ test('Archive V19 root bodies replace the old cards rather than adding a second 
   assert.match(home,/portrait\.append\(label,avatar,line\)/);
   assert.match(home,/group-invite-accept/);
   assert.match(home,/safeImgSrc/);
-  assert.match(contacts,/class="archive-contact-directory"/);
+  assert.match(contacts,/class="contact-directory"/);
   assert.match(contacts,/CONTACT INDEX/);
-  assert.match(contacts,/item\.replaceChildren\(head,drawer\)/);
-  assert.match(contacts,/head\.setAttribute\('aria-expanded',String\(!open\)\)/);
-  assert.match(contacts,/kind==='chat'\)window\.location\.href/);
-  assert.match(contacts,/savedGroups/);
-  assert.match(contacts,/compareContactNames/);
-  assert.match(moments,/class="archive-moments-profile"/);
-  assert.match(moments,/TIMELINE \/ /);
-  assert.match(moments,/author\.append\(portrait,name\)/);
-  assert.match(moments,/function submitComment\(\)/);
-  assert.match(moments,/saveMoments\(list\)/);
-  assert.match(moments,/function applyProfilePreview/);
+  assert.match(contacts,/function toggleContact\(b\)/);
+  assert.match(contacts,/syncDrawer\(p\)/);
+  assert.match(directory,/window\.v21OpenConversation\(full\.id, full\.type, full\.name\)/);
+  assert.match(directory,/runtime\.listContactGroups\(\)/);
+  assert.match(directory,/initialLetter\(person\.name\)/);
+  assert.match(moments,/class="moment-cover"/);
+  assert.match(moments,/id="postList"/);
+  assert.match(moments,/function renderPosts\(/);
+  assert.match(directory,/runtime\.addMomentComment\(post\.formalId, payload\)/);
+  assert.match(directory,/runtime\.listMoments\(\)/);
+  assert.match(directory,/function paintMomentAvatars\(/);
   assert.match(profile,/class="archive-me-hero"/);
   assert.match(profile,/PORTRAIT \/ 01/);
   assert.match(profile,/SYSTEM ARCHIVE/);

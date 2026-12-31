@@ -82,7 +82,7 @@
 
   /* 主视觉图 */
   .hero-image { padding: 16px 22px; position: relative; overflow: hidden; }
-  .hero-image img { width: 100%; height: 160px; object-fit: cover; filter: grayscale(1) contrast(0.9) brightness(1.05); transition: transform .6s var(--ease-apple); }
+  .hero-image img { width: 100%; height: 160px; object-fit: cover; background: #dedede; cursor: pointer; display: block; filter: grayscale(1) contrast(0.9) brightness(1.05); transition: transform .6s var(--ease-apple); }
   /* 角色条 */
   .role-section { display: flex; align-items: center; justify-content: space-between; padding: 10px 22px 20px; }
   .roles-scroll { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; }
@@ -308,6 +308,9 @@
   .t-content { min-width:0; }
   .top-bar .icon-btn:disabled { opacity:.45; pointer-events:none; }
 
+.fp-photo-status { padding: 0 22px 10px; color: #444; font-size: 11px; line-height: 1.65; }
+  .fp-photo-status[hidden] { display: none; }
+  .fp-photo-status button { background: none; border: none; padding: 0 2px; font: inherit; color: #111; text-decoration: underline; cursor: pointer; }
 .t-eco-item,.cal-eco-item { display:block; padding:12px 14px; margin:8px 0; color:#333; text-decoration:none; background:#F7F7F8; border-radius:8px; font-size:12px; }
 .t-eco-summary { margin-top:5px; color:#777; line-height:1.7; }
 .cal-eco-item { display:flex; gap:8px; align-items:center; }
@@ -339,9 +342,10 @@
     <p id="footprintGenerationStatus" class="fp-generation-status" role="status" aria-live="polite">选择角色后，点击右上角按钮生成符合人设的足迹。</p>
 
     <div class="hero-image">
-      <img src="https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&amp;fit=crop&amp;w=800&amp;q=80" alt="花">
+      <img id="footprintHero" alt="足迹头图" role="button" tabindex="0" aria-label="更换足迹头图">
       
     </div>
+    <p id="footprintHeroStatus" class="fp-photo-status" role="alert" hidden></p>
 
     <div class="role-section">
       <div class="roles-scroll" id="rolesScroll"></div>
@@ -401,7 +405,7 @@
       <button class="icon-btn" onclick="switchPage('home')">
         <svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>
       </button>
-      <span class="more-dots" style="font-size: 20px; letter-spacing: 2px; position: relative;">...</span>
+      <span class="more-dots" role="button" tabindex="0" aria-label="更多" style="font-size: 20px; letter-spacing: 2px; position: relative;">...</span>
       <div class="fp-menu" id="fpMenu" role="menu">
         <button class="fp-menu-item" data-action="all">查看全部足迹</button>
         <button class="fp-menu-item" data-action="role">切换角色</button>
@@ -424,6 +428,7 @@
       
     </div>
 
+    <p id="footprintDetailPhotoStatus" class="fp-photo-status" role="alert" hidden></p>
     <p class="fp-detail-empty t-empty" hidden>这一天还没有足迹。</p>
     <div class="detail-content" hidden>
       <div class="tag"></div>
@@ -532,13 +537,33 @@
     return '<div class="avatar placeholder" style="background:#dedede"></div>';
   }
 
+  // 选中角色持久化：重进足迹恢复上次选中的角色，不再默认第一个。
+  // 否则给非首个角色上传的头图/照片重进后像丢了一样，只能反复上传。
+  // 本地键随账号命名空间隔离，不串账号；链接指定角色时以链接为准并记下。
+  const SELECTED_ROLE_KEY = 'footprint_selected_role';
+  function persistSelectedRole(roleId) {
+    if (!roleId) return false;
+    try {
+      if (localStorage.getItem(SELECTED_ROLE_KEY) === roleId) return true;
+      localStorage.setItem(SELECTED_ROLE_KEY, roleId);
+      return localStorage.getItem(SELECTED_ROLE_KEY) === roleId;
+    } catch (e) { return false; }
+  }
+  function restoredSelectedRoleId() {
+    try { return localStorage.getItem(SELECTED_ROLE_KEY) || ''; } catch (e) { return ''; }
+  }
+
   function renderRoles() {
     realRoles = loadRealRoles();
     // 使用角色 ID 维持选择，避免重名角色串用足迹。
     let selected = realRoles.find(r => roleIdOf(r) === currentRoleId);
-    if (!selected && !ecoRouteRoleId) selected = realRoles[0] || null;
+    if (!selected && !ecoRouteRoleId) {
+      const restored = restoredSelectedRoleId();
+      selected = realRoles.find(r => roleIdOf(r) === restored) || realRoles[0] || null;
+    }
     if (selected) {
       currentRoleId = roleIdOf(selected);
+      persistSelectedRole(currentRoleId);
     } else {
       currentRoleId = '';
     }
@@ -563,6 +588,7 @@
     };
     build('rolesScroll');
     build('calRoles');
+    restoreHeroPhoto();
   }
 
   // ================= 主页：角色独有的 JSON 足迹 =================
@@ -615,7 +641,7 @@
       const status = String(it.status || it.tag || '');
       const thought = String(it.thought || it.desc || '');
       const photo = it.img ? '<img class="t-img" src="' + escapeFootprintHtml(it.img) + '" alt="">' : '';
-      return '<div class="t-item" data-id="' + escapeFootprintHtml(it.id) + '">' +
+      return '<div class="t-item" role="button" tabindex="0" data-id="' + escapeFootprintHtml(it.id) + '">' +
         '<div class="t-content">' +
           '<div class="t-time">' + escapeFootprintHtml(time) + '　' + periodOf(hour) + '</div>' +
           '<div class="t-title">' + escapeFootprintHtml(action) + '</div>' +
@@ -681,7 +707,7 @@
         const key = viewMonth + '-' + pad(dayNum);
         const isActive = inMonth && dayNum === curDay;
         const dot = isActive || roleDays[key] || eventDays.has(key) ? '<div class="dot"></div>' : '';
-        cells += `<div class="cal-day${isActive ? ' active' : ''}" data-day="${dayNum}">${dayNum}${dot}</div>`;
+        cells += `<div class="cal-day${isActive ? ' active' : ''}" role="button" tabindex="0" data-day="${dayNum}">${dayNum}${dot}</div>`;
       }
     }
     grid.innerHTML = cells;
@@ -697,7 +723,7 @@
     document.querySelector('.cal-list-header span').textContent = (items.length + events.length) + ' 条';
     const list = document.querySelector('.cal-list');
     if (!items.length && !events.length && ecoEvents.ok) { list.innerHTML = '<div class="t-empty">这一天还没有足迹。</div>'; return; }
-    list.innerHTML = items.map(it => `<div class="cal-list-item" data-id="${escapeFootprintHtml(it.id)}">
+    list.innerHTML = items.map(it => `<div class="cal-list-item" role="button" tabindex="0" data-id="${escapeFootprintHtml(it.id)}">
       <time>${escapeFootprintHtml(it.time)}</time>
       <span class="title">${escapeFootprintHtml(it.action || it.title)}</span>
       <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
@@ -761,11 +787,227 @@
     else img.removeAttribute('src');
   }
 
+  // 照片上传统一先经 canvas 转码为 jpeg/png 再存：
+  // - HEIC/HEIF/AVIF 原文件不在仓储 bytes-v1 兼容名单内，原样存会落原生
+  //   Blob 路径，部分内核写不进/读不出却报保存成功；转码后恒为兼容格式。
+  // - 资产悬空（元数据在、字节丢）时同 hash 重传会被仓储复用旧 assetId，
+  //   永远修不好；转码字节与原文件不同，得到新资产。转码资产若也悬空，
+  //   读回验证失败后换另一种格式再存一次，字节再变、绕开悬空 hash。
+  // - 保存后必须读回并真实解码验证，验证不过不落键、不报成功。
+  function fpPhotoStatus(id, message, retryKind) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!message) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.innerHTML = escapeFootprintHtml(message) +
+      ' <button type="button" data-fp-retry="' + retryKind + '">重试</button>';
+  }
+  function fpDecodeImageUrl(url) {
+    if (typeof Image === 'undefined') return Promise.resolve(true);
+    return new Promise(resolve => {
+      const img = new Image();
+      let done = false;
+      const finish = ok => { if (!done) { done = true; resolve(ok); } };
+      const timer = setTimeout(() => finish(false), 10000);
+      const settle = ok => { clearTimeout(timer); finish(ok && img.naturalWidth > 0); };
+      img.onload = () => settle(true);
+      img.onerror = () => settle(false);
+      img.src = url;
+      if (typeof img.decode === 'function') {
+        img.decode().then(() => settle(true)).catch(() => {
+          if (img.complete) settle(img.naturalWidth > 0);
+        });
+      }
+    });
+  }
+  function fpPrimaryPhotoFormat(file) {
+    return /^image\/(png|gif)$/i.test(String(file?.type || ''))
+      ? 'image/png' : 'image/jpeg';
+  }
+  async function fpTranscodePhoto(file, format) {
+    if (typeof Image === 'undefined' || typeof document.createElement !== 'function' ||
+        typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return file;
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      let decoded = false;
+      if (typeof img.decode === 'function') {
+        try { await img.decode(); decoded = img.naturalWidth > 0; } catch (e) {}
+      }
+      if (!decoded) {
+        decoded = await new Promise(resolve => {
+          if (img.complete) { resolve(img.naturalWidth > 0); return; }
+          img.onload = () => resolve(img.naturalWidth > 0);
+          img.onerror = () => resolve(false);
+        });
+      }
+      if (!decoded || !img.naturalWidth || !img.naturalHeight) {
+        throw new Error('fp-decode');
+      }
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx || typeof canvas.toBlob !== 'function') throw new Error('fp-decode');
+      if (format === 'image/jpeg') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => {
+        try { canvas.toBlob(resolve, format, 0.88); } catch (e) { resolve(null); }
+      });
+      if (!blob || !blob.size) throw new Error('fp-decode');
+      return blob;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  async function fpVerifyStoredPhoto(media, assetId) {
+    if (!media || typeof media.toObjectUrl !== 'function') throw new Error('media');
+    const result = await media.toObjectUrl(assetId);
+    if (!result || !result.ok) throw new Error('media');
+    try {
+      if (!await fpDecodeImageUrl(result.value.url)) throw new Error('media');
+    } finally {
+      result.value.revoke();
+    }
+  }
+  // 转码 -> 存 -> 读回解码验证；验证失败换格式重试一次（破悬空 hash）。
+  // stillCurrent 在每次异步后重核，账号/角色已切换时不继续、不落键。
+  async function fpPutVerifiedPhoto(media, file, opts, stillCurrent) {
+    const primary = fpPrimaryPhotoFormat(file);
+    const formats = [primary, primary === 'image/png' ? 'image/jpeg' : 'image/png'];
+    let lastError = new Error('media');
+    for (const format of formats) {
+      const blob = await fpTranscodePhoto(file, format);
+      const result = await media.putBlob(blob, {
+        ...opts, type: 'image', binaryStorage: 'bytes-v1'
+      });
+      if (!result || !result.ok) {
+        // PNG 转码仍超仓储上限时换 JPEG 再存，其余失败如实报错。
+        if (format === 'image/png' && blob.size > 8 * 1024 * 1024) continue;
+        throw new Error('media');
+      }
+      if (stillCurrent && !stillCurrent()) throw new Error('stale');
+      try {
+        await fpVerifyStoredPhoto(media, result.value.assetId);
+        return result.value.assetId;
+      } catch (error) {
+        lastError = error;
+        if (stillCurrent && !stillCurrent()) throw new Error('stale');
+      }
+    }
+    throw lastError;
+  }
+
+  // 头图：未设置纯灰占位（不加载演示图）；用户上传按角色持久化，刷新/切角色恢复。
+  // 账号作用域快照与详情照片同一策略：选图时冻结 scope 对象 + accountId + 角色 +
+  // 原头图 assetId，异步写入前后逐项重核；在途切账号（哪怕同角色 ID）、切角色或
+  // 原头图已被改动时一律不落键、不回填，失败保留原头图，绝不串写到另一账号。
+  let heroPhoto = null;
+  let heroPhotoVersion = 0;
+  function heroSnapshot() {
+    const roleId = currentRoleId;
+    let assetId = '';
+    try { assetId = roleId ? (localStorage.getItem('footprint_hero_' + roleId) || '') : ''; } catch (e) {}
+    return {
+      roleId,
+      assetId,
+      scope: window.__MAO_ACCOUNT_SCOPE__,
+      accountId: window.__MAO_ACCOUNT_SCOPE__?.accountId
+    };
+  }
+  function heroSnapshotCurrent(snap) {
+    return Boolean(snap && snap.roleId) &&
+      snap.scope === window.__MAO_ACCOUNT_SCOPE__ &&
+      snap.accountId === window.__MAO_ACCOUNT_SCOPE__?.accountId &&
+      (snap.scope == null || snap.scope.ready !== false) &&
+      loadRealRoles().some(role => roleIdOf(role) === snap.roleId);
+  }
+  function restoreHeroPhoto() {
+    const img = document.getElementById('footprintHero');
+    if (!img) return;
+    const snap = heroSnapshot();
+    const version = ++heroPhotoVersion;
+    if (heroPhoto) { heroPhoto.revoke(); heroPhoto = null; }
+    img.removeAttribute('src');
+    if (img.style) img.style.filter = '';
+    fpPhotoStatus('footprintHeroStatus', '');
+    if (!snap.roleId || !snap.assetId) return;
+    const stillCurrent = () => {
+      let stored = '';
+      try { stored = localStorage.getItem('footprint_hero_' + snap.roleId) || ''; } catch (e) {}
+      return version === heroPhotoVersion && currentRoleId === snap.roleId &&
+        heroSnapshotCurrent(snap) && stored === snap.assetId;
+    };
+    // 恢复失败不再静默：露错并可重试，点头图重新上传也能修复悬空资产。
+    const failed = () => {
+      if (stillCurrent()) {
+        fpPhotoStatus('footprintHeroStatus',
+          '头图恢复失败，点重试，或点头图重新上传。', 'hero');
+      }
+    };
+    const media = window.PhoneStorage?.repository?.media?.();
+    if (!media || typeof media.toObjectUrl !== 'function') { failed(); return; }
+    media.toObjectUrl(snap.assetId).then(async result => {
+      if (!result || !result.ok) { failed(); return; }
+      if (!stillCurrent()) { result.value.revoke(); return; }
+      const decoded = await fpDecodeImageUrl(result.value.url);
+      if (!stillCurrent()) { result.value.revoke(); return; }
+      if (!decoded) { result.value.revoke(); failed(); return; }
+      heroPhoto = result.value;
+      img.src = result.value.url;
+      if (img.style) img.style.filter = 'none';
+      fpPhotoStatus('footprintHeroStatus', '');
+    }).catch(failed);
+  }
+  window.__fpSaveHeroPhoto = async function (file, snap) {
+    const media = window.PhoneStorage?.repository?.media?.();
+    if (!media || !heroSnapshotCurrent(snap)) throw new Error('stale');
+    const ownerId = JSON.stringify([snap.accountId || '', snap.roleId]);
+    const key = 'footprint_hero_' + snap.roleId;
+    const stillCurrent = () => {
+      let stored = '';
+      try { stored = localStorage.getItem(key) || ''; } catch (e) { return false; }
+      return heroSnapshotCurrent(snap) && stored === snap.assetId;
+    };
+    // 统一转码 jpeg/png 后以 bytes-v1 存入，并读回解码验证后才落键。
+    const assetId = await fpPutVerifiedPhoto(media, file, {
+      ownerType: 'footprint-hero', ownerId
+    }, stillCurrent);
+    // 落键前同步重核：作用域未变、角色仍在、原头图未被并发改动，才允许覆盖。
+    // 校验与写入之间无 await，不给切账号留窗口；校验不过只留孤儿资产，不串写。
+    let stored = '';
+    try { stored = localStorage.getItem(key) || ''; } catch (e) { throw new Error('storage'); }
+    if (!heroSnapshotCurrent(snap) || stored !== snap.assetId) throw new Error('stale');
+    localStorage.setItem(key, assetId);
+    if (localStorage.getItem(key) !== assetId) {
+      try {
+        if (snap.assetId) localStorage.setItem(key, snap.assetId);
+        else localStorage.removeItem(key);
+      } catch (e) {}
+      throw new Error('storage');
+    }
+    if (currentRoleId === snap.roleId) restoreHeroPhoto();
+  };
+
   function clearDetailPhoto() {
     detailPhotoVersion += 1;
     if (detailPhotoUrl) detailPhotoUrl.revoke();
     detailPhotoUrl = null;
     showDetailPhoto('');
+    fpPhotoStatus('footprintDetailPhotoStatus', '');
+  }
+  // 详情照片恢复失败：露错并可重试，同时露出添加入口可重新上传修复。
+  function detailPhotoFailed() {
+    showDetailPhoto('');
+    fpPhotoStatus('footprintDetailPhotoStatus',
+      '照片恢复失败，点重试，或点添加照片重新上传。', 'detail');
   }
 
   function renderDetail() {
@@ -792,19 +1034,32 @@
       showDetailPhoto(entry.img || '');
       return;
     }
-    const media = window.PhoneStorage?.repository?.media?.();
-    if (!media) return;
     const version = detailPhotoVersion;
-    media.toObjectUrl(entry.photoAssetId).then(result => {
-      if (!result.ok) return;
-      if (version !== detailPhotoVersion || activeDetail !== selection ||
-          readDetail(selection)?.photoAssetId !== entry.photoAssetId) {
+    const stillCurrent = () => version === detailPhotoVersion &&
+      activeDetail === selection &&
+      readDetail(selection)?.photoAssetId === entry.photoAssetId;
+    const media = window.PhoneStorage?.repository?.media?.();
+    if (!media || typeof media.toObjectUrl !== 'function') {
+      if (stillCurrent()) detailPhotoFailed();
+      return;
+    }
+    media.toObjectUrl(entry.photoAssetId).then(async result => {
+      if (!result || !result.ok) {
+        if (stillCurrent()) detailPhotoFailed();
+        return;
+      }
+      if (!stillCurrent()) { result.value.revoke(); return; }
+      const decoded = await fpDecodeImageUrl(result.value.url);
+      if (!stillCurrent()) { result.value.revoke(); return; }
+      if (!decoded) {
         result.value.revoke();
+        detailPhotoFailed();
         return;
       }
       detailPhotoUrl = result.value;
       showDetailPhoto(result.value.url);
-    }).catch(() => {});
+      fpPhotoStatus('footprintDetailPhotoStatus', '');
+    }).catch(() => { if (stillCurrent()) detailPhotoFailed(); });
   }
 
   // ================= 按需生成：不在页面打开时静默计费 =================
@@ -899,9 +1154,58 @@
       if (!stillSelected || !latest || JSON.stringify(model.context(latest,requestDate))!==fingerprint) {
         throw new Error('生成期间切换了角色/日期或修改了人设，本次结果未写入');
       }
+      // 重生成只换文字：原详情照片按相同时间优先、其次相同位置保留，
+      // 不让用户已上传的照片被整天覆盖后还要重传。
+      const priorPhotos = itemsOf(requestRoleId,requestDate)
+        .map(function(item,index){ return { ...item, _fpIndex:index }; })
+        .filter(function(item){ return item.photoAssetId || item.img; });
       const saved = model.writeDay(localStorage,requestRoleId,requestDate,entries,originalFootprintRaw);
+      let photoPreserveFailed = false;
+      if (priorPhotos.length) {
+        try {
+          const records = loadFootprintData(requestRoleId);
+          const dayRecords = records[requestDate];
+          if (!Array.isArray(dayRecords) ||
+              JSON.stringify(dayRecords) !== JSON.stringify(saved)) {
+            throw new Error('changed');
+          }
+          const used = new Set();
+          let preserved = 0;
+          const attach = function(row,prior){
+            used.add(prior);
+            if (prior.photoAssetId) row.photoAssetId = prior.photoAssetId;
+            if (prior.img) row.img = prior.img;
+            preserved += 1;
+          };
+          // 先按相同时间精确匹配，再按相同位置兜底，避免兜底抢走精确匹配。
+          dayRecords.forEach(function(row){
+            const prior = priorPhotos.find(function(item){
+              return !used.has(item) && String(item.time || '') === String(row.time || '');
+            });
+            if (prior) attach(row,prior);
+          });
+          dayRecords.forEach(function(row,index){
+            if (row.photoAssetId || row.img) return;
+            const prior = priorPhotos.find(function(item){
+              return !used.has(item) && item._fpIndex === index;
+            });
+            if (prior) attach(row,prior);
+          });
+          if (preserved) {
+            const key = 'footprint_' + requestRoleId;
+            const bytes = JSON.stringify(records);
+            localStorage.setItem(key,bytes);
+            if (localStorage.getItem(key) !== bytes) throw new Error('storage');
+          }
+        } catch (preserveError) {
+          photoPreserveFailed = true;
+        }
+      }
       renderTimeline(); updateCount(); renderCalendar();
-      footprintStatus('已生成 '+saved.length+' 条符合该角色设定的足迹，可查看心声与状态。','success');
+      footprintStatus(photoPreserveFailed
+        ? '已生成 '+saved.length+' 条足迹，但原照片未能保留，请重新上传。'
+        : '已生成 '+saved.length+' 条符合该角色设定的足迹，可查看心声与状态。',
+        photoPreserveFailed ? 'error' : 'success');
       showToast('足迹已生成');
     } catch(error) {
       const message=String(error && error.message || '');
@@ -989,6 +1293,13 @@
     const onMoreDots = e.target.closest('.more-dots');
     if (document.body.classList.contains('fp-menu-open') && !inFpMenu && !onMoreDots) closeFpMenu();
 
+    // 照片恢复失败重试（头图 / 详情照片）
+    const retry = e.target.closest('[data-fp-retry]');
+    if (retry) {
+      if (retry.dataset.fpRetry === 'hero') restoreHeroPhoto();
+      else if (retry.dataset.fpRetry === 'detail') renderDetail();
+      return;
+    }
     // 角色切换（主页 + 日历两条角色条同步高亮）
     const item = e.target.closest('.role-item');
     if (item) {
@@ -998,7 +1309,10 @@
         clearDetailPhoto();
         footprintStatus('选择角色后，点击右上角按钮生成符合人设的足迹。');
         currentRoleId = rid;
-        renderRoles();          // 重渲两条角色条，同步 active 高亮
+        renderRoles();          // 重渲两条角色条，同步 active 高亮并持久化选择
+        if (restoredSelectedRoleId() !== rid) {
+          showToast('角色选择未保存，下次打开可能回到第一个角色');
+        }
         renderTimeline();
         updateCount();
         renderCalendar();
@@ -1073,6 +1387,14 @@
     if (e.target.closest('.top-bar .icon-btn')) { refreshToday(); return; }
   });
 
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target.closest && e.target.closest('.t-item, .cal-day, .cal-list-item, .more-dots, #footprintHero');
+    if (!el) return;
+    e.preventDefault();
+    el.click();
+  });
+
   // ================= 初始化 =================
   renderRoles();
   syncWeekCapsule();  // 首次打开就显示真实日期所在的一周
@@ -1088,9 +1410,10 @@
     const picker = document.getElementById('photoPicker');
     const photo = document.getElementById('footprintPhoto');
     let pending = null;
-    let heroPreview = null;
 
-    photo.addEventListener('error', () => clearDetailPhoto());
+    photo.addEventListener('error', () => {
+      if (!photo.getAttribute || photo.getAttribute('src')) detailPhotoFailed();
+    });
 
     document.addEventListener('click', event => {
       const detailButton = event.target.closest('#addPhotoBtn, #replacePhotoBtn');
@@ -1098,7 +1421,7 @@
       if (!detailButton && !hero) return;
       const entry = detailButton ? readDetail(activeDetail) : null;
       if (detailButton && !entry) return;
-      pending = detailButton ? { selection: activeDetail, entry } : { hero };
+      pending = detailButton ? { selection: activeDetail, entry } : { hero, snapshot: heroSnapshot() };
       picker.value = '';
       picker.click();
     });
@@ -1108,15 +1431,23 @@
       const target = pending;
       pending = null;
       if (!file || !target) return;
-      if (!/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type)) {
+      const looksLikePhoto = /^image\/(jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type || '') ||
+        /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(file.name || '');
+      if (!looksLikePhoto) {
         showToast('请选择手机相册中的照片');
         return;
       }
       if (target.hero) {
-        if (heroPreview) URL.revokeObjectURL(heroPreview);
-        heroPreview = URL.createObjectURL(file);
-        target.hero.src = heroPreview;
-        target.hero.style.filter = 'none';
+        try {
+          await window.__fpSaveHeroPhoto(file, target.snapshot);
+          showToast('头图已保存');
+        } catch (error) {
+          // 失败不覆盖：原头图键未动，按当前账号/角色重新回填显示。
+          restoreHeroPhoto();
+          showToast(error && error.message === 'fp-decode'
+            ? '这张照片无法读取，头图未保存，请换一张或先转成 JPG 再试'
+            : '头图未保存，请重试');
+        }
         return;
       }
 
@@ -1129,9 +1460,9 @@
       const ownerId = JSON.stringify([selection.accountId || '', selection.roleId, selection.date, selection.id]);
       const key = 'footprint_' + selection.roleId;
       try {
-        const result = await media.putBlob(file, { ownerType, ownerId, type: 'image' });
-        if (!result.ok) throw new Error('media');
-        const assetId = result.value.assetId;
+        // 与头图同一路径：统一转码 jpeg/png、bytes-v1 存入、读回解码验证。
+        const assetId = await fpPutVerifiedPhoto(media, file,
+          { ownerType, ownerId }, matches);
         if (!matches()) throw new Error('stale');
         const records = loadFootprintData(selection.roleId);
         const index = records[selection.date].findIndex(row => row && String(row.id) === selection.id);
@@ -1142,8 +1473,10 @@
         if (localStorage.getItem(key) !== bytes) throw new Error('storage');
         renderDetail();
         showToast('已保存到这条足迹');
-      } catch (_) {
-        showToast('照片未保存，请重新打开这条足迹后再试');
+      } catch (error) {
+        showToast(error && error.message === 'fp-decode'
+          ? '这张照片无法读取，未保存，请换一张或先转成 JPG 再试'
+          : '照片未保存，请重新打开这条足迹后再试');
       }
     });
   })();

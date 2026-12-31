@@ -72,8 +72,8 @@ test('direct QA release must compare pre/post versions of BOTH existing Workers'
   assert.match(source, /assert\.notEqual\(qaVersion\.versionId, qaPrevious\.versionId/);
   assert.match(source, /assert\.equal\(coreVersion\.source, 'wrangler'/);
   assert.match(source, /assert\.equal\(qaVersion\.source, 'wrangler'/);
-  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\]\)/);
-  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\]\)/);
+  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/);
+  assert.match(source, /run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/);
 });
 
 
@@ -332,10 +332,11 @@ test('release retains the full core and QA secret sets and critical bindings', (
   assert.match(source, /assert\.deepEqual\(secretNames\(qa\), originalQaSecrets/);
   assert.match(source, /qaBinding\('AI'\)\?\.type, 'ai'/);
   assert.match(source, /qaBinding\('ASSETS'\)\?\.type, 'assets'/);
-  assert.match(source, /assertReadyForUpload\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\]\)/,
+  assert.match(source, /assertReadyForUpload\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa-identity-core\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/,
     'identity-core upload must require the strict latest HEAD');
-  assert.match(source, /assertReadyForUpload\(\{ allowPinned: qaOnly \}\);[\s\S]*?const testedCommit = stampQaBuildReceipt\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\]\)/,
+  assert.match(source, /assertReadyForUpload\(\{ allowPinned \}\);[\s\S]*?const testedCommit = stampQaBuildReceipt\(\);\s*run\('npx', \['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler\.qa\.jsonc'\], false, \{ keepDeployCredentials: true \}\)/,
     'web QA upload must recheck source, history, Worker versions and build receipt');
+  assert.match(source, /originalQaSecrets, allowPinned: qaOnly/);
 });
 
 
@@ -496,7 +497,7 @@ test('QA release builds the Vite dist before navigation and full Node tests', ()
   const build = tasks.indexOf("['npm', ['run', 'build']]");
   const navigation = tasks.indexOf("['npm', ['run', 'test:pwa:navigation']]");
   const browserInstall = tasks.indexOf("['npx', ['playwright', 'install', '--with-deps', 'chromium']]");
-  const fullNode = tasks.indexOf("['node', ['--test', '--test-concurrency=1']]");
+  const fullNode = tasks.indexOf("['node', ['--test', '--test-concurrency=3']]");
   assert.ok(build >= 0 && navigation >= 0 && browserInstall >= 0 && fullNode >= 0,
     'Vite build, PWA navigation, Chromium install and full Node regression are required');
   assert.ok(build < navigation,

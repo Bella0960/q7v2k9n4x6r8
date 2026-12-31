@@ -22,7 +22,11 @@ try{
    ;(()=>{const s=window.MAOMAOWallpaperStore, name=typeof s.getDesktopIcon==='function'?'getDesktopIcon':'getByKey',read=s[name];s[name]=function(k){
      if(k.startsWith('home_icon_img_'))window.recoveryReads.push(k);
      return read.apply(this,arguments);
-   };})();
+   };
+   if(typeof s.getDesktopIcons==='function'){const batch=s.getDesktopIcons;s.getDesktopIcons=function(keys){
+     for(const k of keys||[])if(typeof k==='string'&&k.startsWith('home_icon_img_'))window.recoveryReads.push(k);
+     return batch.apply(this,arguments);
+   };}})();
   `});
  });
  const p=await ctx.newPage();p.setDefaultTimeout(12000);

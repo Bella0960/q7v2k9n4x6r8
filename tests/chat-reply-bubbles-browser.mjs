@@ -119,9 +119,20 @@ function getBubbleRows(page) {
 async function waitForRows(page, expected) {
   await page.waitForFunction((count) => {
     return document.querySelectorAll('#chatStream .msg[data-archive-message]').length >= count;
-  }, expected, { timeout: 8000, polling: 60 });
+  }, expected, { timeout: 20000, polling: 60 });
   // 等一次布局落定，避免刚 append 就取 rect。
   await page.waitForTimeout(120);
+}
+
+// DOM 落定条件等待：存储先落库、DOM 后重渲时，立即读 DOM 会在负载下
+// 读到旧行。先等目标文本真正上屏，再做原断言（断言强度不变）。
+async function waitForBubbleTexts(page, prefix, expected) {
+  await page.waitForFunction(([pre, want]) => {
+    const texts = Array.from(document.querySelectorAll('#chatStream .msg[data-archive-message]'))
+      .filter((row) => (row.dataset.bubbleId || '').indexOf(pre) === 0)
+      .map((row) => row.querySelector('.msg-body').textContent.trim());
+    return JSON.stringify(texts) === JSON.stringify(want);
+  }, [prefix, expected], { timeout: 20000, polling: 60 });
 }
 
 async function longPress(page, bubbleId) {
@@ -132,7 +143,7 @@ async function longPress(page, bubbleId) {
   assert.ok(box, '气泡应有可见尺寸：' + bubbleId);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.locator('#overlay.active #r12Menu').waitFor({ timeout: 4000 });
+  await page.locator('#overlay.active #r12Menu').waitFor({ timeout: 10000 });
   await page.mouse.up();
   await page.waitForTimeout(120);
 }
@@ -142,6 +153,7 @@ async function clickMenuAction(page, act) {
   await page.locator('#r12Menu .add-option').filter({ hasText: labels[act] }).first().click();
   if (act === 'delete' || act === 'rewrite') {
     // R21 confirms destructive / replay actions before running them.
+    await page.locator('#confirmAction').waitFor({ state: 'visible', timeout: 10000 });
     await page.locator('#confirmAction').click();
   }
 }
@@ -151,11 +163,14 @@ async function gotoChat(page, origin) {
   await page.waitForFunction(
     () => window.MaoV21Chat && window.MaoV21Chat.current && window.MaoV21Chat.current() &&
       window.MaoV21Chat.current().id === 'bubA' && document.getElementById('messageInput'),
-    null, { timeout: 10000 });
+    null, { timeout: 20000 });
 }
 
 async function closeErrorOverlay(page) {
   const later = page.locator('#overlay.active button').filter({ hasText: '稍后' });
+  // 负载下浮层可能在 count() 之后才出现；先短等其出现再判定，避免
+  // 浮层盖住后续点击造成假失败。无浮层时超时即继续，不改断言。
+  await later.first().waitFor({ state: 'visible', timeout: 2000 }).catch(() => {});
   if (await later.count()) {
     await later.first().click();
     await page.locator('#overlay.active').waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
@@ -215,6 +230,12 @@ async function sendAndObserve(page, historyKey, text, expectedBubbles) {
     await page.waitForTimeout(70);
   }
   assert.ok(finalRows > 0, '等待回复逐条上屏超时；已落库气泡数=' + replyCount);
+  // MutationObserver 回调是异步的：等记录追上最终行数再读序列，
+  // 否则负载下最后一帧可能还没记入。
+  await page.waitForFunction((want) => {
+    const list = window.__bubbleRowCounts || [];
+    return list[list.length - 1] === want;
+  }, finalRows, { timeout: 10000, polling: 60 });
   const counts = await stopRowWatch(page);
   return { before, counts, finalRows };
 }
@@ -371,12 +392,21 @@ async function main() {
       mockReplyText = '重试成功';
       const retry = page.locator('.msg-send-failed');
       const reasonLabel = reason === 'api-error' ? '请求失败' : '未收到有效回复';
+      await page.waitForFunction((want) => {
+        const el = document.querySelector('.msg-send-failed');
+        return el && el.getAttribute('aria-label') === want;
+      }, reasonLabel + '，消息已保存，点击重试', { timeout: 10000 });
       assert.equal(await retry.getAttribute('aria-label'), reasonLabel + '，消息已保存，点击重试');
       await closeErrorOverlay(page);
       await retry.click();
-      await page.waitForFunction(storageKey =>
-        JSON.parse(localStorage.getItem(storageKey)).some(message => message.role === 'assistant' && /^重试成功[。！!]?$/.test(message.text)),
-      key);
+      // 回复先落库、失败标记后由异步提交清除：只等回复会在负载下
+      // 读到 sendFailed 仍为 true（705 的 chat:bubbles 红灯即此竞态）。
+      await page.waitForFunction(([storageKey, mid]) => {
+        const history = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        const user = history.find(message => message && message.mid === mid);
+        return history.some(message => message.role === 'assistant' && /^重试成功[。！!]?$/.test(message.text)) &&
+          user && user.sendFailed === undefined;
+      }, [key, userMessage.mid], { timeout: 20000 });
       const recovered = await readHistory(page, key);
       assert.equal(recovered.filter(message => message.role === 'user').length, 1);
       assert.equal(recovered.find(message => message.role === 'user').mid, userMessage.mid);
@@ -408,8 +438,11 @@ async function main() {
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubA', { waitUntil: 'domcontentloaded' });
     await page.locator('#archiveSettingsIndex > summary').click();
     await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
-    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
+    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 20000 });
 
+    await page.waitForFunction(() =>
+      document.querySelector('#bubbleModeOptions .bubble-mode-opt.active')?.dataset.mode,
+    null, { timeout: 10000 });
     const initialMode = await page.evaluate(() => {
       const active = document.querySelector('#bubbleModeOptions .bubble-mode-opt.active');
       return active ? active.dataset.mode : '';
@@ -419,6 +452,12 @@ async function main() {
     results.push('设置页显示单条 / 自动 / 连续多条三个选项，缺字段默认自动');
 
     await page.locator('#bubbleModeOptions .bubble-mode-opt[data-mode="multi"]').click();
+    await page.waitForFunction(() => {
+      const roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+      const role = roles.find((r) => r && r.id === 'bubA');
+      return role && role.replyBubbleMode === 'multi' &&
+        /连续多条/.test(document.getElementById('bubbleModeSub')?.textContent || '');
+    }, null, { timeout: 10000 });
     let roleMode = await page.evaluate(() => {
       const roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
       const role = roles.find((r) => r && r.id === 'bubA');
@@ -431,7 +470,7 @@ async function main() {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#archiveSettingsIndex > summary').click();
     await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
-    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
+    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 20000 });
     assert.equal(
       await page.evaluate(() => {
         const active = document.querySelector('#bubbleModeOptions .bubble-mode-opt.active');
@@ -446,7 +485,7 @@ async function main() {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#archiveSettingsIndex > summary').click();
     await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
-    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
+    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 20000 });
     assert.match(await page.textContent('#bubbleModeSub'), /单条/);
     assert.equal(
       await page.evaluate(() => {
@@ -460,7 +499,7 @@ async function main() {
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubC', { waitUntil: 'domcontentloaded' });
     await page.locator('#archiveSettingsIndex > summary').click();
     await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
-    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
+    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 20000 });
     assert.equal(
       await page.evaluate(() => {
         const active = document.querySelector('#bubbleModeOptions .bubble-mode-opt.active');
@@ -540,6 +579,20 @@ async function main() {
     const titleBefore=await page.locator('#chatName').textContent();
     assert.equal(await status.textContent(),'ARCHIVE / CHAT');
     mockReplyText='今天阳光很好！\n\n我刚刚买了一杯咖啡。\n\n等会儿准备去书店。';
+    // 用 MutationObserver 原子记录「行数+正在输入」序列：负载下逐条
+    // 上屏可能在一帧内合并，轮询等 rows===2 会错过中间态假失败。
+    await page.evaluate(() => {
+      const box = document.getElementById('chatStream');
+      const snap = () => [box.querySelectorAll('.msg[data-archive-message]').length,
+        Boolean(document.querySelector('.status-typing'))];
+      window.__genSnaps = [snap()];
+      window.__genObserver = new MutationObserver(() => {
+        const cur = snap(); const list = window.__genSnaps;
+        const last = list[list.length - 1];
+        if (!last || last[0] !== cur[0] || last[1] !== cur[1]) list.push(cur);
+      });
+      window.__genObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
     await gen.click();
     const typing = await page.waitForFunction((title)=>{
       const el=document.querySelector('.status-typing');
@@ -548,10 +601,15 @@ async function main() {
         placeholderCount:document.querySelectorAll('#chatStream .loading-dots').length};
     }, titleBefore, {timeout:10000});
     assert.deepEqual(await typing.jsonValue(),{typing:true,title:titleBefore,placeholderCount:0});
-    await page.waitForFunction(()=>document.querySelectorAll('#chatStream .msg[data-archive-message]').length===2,null,{timeout:15000});
-    assert.ok(await page.locator('.status-typing').count(), '逐条上屏期间应保持正在输入状态');
+    await page.waitForFunction(()=>document.querySelectorAll('#chatStream .msg[data-archive-message]').length>=2,null,{timeout:20000});
     await page.waitForFunction(()=>document.querySelectorAll('#chatStream .msg[data-archive-message]').length===4 &&
       !document.querySelector('.status-typing'),null,{timeout:25000});
+    const genSnaps = await page.evaluate(() => {
+      if (window.__genObserver) window.__genObserver.disconnect();
+      return window.__genSnaps || [];
+    });
+    assert.ok(genSnaps.some(([rows, typing]) => rows >= 2 && rows < 4 && typing),
+      '逐条上屏期间应保持正在输入状态（序列=' + JSON.stringify(genSnaps) + '）');
     assert.equal(await gen.isEnabled(),true);
     assert.equal(await status.textContent(),'ARCHIVE / CHAT');
     const starHistory=await readHistory(page,'chat_history_bubA');
@@ -589,7 +647,9 @@ async function main() {
       try {
         await page.locator('#messageInput').fill(unsavedText);
         await page.locator('#messageInput').press('Enter');
-        await page.waitForTimeout(700);
+        await page.waitForFunction(() => window.__chatWriteAttemptCount > 0,
+          null, { timeout: 10000 });
+        await page.waitForTimeout(300);
         const observed = await page.evaluate(() => ({
           writeAttempts: window.__chatWriteAttemptCount,
           stored: localStorage.getItem('chat_history_bubA'),
@@ -647,6 +707,9 @@ async function main() {
     // 3a. 引用第二个气泡：只带该气泡文本，不串到兄弟气泡。
     await longPress(page, 'm_legacy#1');
     await clickMenuAction(page, 'quote');
+    await page.waitForFunction(() =>
+      /旧气泡二/.test(document.getElementById('quoteDraft')?.textContent || ''),
+    null, { timeout: 10000 });
     const quoteText = await page.textContent('#quoteDraft');
     assert.match(quoteText, /旧气泡二/);
     assert.doesNotMatch(quoteText, /旧气泡一|旧气泡三/);
@@ -680,7 +743,7 @@ async function main() {
     // 3b. 编辑第三个气泡：兄弟气泡不变，老记录仍是同一条消息。
     await longPress(page, 'm_legacy#2');
     await clickMenuAction(page, 'edit');
-    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.inputValue('#r12EditText'), '旧气泡三');
     await page.fill('#r12EditText', '旧气泡三·已编辑');
     await page.locator('#r12Commit').click();
@@ -697,6 +760,7 @@ async function main() {
     assert.equal(legacyMsg.length, 1, '老记录不做破坏性迁移：仍是一条消息');
     assert.equal(legacyMsg[0].text, '旧气泡一\n\n旧气泡二\n\n旧气泡三·已编辑');
     assert.equal(legacyMsg[0].turnId, undefined, '老记录不应被补写 turnId');
+    await waitForBubbleTexts(page, 'm_legacy', ['旧气泡一', '旧气泡二', '旧气泡三·已编辑']);
     const rowsAfterEdit = await getBubbleRows(page);
     assert.deepEqual(
       rowsAfterEdit.filter((row) => row.bubbleId.indexOf('m_legacy') === 0).map((row) => row.text),
@@ -730,6 +794,7 @@ async function main() {
       '段删除不得物理改写存储文本，原文必须完整保留');
     assert.deepEqual(deletedMsg.hiddenSegments, [1], '段删除只写 hiddenSegments 标记');
     assert.equal(deletedMsg.hiddenInV21, undefined, '部分段隐藏不触发整条隐藏');
+    await waitForBubbleTexts(page, 'm_legacy', ['旧气泡一', '旧气泡三·已编辑']);
     const rowsAfterDelete = await getBubbleRows(page);
     assert.deepEqual(
       rowsAfterDelete.filter((row) => row.bubbleId.indexOf('m_legacy') === 0).map((row) => row.text),
@@ -743,7 +808,7 @@ async function main() {
     );
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(400);
+    await waitForBubbleTexts(page, 'm_legacy', ['旧气泡一', '旧气泡三·已编辑']);
     assert.deepEqual(
       (await getBubbleRows(page)).filter((row) => row.bubbleId.indexOf('m_legacy') === 0).map((row) => row.text),
       ['旧气泡一', '旧气泡三·已编辑'],
@@ -759,7 +824,7 @@ async function main() {
       localStorage.setItem('chat_history_bubA', JSON.stringify(history));
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(400);
+    await waitForBubbleTexts(page, 'm_legacy', ['旧气泡一', '旧气泡二', '旧气泡三·已编辑']);
     assert.deepEqual(
       (await getBubbleRows(page)).filter((row) => row.bubbleId.indexOf('m_legacy') === 0).map((row) => row.text),
       ['旧气泡一', '旧气泡二', '旧气泡三·已编辑'],
@@ -816,7 +881,7 @@ async function main() {
     // 3d-2. 编辑已翻译的段：旧译文标记必须清除，不得与新原文并存。
     await longPress(page, 'm_legacy#0');
     await clickMenuAction(page, 'edit');
-    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.inputValue('#r12EditText'), '旧气泡一');
     await page.fill('#r12EditText', '旧气泡一·已编辑');
     await page.locator('#r12Commit').click();
@@ -879,7 +944,7 @@ async function main() {
     // 3f-1 编辑第 7 条：其余 7 条保持原样，不合并、不截断。
     await longPress(page, 'm8#6');
     await clickMenuAction(page, 'edit');
-    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.inputValue('#r12EditText'), '七');
     await page.fill('#r12EditText', '七·改');
     await page.locator('#r12Commit').click();
@@ -939,6 +1004,9 @@ async function main() {
     assert.deepEqual(storedParts.slice(0, 7), ['一', '二', '三', '四', '五', '六', '七·改'],
       '被删段原文仍在存储中，可恢复');
     assert.match(storedParts[7], /八\n\[中译:八译文\]/);
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('#chatStream .msg[data-bubble-id^="m8#"]')).length === 7,
+    null, { timeout: 10000 });
     const rowsAfterDelete8 = await getBubbleRows(page);
     assert.deepEqual(
       rowsAfterDelete8.filter((row) => row.bubbleId.indexOf('m8') === 0).map((row) => row.bubbleId),
@@ -993,7 +1061,7 @@ async function main() {
     // 4a. 编辑第二个气泡。
     await longPress(page, 'm_n2');
     await clickMenuAction(page, 'edit');
-    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 4000 });
+    await page.locator('#r12EditText').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.inputValue('#r12EditText'), '新气泡二');
     await page.fill('#r12EditText', '新气泡二·已编辑');
     await page.locator('#r12Commit').click();
@@ -1060,6 +1128,11 @@ async function main() {
     );
     assert.equal(afterTranslateHistory.find((m) => m.mid === 'm_n2').translation, '新气泡二译文');
     assert.equal(afterTranslateHistory.find((m) => m.mid === 'm_n1').translation, undefined, '兄弟气泡不应被写入译文');
+    await page.waitForFunction(() => {
+      const row = document.querySelector('#chatStream .msg[data-bubble-id="m_n2"]');
+      const el = row && row.querySelector('.message-translation');
+      return el && el.textContent.trim() === '新气泡二译文';
+    }, null, { timeout: 10000 });
     const freshTranslationText = await page.evaluate(() => {
       const row = document.querySelector('#chatStream .msg[data-bubble-id="m_n2"]');
       const el = row && row.querySelector('.message-translation');
@@ -1071,6 +1144,9 @@ async function main() {
     // 4e. 引用第二个气泡：引用栏只带该气泡文本，不串到兄弟气泡。
     await longPress(page, 'm_n2');
     await clickMenuAction(page, 'quote');
+    await page.waitForFunction(() =>
+      /新气泡二·已编辑/.test(document.getElementById('quoteDraft')?.textContent || ''),
+    null, { timeout: 10000 });
     const freshQuoteText = await page.textContent('#quoteDraft');
     assert.match(freshQuoteText, /新气泡二·已编辑/);
     assert.doesNotMatch(freshQuoteText, /新气泡一|新气泡三/);
@@ -1114,7 +1190,10 @@ async function main() {
     results.push('多气泡下重生成：整轮替换、其他轮次与用户消息不受影响');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('#chatStream .msg .msg-body'))
+        .some((el) => el.textContent.trim() === '重写一。'),
+    null, { timeout: 20000 });
     const regenHistoryReload = await readHistory(page, 'chat_history_bubA');
     assert.equal(regenHistoryReload.filter((m) => m && m.turnId === 'turn-new').length, 0);
     assert.ok(regenHistoryReload.some((m) => m && m.mid === 'm_n4'));
@@ -1136,7 +1215,7 @@ async function main() {
       await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubA', { waitUntil: 'domcontentloaded' });
       await page.locator('#archiveSettingsIndex > summary').click();
     await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
-    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
+    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 20000 });
 
       const settingsLayout = await page.evaluate(() => {
         const card = document.getElementById('bubbleModeCard');

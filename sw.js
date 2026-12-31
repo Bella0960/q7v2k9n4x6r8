@@ -118,6 +118,8 @@ const APP_SHELL = [
   './games/assets/tidal-archive-room-v18.webp',
   './cafe/cafe.html',
   './diary/diary.html',
+  './envelope/envelope-final.css?v=20261229-final1',
+  './envelope/envelope-final.js?v=20261229-final1',
   './chat/date/date.html',
   './chat/date/story-lifecycle.js',
   './chat/date/journey.html',
@@ -808,7 +810,17 @@ self.addEventListener('fetch', event => {
       }
       return response;
     }).catch(function () {
-      return new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      // Offline: serve the exact release-stamped entry precached at install
+      // (APP_SHELL). Exact-URL match only, so a stale/foreign version can
+      // never substitute; no cache entry still fails closed with 503.
+      return caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(req);
+      }).then(function (cached) {
+        return cacheableStaticAsset(cached, req) ? cached
+          : new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }).catch(function () {
+        return new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      });
     }));
     return;
   }

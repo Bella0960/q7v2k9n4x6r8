@@ -249,7 +249,7 @@ body{font-family:var(--editorial-sans)}
   .account-row::before,.invite-row::before{flex-basis:27px;width:27px;height:27px;border-radius:10px}
   .row-status{font-size:10px}
   .search-box{min-height:51px}
-  .search-box input,.admin-confirm-reason textarea{font-size:16px}
+  .search-box input{font-size:16px}
   .policy-list{padding:0 16px}
   .detail-sheet,.code-sheet{padding:20px 16px}
 }

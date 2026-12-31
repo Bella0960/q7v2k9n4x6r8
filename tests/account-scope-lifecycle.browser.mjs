@@ -249,7 +249,8 @@ try {
   }
 
   stage = 'plain-403-5xx';
-  // 5) 普通 403 与 5xx 不代表退出：页面保持可用，本地数据不被清空。
+  // 5) 普通 403 与 5xx 不代表退出：不跳转、不清数据，但页面暂停为
+  //    可重试状态，探针恢复 active 后才解锁（720 整改口径）。
   for (const [status, code] of [[403, 'ADMIN_ONLY'], [500, 'SERVER_ERROR']]) {
     const session = await newContext();
     const page = await session.context.newPage();
@@ -262,11 +263,15 @@ try {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForTimeout(600);
     assert.equal(page.url(), origin + '/app.html?account=' + ACCOUNT_A, 'unconfirmed failure must not redirect');
-    assert.equal((await readScope(page)).ready, true);
+    assert.equal((await readScope(page)).ready, false, 'unconfirmed failure pauses the open page');
+    assert.equal(await page.evaluate(() => Boolean(document.getElementById('mao-account-gate-retry'))), true);
+    session.state.handler = route => ok(route);
+    await page.click('#mao-account-gate-retry');
+    await page.waitForFunction(() => window.__MAO_ACCOUNT_SCOPE__?.ready === true, null, { timeout: 5000 });
     assert.equal(await page.evaluate(() => localStorage.getItem('keep')), 'still-here');
     await session.context.close();
   }
-  results.push('普通 403 / 5xx 不误退出且保留本地数据');
+  results.push('普通 403 / 5xx 不误退出、暂停可重试且保留本地数据');
 
   stage = 'late-probe';
   // 6) 迟到的旧探测结果不能覆盖更新的有效会话。

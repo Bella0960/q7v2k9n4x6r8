@@ -45,7 +45,7 @@ test('editorial screen has responsive composition and keyboard-safe inputs', () 
   assert.match(layout, /@media \(max-width:620px\)/);
   assert.match(layout, /@media \(max-width:380px\)/);
   assert.match(layout, /@media \(prefers-reduced-motion:reduce\)/);
-  assert.match(layout, /\.search-box input,\.admin-confirm-reason textarea\{font-size:16px\}/);
+  assert.match(layout, /\.search-box input\{font-size:16px\}/);
 });
 
 test('missing context shows a useful explanation without guessing or persisting another account ID', () => {

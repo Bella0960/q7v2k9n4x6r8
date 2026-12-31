@@ -23,8 +23,9 @@ export class TrialCloud extends CloudDatabase {
       this.exec("INSERT INTO mao_accounts(id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at) VALUES(?,?,?,?,?,?,'active',?,?,?)",account,name,name,'fixture','fixture',this.env.TRIAL_FIXTURE_CASE==='pilot'?'super_admin':'user',stamp,stamp,stamp);
       this.exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)',session,account,'a'.repeat(64),stamp,stamp+300000,stamp);
       if(this.env.MAO_IDENTITY_MODE==='delegated_preview'){
-        for(const id of [device,'other-fixture-device']){
-          this.exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at) VALUES(?,?,?,?,?)',id,'fixture',account,stamp,stamp);
+        this.exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)','other-fixture-session',account,'b'.repeat(64),stamp,stamp+300000,stamp);
+        for(const [id,sid] of [[device,session],['other-fixture-device','other-fixture-session']]){
+          this.exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at,session_id) VALUES(?,?,?,?,?,?)',id,'fixture',account,stamp,stamp,sid);
           this.exec('INSERT INTO push_subscriptions(id,device_id,endpoint,p256dh,auth_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',id,id,'https://push.example.com/'+id,this.env.TRIAL_FIXTURE_P256DH,this.env.TRIAL_FIXTURE_AUTH,stamp,stamp);
         }
         this.store.setUserAutonomy(account,true,stamp,device);

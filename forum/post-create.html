@@ -565,7 +565,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 });}catch(_){ /* 已保存动态不因本机通知失败误报未发布 */ }
                 showToast('发表成功');
                 pendingImages.forEach(function(url){URL.revokeObjectURL(url);});pendingImages=[];
-                location.href='../chat/moments/moments.html?publishedPostId='+encodeURIComponent(post.id);
+                location.href='../chat/v21/r21.html?page=moments&publishedPostId='+encodeURIComponent(post.id);
             }catch(err){showToast('动态未发布，草稿已保留，请重试');}
             finally{publishingMoment=false;button.disabled=false;}
         });

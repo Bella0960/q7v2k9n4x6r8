@@ -121,12 +121,21 @@ async function refresh() {
   if (!result || result.deferred || result.ackDeferred || result.persistErrors) throw new Error('部分云端消息暂未确认，仍保留以便重试');
 }
 let busy = false;
+let refreshPending = false;
 function perform(action) {
   if (busy) return;
   busy = true;
   for (const button of buttons) button.disabled = true;
   Promise.resolve().then(action).catch(error => { status.textContent = error.message; })
-    .finally(() => { busy=false; for (const button of buttons) button.disabled = false; });
+    .finally(() => {
+      busy=false; for (const button of buttons) button.disabled = false;
+      if (refreshPending) { refreshPending=false; requestRefresh(); }
+    });
+}
+function requestRefresh() {
+  if (!cloud._internal.readDevice() || !live()) return;
+  if (busy) { refreshPending = true; return; }
+  perform(refresh);
 }
 const targetAccount = new URLSearchParams(location.search).get('account');
 if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud || !window.MaomaoCloudAtomicInbox || (targetAccount && targetAccount !== scope.accountId)) {
@@ -210,7 +219,13 @@ if (!scope?.ready || !roleId || roleId.length>96 || !navigator.locks || !cloud |
     await refresh();
     status.textContent = '云端消息已同步到正式聊天记录。';
   });
-  window.addEventListener('online', () => { if (cloud._internal.readDevice() && live()) perform(refresh); });
+  window.addEventListener('online', requestRefresh);
+  // Reconnect can fire before session revalidation unlocks the account
+  // gate. Retry the existing sync once authorization is restored; the
+  // account check and live() keep revoked or switched sessions out.
+  window.addEventListener('mao:account-scope-ready', event => {
+    if (event.detail?.accountId === scope.accountId) requestRefresh();
+  });
   window.addEventListener('pagehide', () => { receiver?.stop(); receiver=null; });
   perform(async () => {
     // Migrate the old identity only on explicit sync/consent, unless already paired.

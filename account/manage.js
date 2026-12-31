@@ -150,6 +150,30 @@
   function renderSessions(sessions) {
     const list = $('sessionsList');
     list.replaceChildren();
+    const activeOthers = sessions.filter(item => !item.revokedAt && !item.expired && !item.current);
+    if (activeOthers.length) {
+      const row = textElement('div', 'session-item', '');
+      const main = textElement('div', 'item-main', '');
+      main.append(
+        textElement('div', 'item-title', '其他登录会话'),
+        textElement('div', 'item-sub', '共 ' + activeOthers.length + ' 个，可一次性全部退出')
+      );
+      const button = textElement('button', 'item-action danger', '退出其他会话');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        openAccountActionConfirmation({
+          title: '确认退出其他全部会话？',
+          description: '其他设备将立即退出并停止推送，需要重新登录。当前页面所在的会话不会受到影响。',
+          confirmLabel: '确认退出',
+          onConfirm: async () => {
+            await api('/api/accounts/sessions/revoke-others', 'POST', {});
+            await refreshSecurity();
+          }
+        });
+      });
+      row.append(main, button);
+      list.appendChild(row);
+    }
     if (!sessions.length) {
       list.appendChild(textElement('p', 'empty-note', '暂无登录会话记录。'));
       return;

@@ -47,6 +47,13 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
   const errors = [];
   page.on('pageerror', e => errors.push(String(e).slice(0, 180)));
   await page.route(/\/api\/|openai|deepseek|minimax|anthropic|chat\/completions/i, route => route.abort());
+  let identityProbes = 0;
+  await page.route(url => url.pathname === '/api/accounts/me', async route => {
+    if (route.request().method() !== 'GET') return route.abort();
+    identityProbes++;
+    await route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } }) });
+  });
   await page.route(/\/chat\/chat\/chat-(?:detail|settings)\.html/, async route => {
     const response = await route.fetch();
     const body = (await response.text()).replace(/<head[^>]*>/i, head => head +
@@ -210,6 +217,7 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
 
   await page.goto(origin + '/chat/chat/chat-settings.html?roleId=r1', { waitUntil: 'domcontentloaded' });
   async function openMemorySettings() {
+    await page.waitForFunction(() => !document.body?.inert);
     await page.locator('#archiveSettingsIndex > summary').click();
     await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({ hasText: 'MEMORY' }).click();
     await page.locator('#walletContextPermission').waitFor();
@@ -269,5 +277,6 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
     return JSON.parse(localStorage.getItem(key)).enabled;
   }), false);
 
+  assert.ok(identityProbes > 0, 'synthetic identity probe must run');
   assert.deepEqual(errors, [], 'no unexpected page errors');
 });

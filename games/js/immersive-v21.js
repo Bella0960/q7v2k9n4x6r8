@@ -169,6 +169,8 @@
     accusation: -1,
     accused: false,
     currentHotspot: -1,
+    ownerKey: '',
+    accountId: '',
     corkOpen: false,
     sceneAutoTimer: null,
     sceneAdvanced: false
@@ -186,9 +188,74 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  /* 调查进度按角色+案件落盘：重进不重置线索/证词/对话，跨角色不串档 */
+  function immersiveStateSlot(all, create) {
+    var key = IMM.ownerKey || detectiveProgressKey();
+    var progress = all[key] && typeof all[key] === 'object' ? all[key] : null;
+    if (!progress) { if (!create) return null; progress = all[key] = {}; }
+    if (!progress.caseStates || typeof progress.caseStates !== 'object') {
+      if (!create) return null; progress.caseStates = {};
+    }
+    var title = c() && c().title;
+    if (!title) return null;
+    var slot = progress.caseStates[title] && typeof progress.caseStates[title] === 'object'
+      ? progress.caseStates[title] : null;
+    if (!slot) { if (!create) return null; slot = progress.caseStates[title] = {}; }
+    return slot;
+  }
+  function frozenAccountId() { var sc = window.__MAO_ACCOUNT_SCOPE__; return sc && sc.ready && sc.accountId ? String(sc.accountId) : ''; }
+  function saveImmersiveState() {
+    if (IMM.accountId !== undefined && frozenAccountId() !== String(IMM.accountId || '')) return;
+    try {
+      var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
+      var slot = immersiveStateSlot(all, true);
+      if (!slot) return;
+      slot.immersive = {
+        ownerKey: IMM.ownerKey || detectiveProgressKey(),
+        accountId: IMM.accountId || '',
+        caseTitle: c() && c().title,
+        updatedAt: new Date().toISOString(),
+        step: IMM.step, revealed: IMM.revealed, interviewed: IMM.interviewed,
+        asked: IMM.asked, dialogue: (IMM.dialogue || []).slice(-60),
+        accusation: IMM.accusation, accused: !!IMM.accused
+      };
+      var payload = JSON.stringify(all);
+      localStorage.setItem('maomao_detective_progress_v1', payload);
+      if (localStorage.getItem('maomao_detective_progress_v1') !== payload) throw new Error('readback mismatch');
+    } catch (e) { warnImmersiveStorage(); }
+  }
+  var immersiveStorageWarned = false;
+  function warnImmersiveStorage() {
+    if (immersiveStorageWarned) return;
+    immersiveStorageWarned = true;
+    var toast = document.getElementById('toast');
+    if (toast) { toast.textContent = '本机存储空间不足，侦探进度没能保存，刷新后会丢失'; toast.classList.add('show'); }
+    console.warn('[immersive-v21] detective progress could not be saved');
+  }
+  function restoreImmersiveState() {
+    try {
+      var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
+      var slot = immersiveStateSlot(all, false);
+      var saved = slot && slot.immersive;
+      if (!saved || saved.accused) return;
+      if (saved.ownerKey && IMM.ownerKey && String(saved.ownerKey) !== String(IMM.ownerKey)) return;
+      if (saved.accountId !== undefined && String(saved.accountId || '') !== String(IMM.accountId || '')) return;
+      if (saved.caseTitle && c() && saved.caseTitle !== c().title) return;
+      var plain = function (v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+      IMM.revealed = plain(saved.revealed);
+      IMM.interviewed = plain(saved.interviewed);
+      IMM.asked = plain(saved.asked);
+      IMM.dialogue = Array.isArray(saved.dialogue) ? saved.dialogue.slice(-60) : [];
+      IMM.accusation = Number.isInteger(saved.accusation) ? saved.accusation : -1;
+      IMM.step = Number.isInteger(saved.step) ? Math.max(0, Math.min(STEPS.length - 2, saved.step)) : 0;
+    } catch (e) {}
+  }
+
   /* ---------- 入口：从档案室打开沉浸式 ---------- */
   function openImmersive(idx) {
     try {
+      IMM.ownerKey = detectiveProgressKey();
+      IMM.accountId = frozenAccountId();
       IMM.caseIndex = idx;
       IMM.step = 0;
       IMM.revealed = {};
@@ -203,6 +270,7 @@
       IMM.corkOpen = false;
       clearSceneAutoTimer();
       IMM.sceneAdvanced = false;
+      restoreImmersiveState();
       document.body.classList.add('detective-case-mode');
       // 隐藏旧游戏外壳元素（标题/搭档行/底部按钮/角色台词）
       ['detectiveVersionBadge','roleQuote','gameHeadingWrap','partnerLineWrap'].forEach(function(id){
@@ -247,7 +315,7 @@
       if (!team || !team.length) return null;
       var p = team[0];
       var name = (typeof window.roleName === 'function') ? window.roleName(p) : (p.name || p.roleName || '搭档');
-      return { name: name, color: p.color || p.hex || '#e8c9a0' };
+      return { id: p.id, name: name, color: p.color || p.hex || '#e8c9a0', persona: p.persona||p.personality||'', tone: p.tone||p.speechStyle||p.speech||p.style||'' };
     } catch (e) { return null; }
   }
 
@@ -257,11 +325,18 @@
       var team = window.detectiveParty() || [];
       return team.slice(0, 3).map(function(p){
         var name = (typeof window.roleName === 'function') ? window.roleName(p) : (p.name || p.roleName || '队员');
-        return { name: name, color: p.color || p.hex || '#e8c9a0' };
+        return { id: p.id, name: name, color: p.color || p.hex || '#e8c9a0', persona: p.persona||p.personality||'', tone: p.tone||p.speechStyle||p.speech||p.style||'' };
       });
     } catch (e) { return []; }
   }
 
+  function immArchetype(p) {
+    var t = (String((p && p.persona) || '') + ' ' + String((p && p.tone) || '')).replace(/外冷内热/g,'温柔').replace(/(绝不|不是|并非|没有|不太|不|没)(冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇|活泼|开朗|热情|元气|调皮|话痨|搞笑|温柔|体贴|治愈|软糯|乖巧|害羞|内向|沉稳|成熟|理性|冷静|睿智|好胜|强势|霸道|自信|胜负欲|不服输|谨慎|敏锐|温和|倾听|行动派|黏人)/g,'');
+    if (/冷淡|高冷|寡言|疏离|毒舌|刻薄|傲娇|谨慎/.test(t)) return 'cold';
+    if (/活泼|开朗|热情|元气|调皮|话痨|敏锐|行动派/.test(t)) return 'lively';
+    if (/温柔|体贴|治愈|软糯|乖巧|害羞|温和|倾听/.test(t)) return 'gentle';
+    return 'calm';
+  }
   function partnerLine() {
     var cc = c();
     var found = Object.keys(IMM.revealed).length;
@@ -279,7 +354,11 @@
       5: '把时间线和人物对照着看，哪里对不上，就是突破口。',
       6: '想清楚再指认，证据链要闭合。'
     };
-    return lines[IMM.step] || '嗯。';
+    var base = lines[IMM.step] || '嗯。';
+    var kind = immArchetype(getPartner());
+    if (kind === 'cold') return base.replace(/咱们|我们/g, '先').replace(/吧。/g, '。');
+    if (kind === 'lively') return base.replace(/。$/, '！');
+    return base;
   }
 
   function renderPartnerBar() {
@@ -320,6 +399,7 @@
   }
 
   function render() {
+    saveImmersiveState();
     var root = document.createElement('div');
     root.id = 'immRoot';
     // A viewport-fixed scroll owner keeps the case full-screen even when
@@ -814,15 +894,25 @@
           m.name + '：我注意到时间对不上，先记下来。'
         ];
       } else {
-        // 所有线索齐了，队员指向真凶
-        var ans = cc.answer;
-        var ansName = cc.suspects[ans].name;
-        lines = [
-          m.name + '：把门禁、服务器、巡查记录放在一起，指向的只有' + ansName + '。',
-          m.name + '：其他人的时间线都说得通，唯独' + ansName + '的说法对不上。',
-          m.name + '：证据链闭合了，我同意——是' + ansName + '。'
+        // 线索齐了也只谈证据矛盾，不点名、不泄底，指认留给玩家
+        var kind = immArchetype(m);
+        lines = kind === 'cold' ? [
+          m.name + '：记录都齐了。逐项核对，谁的说法对不上，谁就有问题。',
+          m.name + '：别急着指认，证据链闭合再说。',
+          m.name + '：时间线排完了，矛盾点很清楚。'
+        ] : kind === 'lively' ? [
+          m.name + '：线索齐啦！把时间线拼起来，矛盾一下就看出来了！',
+          m.name + '：我已经有怀疑方向了，但先听听你的判断！',
+          m.name + '：证据都在这儿了，就差最后指认啦！'
+        ] : kind === 'gentle' ? [
+          m.name + '：线索都齐了，我们慢慢把每个人的说法对一遍。',
+          m.name + '：不用急，证据会替我们说话的。',
+          m.name + '：把人物关系和时间放在一起看，会更清楚。'
+        ] : [
+          m.name + '：把所有记录放在一起，矛盾集中在少数几处。',
+          m.name + '：证据链基本完整，可以准备指认了。',
+          m.name + '：逐项排除后，剩下的解释不多了。'
         ];
-        suspectSuspicion[ans] += 1;
       }
       var line = lines[mi % lines.length];
       return '<div style="display:flex;gap:10px;margin-bottom:10px;animation:immFadeUp .4s ease-out both;animation-delay:' + (mi * .1) + 's;">' +
@@ -835,7 +925,7 @@
     var peopleHtml = cc.suspects.map(function(s, i){
       var inter = IMM.interviewed[i];
       var susp = suspectSuspicion[i] || 0;
-      var highlight = revealedKeys.length === totalEv && i === cc.answer;
+      var highlight = false; // 不提前高亮真凶，避免泄底
       return '<button data-su-ask="' + i + '" style="flex:1;min-width:0;border:1px solid ' + (highlight ? '#e8c9a0' : (inter ? 'rgba(232,201,160,.35)' : 'rgba(255,255,255,.12)')) + ';background:' + (highlight ? 'rgba(232,201,160,.12)' : (inter ? 'rgba(232,201,160,.06)' : 'rgba(255,255,255,.04)')) + ';padding:12px 8px;text-align:center;box-sizing:border-box;cursor:pointer;color:inherit;font-family:inherit;">' +
         '<div style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#3a3540,#1a1a24);border:1px solid ' + (highlight ? '#e8c9a0' : 'rgba(232,201,160,.4)') + ';display:flex;align-items:center;justify-content:center;margin:0 auto 8px;font-family:Georgia,serif;font-size:16px;color:#e8c9a0;' + (highlight ? 'box-shadow:0 0 12px rgba(232,201,160,.4);' : '') + '">' + esc(s.name.charAt(0)) + '</div>' +
         '<div style="font-size:12px;font-weight:500;font-family:Georgia,serif;">' + esc(s.name) + '</div>' +
@@ -995,6 +1085,8 @@
         all[key] = progress;
         localStorage.setItem('maomao_detective_progress_v1', JSON.stringify(all));
       }
+      // 全局标记没有角色归属：迁移后必须清除，否则会串到其他角色档案。
+      localStorage.removeItem('immCasesDone');
       localStorage.setItem(marker, '1');
     } catch (e) {
       console.warn('[immersive-v21] legacy progress migration failed', e);
@@ -1003,18 +1095,12 @@
 
   // 只有正确指认才记为结案，并同步到档案列表使用的进度存储。
   function recordSolvedCaseInArchive() {
+    if (frozenAccountId() !== String(IMM.accountId || '')) return false;
     var cc = c();
     var today = new Date().toISOString().slice(0, 10);
     try {
-      var done = JSON.parse(localStorage.getItem('immCasesDone') || '[]');
-      if (!Array.isArray(done)) done = [];
-      if (done.indexOf(IMM.caseIndex) < 0) done.push(IMM.caseIndex);
-      localStorage.setItem('immCasesDone', JSON.stringify(done));
-    } catch (e) {}
-
-    try {
       var all = JSON.parse(localStorage.getItem('maomao_detective_progress_v1') || '{}') || {};
-      var key = detectiveProgressKey();
+      var key = IMM.ownerKey || detectiveProgressKey();
       var progress = all[key] && typeof all[key] === 'object' ? all[key] : {};
       if (!Array.isArray(progress.completed)) progress.completed = [];
       if (progress.completed.indexOf(IMM.caseIndex) < 0) progress.completed.push(IMM.caseIndex);
@@ -1028,17 +1114,24 @@
       if (!Array.isArray(progress.campaign.threads)) progress.campaign.threads = [];
       if (!Array.isArray(progress.campaign.choices)) progress.campaign.choices = [];
       var suspect = cc.suspects && cc.suspects[IMM.accusation] ? cc.suspects[IMM.accusation].name : '';
-      progress.notes[cc.title] = {
+      var prevNote = progress.notes[cc.title] && typeof progress.notes[cc.title] === 'object' ? progress.notes[cc.title] : {};
+      progress.notes[cc.title] = Object.assign({}, prevNote, {
         result: 'solved',
         day: today,
         suspect: suspect,
         evidence: Object.keys(IMM.revealed || {}).length,
         source: 'immersive'
-      };
+      });
+      progress.updatedAt = new Date().toISOString();
       all[key] = progress;
-      localStorage.setItem('maomao_detective_progress_v1', JSON.stringify(all));
+      var payload = JSON.stringify(all);
+      localStorage.setItem('maomao_detective_progress_v1', payload);
+      if (localStorage.getItem('maomao_detective_progress_v1') !== payload) throw new Error('readback mismatch');
+      return true;
     } catch (e) {
       console.warn('[immersive-v21] archive progress sync failed', e);
+      warnImmersiveStorage();
+      return false;
     }
   }
 
@@ -1209,13 +1302,17 @@
       var list = document.getElementById('caseArchiveList');
       if (!list) return;
       var done = [];
-      try { done = JSON.parse(localStorage.getItem('immCasesDone') || '[]'); } catch (e) {}
+      try {
+        if (typeof window.caseSolvedIndexes === 'function') done = window.caseSolvedIndexes().map(Number);
+      } catch (e) {}
       var items = list.querySelectorAll('.case-archive-item');
       items.forEach(function (item) {
         $all('.case-imm-mode-tag', item).forEach(function (tag) { tag.remove(); });
         if (item.disabled) return;
         var idx = Number(item.getAttribute('data-open-case'));
-        if (done.indexOf(idx) >= 0 && !item.querySelector('.imm-done-badge')) {
+        if (done.indexOf(idx) < 0) {
+          $all('.imm-done-badge', item).forEach(function (tag) { tag.remove(); });
+        } else if (!item.querySelector('.imm-done-badge')) {
           item.style.position = item.style.position || 'relative';
           var badge = document.createElement('span');
           badge.className = 'imm-done-badge';

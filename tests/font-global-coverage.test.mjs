@@ -6,6 +6,7 @@ import test from 'node:test';
 const dist = process.env.DIST || 'dist';
 const release = JSON.parse(readFileSync(join(dist, 'pwa-release.json'), 'utf8')).release;
 const skip = /^(?:(?:admin|design|shared)\/|account\/(?:index|bootstrap)\.html$)/;
+const retiredRedirects = new Set(['chat/contacts/contacts.html','chat/moments/moments.html','chat/moments/my-moments.html']);
 const extract = html => (html.match(/<script\b[^>]*\bsrc\s*=\s*["'][^"']*font-loader(?:\.mao-[a-f0-9]+)?\.js(?:[?#][^"']*)?["'][^>]*>/gi) || []);
 function walk(folder) {
   return readdirSync(folder, { withFileTypes: true }).flatMap(entry => {
@@ -21,6 +22,13 @@ test('each formal built app has a single head font runtime pinned to the active 
     const name = relative(dist, file).split(sep).join('/');
     const html = readFileSync(file, 'utf8');
     const tags = extract(html);
+    if (retiredRedirects.has(name)) {
+      assert.deepEqual(tags, [], name+' redirects before any font work');
+      assert.doesNotMatch(html, /<script\b[^>]*src=|phone-api-monitor|data-mao-touch-defaults|<link\b[^>]*rel=["']stylesheet/);
+      assert.match(html, /location\.replace\(/);
+      assert.match(html, /mao-build-release/,'release stamping is retained');
+      continue;
+    }
     if (skip.test(name)) {
       assert.ok(tags.every(tag => !tag.includes('data-mao-font-only')), name);
       continue;

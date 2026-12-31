@@ -11,7 +11,7 @@ const later = 'b'.repeat(40);
 function requiredGateLoop(script) {
   const legacy = script.indexOf('for (const [command, args] of TESTS) run(command, args);');
   const diagnostic = script.indexOf('for (const [index, [command, args]] of TESTS.entries()) {');
-  const adaptive = script.indexOf('for (const [command, args] of selected) {');
+  const adaptive = script.indexOf('await runGateSequence(selected, {');
   assert.equal(Number(legacy >= 0) + Number(diagnostic >= 0) + Number(adaptive >= 0), 1,
     'the release script must have exactly one mandatory release test-gate loop');
   if (adaptive >= 0) {
@@ -22,7 +22,10 @@ function requiredGateLoop(script) {
     assert.match(selection, /releasePlan\.tests\.map/);
     assert.match(selection, /'npm',\s*\['run','build'\]/);
     assert.match(selection, /'npm',\s*\['run','test:pwa:navigation'\]/);
-    assert.match(script.slice(adaptive), /for \(const \[command, args\] of selected\) \{[\s\S]*?run\(command, args\);/);
+    // The shared gate loop runs every selected gate's original command;
+    // only gate 49 with a trusted formal plan runs the sharded proof.
+    assert.match(script, /async function runGateSequence\(selected, \{ plan = null/);
+    assert.match(script, /for \(const entry of selected\) \{[\s\S]*?if \(plan && gateNumber === 49 && isGate49Entry\(entry\)\) \{\s*await runLocalGate49\(\{ plan \}\);\s*\} else \{\s*run\(command, args\);/);
     assert.match(script, /getReleasePlan\(baselineSource, run\('git',\['rev-parse','HEAD'\],true\)\)/);
     assert.ok(adaptive < script.indexOf('if (!deploy) {', adaptive), 'selected checks must execute before upload');
   }
@@ -82,10 +85,12 @@ test('QA release retains all existing gates and verifies the phone-facing domain
   const script = readFileSync(new URL('../scripts/qa-direct-release.mjs', import.meta.url), 'utf8');
   const afterTests = requiredGateLoop(script);
   const stamp = script.indexOf('const testedCommit = stampQaBuildReceipt();');
-  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);");
-  assert.ok(afterTests > 0 && afterTests < stamp && stamp < publish);
+  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc'], false, { keepDeployCredentials: true });");
+  const publishCall = script.indexOf('await publishQaWeb({', afterTests);
+  assert.ok(afterTests > 0 && afterTests < publishCall && stamp < publish);
   assert.match(script, /assertLatestGitHead\(\);/);
-  assert.match(script, /assertReadyForUpload\(\{ allowPinned: qaOnly \}\)/);
+  assert.match(script, /assertReadyForUpload\(\{ allowPinned \}\);/);
+  assert.match(script, /originalQaSecrets, allowPinned: qaOnly/);
   assert.match(script, /await cloudflarePreflight\(\)/);
   assert.match(script, /await qaHttpSmoke\(coreInitialized\)/);
   assert.match(script, /await verifyOwnerQaOrigin\(testedCommit\)/);
@@ -112,9 +117,12 @@ test('QA release refuses concurrent Worker and identity-core deployments', () =>
   const coreBaselineCheck = script.indexOf('corePrevious.versionId, coreBaseline.versionId');
   const beforeUploadCheck = script.indexOf('qaCurrent.versionId, qaPrevious.versionId');
   const coreBeforeUploadCheck = script.indexOf('coreCurrent.versionId, coreVersion.versionId');
-  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);");
+  const publish = script.indexOf("run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc'], false, { keepDeployCredentials: true });");
+  const publishCall = script.indexOf('await publishQaWeb({', suite);
   assert.ok(suite < baselineCheck && suite < coreBaselineCheck);
-  assert.ok(baselineCheck < beforeUploadCheck && coreBaselineCheck < coreBeforeUploadCheck);
+  assert.ok(baselineCheck < publishCall && coreBaselineCheck < publishCall);
+  // Inside the shared publish tail the before-upload rechecks still run
+  // immediately before the Wrangler upload.
   assert.ok(beforeUploadCheck < publish && coreBeforeUploadCheck < publish);
   assert.match(script, /QA Worker was deployed by another release while tests ran/);
   assert.match(script, /QA identity authority changed after preflight/);
@@ -124,6 +132,7 @@ test('QA-only still never deploys identity core and full release does not accept
   const script = readFileSync(new URL('../scripts/qa-direct-release.mjs', import.meta.url), 'utf8');
   assert.match(script, /if \(qaOnly\) \{/);
   assert.match(script, /if \(qaOnly\) \{[\s\S]*?\} else \{[\s\S]*?wrangler\.qa-identity-core\.jsonc/);
-  assert.match(script, /assertReadyForUpload\(\{ allowPinned: qaOnly \}\)/);
+  assert.match(script, /assertReadyForUpload\(\{ allowPinned \}\);/);
+  assert.match(script, /originalQaSecrets, allowPinned: qaOnly/);
   assert.match(script, /preflightCheckout\(\);/);
 });
