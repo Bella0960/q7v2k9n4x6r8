@@ -1,30 +1,23 @@
-name: Verify precise Moments return contract
+name: Game difficulty and story target narrow regression
 on:
   push:
     branches: [diagnostic/codex-studio-webkit]
 permissions:
   contents: read
 jobs:
-  static:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b5a8e0ba4373191056704e60e47845ff73278b45
+          ref: 7c043887512f5eb92ae21a6bd78dc8e1964f7ebe
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Reproduce obsolete contract against same product
-        run: |
-          git fetch --no-tags origin 19f18278e04031162e5046d4ba2f5ad11773e243
-          git show 19f18278e04031162e5046d4ba2f5ad11773e243:tests/v19-return-routes.test.mjs > tests/old-v19-return-diagnostic.test.mjs
-          set +e
-          node --test tests/old-v19-return-diagnostic.test.mjs
-          code=$?
-          set -e
-          rm tests/old-v19-return-diagnostic.test.mjs
-          test "$code" = 1
-      - name: Corrected contract and all retired-route static proofs
-        run: node --test tests/v19-return-routes.test.mjs tests/retired-contact-moments-routes.test.mjs tests/global-statusbar-wiring.test.mjs tests/workbench-v2-contract.test.mjs
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - name: User entry point game and story both engines
+        run: node --test tests/games-password-story.browser.test.mjs
