@@ -24,14 +24,9 @@ jobs:
           f=$(echo dist/assets/workbench-atlas-*.css)
           grep -q "$(basename "$f")" dist/theme-studio/workbench.html
           cp "$f" /tmp/original
-          for order in music,theme_studio theme_studio,music music,theme_studio; do
-            for rule in baseline candidate; do
-              echo "Testing $order $rule"
-              cp /tmp/original "$f"
-              if [ "$rule" = candidate ]; then
-                sed -i 's/@keyframes atlasLabel{from{opacity:0;/@keyframes atlasLabel{from{opacity:0.000001;/' "$f"
-                ! cmp -s /tmp/original "$f" || exit 1
-              fi
-              IDS="$order" N=2 MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Diagnostic exceeded budget"
-            done
+          for rule in '' '.group-title>*{transform:translateZ(0)}' '.group-title>*{will-change:transform}' '.group:first-of-type .group-title>*{transform:translateZ(0)}' '.group:first-of-type .group-title>*{will-change:transform}' '.group:first-of-type .group-title>*{will-change:opacity}' '.group-title>*{will-change:opacity}'; do
+            echo "Testing $rule"
+            cp /tmp/original "$f"
+            echo "$rule" >> "$f"
+            MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Diagnostic exceeded budget"
           done
