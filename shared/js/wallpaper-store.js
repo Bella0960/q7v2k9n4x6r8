@@ -239,6 +239,30 @@
     });
   }
 
+  // Batch variant for the desktop first paint: one readonly transaction for
+  // every visible icon instead of one transaction per tile competing with
+  // the first frames after a cold return. Legacy migration semantics are
+  // preserved by delegating only keys that actually have a legacy value.
+  function getDesktopIcons(keys) {
+    if(!Array.isArray(keys)||keys.length>160||keys.some(function(k){return !isDesktopIconKey(k);})||new Set(keys).size!==keys.length)
+      return Promise.reject(new Error('Invalid desktop icon selection'));
+    function record(value){return value&&typeof value==='object'?{dataUrl:value.dataUrl||'',shape:iconShape(value.iconShape)}:{dataUrl:value||'',shape:''};}
+    if(!keys.length)return Promise.resolve({});
+    return openDB().then(function(db){return new Promise(function(resolve,reject){
+      var tx=db.transaction(STORE_NAME,'readonly'),store=tx.objectStore(STORE_NAME),rows={};
+      keys.forEach(function(k){var req=store.get(k);req.onsuccess=function(){rows[k]=req.result;};req.onerror=function(){reject(req.error||new Error('Desktop icon read failed'));};});
+      tx.oncomplete=function(){resolve(rows);};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Desktop icon read aborted'));};
+    });}).catch(function(){return {};}).then(function(rows){
+      var out={},pending=[];
+      keys.forEach(function(k){
+        if(rows[k])out[k]=record(rows[k]);
+        else if(isDeleted(k)||!readLegacy(k))out[k]=record('');
+        else pending.push(getDesktopIcon(k).then(function(r){out[k]=r;}));
+      });
+      return Promise.all(pending).then(function(){return out;});
+    });
+  }
+
   // Read-only exact-key existence list for large icon galleries. IDB getKey/count
   // does not clone image payloads, and legacy existence never triggers migration.
   function getExistingKeys(keys) {
@@ -471,6 +495,7 @@
     },
     saveDesktopIconBatch: saveDesktopIconBatch,
     getDesktopIcon: getDesktopIcon,
+    getDesktopIcons: getDesktopIcons,
     saveByKey: saveByKey,
     removeByKey: removeByKey
   };

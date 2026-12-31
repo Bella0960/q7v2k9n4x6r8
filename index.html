@@ -3945,8 +3945,8 @@
       function readVisibleIcons(confirmed) {
         if (document.hidden) return Promise.resolve([]);
         var revision = iconRefreshRevision;
-        var reads = new Map();
-        var work = [];
+        var entries = [];
+        var appIds = [];
         (confirmed||visibleIcons).forEach(function (btn) {
           if (!btn.isConnected || requestedIcons.get(btn) === revision) return;
           requestedIcons.set(btn, revision);
@@ -3954,10 +3954,22 @@
           if (!appId || appId.indexOf('app_') !== 0) return;
           var iconEl = btn.querySelector('.app-icon');
           if (!iconEl) return;
-          if (!reads.has(appId)) reads.set(appId, store.getDesktopIcon ? store.getDesktopIcon(KEY_PREFIX + appId) : store.getByKey(KEY_PREFIX + appId).then(function(url){return {dataUrl:url};}));
-          work.push(applyIcon(reads.get(appId), iconEl, revision));
+          entries.push({appId:appId, iconEl:iconEl});
+          if (appIds.indexOf(appId) === -1) appIds.push(appId);
         });
-        return Promise.all(work);
+        if (!entries.length) return Promise.resolve([]);
+        // One batched read for the whole visible grid: per-tile transactions
+        // used to burst into the first frames of a cold desktop return.
+        var batch = store.getDesktopIcons
+          ? store.getDesktopIcons(appIds.map(function(id){return KEY_PREFIX + id;}))
+          : null;
+        return Promise.all(entries.map(function (entry) {
+          var source = batch
+            ? batch.then(function(rows){return rows[KEY_PREFIX + entry.appId] || {dataUrl:'',shape:''};})
+            : store.getDesktopIcon ? store.getDesktopIcon(KEY_PREFIX + entry.appId)
+              : store.getByKey(KEY_PREFIX + entry.appId).then(function(url){return {dataUrl:url};});
+          return applyIcon(source, entry.iconEl, revision);
+        }));
       }
       function scheduleIconRefresh() {
         if (iconRefreshTimer !== null) return;
