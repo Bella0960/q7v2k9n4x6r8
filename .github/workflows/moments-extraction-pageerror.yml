@@ -1,0 +1,20 @@
+name: Moments extraction exact page error probe
+on:
+  push:
+    branches: ['diagnostic/r34-moments-phase1-pageerror-1231']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: node perf/moments-extraction-pageerror.mjs
