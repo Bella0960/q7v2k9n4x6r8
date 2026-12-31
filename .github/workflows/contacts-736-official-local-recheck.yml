@@ -1,0 +1,25 @@
+name: Actual local contacts official N5 recheck
+on:
+  push:
+    branches: ['diagnostic/r34-contacts-736-official-recheck-1231']
+permissions:
+  contents: read
+jobs:
+  official-navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: node --check perf/site-navigation.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - name: Official Chromium actual local root and desktop return
+        run: DIST=dist ENGINE=chromium N=5 node perf/site-navigation.mjs --entry=contacts
+      - name: Official WebKit actual local root and desktop return
+        if: always()
+        run: DIST=dist ENGINE=webkit N=5 node perf/site-navigation.mjs --entry=contacts
