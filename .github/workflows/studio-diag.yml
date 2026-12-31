@@ -24,9 +24,9 @@ jobs:
           f=$(echo dist/assets/workbench-atlas-*.css)
           grep -q "$(basename "$f")" dist/theme-studio/workbench.html
           cp "$f" /tmp/original
-          for rule in '' '.group-title>*{transform:translateZ(0)}' '.group-title>*{will-change:transform}' '.group:first-of-type .group-title>*{transform:translateZ(0)}' '.group:first-of-type .group-title>*{will-change:transform}' '.group:first-of-type .group-title>*{will-change:opacity}' '.group-title>*{will-change:opacity}'; do
+          for rule in '' '.atlas-art{display:none}' '.atlas-wordmark{display:none}' '.contents-spread{visibility:hidden}' '.group-title{display:none}' '.atlas-art,.atlas-wordmark{display:none}' '.group-title{text-shadow:none!important}.group-title *{text-shadow:none!important}'; do
             echo "Testing $rule"
             cp /tmp/original "$f"
-            echo "$rule" >> "$f"
+            echo ".group:first-of-type .group-title>*{will-change:opacity} $rule" >> "$f"
             MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Diagnostic exceeded budget"
           done
