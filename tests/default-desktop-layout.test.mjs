@@ -121,7 +121,7 @@ test('drag placeholder inherits actual two- and three-row widget occupancy', () 
 });
 
 test('layout saves report failure and the stored version remains v14', () => {
-  assert.match(index, /currentLayout = Object\.assign\(\{\}, currentLayout, \{ v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder \}\)/);
+  assert.match(index, /currentLayout = Object\.assign\(\{\}, currentLayout, \{ v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder, placementMode: isFreePlacement\(\) \? 'free' : 'auto', freePositions: collectFreePositions\(\) \}\)/);
   assert.match(index, /if \(localStorage\.getItem\(LS_KEY\) !== serialized\)/);
   assert.match(index, /if \(!saveLayout\(currentLayout\)\)/);
 });
@@ -259,7 +259,7 @@ test('touchcancel restores original element without persisting a partially moved
     dragEl: { style: { display: 'none' }, classList: {
       remove(className) { assert.equal(className, 'is-dragging-source'); }
     } },
-    resetDragMotion() {},
+    resetDragMotion() {}, applyFreePositions() {},
     cleanupEmptyTrailingPages() { counts.cleanup++; },
     updateDefaultGridComposition() { counts.refresh++; },
     persistCurrentDOM() { counts.writes++; },
@@ -279,7 +279,7 @@ test('cancelled cross-page gesture navigates back without storing a drop', () =>
   const context = {
     isDragging: true, edgeTimer: null, dragOriginPage: 0, activePageIndex: 1,
     placeholder: null, dragClone: null, dragEl: null,
-    resetDragMotion() {},
+    resetDragMotion() {}, applyFreePositions() {},
     cleanupEmptyTrailingPages() {}, updateDefaultGridComposition() {},
     getPages() { return [{}, {}]; },
     goToPage(page) { returned = page; },
@@ -509,7 +509,7 @@ test('cross-page edge intent is cancelled over Dock, invalid boundaries and newe
   const bounds={home:{left:0,right:390,top:50,bottom:720},dock:{left:0,right:390,top:700,bottom:780,width:390,height:80}};
   let flip=0;const timers=new Map();let seq=0;
   const grid={};const pages=[{querySelector:()=>grid},{querySelector:()=>grid}];
-  const ctx={MAX_PAGES:4,activePageIndex:0,edgeTimer:null,lastEdgeSide:null,edgeCooldown:false,isDragging:true,placeholder:{},latestDragPoint:{x:380,y:300},getDragBounds:()=>bounds,getPages:()=>pages,setTimeout(fn){timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},goToPage(i){flip++;ctx.activePageIndex=i;},placeDragPlaceholder(){},vibrate(){},lockDragEdge(){ctx.edgeCooldown=true;}};
+  const ctx={MAX_PAGES:4,activePageIndex:0,edgeTimer:null,lastEdgeSide:null,edgeCooldown:false,isDragging:true,placeholder:{},latestDragPoint:{x:380,y:300},getDragBounds:()=>bounds,getPages:()=>pages,setTimeout(fn){timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},goToPage(i){flip++;ctx.activePageIndex=i;},placeDragPlaceholder(){},isFreePlacement(){return false;},freeSpan(){return{cols:1,rows:1};},firstFreeFit(){return{col:0,row:0};},placeFreePlaceholder(){},dragEl:{dataset:{}},vibrate(){},lockDragEdge(){ctx.edgeCooldown=true;}};
   runInNewContext(index.slice(start,end),ctx);
   assert.equal(ctx.getDragEdgeSide(bounds,10,300,0,2),null);
   assert.equal(ctx.getDragEdgeSide(bounds,380,740,0,2),null);
@@ -545,7 +545,7 @@ test('release settles a pending page flip, uses latest input and persists exactl
   const source={classList:{remove(){}},style:{}};
   const ph={parentNode:parent,remove(){order.push('remove-slot');}};
   const ctx={isDragging:true,dragEl:source,placeholder:ph,dragClone:{remove(){order.push('remove-ghost');}},
-    dragOriginPage:0,edgeTimer:null,activePageIndex:1,latestDragPoint:{x:100,y:200},pendingDragPoint:null,
+    dragOriginPage:0,freeDragTarget:null,freeSwapEl:null,freeOriginPos:null,freeInvalidDrop:false,freeOriginDockIndex:null,freeGrabOffset:null,currentLayout:{placementMode:'auto',freePositions:{}},isFreePlacement(){return false;},edgeTimer:null,activePageIndex:1,latestDragPoint:{x:100,y:200},pendingDragPoint:null,
     homeScreen:{clientWidth:390,scrollLeft:210,scrollTo(options){this.scrollLeft=options.left;order.push('settle');}},
     invalidateDragGeometry(){order.push('invalidate');},
     flushDragMove(){calls.push([ctx.pendingDragPoint.x,ctx.pendingDragPoint.y]);order.push('flush');},
