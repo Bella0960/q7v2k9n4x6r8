@@ -1,46 +1,43 @@
-name: Isolated studio raster correction
+name: Diagnose exact 733 failed files
 on:
   push:
     branches: [diagnostic/codex-studio-webkit]
 permissions:
   contents: read
 jobs:
-  measure:
+  four-files:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          ref: 035f63a056eb191ef9eaa4a8b5d0bf8d5a688580
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Exact static failures
+        id: static
+        continue-on-error: true
+        run: node --test tests/global-statusbar-wiring.test.mjs tests/workbench-v2-contract.test.mjs
       - run: npm ci
       - run: npx playwright install --with-deps webkit chromium
-      - name: Build original and corrected exact source
-        run: |
-          git fetch --no-tags origin 7df816647989d781e1aeecd773caeaffc98b8a7f
-          cp theme-studio/workbench.html /tmp/workbench-new.html
-          cp theme-studio/workbench-atlas.css /tmp/workbench-new.css
-          git show 7df816647989d781e1aeecd773caeaffc98b8a7f:theme-studio/workbench.html > theme-studio/workbench.html
-          git show 7df816647989d781e1aeecd773caeaffc98b8a7f:theme-studio/workbench-atlas.css > theme-studio/workbench-atlas.css
-          npm run build
-          mv dist "$RUNNER_TEMP/studio-baseline"
-          cp /tmp/workbench-new.html theme-studio/workbench.html
-          cp /tmp/workbench-new.css theme-studio/workbench-atlas.css
-          npm run build
-      - name: Real screenshot comparison of both engines
-        run: BASE_DIST="$RUNNER_TEMP/studio-baseline" node perf/studio-raster-visual.mjs
-      - name: WebKit real navigation original and corrected
+      - run: npm run build
+      - name: Exact file writer
+        id: writer
+        continue-on-error: true
         env:
-          ENGINE: webkit
-          IDS: theme_studio
-          N: 5
-          WIDTHS: 390
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: node --test tests/chat-file-writer.browser.test.mjs
+      - name: Exact image provider
+        id: image
+        continue-on-error: true
+        run: node --test tests/r21-provider-image-generation.browser.test.mjs
+      - name: Diagnostic result only
+        if: always()
         run: |
-          set +e
-          DIST="$RUNNER_TEMP/studio-baseline" MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs
-          baseline=$?
-          set -e
-          echo "Baseline exit: $baseline (diagnostic only)"
-          DIST=dist MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs
+          echo "Static: ${{ steps.static.outcome }}, writer: ${{ steps.writer.outcome }}, image: ${{ steps.image.outcome }}"
+          test "${{ steps.static.outcome }}" = success
+          test "${{ steps.writer.outcome }}" = success
+          test "${{ steps.image.outcome }}" = success
