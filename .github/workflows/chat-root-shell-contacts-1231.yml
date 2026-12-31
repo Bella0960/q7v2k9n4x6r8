@@ -47,10 +47,10 @@ jobs:
           git show 5ce8c6fa53e09d1a84f88b4e5357c8a677864bad:shared/js/chat-v21-bridge.js > shared/js/chat-v21-bridge.js
           npm run build
           mv dist "$RUNNER_TEMP/contacts-extraction-baseline"
-          git checkout 0df619b78dde66a26f33b98d32ce41ce992fe92e -- chat/v21/r21.html shared/js/chat-v21-bridge.js
+          git checkout fc7f73a2c018e2236a6a23d4c046151ed797197f -- chat/v21/r21.html shared/js/chat-v21-bridge.js
           npm run build
       - name: Compare actual signed root visuals and scoped account behavior
         run: BASE="$RUNNER_TEMP/contacts-extraction-baseline" node perf/contact-root-extraction-parity.mjs
-      - name: Existing contact pinyin/dynamic update browser behavior
+      - name: Existing contact pinyin, group management and avatar browser behavior
         if: always() && steps.build.outcome == 'success'
-        run: node --test tests/r6-contacts-pinyin.browser.test.mjs
+        run: node --test --test-concurrency=1 tests/r6-contacts-pinyin.browser.test.mjs tests/r5-formal-round5.browser.test.mjs tests/r8-group-avatar.browser.test.mjs
