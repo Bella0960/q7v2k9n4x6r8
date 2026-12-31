@@ -1,3 +1,4 @@
+import { accountReview, withDeviceReview, loginNetworkTag } from './account-review.js';
 import { selectVerificationEmailDelivery } from './verification-email-delivery.js';
 import { pbkdf2 as nativePbkdf2, createHmac } from 'node:crypto';
 import { ApiError, ok, json, readJsonBody } from './http.js';
@@ -204,7 +205,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       now: timestamp,
       expiresAt: timestamp + SESSION_TTL_MS,
       auditAction: 'login_success',
-      auditDetail: { delegated: Boolean(centralToken) }
+      auditDetail: { delegated: Boolean(centralToken),
+        networkTag: loginNetworkTag(request, env, account.id, timestamp) }
     });
     if (!inserted) {
       const latest = store.getMaoAccountById(account.id);
@@ -384,6 +386,12 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     const payload = await response.json().catch(() => null);
     if (!payload || typeof payload !== 'object' || typeof payload.ok !== 'boolean') {
       throw new ApiError(503, 'QA_ADMIN_RESPONSE_INVALID', '独立管理员服务返回的数据无法核实');
+    }
+    // Browser device enrollment belongs to this app, while login and revocation
+    // records belong to the identity authority. Never substitute mirror sessions.
+    if (method === 'GET' && response.ok && payload.ok && payload.securityReview &&
+        path === '/api/admin/accounts/' + payload.account?.id + '/detail') {
+      payload.securityReview = withDeviceReview(payload.securityReview, store, payload.account.id, now());
     }
     // Construct a new JSON response: never forward identity-core Set-Cookie
     // or internal service headers to the browser.
@@ -911,7 +919,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     const authority = await callIdentityAuthority(env, 'authenticate', {
       identifier: String(body.identifier || '').trim(),
       password: String(body.password || '')
-    });
+    }, request.headers.get('cf-connecting-ip'));
     const undoUnusedAuthoritySession = async () => {
       if (usesExistingAccountAuthority(env) && authority.authoritySessionToken) {
         // No browser received this token when local admission fails.
@@ -1297,7 +1305,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   }
 
   async function adminAccountDetail(request, accountId) {
-    await requireActiveAdmin(request);
+    const actor = await requireActiveAdmin(request);
     const account = store.getMaoAccountById(accountId);
     if (!account) throw new ApiError(404, 'ACCOUNT_NOT_FOUND', '账号不存在');
 
@@ -1323,6 +1331,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       : null;
     return ok({
       account: publicAccount,
+      securityReview: accountReview(store, account, actor, now()),
       invite: row ? {
         id: String(row.id),
         expiresAt: Number(row.expires_at),

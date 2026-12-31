@@ -890,6 +890,43 @@
           (currentAccount.qq_email_verified_at ? '（已验证）' : '（未验证）')
       ));
     }
+    const review = snapshot.securityReview;
+    if (review && Array.isArray(review.sessions)) {
+      const sessions = review.sessions;
+      meta.push(el('span', '', '最近登录：' + (review.lastLoginAt ? formatTime(review.lastLoginAt) : '暂无记录')));
+      meta.push(el('span', '', '有效会话 ' + sessions.length + ' · 已登记设备 ' + review.activeDevices));
+      if (review.networkChanged) meta.push(el('span', '', '今日登录 IP 有变化，换网或 VPN 也会出现，仅供参考。'));
+      const reasons = [];
+      const warnings = new Set(review.warnings || []);
+      if (warnings.has('access-volume')) reasons.push('15 分钟内成功登录 ' + review.recentLogins + ' 次');
+      if (warnings.has('failed-logins')) reasons.push('15 分钟内登录失败 ' + review.failedLogins + ' 次');
+      if (warnings.has('new-device-burst')) reasons.push('1 小时内新增 ' + review.newDevices + ' 台设备');
+      if (warnings.has('concurrent-sessions')) reasons.push('同时有效的会话达到 ' + sessions.length + ' 个');
+      if (reasons.length) meta.push(el('span', '', '建议人工复核：' + reasons.join('，')));
+      sessions.forEach((session, i) => {
+        const label = '会话 ' + (i + 1) + ' · 登录 ' + formatTime(session.createdAt) +
+          ' · 最近使用 ' + formatTime(session.lastUsedAt);
+        meta.push(el('span', '', label + (session.current ? '（当前）' : '')));
+        if (session.current || !/^[A-Za-z0-9_-]{16,64}$/.test(session.id)) return;
+        const button = el('button', 'action-button', '下线会话 ' + (i + 1));
+        button.type = 'button';
+        button.addEventListener('click', () => openAdminConfirmation({
+          title: '确认将这个会话下线？',
+          description: accountId + ' · ' + label + '。其他会话保留。',
+          confirmLabel: '确认下线',
+          danger: true,
+          onConfirm: async () => {
+            if (selectedAccountId !== accountId || detailRequestSequence !== accountDetailRequestSequence) {
+              throw new Error('详情已变化，请重新核对会话。');
+            }
+            await api('/api/admin/accounts/' + encodeURIComponent(accountId) +
+              '/sessions/' + encodeURIComponent(session.id) + '/revoke', 'POST', {});
+            await refreshAll();
+          }
+        }));
+        actions.appendChild(button);
+      });
+    }
     $('detailMeta').replaceChildren(...meta);
 
     if (currentAccount.status === 'pending_invite') {
