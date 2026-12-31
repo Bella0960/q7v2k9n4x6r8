@@ -21,11 +21,12 @@ jobs:
           IDS: music,theme_studio
           N: 2
         run: |
-          f=dist/theme-studio/workbench-atlas.css
+          f=$(echo dist/assets/workbench-atlas-*.css)
+          grep -q "$(basename "$f")" dist/theme-studio/workbench.html
           cp "$f" /tmp/original
-          for rule in '' 'mix-blend-mode:normal' 'filter:none' 'mask-image:none' 'clip-path:none' 'animation:none' 'display:none'; do
+          for rule in "" "mix-blend-mode:normal" "filter:none" "mask-image:none" "clip-path:none" "text-shadow:none" "animation:none"; do
             echo "Testing $rule"
             cp /tmp/original "$f"
-            if [ -n "$rule" ]; then echo ".atlas-art .atlas-base{$rule!important}" >> "$f"; fi
+            if [ -n "$rule" ]; then echo "*{$rule!important}" >> "$f"; fi
             MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Diagnostic exceeded budget"
           done
