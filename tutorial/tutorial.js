@@ -31,7 +31,11 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
-    {date: "2026-12-31", taskId: "DESKTOP-FREE-ON-729", guideIds: ["desktop"], title: "桌面 · 自由摆放", status: "qa-pending", highlights: ["长按桌面空白处，在摆放方式里选择自由摆放，可以留出空位。切回自动补位后，图标会按顺序排紧。"]},
+    {
+      date: '2026-12-31', pr: 735, taskId: 'DESKTOP-FREE-ON-729',
+      guideIds: ['desktop'], title: '桌面 · 自由摆放', status: 'qa-pending',
+      highlights: ['长按桌面空白处，在摆放方式里选择自由摆放，可以留出空位。切回自动补位后，图标会按顺序排紧。']
+    },
     {
       date: '2026-12-31', pr: 729, taskId: 'ACCOUNT-PASS-720-ON-726',
       guideIds: ['role-contact', 'backup-integrity'], title: '账号安全 · 断网复网补同步', status: 'qa-pending',
