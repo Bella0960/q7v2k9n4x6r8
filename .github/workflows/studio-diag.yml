@@ -1,0 +1,31 @@
+name: Isolated studio WebKit measurements
+on:
+  push:
+    branches: [diagnostic/codex-studio-webkit]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run build
+      - env:
+          ENGINE: webkit
+          IDS: music,theme_studio
+          N: 2
+        run: |
+          f=dist/theme-studio/workbench-atlas.css
+          cp "$f" /tmp/original
+          for rule in '' 'mix-blend-mode:normal' 'filter:none' 'mask-image:none' 'clip-path:none' 'animation:none' 'display:none'; do
+            echo "Testing $rule"
+            cp /tmp/original "$f"
+            if [ -n "$rule" ]; then echo ".atlas-art .atlas-base{$rule!important}" >> "$f"; fi
+            MESA_SHADER_CACHE_DIR=$(mktemp -d) node perf/studio-diag.mjs || echo "Diagnostic exceeded budget"
+          done
