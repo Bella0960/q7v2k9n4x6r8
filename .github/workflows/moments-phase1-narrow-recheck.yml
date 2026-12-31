@@ -1,0 +1,32 @@
+name: Moments exact extraction narrow recheck
+on:
+  push:
+    branches: ['diagnostic/r34-moments-phase1-recheck-1231']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: node --test tests/chat-root-tabs-contract.test.mjs tests/chat-regression-contract.test.mjs tests/r91-chat-ui-contract.test.mjs tests/retired-contact-moments-routes.test.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Actual live photo test fixture decoder
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - run: npm run build
+      - name: Actual original nine-grid and binary viewport ownership
+        run: |
+          node tests/moments-nine-grid.browser.mjs
+          ENGINE=webkit node tests/moments-nine-grid.browser.mjs
+      - name: Actual original Live Photo and publication
+        if: always()
+        run: |
+          ENGINE=webkit node tests/moments-live-photo.browser.mjs
+          node --test tests/r6-moments.browser.test.mjs
+          node tests/moments-publication.browser.mjs
