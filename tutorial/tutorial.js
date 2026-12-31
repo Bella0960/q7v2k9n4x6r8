@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-31', pr: 729, taskId: 'ACCOUNT-PASS-720-ON-726',
+      guideIds: ['role-contact', 'backup-integrity'], title: '账号安全 · 断网复网补同步', status: 'qa-pending',
+      highlights: ['断网后重新连网并确认账号有效时，自动补同步云端消息，无需重复点同步；禁用账号不会恢复。']
+    },
+    {
       date: '2026-12-31', pr: 724, taskId: 'CHAT-FONT-FIX-1231',
       guideIds: ['font-library-1229', 'chat-list-actions'], title: '聊天 · 表情图片与字体加载', status: 'qa-pending',
       highlights: ['角色能看见你刚发的表情和图片并自然回应，拍一拍按真实顺序显示，带空行的引用不再被拆开。聊天首页字体只加载一次，进入聊天不再反复闪烁。']
