@@ -18,8 +18,8 @@
   function paint() {
     var value = preference();
     phone.setAttribute('data-mao-chat-gray-media', value || '0');
-    var state = global.__MAO_V21_R21_STATE__;
-    var isChat = screen === 'home' || !!state && (state.page === 'home' || state.page === 'chat');
+    var state = screen === 'home' ? global.__MAO_V21_STATE__ : global.__MAO_V21_R21_STATE__;
+    var isChat = screen === 'home' ? !state || state.page === 'home' : !!state && (state.page === 'home' || state.page === 'chat');
     // The unchecked state applies to all chat content, even before the first toggle.
     if (isChat) phone.setAttribute('data-mao-chat-gray-active', value || '0');
     else phone.removeAttribute('data-mao-chat-gray-active');
@@ -28,17 +28,19 @@
     button.querySelector('.value').textContent = value === '1' ? '[ ON ]' : '[ OFF ]';
   }
   function mountPersonalRow() {
-    if (screen !== 'r21') return;
     var next = phone.querySelector('#p-me .timeline .setting-row[data-i="03"]');
-    if (!next || !next.firstElementChild || next.firstElementChild.textContent.trim() !== '摇一摇') return;
+    if (!next) {button=null;return;}
+    var nextLabel=next.querySelector('span:not(.mao-chat-gray-index):not(.value)');
+    if (!nextLabel || nextLabel.textContent.trim() !== '摇一摇') return;
     var previous = next.previousElementSibling;
+    if(previous&&previous.getAttribute('data-i')==='02'&&previous.getAttribute('role')==='switch'){button=previous;return;}
     if (!previous || previous.getAttribute('data-i') !== '01') return;
     button = next.cloneNode(true);
     button.removeAttribute('onclick');
     button.setAttribute('data-i', '02');
     button.setAttribute('role', 'switch');
     button.setAttribute('aria-label', '灰度滤镜');
-    button.firstElementChild.textContent = '灰度滤镜';
+    button.querySelector('span:not(.mao-chat-gray-index):not(.value)').textContent = '灰度滤镜';
     button.addEventListener('click', function () {
       var value = preference() === '1' ? '0' : '1';
       try {
@@ -64,6 +66,7 @@
     });
   }
   mountPersonalRow();
+  global.MaoChatGrayscale=Object.freeze({refreshPersonalRoot:function(){mountPersonalRow();paint();},syncRoute:paint});
   if (screen === 'r21') {
     // Same-document routes keep all view DOM mounted; watch only the real
     // Chat and Home visibility attributes, not message-list mutations.

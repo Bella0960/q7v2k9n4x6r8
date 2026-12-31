@@ -1488,7 +1488,7 @@
   function installR34RootContacts() {
     var initialScope = window.__MAO_ACCOUNT_SCOPE__;
     if (!initialScope || !initialScope.ready || typeof initialScope.retry !== 'function') return;
-    var owner=initialScope.accountId, epoch=0, renderContacts=null, bound=false, pokeLoader=null;
+    var owner=initialScope.accountId, epoch=0, renderContacts=null, bound=false, pokeLoader=null, avatarLoader=null;
     var originalGo=window.go;
     function ready() {
       var scope=window.__MAO_ACCOUNT_SCOPE__;
@@ -1556,6 +1556,16 @@
       });
       return pokeLoader;
     }
+    function loadMeAvatarAppearance(){
+      if(window.MaoAvatarAppearance?.isEnabled)return Promise.resolve(true);
+      if(avatarLoader)return avatarLoader;
+      avatarLoader=new Promise(function(resolve){var script=document.createElement('script'),finished=false;
+        script.src=base?new URL('avatar-appearance.js'+new URL(base).search,base).href:new URL('../../shared/js/avatar-appearance.js',location.href).href;
+        var timer=setTimeout(function(){finish(false);},1500);
+        function finish(ok){if(finished)return;finished=true;clearTimeout(timer);if(!ok)avatarLoader=null;resolve(ok);}
+        script.onload=function(){finish(!!window.MaoAvatarAppearance?.isEnabled);};script.onerror=function(){finish(false);};document.head.appendChild(script);
+      });return avatarLoader;
+    }
     function meLabelChinese(en){
       var labels={'FRIENDS':'好友','MOMENTS':'动态','ARCHIVES':'档案','SYSTEM ARCHIVE':'系统档案','PERSONAL':'个人功能','FAVORITES':'收藏','BLOCKED':'黑名单','PRIVACY':'隐私','LIBRARY':'资料库','SHAKE':'摇一摇','PREVIEW':'预览','PORTRAIT':'肖像'};
       if(labels[en])return labels[en];var m;
@@ -1581,11 +1591,11 @@
     }
     function refreshMe(){
       var runtime=window.MaoV21Chat;
-      if(!ready()||typeof runtime?.listContacts!=='function'||typeof runtime?.listMoments!=='function'||!window.MaoChatPoke?.openSettings)return false;
+      if(!ready()||typeof runtime?.listContacts!=='function'||typeof runtime?.listMoments!=='function'||!window.MaoChatPoke?.openSettings||!window.MaoAvatarAppearance?.isEnabled||!window.MaoChatGrayscale?.refreshPersonalRoot)return false;
       var root=window.v21R34CreateMeRoot(),profile=myProfile();
       window.MaoRootMe.syncHeader(profile,safeProfileName(profile),window.MaoRootMe.safeAvatar,myProfile);
       window.MaoRootMe.render(runtime,safeImage);
-      root.querySelectorAll('.folder').forEach(window.syncDrawer);bindMeLabels(root);
+      window.MaoChatGrayscale.refreshPersonalRoot();root.querySelectorAll('.folder').forEach(window.syncDrawer);bindMeLabels(root);
       return true;
     }
     window.viewProfile=function(){
@@ -1602,7 +1612,7 @@
       location.href='r21.html?'+query.toString();
     };
     async function route(page, historyMode) {
-      var turn=++epoch, requestedAt=Date.now(),pokeReady=page==='me'?Promise.all([waitMeRuntime(),loadMePokeSettings()]):null;
+      var turn=++epoch, requestedAt=Date.now(),pokeReady=page==='me'?Promise.all([waitMeRuntime(),loadMePokeSettings(),loadMeAvatarAppearance()]):null;
       await initialScope.retry();
       if(pokeReady)await pokeReady;
       if(turn!==epoch || !ready() || initialScope.lastVerifiedAt<requestedAt) return;
