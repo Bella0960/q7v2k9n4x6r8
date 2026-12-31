@@ -439,7 +439,10 @@ test('Archive V19 page bridge owns theme cleanup; retired list adapter stays unl
                'chat/moments/moments.html','profile/profile.html','chat/moments/my-moments.html'];
   for(const file of pages){
     const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-    assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
+    if (['chat/contacts/contacts.html','chat/moments/moments.html'].includes(file)) {
+      assert.match(page,/location\.replace\('\.\.\/v21\/r21\.html\?/);
+      assert.doesNotMatch(page,/<script[^>]*src=/,'obsolete routes execute no separate theme bridge');
+    } else assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
     assert.doesNotMatch(page,/chat-list-theme\.js\?v=/,'retired list adapter must stay unloaded: '+file);
   }
   const primaryV19Pages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html','profile/profile.html'];
