@@ -26,6 +26,14 @@ test('font library file is the only newly retryable file; persistent failure and
  const three={status:1,ledger:ledger([row(font,1,1),row(known,1,1),row('tests/desktop-dock-global-style.browser.test.mjs',1,1)])};
  assert.equal(runVerified(()=>three),false);
 });
+test('reviewed image-generation and file-writer files retry once in full; persistent failure still blocks',()=>{
+ for(const file of ['tests/r21-provider-image-generation.browser.test.mjs','tests/chat-file-writer.browser.test.mjs']){
+  const initial={status:1,ledger:ledger([row(file,1,1),row(other,3)])};
+  assert.equal(runVerified(f=>f?{status:0,ledger:ledger([row(file,2)])}:initial),true);
+  assert.equal(runVerified(f=>f?{status:1,ledger:ledger([row(file,1,1)])}:initial),false);
+  assert.equal(runVerified(f=>f?{status:0,ledger:ledger([row(file,1)])}:initial),false);
+ }
+});
 test('legacy script passes only with real completed wrapper and matching aggregate, never missing observed case',()=>{
  const legacy='tests/legacy.test.mjs',base=ledger([row(known,1,1),row(other,3)]);
  base.completedFiles.push({file:legacy,passed:true});for(const k of ['tests','passed','topLevel'])base.aggregate.counts[k]++;
