@@ -22,7 +22,7 @@ const back = {
 const html = fs.readFileSync(root + '/index.html','utf8');
 const tiles = [...html.matchAll(/<button\b[^>]*data-drag="app_([^"]+)"[^>]*>/g)].map(m => m[1]);
 // app_beauty is a retired shortcut migrated to theme_studio by the desktop.
-const allApps = tiles.filter(id => id !== 'beauty').concat('contacts','moments');
+const allApps = tiles.filter(id => id !== 'beauty').concat('contacts','moments','me');
 // Explicit diagnostic CLI subset only; normal official CI still measures every entry.
 const entryArgs = process.argv.slice(2);
 assert.ok(entryArgs.every(arg=>/^--entry=[a-z_]+$/.test(arg)),'Unknown site-navigation argument');
@@ -75,17 +75,20 @@ function publishSummary() {
   }
 }
 async function run(id,width,i,root) {
-  // Only the contacts benchmark needs a minimal local authenticated fixture:
+  // Only the local-root benchmarks need a minimal local authenticated fixture:
   // use the actual product account-scope script and same-origin session probe,
   // without routing requests through Playwright (HTTP cache remains genuine).
-  const server = await startPwaBuiltServer({root,navigationAccountFixture:id==='contacts'});
-  const nested = ['contacts','moments'].includes(id);
+  const server = await startPwaBuiltServer({root,navigationAccountFixture:id==='contacts'||id==='me'});
+  const nested = ['contacts','moments','me'].includes(id);
   // The current official DIST must exercise the local route, never pass via
   // the fallback. Optional historical BASE may still own contacts in R21;
   // inspect its classic bridge (Vite extracts inline home scripts).
   const bridgePath=root+'/shared/js/chat-v21-bridge.js';
   const localContacts = id==='contacts' && (root===(process.env.DIST||'dist') ||
     (fs.existsSync(bridgePath)&&fs.readFileSync(bridgePath,'utf8').includes('v21R34CreateContactRoot')));
+  const localMe = id==='me' && (root===(process.env.DIST||'dist') ||
+    (fs.existsSync(bridgePath)&&fs.readFileSync(bridgePath,'utf8').includes('v21R34CreateMeRoot')));
+  const localRoot=localContacts||localMe;
   const tile = '[data-drag="app_'+(nested?'chat':id)+'"]';
   const p = await browser.newPage({...devices[apple?'iPhone 13':'Pixel 7'],
     viewport:{width,height:844}, deviceScaleFactor:1, serviceWorkers:'block'});
@@ -93,7 +96,7 @@ async function run(id,width,i,root) {
   p.setDefaultTimeout(20000);
   const errors = [];
   p.on('pageerror', e=>errors.push(e.message));
-  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release,localContacts};
+  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release,localContacts,localMe};
   try {
     await p.addInitScript(admin=>{
       if(admin && location.pathname==='/index.html'){
@@ -172,19 +175,19 @@ async function run(id,width,i,root) {
       const start=nested ? await p.evaluate(()=>window.__maoBenchClick()) : null;
       if(nested)assert.ok(start>0,'Desktop tap timestamp must survive the actual navigation');
       let documentToken=null;
-      if(localContacts){
+      if(localRoot){
         await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
         documentToken=await p.evaluate(()=>window.__maoNavigationDocumentToken=crypto.randomUUID());
       }
       if(nested){
         sample.phase=mode+':enter-root';
-        await tap('#p-home.active .tabs [onclick*="'+id+'"]');
-        if(localContacts){
-          await p.waitForFunction(token=>location.pathname.endsWith('/home.html')&&new URLSearchParams(location.search).get('page')==='contacts'&&
+        await tap("#p-home.active .tabs button[onclick=\"go('"+id+"',true)\"]");
+        if(localRoot){
+          await p.waitForFunction(({token,id})=>location.pathname.endsWith('/home.html')&&new URLSearchParams(location.search).get('page')===id&&
             window.__maoNavigationDocumentToken===token&&window.__MAO_ACCOUNT_SCOPE__?.ready&&
             window.__MAO_ACCOUNT_SCOPE__.lastVerifiedAt>=window.__maoBenchClick()&&
-            document.querySelector('#p-contacts.active')?.inert===false,documentToken);
-          await hit('#p-contacts.active .contact-directory .folder-head');
+            document.querySelector('#p-'+id+'.active')?.inert===false,{token:documentToken,id});
+          await hit(id==='contacts'?'#p-contacts.active .contact-directory .folder-head':'#p-me.active .archive-link');
         }else await p.waitForURL(u=>u.pathname.endsWith('/r21.html') && u.searchParams.get('page')===id,{waitUntil:'commit'});
       }
       const exit=nested?'#p-'+id+'.active .tabs button:first-child':
@@ -195,7 +198,7 @@ async function run(id,width,i,root) {
       if(id==='wallet')await p.locator(exit).tap(); // Wait for the moving control to settle.
       else await tap(exit);
       if(nested){
-        if(localContacts)await p.waitForFunction(token=>location.pathname.endsWith('/home.html')&&!new URLSearchParams(location.search).has('page')&&
+        if(localRoot)await p.waitForFunction(token=>location.pathname.endsWith('/home.html')&&!new URLSearchParams(location.search).has('page')&&
           window.__maoNavigationDocumentToken===token&&window.__MAO_ACCOUNT_SCOPE__?.ready&&
           window.__MAO_ACCOUNT_SCOPE__.lastVerifiedAt>=window.__maoBenchClick()&&document.querySelector('#p-home.active')?.inert===false,documentToken);
         await hit('#p-home.active .r21-desktop-return');

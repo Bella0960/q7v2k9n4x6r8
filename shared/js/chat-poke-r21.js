@@ -2,10 +2,34 @@
    Delegated once per chat stream; one short, cancellable timer, never polling. */
 (function (w, d) {
   'use strict';
+  var rt=function(){return w.MaoV21Chat;};
+  // WebKit can retain the closed overlay's inherited visibility after its
+  // content is replaced. Only the live, unblocked Poke editor may reveal
+  // its original rows; account-pause and closed-overlay states stay hidden.
+  if(!d.getElementById('mao-poke-settings-visible')){var settingsStyle=d.createElement('style');settingsStyle.id='mao-poke-settings-visible';settingsStyle.textContent='body:not([inert]):not([aria-hidden="true"]) #phone > #overlay.active #overlayContent:has(#maoPokeVerb) > label.setting-row{visibility:visible}';d.head.appendChild(settingsStyle);}
+  // Settings are usable from the authenticated personal root without allocating a chat stream.
+  w.MaoChatPoke={
+    openSettings:function(){
+      var runtime=rt();if(!runtime||!runtime.pokePreference)return;
+      var spec=runtime.pokePreference(),scope=w.__MAO_ACCOUNT_SCOPE__,account=String(scope?.accountId||'');
+      showOverlay('<div class="sysheader"><span>INTERACTION</span><span>拍一拍 / 戳一戳</span></div>'+
+        '<label class="setting-row" style="display:flex;align-items:center;justify-content:space-between"><span>双击头像动作</span><select id="maoPokeVerb" aria-label="双击头像动作"><option value="pat">拍一拍</option><option value="poke">戳一戳</option></select></label>'+
+        '<label class="setting-row" style="display:block"><span>我的互动后缀</span><input id="maoPokeSuffix" aria-label="我的互动后缀" maxlength="24" placeholder="的小脑袋" style="display:block;width:100%;border-bottom:1px solid var(--line);padding:8px 0"></label>'+
+        '<p class="sub">双击头像互动。角色可以按人设主动互动；单击头像仍查看原有资料或心声。</p>'+
+        '<button type="button" class="text-action" id="maoPokeSave">[ SAVE ]</button>'+closeBtn);
+      var verb=d.getElementById('maoPokeVerb'),suffix=d.getElementById('maoPokeSuffix'),button=d.getElementById('maoPokeSave');
+      verb.value=spec.verb;suffix.value=spec.suffix;
+      button.addEventListener('click',function(){
+        if(w.__MAO_ACCOUNT_SCOPE__!==scope||String(scope?.accountId||'')!==account)return closeOverlay();
+        var result=runtime.savePokePreference({verb:verb.value,suffix:suffix.value,ownerKey:spec.ownerKey});
+        if(result&&result.ok){closeOverlay();toast('已保存互动设置');}
+        else toast('后缀不超过24字，请重试');
+      });
+    }
+  };
   var stream = d.getElementById('chatStream'), pane=d.getElementById('p-chat');
   if (!stream || !pane) return;
   var pending=null, pointer=null, completed=[], busy=false;
-  var rt=function(){return w.MaoV21Chat;};
   function clear() { if(pending)clearTimeout(pending.timer);pending=null;pointer=null;completed=[]; }
   function context(button) {
     var row=button&&button.closest('[data-archive-message]');
@@ -80,23 +104,5 @@
   // Attribute updates only on route transitions: no persistent timer/animation.
   if(typeof MutationObserver==='function')new MutationObserver(function(){if(!pane.classList.contains('active'))clear();}).observe(pane,{attributes:true,attributeFilter:['class']});
 
-  w.MaoChatPoke={
-    openSettings:function(){
-      var runtime=rt();if(!runtime||!runtime.pokePreference)return;
-      var spec=runtime.pokePreference(),scope=w.__MAO_ACCOUNT_SCOPE__,account=String(scope?.accountId||'');
-      showOverlay('<div class="sysheader"><span>INTERACTION</span><span>拍一拍 / 戳一戳</span></div>'+
-        '<label class="setting-row" style="display:flex;align-items:center;justify-content:space-between"><span>双击头像动作</span><select id="maoPokeVerb" aria-label="双击头像动作"><option value="pat">拍一拍</option><option value="poke">戳一戳</option></select></label>'+
-        '<label class="setting-row" style="display:block"><span>我的互动后缀</span><input id="maoPokeSuffix" aria-label="我的互动后缀" maxlength="24" placeholder="的小脑袋" style="display:block;width:100%;border-bottom:1px solid var(--line);padding:8px 0"></label>'+
-        '<p class="sub">双击头像互动。角色可以按人设主动互动；单击头像仍查看原有资料或心声。</p>'+
-        '<button type="button" class="text-action" id="maoPokeSave">[ SAVE ]</button>'+closeBtn);
-      var verb=d.getElementById('maoPokeVerb'),suffix=d.getElementById('maoPokeSuffix'),button=d.getElementById('maoPokeSave');
-      verb.value=spec.verb;suffix.value=spec.suffix;
-      button.addEventListener('click',function(){
-        if(w.__MAO_ACCOUNT_SCOPE__!==scope||String(scope?.accountId||'')!==account)return closeOverlay();
-        var result=runtime.savePokePreference({verb:verb.value,suffix:suffix.value,ownerKey:spec.ownerKey});
-        if(result&&result.ok){closeOverlay();toast('已保存互动设置');}
-        else toast('后缀不超过24字，请重试');
-      });
-    }
-  };
+
 })(window,document);

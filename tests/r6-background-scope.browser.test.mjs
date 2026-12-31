@@ -65,14 +65,26 @@ try {
     assert.equal(await page.evaluate(()=>window.__r6RootToken),token,'返回聊天不得重载文档');
     await openHomeAndCheck('第' + (i + 1) + '次切回 CHATS');
   }
-  // 额外验证 MOMENTS / ME 返回
-  for (const pageName of ['moments', 'me']) {
-    for (let i = 0; i < 3; i++) {
-      await page.evaluate((p) => window.go(p), pageName);
-      await page.waitForURL(new RegExp('r21\\.html\\?page=' + pageName), { timeout: 10000 });
-      await page.evaluate(() => window.go('home'));
-      await page.waitForURL(/\/chat\/v21\/home\.html/, { timeout: 10000 });
-      await openHomeAndCheck(pageName + ' 第' + (i + 1) + '次切回');
+  // MOMENTS still owns its original R21 document; Me now remains in R34.
+  for (const pageName of ['moments','me']) {
+    for(let i=0;i<3;i++){
+      if(pageName==='me'){
+        await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
+        const meToken=await page.evaluate(()=>window.__r6MeToken=crypto.randomUUID());
+        await page.locator('#p-home.active .tabs button').filter({hasText:/^ME$/}).tap();
+        await page.waitForURL(url=>url.pathname.endsWith('/chat/v21/home.html')&&url.searchParams.get('page')==='me');
+        await page.locator('#p-me.active .archive-link').first().waitFor();
+        assert.equal(await page.evaluate(()=>window.__r6MeToken),meToken);
+        await page.locator('#p-me.active .tabs button').filter({hasText:/^CHATS$/}).tap();
+        await page.locator('#p-home.active #homeCover').waitFor();
+        assert.equal(await page.evaluate(()=>window.__r6MeToken),meToken);
+      }else{
+        await page.evaluate(()=>window.go('moments'));
+        await page.waitForURL(/r21\.html\?page=moments/, {timeout:10000});
+        await page.evaluate(()=>window.go('home'));
+        await page.waitForURL(/\/chat\/v21\/home\.html/, {timeout:10000});
+      }
+      await openHomeAndCheck(pageName+' 第'+(i+1)+'次切回');
     }
   }
 
