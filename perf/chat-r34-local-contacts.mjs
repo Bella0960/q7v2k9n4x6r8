@@ -14,7 +14,7 @@ const widths=[360,390,430,600];
 async function capture(browser,engine,root,width,candidate){
  const server=await startPwaBuiltServer({root});
  const ctx=await browser.newContext({...devices[engine==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width,height:844},deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'reduce'});
- let p,errors=[];
+ let p,errors=[], accountStatus='active';
  try{
   await ctx.addInitScript(({account,foreign,data,groups})=>{
    const prefix=id=>'__mao_account_v1__'+encodeURIComponent(id)+'__';
@@ -28,7 +28,7 @@ async function capture(browser,engine,root,width,candidate){
   },{account,foreign,data,groups});
   await ctx.route('**/*',route=>{
    const url=new URL(route.request().url());if(url.origin!==server.origin)return route.abort();
-   if(url.pathname==='/api/accounts/me')return route.fulfill({json:{ok:true,account:{id:account,role:'user',status:'active'}}});
+   if(url.pathname==='/api/accounts/me')return route.fulfill({json:{ok:true,account:{id:account,role:'user',status:accountStatus}}});
    if(url.pathname.startsWith('/api/'))return route.fulfill({json:{ok:false}});
    return route.continue();
   });
@@ -55,6 +55,7 @@ async function capture(browser,engine,root,width,candidate){
   assert.deepEqual(names,['Aki','测试群聊','苏北川','夏景辞','zoe','123 档案']);
   const actual=await p.evaluate(()=>[...document.querySelectorAll('#p-contacts.active .rootnav,#p-contacts.active .letter,#p-contacts.active .contact-head,#p-contacts.active .contact-directory')].map(x=>{const r=x.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(v=>Math.round(v*100)/100)}));
   const png=await p.screenshot({animations:'disabled',caret:'hide'});
+  const styles=await p.evaluate(()=>Object.fromEntries(['.rootnav','.tabs button','.rootactions button','.folder-head','.folder-title','.folder-title small:last-child','.folder-sign','.contact-head','.contact-head .index','.contact-head .photo','.contact-head .name','.contact-head .mono.muted','.role-label','.fold-glyph','.letter'].map(s=>{let x=document.querySelector('#p-contacts.active '+s),c=getComputedStyle(x);return [s,{text:x.textContent,classes:x.className,props:Object.fromEntries(['fontFamily','fontSize','lineHeight','fontWeight','letterSpacing','color','backgroundColor','borderBottomColor','opacity','filter','transform','textDecoration','padding','margin','borderRadius','display','alignItems','justifyContent','position'].map(k=>[k,c[k]]))}]})));
   const row=p.locator('#p-contacts [data-v21-contact="r3"]');
   const label=row.locator('.role-label');assert.equal(await label.innerText(),'FRIEND');
   await label.tap();assert.match(await label.innerText(),/好友/);
@@ -81,13 +82,21 @@ async function capture(browser,engine,root,width,candidate){
       await ctx.setOffline(false);await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__.ready&&!document.body.inert&&document.querySelectorAll('#p-contacts.active .contact').length===6);
       await p.goBack();await p.waitForFunction(()=>!!document.querySelector('#p-home.active'));
       await p.goForward();await p.waitForFunction(()=>!!document.querySelector('#p-contacts.active'));
+      const group=p.locator('#p-contacts [data-v21-contact="g1"]');
+      await group.locator('.contact-head').tap();await group.locator('[data-v21-action="chat"]').tap();
+      await p.waitForFunction(()=>document.querySelector('#p-chat.active')&&window.MaoV21Chat?.current()?.id==='g1'&&window.MaoV21Chat.current().type==='group');
+      await p.goto(server.origin+'/chat/v21/home.html');
+      await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
+      await p.locator('#p-home.active .tabs button').filter({hasText:/^CONTACTS$/}).tap();await p.locator('#p-contacts.active').waitFor();
       await p.locator('#p-contacts .contact-directory .folder-head').tap();
       await p.locator('#p-contacts .contact-directory .setting-row').filter({hasText:'添加角色与人设'}).tap();
       await p.waitForFunction(()=>document.querySelector('#p-contactPersona.active #personaName'));
+      await p.goto(server.origin+'/chat/v21/home.html');await p.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.MaoV21Chat?.listContacts);
+      accountStatus='disabled';await p.locator('#p-home.active .tabs button').filter({hasText:/^CONTACTS$/}).tap();await p.waitForURL('**/account/index.html?disabled=1');
     }
   }
   assert.deepEqual(errors,[]);
-  return {enter,exit,png,beforeHome,actual};
+  return {enter,exit,png,beforeHome,actual,styles};
  }catch(error){console.error('LOCAL_ROOT_FAIL '+JSON.stringify({engine,root,width,candidate,path:p&&p.url(),reason:error.message.slice(0,350),errors}));throw error}
  finally{await ctx.close();await server.close()}
 }
@@ -101,23 +110,30 @@ async function diffPixels(browser,a,b){
    const canvas=document.createElement('canvas');canvas.width=x.width;canvas.height=x.height;const g=canvas.getContext('2d');
    g.drawImage(x,0,0);const A=g.getImageData(0,0,x.width,x.height).data;g.clearRect(0,0,x.width,x.height);
    g.drawImage(y,0,0);const B=g.getImageData(0,0,y.width,y.height).data;
-   let sum=0,n=0;for(let i=0;i<A.length;i+=4){let max=0;for(let c=0;c<3;c++){const d=Math.abs(A[i+c]-B[i+c]);sum+=d;max=Math.max(max,d)}if(max>8)n++}
-   return {mean:sum/(x.width*x.height*3),fraction:n/(x.width*x.height),width:x.width,height:x.height};
+   let sum=0,n=0,tiles={};for(let i=0;i<A.length;i+=4){let max=0;for(let c=0;c<3;c++){const d=Math.abs(A[i+c]-B[i+c]);sum+=d;max=Math.max(max,d)}if(max>8){n++;const col=(i/4)%x.width,row=Math.floor(i/4/x.width),key=Math.floor(col/40)*40+':'+Math.floor(row/40)*40;tiles[key]=(tiles[key]||0)+1;}}
+   return {mean:sum/(x.width*x.height*3),fraction:n/(x.width*x.height),width:x.width,height:x.height,tiles:Object.fromEntries(Object.entries(tiles).sort((a,b)=>b[1]-a[1]).slice(0,30))};
   },{a:a.toString('base64'),b:b.toString('base64')});
  }finally{await p.close()}
 }
 
+const failures=[];
 for(const engine of [chromium,webkit]){
  const browser=await engine.launch();
  try{
   for(const width of widths){
+    try{
     const before=await capture(browser,engine.name(),roots[0],width,false);
     const after=await capture(browser,engine.name(),roots[1],width,true);
     const contacts=await diffPixels(browser,before.png,after.png),chats=await diffPixels(browser,before.beforeHome,after.beforeHome);
     console.log('LOCAL_ROOT_RESULT '+JSON.stringify({engine:engine.name(),width,before:{enter:before.enter,exit:before.exit},after:{enter:after.enter,exit:after.exit},contacts,chats,geometry:{before:before.actual,after:after.actual}}));
+    const styles=Object.entries(before.styles).flatMap(([k,v])=>Object.entries(v.props).filter(([p,val])=>after.styles[k]?.props[p]!==val).map(([p,val])=>[k,p,val,after.styles[k]?.props[p]]));
+    console.log('LOCAL_ROOT_STYLE_DIFF '+JSON.stringify({engine:engine.name(),width,styles}));
     assert.deepEqual(after.actual,before.actual,'contact geometry');
     assert.ok(contacts.mean<=.25&&contacts.fraction<=.001,'contact pixels '+JSON.stringify(contacts));
     assert.ok(chats.mean<=.25&&chats.fraction<=.001,'chat pixels '+JSON.stringify(chats));
+    }catch(e){failures.push({engine:engine.name(),width,message:e.message.slice(0,500)});}
   }
  }finally{await browser.close()}
 }
+
+assert.deepEqual(failures,[],'All strict parity/security checks must pass');
