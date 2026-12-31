@@ -17,18 +17,22 @@ snapshot 输出清单摘要。将此值另存到所有者控制的只读存储�
 
 - 不传 sources 时所有资源待核。传入时会复制该目录全部材料。rights.json 的键为相对于 WEB 的交付路径，值含 sha256 和 kind。original 条目必须用 draft、history、approval 引用原稿、修改记录和确认记录。thirdParty 条目用 license 引用许可文件。引用路径均相对于 SOURCES。字体、图标、库及混合产物应人工核实，第三方或混合产物不能整体登记为原创。哈希匹配只表明字节一致。
 - 将含 sourceCommit 的正式发布原始回执原样保存为 SOURCES/release-receipt.json。仅在已核实实际发布时间、提交、版本及最终交付树后，额外传入 --publication 指向私有 JSON，字段为原始回执的 receiptSha256、sourceCommit、release、含时区的 publishedAt、inventory 给出的 deliverySha256。工具核对字段一致性，不认证签发人。只含提交的 QA 回执、本地重建或构建时间都不能证明实际交付内容与时间，缺材料时保持候选状态。
-- 归档签名 APK 时追加 --apk、--pin 和 --channel。工具比较 APK 内实际网页和 WEB 全量逐文件摘要。如果原构建有压缩或版本改写，使用改写后的交付树。不可为通过比对而伪造回执。
+- 归档历史本地资源型签名 APK 时追加 --apk、--pin 和 --channel。工具比较 APK 内实际网页和 WEB 全量逐文件摘要。如果原构建有压缩或版本改写，使用改写后的交付树。不可为通过比对而伪造回执。
 
 ## 分离构建与签名
 
+当前 Android 壳直接加载服务器页面，包内不复制网站。shell 记录原生提交、时间、包名和来源，签名后输出独立私有 JSON 与 APK。旧 unsigned 命令传入的网页仅作为对照材料。实际网站发布请另行归档，不将打包时的网页当成用户访问的版本。仅用可信的原生提交构建和签名。测试包与调试包只使用唯一 QA，商业包仅用正式网站。直接 Gradle 构建无私有构建回执，不能用作正式签名输入。
+
+从 appassets 本地来源切换为联网来源不会自动迁移浏览器存储。升级预检拒绝旧来源，请保留旧安装，先核准导出和恢复，未完成数据核对不得覆盖。联网版同来源保留 WebView 存储，实际升级需在真机复核。
+
 ```sh
-python3 "$TOOL" unsigned "$WEB" "$VAULT" 2 1.0.1 --channel test
+python3 "$TOOL" shell "$VAULT" 4 1.0.3 --channel test
 python3 "$TOOL" sign "$VAULT" --apk "$UNSIGNED" --expected "$APPROVED_SHA256" --channel test --keystore "$STORE" --alias "$ALIAS" --pin "$APPROVED_CERT_SHA256"
 python3 "$TOOL" upgrade --previous "$PREVIOUS" --apk "$SIGNED" --channel test --pin "$APPROVED_CERT_SHA256"
 ```
 
 测试包使用独立应用 ID、可见测试标记及独立测试证书。commercial 保留原应用 ID。版本号示例不能替代已发版本台账。商业签名仅在所有者隔离环境执行，使用独立保管的密钥、从受信渠道核对的未签名包摘要和证书 SHA-256（64 位十六进制）。密码只在交互终端输入，禁止通过聊天、命令行参数、构建脚本或日志传递。签名前核验交付清单与包名，签名后重新归档。禁止混用两套密钥。
 
-upgrade 只核对签名、渠道、包名和版本递增。真实验收需在专用测试机安装旧测试包，写入合成的设置、头像和本地草稿，再用 adb install -r 覆盖同包同证书新版本，不卸载、不清数据。冷启动逐项比对，核对登录、停用回收、授权恢复和 WebView 存储来源，另测刘海屏、状态栏、全屏返回、输入法、文件选择和麦克风授权。历史 debug 包如与商业包签名不同，不可直接覆盖或承诺数据迁移。
+upgrade 只核对签名、渠道、包名、来源回执和版本递增。真实验收需在专用测试机安装旧测试包，写入合成的设置、头像和本地草稿，再用 adb install -r 覆盖同包同证书新版本，不卸载、不清数据。冷启动逐项比对，核对登录、停用回收、授权恢复和 WebView 存储来源，另测刘海屏、状态栏、全屏返回、输入法、文件选择和麦克风授权。历史 debug 包如与商业包签名不同，不可直接覆盖或承诺数据迁移。
 
 工具不赋予分发资格。账号授权、停用、异常监控、域名与权限审查、正式签名、升级保数据、真机验证及所有者批准均完成前不得外发。运行独立测试用 python3 -B -m unittest discover -s tools/commercial-delivery。

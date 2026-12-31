@@ -182,16 +182,35 @@ def run(*args, **options):
     return subprocess.check_output(args, stderr=subprocess.STDOUT, **options)
 
 
+ORIGINS = {"test": "https://preview.mao520.com", "commercial": "https://app.mao520.com"}
+STAMP = "assets/mao-shell.json"
+
+
+def shell_identity(apk, channel):
+    with ZipFile(apk) as z:
+        require(not any(name.startswith("assets/www/") for name in z.namelist()),
+                "legacy local storage requires a separate migration review")
+        require(z.namelist().count(STAMP) == 1, "missing or duplicate shell receipt")
+        info = json.loads(z.read(STAMP))
+        require(info["origin"] == ORIGINS[channel] and info["package"] == PACKAGES[channel]
+                and re.fullmatch("[0-9a-f]{40}", info["nativeCommit"]), "shell identity mismatch")
+        date(info["built"])
+        return info
+
+
 def unsigned(dist, vault, channel, code, version):
     """Use tracked native sources only. Keystores are never passed to Gradle."""
     vault = private(vault)
     require(1 < code <= 2100000000 and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version),
             "invalid version")
-    build, hashes = inventory(dist)
-    require(not vault.is_relative_to(dist.resolve()), "output under delivery")
     commit = run("git", "rev-parse", "HEAD", cwd=ROOT).decode().strip()
-    require(not run("git", "diff", "--name-only", build["git"], commit, "--", "android", cwd=ROOT),
-            "native sources differ from web build commit")
+    stamp = {"nativeCommit": commit, "package": PACKAGES[channel], "origin": ORIGINS[channel],
+             "built": datetime.now(timezone.utc).isoformat()}
+    reference = None
+    if dist is not None:
+        require(not vault.is_relative_to(dist.resolve()), "output under delivery")
+        build, hashes = inventory(dist)
+        reference = {"web": build, "deliverySha256": tree_digest(hashes)}
     with tempfile.TemporaryDirectory(dir=vault) as work:
         root = Path(work)
         names = run("git", "ls-tree", "-r", "--name-only", commit, "android", cwd=ROOT)
@@ -209,19 +228,20 @@ def unsigned(dist, vault, channel, code, version):
             text = manifest.read_text()
             require('android:label="小手机"' in text, "check test label")
             manifest.write_text(text.replace('android:label="小手机"', 'android:label="小手机（测试）"'))
-        shutil.copytree(dist, app / "src/main/assets/www")
+        assets = app / "src/main/connectedAssets"
+        assets.mkdir(parents=True, exist_ok=True)
+        write(assets / "mao-shell.json", stamp)
         subprocess.run(["gradle", "--no-daemon", "--max-workers=2", ":app:assembleRelease"],
                        cwd=root / "android", check=True)
         apk = app / "build/outputs/apk/release/app-release-unsigned.apk"
         identity = package_info(apk, channel)
         require(identity["versionCode"] == code and identity["versionName"] ==
                 version + ("-test" if channel == "test" else ""), "wrong built version")
-        check_assets(apk, hashes)
+        require(shell_identity(apk, channel) == stamp, "wrong shell receipt")
         target = vault / f"{channel}-{code}-unsigned.apk"
         os.link(apk, target)
-        write(target.with_suffix(".json"), {"nativeCommit": commit, "web": build,
-              "deliverySha256": tree_digest(hashes), "sha256": digest(target),
-              "package": PACKAGES[channel], "code": code, "version": version})
+        write(target.with_suffix(".json"), {**stamp, **identity,
+              "webReferenceOnly": reference, "sha256": digest(target)})
         return target
 
 
@@ -260,6 +280,8 @@ def package_info(apk, channel):
 def upgrade(old, new, pin, channel):
     before, after = (inspect(p, pin, channel) for p in (old, new))
     require(after["versionCode"] > before["versionCode"], "version must increase")
+    for path in (old, new):
+        shell_identity(path, channel)
     return after
 
 
@@ -274,6 +296,7 @@ def sign(apk, vault, channel, pin, keystore, alias, expected):
         shutil.copyfile(apk, source)
         require(digest(source) == expected, "unsigned artifact mismatch")
         package_info(source, channel)
+        shell_identity(source, channel)
         require(re.fullmatch("[a-fA-F0-9]{64}", pin), "invalid signer pin")
         run("zipalign", "-c", "4", source)
         require(os.isatty(0), "interactive owner terminal required")
@@ -283,8 +306,9 @@ def sign(apk, vault, channel, pin, keystore, alias, expected):
         run("apksigner", "sign", "--ks", keystore, "--ks-key-alias", alias,
             "--ks-pass", "stdin", "--key-pass", "stdin", "--out", signed, source,
             input=("\n".join(passwords) + "\n").encode())
-        info = inspect(signed, pin, channel)
+        info = {**shell_identity(signed, channel), **inspect(signed, pin, channel)}
         os.link(signed, vault / (info["sha256"] + ".apk"))
+        write(vault / (info["sha256"] + ".json"), info)
         return info
 
 
@@ -292,13 +316,13 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
-    for mode in ("snapshot", "verify", "unsigned", "sign", "upgrade", "inventory"):
+    for mode in ("snapshot", "verify", "unsigned", "shell", "sign", "upgrade", "inventory"):
         p = modes.add_parser(mode)
         if mode in ("snapshot", "verify", "unsigned", "inventory"):
             p.add_argument("dist", type=Path)
         if mode not in ("upgrade", "inventory"):
             p.add_argument("vault", type=Path)
-        if mode in ("snapshot", "unsigned", "sign", "upgrade"):
+        if mode in ("snapshot", "unsigned", "shell", "sign", "upgrade"):
             p.add_argument("--channel", choices=PACKAGES, required=mode != "snapshot")
         if mode in ("snapshot", "sign", "upgrade"):
             p.add_argument("--pin", required=mode != "snapshot")
@@ -308,7 +332,7 @@ def main():
             p.add_argument("--publication", type=Path)
         elif mode == "verify":
             p.add_argument("digest")
-        elif mode == "unsigned":
+        elif mode in ("shell", "unsigned"):
             p.add_argument("code", type=int)
             p.add_argument("version")
         elif mode == "sign":
@@ -328,8 +352,8 @@ def main():
     elif a.mode == "verify":
         verify(a.vault, a.digest, a.dist)
         print("verified")
-    elif a.mode == "unsigned":
-        print(digest(unsigned(a.dist, a.vault, a.channel, a.code, a.version)))
+    elif a.mode in ("shell", "unsigned"):
+        print(digest(unsigned(getattr(a, "dist", None), a.vault, a.channel, a.code, a.version)))
     elif a.mode == "sign":
         print(json.dumps(sign(a.apk, a.vault, a.channel, a.pin, a.keystore, a.alias, a.expected)))
     else:

@@ -95,6 +95,35 @@ class Delivery(unittest.TestCase):
             z.writestr("assets/www/index.html", "other")
         self.assertRaises(ValueError, d.check_assets, self.root/"test.apk", {"index.html": "b"*64})
 
+    def shell(self, **overrides):
+        path = self.root / "shell.apk"
+        stamp = dict(nativeCommit="a"*40, package=d.PACKAGES["test"],
+                     origin=d.ORIGINS["test"], built="2026-01-01T00:00:00Z")
+        with ZipFile(path, "w") as z:
+            z.writestr(d.STAMP, d.json.dumps(stamp | overrides))
+        return path
+
+    def test_native_channel(self):
+        apk = self.shell()
+        self.assertEqual(d.shell_identity(apk, "test")["origin"], d.ORIGINS["test"])
+        self.assertRaises(ValueError, d.shell_identity, apk, "commercial")
+
+    def test_wrong_origin(self):
+        self.assertRaises(ValueError, d.shell_identity, self.shell(origin="https://example.org"), "test")
+
+    def test_legacy_assets_rejected(self):
+        apk = self.shell()
+        with ZipFile(apk, "a") as z:
+            z.writestr("assets/www/index.html", "legacy")
+        self.assertRaises(ValueError, d.shell_identity, apk, "test")
+
+    def test_origin_change_blocks_upgrade(self):
+        old = self.root / "legacy.apk"
+        with ZipFile(old, "w") as z:
+            z.writestr("assets/www/index.html", "legacy")
+        with patch.object(d, "inspect", side_effect=[{"versionCode": 2}, {"versionCode": 3}]):
+            self.assertRaises(ValueError, d.upgrade, old, self.shell(), "a"*64, "test")
+
     def test_version_floor(self):
         with patch.object(d, "inspect", return_value={"versionCode": 2}):
             self.assertRaises(ValueError, d.upgrade, "a", "b", "test", "test")
