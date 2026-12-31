@@ -392,6 +392,8 @@ class CloudStore {
       for (const key of ['revokedSessions', 'revokedInvites', 'evicted', 'cap']) {
         if (Number.isSafeInteger(detail?.[key])) safeDetail[key] = detail[key];
       }
+      if (action === 'login_success' && typeof detail?.networkTag === 'string' &&
+          /^[a-f0-9]{24}$/.test(detail.networkTag)) safeDetail.networkTag = detail.networkTag;
       if (typeof detail?.delegated === 'boolean') safeDetail.delegated = detail.delegated;
       if (typeof detail?.reasonCode === 'string' &&
           /^[a-z][a-z0-9_]{0,63}$/.test(detail.reasonCode)) {
@@ -3518,6 +3520,18 @@ class CloudStore {
       accountActions: Number(row.accountActions || 0),
       inviteActions: Number(row.inviteActions || 0)
     };
+  }
+
+  accountReviewEvents(accountId, now) {
+    const logins = this.exec(
+      `SELECT created_at, detail_json FROM mao_account_audit
+       WHERE target_account_id = ? AND action = 'login_success' AND created_at <= ?
+       ORDER BY created_at DESC, id DESC LIMIT 32`, accountId, now);
+    const failures = this.exec(
+      `SELECT COUNT(*) AS n FROM mao_account_audit
+       WHERE target_account_id = ? AND action = 'login_failed' AND created_at > ? AND created_at <= ?`,
+      accountId, now - 900000, now)[0].n;
+    return { logins, failures };
   }
 
   listMaoAccountDevices(accountId) {

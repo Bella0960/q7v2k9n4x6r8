@@ -112,7 +112,7 @@ function parseAuthoritySessionCookie(response) {
   return match[1];
 }
 
-async function callExistingAccountWorker(env, operation, body) {
+async function callExistingAccountWorker(env, operation, body, edgeIp) {
   const binding = env.MAO_IDENTITY_AUTHORITY;
   if (typeof binding?.fetch !== 'function') {
     throw new ApiError(503, 'IDENTITY_BRIDGE_NOT_READY', '尚未接通唯一 MAO 账号服务');
@@ -131,6 +131,11 @@ async function callExistingAccountWorker(env, operation, body) {
     : operation === 'logout'
       ? { authorization: 'Bearer ' + token, origin: INTERNAL_ORIGIN }
       : { authorization: 'Bearer ' + token };
+  // Carry only the edge address on the existing login binding. Never take
+  // an address from the JSON body or a browser-supplied forwarding chain.
+  if (operation === 'authenticate' && edgeIp && /^[a-f0-9:.]{2,45}$/i.test(edgeIp)) {
+    headers['cf-connecting-ip'] = edgeIp;
+  }
   const request = new Request(INTERNAL_ORIGIN + pathname, {
     method: operation === 'status' ? 'GET' : 'POST',
     headers,
@@ -178,12 +183,12 @@ async function callExistingAccountWorker(env, operation, body) {
   return { ...account, authoritySessionToken };
 }
 
-export async function callIdentityAuthority(env, operation, body) {
+export async function callIdentityAuthority(env, operation, body, edgeIp) {
   if (!usesDelegatedIdentity(env)) {
     throw new ApiError(503, 'IDENTITY_BRIDGE_NOT_READY', '统一身份认证未就绪');
   }
   if (usesExistingAccountAuthority(env)) {
-    return callExistingAccountWorker(env, operation, body);
+    return callExistingAccountWorker(env, operation, body, edgeIp);
   }
   if (!ALLOWED_OPERATIONS.has(operation)) {
     throw new ApiError(503, 'IDENTITY_BRIDGE_NOT_READY', '统一身份认证未就绪');
