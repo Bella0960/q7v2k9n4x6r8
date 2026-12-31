@@ -210,6 +210,9 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     });
     if (!inserted) {
       const latest = store.getMaoAccountById(account.id);
+      if (latest?.grant_expires_at != null && latest.grant_expires_at <= timestamp) {
+        throw new ApiError(403, 'GRANT_EXPIRED', '账号使用期限已到，请联系管理员续期');
+      }
       if (latest && (latest.status === 'disabled' || latest.status === 'revoked')) {
         throw new ApiError(403, 'ACCOUNT_DISABLED', '您的账号已被禁用');
       }
@@ -327,7 +330,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/(detail|active-invite|audit)$/.test(path);
     const supportedPost =
       path === '/api/admin/invites' ||
-      /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/(action|force-offline)$/.test(path) ||
+      /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/(action|force-offline|grant)$/.test(path) ||
       /^\/api\/admin\/accounts\/MAO-[A-Z0-9]{12,24}\/sessions\/[A-Za-z0-9_-]{16,64}\/revoke$/.test(path) ||
       /^\/api\/admin\/invites\/[A-Za-z0-9_-]{16,64}\/revoke$/.test(path);
     if (!((method === 'GET' && supportedGet) || (method === 'POST' && supportedPost)) ||
@@ -1331,6 +1334,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       : null;
     return ok({
       account: publicAccount,
+      grantExpiresAt: account.grant_expires_at ?? null,
       securityReview: accountReview(store, account, actor, now()),
       invite: row ? {
         id: String(row.id),
@@ -1542,6 +1546,19 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     return ok({ forcedOffline: true, revokedSessions: Number(revoked || 0), founder: isFounderTarget });
   }
 
+  async function setGrant(request, accountId) {
+    const actor = await requireActiveAdmin(request);
+    const { expiresAt } = await readJsonBody(request);
+    const timestamp = now();
+    if (!Number.isSafeInteger(expiresAt) || expiresAt <= timestamp || expiresAt > 8640000000000000) {
+      throw new ApiError(400, 'INVALID_GRANT_DATE', '请选择未来的授权截止时间');
+    }
+    if (!store.setMaoAccountGrant({actor, accountId, expiresAt, now:timestamp})) {
+      throw new ApiError(403, 'GRANT_NOT_ALLOWED', '请重新核对账号状态和管理员权限');
+    }
+    return ok({expiresAt});
+  }
+
   async function adminRevokeSession(request, accountId, sessionId) {
     const actor = await requireActiveAdmin(request);
     const target = store.getMaoAccountById(accountId);
@@ -1678,6 +1695,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       if (auditMatch && method === 'GET') return await adminAccountAudit(request, auditMatch[1]);
       const actionMatch = /^\/api\/admin\/accounts\/(MAO-[A-Z0-9]{12,24})\/action$/.exec(path);
       if (actionMatch && method === 'POST') return await accountAction(request, actionMatch[1]);
+      const grantMatch = /^\/api\/admin\/accounts\/(MAO-[A-Z0-9]{12,24})\/grant$/.exec(path);
+      if (grantMatch && method === 'POST') return await setGrant(request, grantMatch[1]);
       const forceOfflineMatch = /^\/api\/admin\/accounts\/(MAO-[A-Z0-9]{12,24})\/force-offline$/.exec(path);
       if (forceOfflineMatch && method === 'POST') return await adminForceOffline(request, forceOfflineMatch[1]);
       const adminSessionMatch = /^\/api\/admin\/accounts\/(MAO-[A-Z0-9]{12,24})\/sessions\/([A-Za-z0-9_-]{16,64})\/revoke$/.exec(path);

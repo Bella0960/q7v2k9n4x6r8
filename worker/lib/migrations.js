@@ -1,4 +1,5 @@
 import {VERSION as ROLE_SOCIAL, SQL as ROLE_SOCIAL_SQL} from '../migrations/0025_role_social.js';
+import { VERSION as GRANT_VERSION, SQL as GRANT_SQL } from '../migrations/0027_account_grant.js';
 import { VERSION as ACCOUNT_SESSION_HARDENING_VERSION, SQL as ACCOUNT_SESSION_HARDENING_SQL } from '../migrations/0026_account_session_hardening.js';
 import { VERSION as CREATOR_MARKET_MEDIA_VERSION, SQL as CREATOR_MARKET_MEDIA_SQL } from '../migrations/0024_creator_market_media.js';
 import { VERSION as CREATOR_MARKET_VERSION, SQL as CREATOR_MARKET_SQL } from '../migrations/0023_creator_market.js';
@@ -55,7 +56,8 @@ export const MIGRATIONS = [
   { version: CREATOR_MARKET_VERSION, sql: CREATOR_MARKET_SQL },
   { version: CREATOR_MARKET_MEDIA_VERSION, sql: CREATOR_MARKET_MEDIA_SQL },
   { version: ROLE_SOCIAL, sql: ROLE_SOCIAL_SQL },
-  { version: ACCOUNT_SESSION_HARDENING_VERSION, sql: ACCOUNT_SESSION_HARDENING_SQL }
+  { version: ACCOUNT_SESSION_HARDENING_VERSION, sql: ACCOUNT_SESSION_HARDENING_SQL },
+  { version: GRANT_VERSION, sql: GRANT_SQL }
 ];
 
 /** 以单引号感知的方式拆分多条语句，避免把字符串里的分号切坏。 */

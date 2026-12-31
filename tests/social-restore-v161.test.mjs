@@ -29,7 +29,7 @@ test('0017 email-verification + 0018/0019 social block + 0020 role-context appen
    '0017_mao_email_verification',
    '0018_mao_social_encrypted',
    '0019_mao_social_push_consent',
-   '0020_cloud_role_context', '0021_cloud_role_daily_policy', '0022_foreign_voice_license', '0023_creator_market','0024_creator_market_media', '0025_role_social', '0026_account_session_hardening'
+   '0020_cloud_role_context', '0021_cloud_role_daily_policy', '0022_foreign_voice_license', '0023_creator_market','0024_creator_market_media', '0025_role_social', '0026_account_session_hardening', '0027_account_grant'
  ]);
  assert.deepEqual(exec('SELECT * FROM schema_migrations ORDER BY version').slice(0,before.length),before);
  assert.deepEqual(applyMigrations(exec,3),[]);
@@ -284,7 +284,7 @@ test('upgrade the published QA120 social schema and preserve historical ledger a
   assert.equal(tables.length,7);
   assert.deepEqual(applyMigrations(exec,2),[
    '0017_mao_email_verification','0018_mao_social_encrypted',
-   '0019_mao_social_push_consent','0020_cloud_role_context', '0021_cloud_role_daily_policy', '0022_foreign_voice_license', '0023_creator_market','0024_creator_market_media', '0025_role_social', '0026_account_session_hardening'
+   '0019_mao_social_push_consent','0020_cloud_role_context', '0021_cloud_role_daily_policy', '0022_foreign_voice_license', '0023_creator_market','0024_creator_market_media', '0025_role_social', '0026_account_session_hardening', '0027_account_grant'
   ]);
   const afterLedger=exec('SELECT * FROM schema_migrations ORDER BY version');
   const oldVersions=new Set(oldLedger.map(row=>row.version));
