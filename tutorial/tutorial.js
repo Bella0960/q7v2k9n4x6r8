@@ -31,7 +31,7 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-31', pr: 727, taskId: 'LEGACY-CONTACT-MOMENTS-1231',
-      guideIds: ['app-chat', 'forum-moments'], title: '通讯录与朋友圈 · 入口整理', status: 'qa-pending',
+      guideIds: ['role-contact', 'forum-moments'], title: '通讯录与朋友圈 · 入口整理', status: 'qa-pending',
       highlights: ['从已有聊天导航进入通讯录或朋友圈即可。通过以前保存的入口也会打开当前界面，原有联系人、动态和聊天记录保持不变。']
     },
     {
