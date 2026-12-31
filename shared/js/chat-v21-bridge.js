@@ -16,7 +16,7 @@
   if ((isR21 || isR34) && document.currentScript) {
     var base = document.currentScript.src;
     var clients = isR21 ? ['wallpaper-store','phone/chat-regex-policy','chat-prefs','haptics','sound-system','chat-beauty','message-card-style','beauty-css-live','chat-v21-beauty'] :
-      ['wallpaper-store','font-loader','appearance-runtime','beauty-css-live'];
+      ['wallpaper-store','appearance-runtime','beauty-css-live'];
     if (isR34) {
       var link = document.createElement('link');
       link.rel = 'stylesheet';
@@ -681,6 +681,80 @@
     }
     return generating;
   }
+
+  /* 游戏/厨房“跟TA聊聊”带入本局话题：消费 pending 草稿填入输入框，
+     不覆盖用户未发送草稿（已有内容时把话题接在后面），消费后清除。 */
+  function installGameTopicDraft() {
+    if (!isR21) return;
+    var roleId = params.get('id');
+    var gameParam = params.get('game');
+    var cookingParam = params.get('cooking') === '1';
+    if (!roleId || (!gameParam && !cookingParam)) return;
+    var done = false;
+    function pendingTopic() {
+      // 返回 {text, kind} 或 {invalid:true, kind}（可清理的过期草稿）或 null（不属于本次进入，保留）
+      try {
+        if (gameParam) {
+          var game = JSON.parse(localStorage.getItem('maomao_game_pending_' + roleId) || 'null');
+          if (!game || typeof game.draft !== 'string' || !game.draft.trim()) return null;
+          if (game.roleId && String(game.roleId) !== String(roleId)) return null;
+          var scope = window.__MAO_ACCOUNT_SCOPE__;
+          if (game.accountId !== undefined && String(game.accountId || '') !== String(scope && scope.ready ? scope.accountId || '' : '')) return null;
+          if (game.gameType && String(game.gameType) !== String(gameParam)) return null;
+          var nonce = params.get('gameNonce');
+          if (game.nonce && String(game.nonce) !== String(nonce || '')) return null;
+          if (!game.nonce && nonce) return null;
+          var expires = Date.parse(game.expiresAt || '');
+          if (!isFinite(expires)) {
+            var created = Date.parse(game.createdAt || '');
+            expires = isFinite(created) ? created + 30 * 60000 : 0;
+          }
+          if (!expires || expires < Date.now()) return { invalid: true, kind: 'game' };
+          return { text: game.draft.trim(), kind: 'game' };
+        }
+        if (cookingParam) {
+          var dish = JSON.parse(localStorage.getItem('maomao_cooking_pending_' + roleId) || 'null');
+          if (dish && dish.dishName) {
+            return { text: '刚刚那道「' + dish.dishName + '」' +
+              (dish.flavor ? '是' + dish.flavor + '的，' : '') + '我们聊聊味道吧。', kind: 'cooking' };
+          }
+        }
+      } catch (error) {}
+      return null;
+    }
+    function consume() {
+      if (done) return true;
+      var input = document.getElementById('messageInput');
+      if (!input) return false;
+      var current = window.MaoV21Chat && window.MaoV21Chat.current &&
+        window.MaoV21Chat.current();
+      // 当前会话未确认是草稿主人前绝不填入：输入框与未发送草稿都属于当前会话。
+      if (!current || String(current.id) !== String(roleId)) return false;
+      var topic = pendingTopic();
+      done = true;
+      var url = new URL(location.href);
+      if (topic && topic.kind === 'game') {
+        try { localStorage.removeItem('maomao_game_pending_' + roleId); } catch (error) {}
+        url.searchParams.delete('game');
+        url.searchParams.delete('gameNonce');
+      } else if (topic && topic.kind === 'cooking') {
+        try { localStorage.removeItem('maomao_cooking_pending_' + roleId); } catch (error) {}
+        url.searchParams.delete('cooking');
+      }
+      if (topic) history.replaceState(history.state, '', url.href);
+      if (!topic || topic.invalid || !topic.text) return true;
+      if (!input.value.trim()) input.value = topic.text;
+      else if (input.value.indexOf(topic.text) < 0) input.value = input.value.replace(/\s+$/, '') + ' ' + topic.text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+    window.addEventListener('mao:conversation-open', consume);
+    var tries = 0;
+    var timer = setInterval(function () {
+      if (consume() || ++tries > 40) clearInterval(timer);
+    }, 250);
+  }
+  installGameTopicDraft();
 
   function installDesktopReturn() {
     window.addEventListener('mao:return-to-desktop', function (event) {
@@ -1644,6 +1718,8 @@
         HTTP_429: '模型服务返回 429，但没说明是频率限制还是额度不足。请先查看服务商用量，不用反复重试。',
         CHAT_STICKER_UNAVAILABLE:'这一轮只有不可用的表情，没有发送图片。可以继续聊天或检查该角色的表情库。',
         CHAT_PHOTO_REJECTED:'当前模型没有接受这次看图请求。请检查所选模型是否支持图片；没有切换到其他模型。',
+        CHAT_STICKER_REJECTED:'当前模型没有接受这次表情图片请求。请检查所选模型是否支持图片；没有切换到其他模型。',
+        CHAT_STICKER_CHANGED:'表情发送期间账号或角色已切换，本轮已停止，没有把表情发给模型。',
         CHAT_PHOTO_CHANGED:'会话或图片已变化，本次看图已取消。',
         CHAT_PHOTO_UNAVAILABLE:'这张照片未能从当前聊天读出，没有发给模型。请重新发送图片。',
         CHAT_PHOTO_TOO_LARGE:'本次图片超过请求上限。请减少张数或压缩后重试。',
@@ -2281,7 +2357,7 @@
             if (!img.naturalWidth) return window.toast('图片尚未加载');
             btn.disabled = true;
             try {
-              var saved = await runtime.appendOutgoing({ type: 'sticker', stickerId: String(st.id), text: '[表情]', quote: quoteSnapshot() });
+              var saved = await runtime.appendOutgoing({ type: 'sticker', stickerId: String(st.id), stickerLibraryId: String(library.id), desc: String(st.desc || '').slice(0, 72), text: '[表情]', quote: quoteSnapshot() });
               if (!saved || saved.ok === false) throw Error();
               if (grid.isConnected) window.closeOverlay();
             } catch (_) { btn.disabled = false; window.toast('表情未保存'); }

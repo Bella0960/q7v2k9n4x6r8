@@ -199,8 +199,8 @@ body.r91-v11-group .group-home-row,body.r91-v11-group .group-home-toggle{positio
 body.r91-v11-group .group-home-row:before,body.r91-v11-group .group-home-toggle:before{content:attr(data-archive-index);position:absolute;left:0;top:17px;font:7px var(--archive-mono);color:var(--archive-muted)}
 body.r91-v11-group .group-home-row small{font:10px var(--archive-mono)!important;color:var(--archive-muted)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.r91-v11-group .group-home-track{display:inline-block!important;width:auto!important;height:auto!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important}
-body.r91-v11-group .group-home-track:after{content:'[ OFF ]';display:inline!important;width:auto!important;height:auto!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;font:10px var(--archive-mono);color:var(--archive-muted)}
-body.r91-v11-group [aria-checked="true"] .group-home-track:after{content:'[ ON ]';color:var(--archive-body)}
+body.r91-v11-group .group-home-track:after{content:'[ 关 ]';display:inline!important;width:auto!important;height:auto!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;font:10px var(--archive-mono);color:var(--archive-muted)}
+body.r91-v11-group [aria-checked="true"] .group-home-track:after{content:'[ 开 ]';color:var(--archive-body)}
 body.r91-v11-group .group-settings-dialog{width:min(85%,350px)!important;max-height:80dvh!important;border:0!important;border-radius:0!important;background:var(--archive-paper)!important;padding:20px 0!important;box-shadow:none!important;color:var(--archive-body)!important}
 body.r91-v11-group .group-settings-dialog::backdrop{background:#f7f7f77a;backdrop-filter:blur(15px)}
 body.r91-v11-group .group-settings-dialog h2{font:13px var(--archive-serif)!important;letter-spacing:1.5px;border-bottom:1px dashed var(--archive-rule);padding-bottom:12px}
@@ -258,7 +258,7 @@ body.r91-v11-group .category-back{font:10px var(--archive-mono)!important}
         <span class="switch"><input type="checkbox" data-setting="allowPrivateMessages"><span class="track"></span></span>
       </label>
       <label class="setting">
-        <span class="setting-copy"><span class="setting-title">角色自主接话</span><span class="setting-desc">开启后，角色会在普通话题中自然接话；明确 @ 到的成员即使关闭此项，也会按顺序回复。每次追加接话都会额外调用 API。</span></span>
+        <span class="setting-copy"><span class="setting-title">角色自主接话</span><span class="setting-desc">开启后，成员可以自动接话。关闭后仍可点名请成员回复；被禁言的成员不会发言。每次追加回复都会调用一次 API。</span></span>
         <span class="switch"><input type="checkbox" data-setting="autoTalkEnabled"><span class="track"></span></span>
       </label>
       <label class="setting">
@@ -277,7 +277,7 @@ body.r91-v11-group .category-back{font:10px var(--archive-mono)!important}
         </select>
       </div>
       <div class="setting">
-        <span class="setting-copy"><span class="setting-title">最多自动接话次数</span><span class="setting-desc">普通话题最多追加几条角色回复；明确 @ 到的成员不受此上限限制。</span></span>
+        <span class="setting-copy"><span class="setting-title">最多自动接话次数</span><span class="setting-desc">这里设置普通话题的追加次数，不含第一次回复。点名可以额外触发接话，但算上第一次，每轮最多回复三次。</span></span>
         <select id="autoTalkRounds" style="width:88px;flex:none;height:36px;border:1px solid #e6e6eb;border-radius:9px;background:#fafafc;padding:0 9px;font:inherit;font-size:12px;color:#111;">
           <option value="0">关闭</option>
           <option value="1">1 轮</option>

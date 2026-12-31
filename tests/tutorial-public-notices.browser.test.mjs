@@ -79,7 +79,7 @@ for(const [name,engine] of [['Android',chromium],['Apple',webkit]])test(name+' o
   const pending=actual.find(([s])=>s.includes('说完再让角色回复'));assert.match(pending[1],/本条为操作说明|更新内容：/);
   await page.goto(server.origin+'/tutorial/tutorial-v19-guide-v4.html?topic=beta-chat-reply-timing-1227');const detail=page.locator('#view-chat .acc-item.active .step-text');await detail.waitFor({state:'visible'});assert.match(await detail.innerText(),/手动续写.*SEND.*GEN/);
   for(const [topic,group,pattern] of [
-    ['game-password-story-1229','apps',/密码游戏.*3、4或5位.*自制剧本.*目标场景/s],
+    ['cantonese-translation-1229','chat',/外语.*方言口语.*普通话译文.*原文始终保留.*长按菜单与原来一样/s],
     ['group-album-1229','chat',/群相册.*当前群聊.*图片和文件.*发送到当前群聊/s],
     ['font-library-1229','settings',/UPLOAD FONT.*多个字体.*字体名字.*×.*恢复初始字体.*保留.*SAVE.*阅读页/s],
     ['beta-chat-retry-1229','chat',/STOP.*感叹号重试.*自动翻译.*长按.*翻译/s],

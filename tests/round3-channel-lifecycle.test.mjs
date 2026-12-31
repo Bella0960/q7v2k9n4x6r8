@@ -35,8 +35,10 @@ function channelHarness(t) {
     exec(`INSERT INTO mao_accounts (id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at)
       VALUES(?,?,?,'salt','hash','user','active',?,?,?)`,
     account, device, device, now, now, now);
-    exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at) VALUES(?,?,?,?,?)',
-      device, 'hash', account, now, now);
+    exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)',
+      device + '-session', account, (device + '-token-').repeat(8).slice(0, 64), now, now + HOUR, now);
+    exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at,session_id) VALUES(?,?,?,?,?,?)',
+      device, 'hash', account, now, now, device + '-session');
   };
   return { exec, now, mkAccountDevice, store: createStore(exec) };
 }

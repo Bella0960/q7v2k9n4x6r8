@@ -891,6 +891,7 @@
     var checkpointId = 'stream:' + Date.now() + ':' + Math.random().toString(36).slice(2);
     var checkpoint = {
       id: String(conversation.id), accountId: accountId, mid: checkpointId,
+      turnId: 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
       time: Date.now(), anchor: anchor || null, name: speakerName || conversation.name,
       key: 'chat_stream_checkpoint_' + encodeURIComponent(String(conversation.id)) + ':' + checkpointId,
       rejected: false
@@ -910,7 +911,7 @@
     try {
       global.localStorage.setItem(checkpoint.key, JSON.stringify({
         message: {
-          mid: checkpoint.mid, turnId: checkpoint.mid, role: 'assistant', type: 'text',
+          mid: checkpoint.mid, turnId: checkpoint.turnId, role: 'assistant', type: 'text',
           text: partial, time: checkpoint.time, name: checkpoint.name
         },
         anchor: checkpoint.anchor,
@@ -918,6 +919,15 @@
         recoverable: false
       }));
     } catch (_) { /* 检查点失败不阻塞生成；正式落库仍走原子写 */ }
+  }
+  // A durable turn and its recovery preview must have the same identity.
+  // Retire the preview immediately after the atomic history write, before the
+  // staggered multi-bubble paint can yield to a reload or tab close.
+  function commitStreamCheckpoint(checkpoint) {
+    if (!checkpoint) return;
+    checkpoint.rejected = true;
+    if (activeStreamCheckpoints[checkpoint.id] === checkpoint) delete activeStreamCheckpoints[checkpoint.id];
+    try { global.localStorage.removeItem(checkpoint.key); } catch (_) {}
   }
   function finishStreamCheckpoint(checkpoint, keepRecoverable) {
     if (!checkpoint || checkpoint.pageHidden) return;
@@ -1397,8 +1407,17 @@
   var mediaScrollRoot=null,mediaScrollFrame=0;
   function requestVisibleMedia(){
     if(!remainingVisibleMedia.size||mediaScrollFrame||global.document.hidden||global.__MAO_V21_R21_STATE__?.page!=='chat')return;
+    // A starved or occluded page may not deliver an animation frame for a
+    // long time; a visible card must not wait for one. Race the frame
+    // against a short timer and run the hydration exactly once.
+    var done=false;
+    var run=function(){
+      if(done)return;
+      done=true;mediaScrollFrame=0;hydrateChatMediaWindow(false);
+    };
     var raf=global.requestAnimationFrame||function(fn){return global.setTimeout(fn,16);};
-    mediaScrollFrame=raf.call(global,function(){mediaScrollFrame=0;hydrateChatMediaWindow(false);});
+    mediaScrollFrame=raf.call(global,run)||1;
+    global.setTimeout(run,150);
   }
   function visibleMediaViews(stream,views,range){
     var nodes=stream.children,box=stream.getBoundingClientRect(),h=stream.clientHeight;
@@ -1454,6 +1473,14 @@
       }
     }
     resolveChatMedia(views,part);
+    if(includeStickers&&remainingVisibleMedia.size){
+      // Scroll and layout can settle just after this render (for example a
+      // follow-scroll issued by the caller after hydration). Recheck the
+      // visible window once so a card that ends up on screen is loaded
+      // without waiting for another scroll; offscreen media stays lazy
+      // because the recheck only resolves the visible window again.
+      global.setTimeout(requestVisibleMedia,300);
+    }
   }
   NS.hydrateLoadedChatMedia=function(){hydrateChatMediaWindow(true);};
   if(global.document&&global.document.addEventListener)global.document.addEventListener('visibilitychange',function(){if(!global.document.hidden)NS.hydrateLoadedChatMedia();});
@@ -2185,10 +2212,26 @@
     return stat.foreignLetters <= 6 && stat.foreignWords <= 1;
   };
 
+  // Dialects share Han script. Recognize only distinctive written phrases,
+  // not regional names, traditional script, or ordinary Mandarin slang.
+  // Uncertain cases stay original to avoid unrelated provider requests.
+  NS.detectChineseDialect = function (raw) {
+    var text = String(raw || '').replace(/https?:\/\/\S+|<[^>]*>|`[^`]*`/gi, ' ').trim();
+    if (!text || /^\[[^\]]+\]$/.test(text)) return '';
+    if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return '';
+    if (/唔|冇|喺|嘅|咗|啲|佢|哋|嘢|嗰|啱|咁|嚟|攞|畀|攰|乜嘢|唔該|多謝晒|係咪|點解|點樣|我諗|你諗/u.test(text)) return '粤语';
+    if (/啷[个個]|巴适得板|巴適得板|莫得(?:法|(?:急|啥|什么|什麼|要紧|要緊)?事|空|时间|時間|关系|關係|办法|辦法|问题|問題)|啥子情况|啥子情況/u.test(text)) return '川渝方言';
+    if (/嘎哈(?:呢|呀|啊)?|干哈呢|贼拉(?:好|冷|热|漂亮|开心)|賊拉(?:好|冷|熱|漂亮|開心)/u.test(text)) return '东北方言';
+    if (/侬(?:好|晓得|曉得|哪能|勿要)|儂(?:好|曉得|哪能|勿要)|阿拉(?:勿|弗|屋里)|哪能回事体/u.test(text)) return '上海话';
+    if (/食[飽饱]未|欲按怎|汝欲|佗位|阮兜|阮厝/u.test(text)) return '闽南语';
+    return '';
+  };
+
   NS.needsChineseTranslation = function (raw, targetLanguage) {
     var stat = chineseTextStats(raw, targetLanguage);
     if (stat.empty) return false;
     if (stat.kanaHangul) return true;
+    if (String(targetLanguage || 'ZH').toUpperCase() === 'ZH' && NS.detectChineseDialect(raw)) return true;
     if (!stat.han) return stat.foreignWords > 0;
     if (String(targetLanguage || 'ZH').toUpperCase() === 'ZH' && NS.isChineseText(raw)) return false;
     // Mixed script with a meaningful foreign portion is still a foreign message.
@@ -2935,7 +2978,8 @@
     text = String(text || '').trim();
     if (!text) return { ok: false, code: 'EMPTY_TEXT' };
     var target = String(targetLanguage || 'ZH').toUpperCase();
-    if (target === 'ZH' && NS.isChineseText(text)) {
+    var dialect = NS.detectChineseDialect(text);
+    if (target === 'ZH' && NS.isChineseText(text) && !dialect) {
       translationDiagnostic({ requested: false, code: 'SAME_LANGUAGE', target: target, chars: text.length });
       return { ok: true, skipped: true, code: 'SAME_LANGUAGE', text: '' };
     }
@@ -2952,9 +2996,10 @@
       ZH: '简体中文', EN: 'English', JA: '日本語', KO: '한국어',
       FR: 'français', ES: 'español', DE: 'Deutsch'
     };
-    var language = names[targetLanguage] || '简体中文';
+    var language = names[target] || '简体中文';
     var system = '[任务]\n你是翻译引擎，只做翻译，不解释、不回答原文。\n' +
       '目标语言：' + language + '。\n' +
+      (target === 'ZH' && dialect ? '原文可能含有'+dialect+'口语，请转换为自然简体普通话，不要解释方言或改变人设语气。\n' : '') +
       '保留人名、地名、数字、URL、消息标记和换行；只输出译文。';
     translationDiagnostic({ requested: true, target: target, chars: text.length });
     var result = await global.MAOMAOChatService.sendTurnStream({
@@ -3369,6 +3414,12 @@
         return;
       }
       var text = messagePlainText(m);
+      if (m.type === 'sticker') {
+        // The archive description is the only textual trace of a sticker;
+        // pixels for the current turn are attached separately below.
+        var stickerDesc = String(m.desc || '').replace(/[\r\n\[\]<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 72);
+        if (stickerDesc) text = '[表情包：' + stickerDesc + ']';
+      }
       if (m.paymentId && (m.type === 'packet' || m.type === 'transfer')) {
         text = '[' + (m.type === 'packet' ? '虚拟红包' : '虚拟转账') + ' ¥' + m.amount +
           (m.opened ? ' 已领取' : ' 待领取') + '] ' + text;
@@ -4191,7 +4242,7 @@
         try { obj = JSON.parse(trimmed); } catch (_) { return false; }
       } else obj = looseActionFromBlock(trimmed, hint);
       if (!obj) return false;
-      wires.push({ wire: obj, raw: trimmed });
+      wires.push({ wire: obj, raw: trimmed, start: start, end: end });
       ranges.push({ start: start, end: end });
       return true;
     }
@@ -4233,6 +4284,19 @@
       prose = prose.slice(0, range.start) + '\n' + prose.slice(range.end);
     });
     prose = prose.replace(/```(?:json|javascript|js)?\s*```/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+    // Preserve the model's own ordering: a wire written after spoken prose
+    // must land after that prose in history, not jump ahead of it.
+    wires.forEach(function (item) {
+      var before = source.slice(0, item.start);
+      ranges.slice().sort(function (a, b) { return b.start - a.start; }).forEach(function (range) {
+        if (range.end <= item.start) {
+          before = before.slice(0, range.start) + ' ' + before.slice(range.end);
+        }
+      });
+      item.afterText = !!before.replace(/```(?:json|javascript|js)?/gi, '').trim();
+      delete item.start;
+      delete item.end;
+    });
     return { text: prose, actions: wires };
   }
 
@@ -5044,6 +5108,129 @@
           question.content=[{type:'text',text:question.content}].concat(photoTurn.parts);
         }
       }
+      // User-sent stickers: history text alone is only "[表情]", so the role
+      // could not see what was sent. Attach the sticker pixels for this
+      // user-directed turn only, under the same exclusions as photos:
+      // automated/regen/transaction turns never acquire them, unrelated
+      // follow-ups do not retransmit them, and account/role ownership of
+      // the sticker row is verified before and after resolving.
+      var stickerTurn = { parts: [], rows: [], note: '' };
+      if (photoScope?.ready && generationAccountId && !regenTarget && !meal && !avatarPlan && !explicitPlan && !options.autoChat && !options.groupFollowup && !options.pokeMid) {
+        var stickerTrigger = options.retryMid ? promptHistory.find(m => m.mid === options.retryMid) : lastHistoryMessage;
+        var stickerText = batch ? batch.map(m => m.text || '').join('\n') : options.text || stickerTrigger?.text || '';
+        var stickerHistory = promptHistory.slice(-historyLimit(generationCid));
+        var stickerBound = stickerTrigger ? stickerHistory.findIndex(m => m && m.mid === stickerTrigger.mid) : -1;
+        var stickerDecline = /(?:不要|不用|别|禁止).{0,12}(?:看|发|分析).{0,8}(?:表情|贴纸)|(?:不要|不用|别).{0,2}(?:发送|上传|转发)/.test(stickerText);
+        var stickerNoun = /表情包|表情|贴纸|\bsticker\b/i.test(stickerText);
+        var stickerAsked = stickerNoun &&
+          /(?:我.{0,5}发|刚(?:刚|才)?|上面|那张|这张|这个|看到|看得见|收到)/.test(stickerText);
+        var stickerFreshAsk = /^(?:你)?(?:看到了?吗|看得见吗|能看清吗|你觉得怎么样|你觉得呢|觉得怎么样|怎么样|如何|好看吗|好看不|美吗|喜欢吗|这是什么|这是啥|收到没|收到了吗|给你看看|给你看|看看这个|看看这张|看看|瞧瞧|评价一下|点评一下|说说看|这张呢|这个呢|哈哈+|嘿嘿|嘻嘻|可爱|好可爱|笑死|哇+)[？?。！!~～ ]*$/.test(String(stickerText || '').trim());
+        function allowedUserSticker(m) {
+          return !!(m && m.mid && m.role === 'user' && m.type === 'sticker' && m.stickerId &&
+            !m.deleted && !m.recalled && !m.hiddenInV21 && !m.sendFailed && !m.isError &&
+            m.mode !== 'date' && m.dateStoryMemoryScope !== 'story-only' &&
+            [m.ownerAccountId, m.accountId].every(id => id == null || String(id) === generationAccountId) &&
+            [m.ownerRoleId, m.recipientRoleId, m.sourceRoleId].every(id => id == null || String(id) === String(generationCid)) &&
+            (m.groupId == null || (conversation.type === 'group' && String(m.groupId) === String(generationCid))));
+        }
+        var stickerCandidates = [];
+        var stickerWanted = false;
+        if (!stickerDecline && stickerBound >= 0) {
+          if (batch) {
+            var batchStickers = batch.filter(allowedUserSticker);
+            if (batchStickers.length) { stickerCandidates = batchStickers.slice(-2); stickerWanted = true; }
+          } else if (allowedUserSticker(stickerTrigger)) {
+            stickerCandidates = [stickerTrigger]; stickerWanted = true;
+          } else if (stickerTrigger?.quote?.mid) {
+            var quotedSticker = stickerHistory.slice(0, stickerBound).find(m => m?.mid === stickerTrigger.quote.mid);
+            if (quotedSticker?.type === 'sticker') {
+              stickerWanted = true;
+              if (allowedUserSticker(quotedSticker)) stickerCandidates = [quotedSticker];
+            }
+          }
+          if (!stickerCandidates.length && !stickerWanted && stickerBound > 0 &&
+              allowedUserSticker(stickerHistory[stickerBound - 1]) && (stickerFreshAsk || stickerAsked)) {
+            stickerWanted = true;
+            for (var si = stickerBound - 1; si >= 0 && stickerCandidates.length < 2; si--) {
+              if (!allowedUserSticker(stickerHistory[si])) break;
+              stickerCandidates.unshift(stickerHistory[si]);
+            }
+          }
+          if (!stickerCandidates.length && !stickerWanted && stickerAsked) {
+            stickerWanted = true;
+            for (var hi = stickerBound - 1; hi >= 0 && hi > stickerBound - 30; hi--) {
+              var past = stickerHistory[hi];
+              if (past && past.type === 'sticker' && past.role === 'user') {
+                if (allowedUserSticker(past)) stickerCandidates = [past];
+                break;
+              }
+            }
+          }
+        }
+        if (stickerWanted) {
+          var stickerLibraries = readJSON('sticker_libraries', []);
+          var stickerDescs = [];
+          for (var ci = 0; ci < stickerCandidates.length; ci++) {
+            var candidate = stickerCandidates[ci];
+            var matches = [];
+            if (Array.isArray(stickerLibraries)) stickerLibraries.forEach(function (lib) {
+              if (!lib || !Array.isArray(lib.stickers)) return;
+              if (candidate.stickerLibraryId != null && String(lib.id) !== String(candidate.stickerLibraryId)) return;
+              lib.stickers.forEach(function (st) {
+                if (st && String(st.id) === String(candidate.stickerId)) matches.push(st);
+              });
+            });
+            var desc = String(candidate.desc || (matches.length === 1 ? matches[0].desc : '') || '')
+              .replace(/[\r\n\[\]<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 72);
+            if (desc) stickerDescs.push(desc);
+            // A legacy row without a library id that matches several
+            // different stickers is ambiguous: never guess which image
+            // the user meant.
+            var sources = new Set(matches.map(st => String(st.mediaKey || st.img || '')));
+            if (matches.length !== 1 || sources.size !== 1) continue;
+            verifyPhotoScope();
+            var stickerUrl = await NS.stickerImage(matches[0]).catch(() => '');
+            verifyPhotoScope();
+            if (typeof stickerUrl === 'string' && stickerUrl.length <= 4 * 1024 * 1024 &&
+                /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+={0,2}$/i.test(stickerUrl)) {
+              stickerTurn.parts.push({ type: 'image_url', image_url: { url: stickerUrl } });
+              stickerTurn.rows.push(candidate);
+            }
+          }
+          if (stickerTurn.parts.length) {
+            stickerTurn.note = '【本轮表情】用户刚发了' + (stickerTurn.parts.length > 1 ? stickerTurn.parts.length + '张' : '一张') +
+              '表情包，图片已附在本轮消息中。看清表情内容后结合语境自然回应，不要声称没看到，也不要复述这段说明。' +
+              (stickerDescs.length ? '档案描述（仅供参考）：' + stickerDescs.join('；') + '。' : '');
+          } else if (stickerDescs.length) {
+            stickerTurn.note = '【本轮表情】用户刚发了一张表情包，档案描述是「' + stickerDescs.join('；') +
+              '」。本次没有图片像素，不要编造画面细节，结合描述和语境自然回应。';
+          } else {
+            stickerTurn.note = '【本轮无可读表情】本次请求没有表情图片像素。不能声称已看到或描述表情内容；用角色自己的话说明没有看到，请对方重新发一次。';
+          }
+          apiMessages[0].content += '\n' + stickerTurn.note;
+          if (stickerTurn.parts.length) {
+            var stickerQuestion = apiMessages.at(-1);
+            if (!stickerQuestion || stickerQuestion.role !== 'user') throw Error('CHAT_STICKER_UNAVAILABLE');
+            if (typeof stickerQuestion.content === 'string') {
+              stickerQuestion.content = [{ type: 'text', text: stickerQuestion.content }].concat(stickerTurn.parts);
+            } else if (Array.isArray(stickerQuestion.content)) {
+              stickerQuestion.content = stickerQuestion.content.concat(stickerTurn.parts);
+            } else throw Error('CHAT_STICKER_UNAVAILABLE');
+          }
+        }
+      }
+      function verifyStickerTurn() {
+        verifyPhotoScope();
+        var latest = loadRaw(generationCid);
+        for (var source of stickerTurn.rows) {
+          var still = latest.find(m => m.mid === source.mid);
+          if (!still || still.role !== 'user' || still.type !== 'sticker' || still.hiddenInV21 ||
+              still.recalled || still.deleted || String(still.stickerId) !== String(source.stickerId) ||
+              String(still.stickerLibraryId || '') !== String(source.stickerLibraryId || '')) {
+            throw Error('CHAT_STICKER_CHANGED');
+          }
+        }
+      }
       var fields = requestFields(config.model, config, generationCid);
       if (global.PhoneContext && typeof global.PhoneContext.fitChatMessages === 'function') {
         var fit = global.PhoneContext.fitChatMessages(apiMessages, fields,
@@ -5055,8 +5242,9 @@
       var beforeSend = diagnostic && typeof diagnostic.isEnabled === 'function' &&
         typeof diagnostic.beforeSend === 'function' && diagnostic.isEnabled()
         ? function (messages) { return diagnostic.beforeSend(messages); } : null;
-      var privacyVerify = privacy || options.pokeMid || batch || photoTurn?.parts.length ? function () {
+      var privacyVerify = privacy || options.pokeMid || batch || photoTurn?.parts.length || stickerTurn.parts.length ? function () {
         if(photoTurn?.parts.length){verifyPhotoTurn();var actualProfile=aiConfig();if(actualProfile.model!==config.model||actualProfile.baseUrl!==config.baseUrl||actualProfile.apiKey!==config.apiKey)throw Error('CHAT_PHOTO_CHANGED');}
+        if(stickerTurn.parts.length){verifyStickerTurn();var stickerProfile=aiConfig();if(stickerProfile.model!==config.model||stickerProfile.baseUrl!==config.baseUrl||stickerProfile.apiKey!==config.apiKey)throw Error('CHAT_STICKER_CHANGED');}
         if(batch && !batchLive())throw Error('BATCH_CHANGED');
         if (privacy) privacy.verify();
         // The diagnostic/asset preparation may await before the network call.
@@ -5088,7 +5276,7 @@
         apiMessages: apiMessages,
         requestFields: fields,
         apiConfig: config,
-        currentModelOnly:!!photoTurn?.parts.length,
+        currentModelOnly:!!photoTurn?.parts.length || stickerTurn.parts.length > 0,
         usageContext:{feature:conversation.type==='group'?'group-chat':'chat',roleId:speaker.id,conversationId:generationCid},
         connectMs: 60000,
         beforeSend: beforeSend,
@@ -5150,12 +5338,14 @@
         };
         var fragment = {mid:uid('mid_'),role:'assistant',type:'text',text:partial,time:Date.now(),
           name:speakerName,senderId:speaker.id};
+        if (streamCheckpoint) fragment.turnId = streamCheckpoint.turnId;
         if (global.ChatHistoryAtomic?.appendManyIf) {
           var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[]);
           if (!saved?.ok) throw Error('HISTORY_WRITE_FAILED');
         } else if (acceptsPartial(loadRaw(generationCid))) {
           await appendMessages(generationCid,[fragment]);
         } else throw Error('GENERATION_STOPPED');
+        commitStreamCheckpoint(streamCheckpoint);
         return null;
       }
       if(batch && !batchLive()){clearPaint(conversation,false);throw Error('BATCH_CHANGED');}
@@ -5244,7 +5434,7 @@
         var validated = validateActionWire(item.wire);
         var type = validated.action ? (validated.action.type || validated.action.kind) : String(item.wire && item.wire.type || 'unknown').toLowerCase();
         if (type === 'redpacket') type = 'packet';
-        return { type: type, ok: validated.ok, action: validated.action, code: validated.code, wire: item.wire };
+        return { type: type, ok: validated.ok, action: validated.action, code: validated.code, wire: item.wire, afterText: item.afterText === true };
       });
       // A suffix edit must be the only autonomous wire in this turn. Do not
       // execute a second action smuggled alongside a harmless role setting.
@@ -5299,7 +5489,7 @@
             return;
           }
           seenActionKeys[key] = true;
-          actionSelections.push({ type: item.type, ok: item.ok, action: item.action, code: item.code, source: 'model' });
+          actionSelections.push({ type: item.type, ok: item.ok, action: item.action, code: item.code, source: 'model', afterText: item.afterText === true });
         });
       }
       var fullText = String(extraction.text || '');
@@ -5349,6 +5539,7 @@
       if (!streamResult.ok) {
         var streamError = streamResult.error || {};
         if(photoTurn?.parts.length && [400,415,422].includes(Number(streamError.status)))throw Error('CHAT_PHOTO_REJECTED');
+        if(stickerTurn.parts.length && [400,415,422].includes(Number(streamError.status)))throw Error('CHAT_STICKER_REJECTED');
         // 保留 HTTP 状态以便区分 401 改钥 / 404 模型不存在 / 429 限流或额度；
         // 只落错误码，不保存服务商响应体，避免把敏感细节或密钥写进聊天记录。
         var failureCode = streamError.category === 'quota' ? 'PROVIDER_QUOTA_EXHAUSTED' :
@@ -5405,6 +5596,8 @@
         if (!fullText && !(parsedRoleSticker.stickers || []).length && !humanPlan&&!actionSelections.length) throw Error(stickerOnly?'CHAT_STICKER_UNAVAILABLE':'EMPTY_REPLY');
       }
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      // Single-chat streaming reuses the recovery identity; other modes retain their normal turn ID.
+      if (streamCheckpoint) turnId = streamCheckpoint.turnId;
       var replyMeta = {
         naturalSplit: true,
         time: Date.now(),
@@ -5424,6 +5617,7 @@
       var hadActionSuccess = false;
       var hadActionFailure = false;
       var hadPhotoFailure = false, pendingPokeSuffix = null;
+      var deferredPokes = [];
       for (var ai = 0; ai < actionSelections.length; ai++) {
         var sel = actionSelections[ai];
         var failType = sel.type || 'unknown';
@@ -5433,8 +5627,10 @@
           hadActionFailure = true;
           if (type === 'photo') hadPhotoFailure = true;
           actionJournal(generationCid, { actionId: actionId, type: type, status: 'failed', code: code });
-          replies.push({ mid: uid('mid_'), role: 'system', type: 'sys', text: failureNote(code, type),
-            time: replyMeta.time + ai + 1, turnId: turnId });
+          var failureRow = { mid: uid('mid_'), role: 'system', type: 'sys', text: failureNote(code, type),
+            time: replyMeta.time + ai + 1, turnId: turnId };
+          if (type === 'poke' && sel.afterText) deferredPokes.push(failureRow);
+          else replies.push(failureRow);
         };
         if (!sel.ok) { pushActionFailure(failType, sel.code || 'INVALID_ACTION'); continue; }
         var act = sel.action;
@@ -5550,7 +5746,8 @@
             var pokeMsg=createPoke(conversation,String(speaker.id||generationCid),act.targetId,act.verb);
             if(!pokeMsg)throw Error('POKE_TARGET_UNAVAILABLE');
             pokeMsg.time=replyMeta.time+ai;pokeMsg.turnId=turnId;pokeMsg.actionId=actionId;
-            replies.push(pokeMsg);hadActionSuccess=true;
+            if (sel.afterText) deferredPokes.push(pokeMsg); else replies.push(pokeMsg);
+            hadActionSuccess=true;
             actionJournal(generationCid,{actionId:actionId,type:failType,status:'succeeded'});
           } else if (act.kind === 'voice') {
             if (!streamResult.ok || regenTarget || !source || !source.mid || !actionKey ||
@@ -5712,6 +5909,17 @@
         var firstThoughtReply = replies.find(function (m) { return m && m.role === 'assistant' && (!m.type || m.type === 'text'); });
         if (firstThoughtReply) { firstThoughtReply.roleThoughtDisplay = true; firstThoughtReply.roleThoughtText = parsedHeartMarkers.thoughts.join('\n').slice(0, 200); }
       }
+      if (deferredPokes.length) replies = replies.concat(deferredPokes);
+      if (replies.some(function (item) { return item && item.type === 'poke'; })) {
+        // Keep this turn's stored order identical to its time order so a
+        // later time-based sort cannot flip speech and poke back around.
+        var pokeTimeFloor = 0;
+        replies.forEach(function (item) {
+          if (!item) return;
+          if (!(Number(item.time) > pokeTimeFloor)) item.time = pokeTimeFloor + 1;
+          pokeTimeFloor = Number(item.time);
+        });
+      }
       if (!regenTarget && parsedRoleSticker.stickers.length) {
         parsedRoleSticker.stickers.slice(0, 1).forEach(function (sticker) {
           if (!sticker || !sticker.stickerId) return;
@@ -5721,6 +5929,7 @@
             type: 'sticker',
             stickerId: String(sticker.stickerId),
             stickerLibraryId: String(sticker.libraryId),
+            desc: String(sticker.desc || '').slice(0, 72),
             turnId: turnId,
             name: group ? speakerName : undefined,
             memberId: group ? stickerSpeakerId : undefined,
@@ -5777,6 +5986,7 @@
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies, true);
       }
+      commitStreamCheckpoint(streamCheckpoint);
       if(coupleIntent){try{if(await couplePolicy.finish(couplePlan,coupleIntent))renderedChatTail=null}catch(_){}}
       // The chat response is durable first. A role interaction is optional;
       // an unavailable/stale post never prevents delivery of ordinary chat.
@@ -6477,7 +6687,7 @@
     'type', 'text', 'duration', 'transcript', 'photo', 'photoAssetId', 'livePhoto', 'file', 'location', 'coord',
     'userName', 'userMaskId',
     'amount', 'packetStatus', 'opened', 'card', 'cardId', 'cardName', 'title', 'address',
-    'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'voiceDuration', 'call',
+    'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'stickerLibraryId', 'desc', 'voiceDuration', 'call',
     'options', 'entries', 'vote', 'closed', 'poll', 'chain', 'gift', 'anniversary',
     'accepted', 'date', 'daysText', 'due', 'note', 'done', 'author', 'excerpt', 'outcome',
     'music', 'trackName', 'artist', 'inviteId', 'status',

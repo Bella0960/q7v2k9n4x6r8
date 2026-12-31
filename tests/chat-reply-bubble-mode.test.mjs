@@ -603,6 +603,22 @@ test('natural boundaries preserve fenced code, quoted markers, structured JSON a
   assert.equal(narration[1].text,'回来再说吧。');
 });
 
+test('auto segmentation never splits a blank line inside quotes', () => {
+  const mode = {naturalSplit:true, time:1000, turnId:'quoted-segments'};
+  const quoted = policy.buildReplyMessages('他说：“第一行\n\n第二行”\n\n我点头。', 'auto', mode);
+  assert.deepEqual(Array.from(quoted, r => r.text), ['他说：“第一行\n\n第二行”', '我点头。']);
+  assert.equal(policy.getMessageBubbles(quoted[0]).bubbles.length, 1);
+  const nested = policy.buildReplyMessages('她念道：「外层\n\n内层“引文\n\n还在引文里”结束」\n\n我记下了。', 'auto', mode);
+  assert.deepEqual(Array.from(nested, r => r.text),
+    ['她念道：「外层\n\n内层“引文\n\n还在引文里”结束」', '我记下了。']);
+  // Ordinary blank lines still split, closed quotes do not glue paragraphs,
+  // and an unclosed quote keeps the rest of the quotation together.
+  assert.equal(policy.buildReplyMessages('第一句。\n\n第二句！', 'auto', mode).length, 2);
+  assert.equal(policy.buildReplyMessages('引用“好”。\n\n下一段。', 'auto', mode).length, 2);
+  assert.equal(policy.buildReplyMessages('他说：“没闭合\n\n继续说', 'auto', mode).length, 1);
+  assert.equal(policy.buildReplyMessages('"Hello\n\nworld"\n\nNext.', 'auto', mode).length, 2);
+});
+
 test('formal R21 single and group prompt use the same effective mode for the one existing generation', () => {
   const runtime=read('shared/js/chat-v21-chat-runtime.js');
   assert.match(runtime,/var bubbleMode = speaker\.replyBubbleMode \|\| config\.replyBubbleMode/);

@@ -14,7 +14,8 @@ test('QA fixed diagnostic is scoped, revalidates authority and only inserts one 
   const store=createStore(exec),userId='MAO-QAFIXTURE00001',deviceId='device_fixture_01',characterId='mock-role',sessionId='mock-session';
   exec("INSERT INTO mao_accounts(id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,?,?,'user','active',?,?)",userId,'fixture','fixture','salt','hash',now,now);
   exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)',sessionId,userId,'a'.repeat(64),now,now+10000000,now);
-  for(const id of [deviceId,'other-device'])exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at) VALUES(?,?,?,?,?)',id,'fixture',userId,now,now);
+  exec('INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at) VALUES(?,?,?,?,?,?)','other-session',userId,'b'.repeat(64),now,now+10000000,now);
+  for(const [id,sid] of [[deviceId,sessionId],['other-device','other-session']])exec('INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at,session_id) VALUES(?,?,?,?,?,?)',id,'fixture',userId,now,now,sid);
   let active=true,calls=0;
   const env={MAO_IDENTITY_MODE:'delegated_preview',MAO_IDENTITY_AUTHORITY_MODE:'existing_worker', MAO_BACKGROUND_IDENTITY_SECRET:'s'.repeat(40),
     MAO_IDENTITY_AUTHORITY:{async fetch(){calls++;return Response.json({ok:true,active,account:{id:userId,username:'fixture',role:'user',status:'active'}});}},

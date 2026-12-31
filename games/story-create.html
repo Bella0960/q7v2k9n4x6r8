@@ -90,7 +90,7 @@ var builtinBgs = [
   {id:'bg-night', name:'夜晚'}
 ];
 var npcCount = 0;
-var sceneCount = 0;
+var sceneCount = 0; // Monotonic scene identity; deleting a card never reuses it.
 
 function addNpc(){
   if(npcCount >= 3) return alert('最多3个角色');
@@ -129,7 +129,7 @@ function addScene(){
   div.id = 'scene'+i;
   var opts = builtinBgs.map(function(b){return '<option value="'+b.id+'">'+b.name+'</option>'}).join('');
   div.innerHTML =
-    '<div class="scene-head"><span>场景 ' + i + '</span><button onclick="this.closest(\'.scene-card\').remove();sceneCount--">删除</button></div>' +
+    '<div class="scene-head"><span>场景 ' + i + '</span><button onclick="removeScene('+i+')">删除</button></div>' +
     '<label>背景</label>' +
     '<select id="scBg'+i+'">' + opts + '</select>' +
     '<div style="height:10px"></div>' +
@@ -152,12 +152,35 @@ function addScene(){
   addChoice(i);
   refreshChoiceTargets();
 }
+function sceneCards(){
+  return Array.from(document.querySelectorAll('#sceneList > .scene-card'));
+}
+function sceneNumbers(){
+  return sceneCards().map(function(card){return Number(card.id.slice(5));});
+}
+function choiceOptions(){
+  return sceneNumbers().map(function(id,index){return '<option value="'+id+'">跳到场景'+(index+1)+'</option>';}).join('');
+}
+function refreshChoiceTargets(){
+  var ids=sceneNumbers().map(String);
+  sceneCards().forEach(function(card,index){card.querySelector('.scene-head span').textContent='场景 '+(index+1);});
+  document.querySelectorAll('#sceneList .chNext').forEach(function(sel){
+    var keep=sel.value;
+    sel.innerHTML=choiceOptions();
+    if(ids.indexOf(keep)>=0){sel.value=keep;return;}
+    var missing=document.createElement('option');missing.value='';missing.textContent='请选择场景';missing.disabled=true;sel.insertBefore(missing,sel.firstChild);sel.value='';
+  });
+}
+function removeScene(id){
+  if(sceneCards().length<=1)return alert('至少保留一个场景');
+  var card=document.getElementById('scene'+id);if(!card)return;
+  card.remove();refreshChoiceTargets();
+}
 function addChoice(si){
   var c = document.getElementById('choices'+si).children.length;
   var div = document.createElement('div');
   div.className = 'choice-row';
-  var opts = '';
-  for(var k=1;k<=sceneCount;k++){ opts += '<option value="'+k+'">跳到场景'+k+'</option>'; }
+  var opts = choiceOptions();
   div.innerHTML =
     '<div class="row">' +
       '<div style="flex:2"><input placeholder="选项文字" class="chText"></div>' +
@@ -166,14 +189,6 @@ function addChoice(si){
   document.getElementById('choices'+si).appendChild(div);
 }
 
-function refreshChoiceTargets(){
-  document.querySelectorAll('.chNext').forEach(function(sel){
-    var keep=sel.value, opts='';
-    for(var k=1;k<=sceneCount;k++){ opts += '<option value="'+k+'">跳到场景'+k+'</option>'; }
-    sel.innerHTML=opts;
-    if(keep && parseInt(keep)<=sceneCount) sel.value=keep;
-  });
-}
 function saveBook(){
   var title = document.getElementById('f_title').value.trim();
   if(!title) return alert('先填剧本名字');
@@ -186,10 +201,12 @@ function saveBook(){
   }
 
   var scenes = {};
-  var sceneIds = [];
-  for(var n=1;n<=sceneCount;n++) sceneIds.push('myScene'+n);
-  for(var i=1;i<=sceneCount;i++){
-    var sid = sceneIds[i-1];
+  var ids = sceneNumbers();
+  if(!ids.length)return alert('至少添加一个场景');
+  var sceneIds = ids.map(function(id){return 'myScene'+id;});
+  for(var position=0;position<ids.length;position++){
+    var i = ids[position];
+    var sid = sceneIds[position];
     var text = document.getElementById('scText'+i).value.trim();
     var bg = document.getElementById('scBg'+i).value;
     var sp = document.getElementById('scSpeaker'+i).value;
@@ -203,8 +220,11 @@ function saveBook(){
     for(var j=0;j<choicesEl.children.length;j++){
       var row = choicesEl.children[j];
       var ct = row.querySelector('.chText').value.trim();
-      var cn = parseInt(row.querySelector('.chNext').value);
-      if(ct) choices.push({t:ct, next: sceneIds[cn-1]});
+      var cn = Number(row.querySelector('.chNext').value);
+      if(ct){
+        if(ids.indexOf(cn)<0)return alert('场景 '+(position+1)+' 的选项需要重新选择跳转目标');
+        choices.push({t:ct, next: 'myScene'+cn});
+      }
     }
 
     scenes[sid] = {

@@ -37,6 +37,23 @@ async function waitPreview(processHandle) {
   }
   throw new Error('Vite preview not ready at ' + BASE);
 }
+// Saving a cover re-renders #recent-list via innerHTML once its async
+// staging/apply finishes, detaching the previously resolved .t-cover node.
+// scrollIntoViewIfNeeded does not re-resolve after a detach (unlike click),
+// so under load it can fail with "Element is not attached to the DOM" while
+// waiting for stability. Re-resolve the same locator a bounded number of
+// times on that exact error only; every assertion below stays unchanged.
+async function scrollIntoViewAcrossRerender(locator) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await locator.scrollIntoViewIfNeeded();
+      return;
+    } catch (error) {
+      if (attempt >= 10 || !/not attached to the DOM/.test(String(error?.message || error)))
+        throw error;
+    }
+  }
+}
 let server = null, browser = null, shots = null;
 try {
   shots = await mkdtemp(join(tmpdir(), 'maomao-music-qa-'));
@@ -135,7 +152,7 @@ try {
       // 点已导入歌曲的默认方形封面，图片选择器必须绑定到该歌曲，而非误触播放。
       await page.evaluate(() => { hideNP(); switchTab('home'); });
       const thumbnailToEdit = page.locator('#recent-list [data-music-track-id="' + trackId + '"]');
-      await thumbnailToEdit.scrollIntoViewIfNeeded();
+      await scrollIntoViewAcrossRerender(thumbnailToEdit);
       const coverPickerEvent = page.waitForEvent('filechooser');
       await thumbnailToEdit.click();
       await (await coverPickerEvent).setFiles({ name:'cover.png', mimeType:'image/png', buffer:png });
@@ -149,7 +166,7 @@ try {
         return tracks.filter(t => t.id !== id).every(t => !covers[t.id]);
       }, trackId), true, 'image must not leak to other imported songs');
       const thumbnail = page.locator('#recent-list [data-music-track-id="' + trackId + '"]');
-      await thumbnail.scrollIntoViewIfNeeded();
+      await scrollIntoViewAcrossRerender(thumbnail);
       await page.waitForFunction(id => {
         const img = document.querySelector('#recent-list [data-music-track-id="' + id + '"] img');
         return !!(img && img.src.startsWith('blob:'));

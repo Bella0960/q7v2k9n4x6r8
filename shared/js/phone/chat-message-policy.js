@@ -221,7 +221,40 @@
     var paired = /[“”‘’「」『』《》()[\]{}]|https?:\/\/|www\.|[‘’]/;
     var isTranslation = /^\s*\[中译[:：]/;
     var out = [];
+    // A blank line inside an unclosed quote is part of the quoted speech,
+    // not a new bubble boundary. Merge paragraphs until every opened
+    // quote closes (nested pairs count individually); a stray closing
+    // quote never opens a span, and an unclosed quote keeps the rest of
+    // the reply together rather than tearing the quotation apart.
+    function quoteDepth(value, depth) {
+      var opens = { '“': '”', '‘': '’', '「': '」', '『': '』', '《': '》' };
+      var closes = { '”': '“', '’': '‘', '」': '「', '』': '『', '》': '《' };
+      var stack = depth.slice();
+      for (var i = 0; i < value.length; i++) {
+        var ch = value.charAt(i);
+        if (opens[ch]) stack.push(opens[ch]);
+        else if (closes[ch]) {
+          var at = stack.lastIndexOf(ch);
+          if (at >= 0) stack.splice(at, 1);
+        } else if (ch === '"') {
+          var straight = stack.lastIndexOf('"');
+          if (straight >= 0) stack.splice(straight, 1);
+          else stack.push('"');
+        }
+      }
+      return stack;
+    }
+    var paragraphs = [];
+    var openQuotes = [];
     text.split(/\n\n+/).forEach(function (paragraph) {
+      if (openQuotes.length && paragraphs.length) {
+        paragraphs[paragraphs.length - 1] += '\n\n' + paragraph;
+      } else {
+        paragraphs.push(paragraph);
+      }
+      openQuotes = quoteDepth(paragraph, openQuotes);
+    });
+    paragraphs.forEach(function (paragraph) {
       var lines = paragraph.split('\n'), current = '';
       var structural = lines.some(function(line){return structuredLine.test(line);});
       function emit(part) {

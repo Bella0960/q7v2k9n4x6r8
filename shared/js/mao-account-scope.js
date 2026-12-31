@@ -16,6 +16,16 @@
   var runtimeKey = Symbol.for('mao.account.scope.runtime.v1');
   var previousRuntime = global[runtimeKey];
   var scopeReady = false;
+  // Open-page gate: the Worker authenticated this document just before
+  // serving it, so the page starts ready; any later loss of confirmed
+  // authorization (offline, stale auth, BFCache return, unconfirmed
+  // probe) pauses protected content, interaction and reads/writes until
+  // the latest probe generation confirms the same account+role active.
+  var gateState = 'ready'; // ready | paused | revoked
+  var lastVerifiedAt = Date.now();
+  var hiddenAt = 0;
+  var AUTH_FRESH_MS = 75000;
+  var pauseOverlay = null;
   var redirectingToAccountEntry = false;
   var latestSessionProbe = 0;
   var sessionProbeInFlight = null;
@@ -38,6 +48,8 @@
 
   function invalidateScope() {
     scopeReady = false;
+    gateState = 'revoked';
+    removePauseOverlay();
     redirectingToAccountEntry = true;
     latestSessionProbe += 1;
     if (sessionProbeController) sessionProbeController.abort();
@@ -48,6 +60,99 @@
     }
     sessionProbeInterval = null;
     revokeOpenedHandles();
+  }
+
+  function removePauseOverlay() {
+    if (pauseOverlay && pauseOverlay.parentNode) {
+      pauseOverlay.parentNode.removeChild(pauseOverlay);
+    }
+    pauseOverlay = null;
+    try {
+      if (document.body) {
+        document.body.inert = false;
+        document.body.removeAttribute('aria-hidden');
+      }
+    } catch (error) {}
+  }
+
+  function showPauseOverlay(reason) {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    if (!pauseOverlay) {
+      pauseOverlay = document.createElement('div');
+      pauseOverlay.id = 'mao-account-gate';
+      pauseOverlay.setAttribute('role', 'alertdialog');
+      pauseOverlay.setAttribute('aria-live', 'polite');
+      pauseOverlay.style.cssText =
+        'position:fixed;inset:0;z-index:2147483647;display:flex;' +
+        'align-items:center;justify-content:center;padding:32px;' +
+        'background:rgba(247,247,248,.97);color:#222;' +
+        'font:16px/1.8 -apple-system,BlinkMacSystemFont,sans-serif;text-align:center';
+      var box = document.createElement('div');
+      var title = document.createElement('h2');
+      title.textContent = '连接暂时中断';
+      title.style.cssText = 'font-size:20px;margin:0 0 8px';
+      var text = document.createElement('p');
+      text.id = 'mao-account-gate-text';
+      text.style.cssText = 'margin:0 0 20px;color:#555';
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'mao-account-gate-retry';
+      button.textContent = '重新连接';
+      button.style.cssText =
+        'padding:10px 22px;border:1px solid #222;border-radius:999px;' +
+        'background:#222;color:#fff;font-size:15px';
+      button.addEventListener('click', function () { verifyAccountSession(true); });
+      box.appendChild(title);
+      box.appendChild(text);
+      box.appendChild(button);
+      pauseOverlay.appendChild(box);
+    }
+    var label = pauseOverlay.querySelector('#mao-account-gate-text');
+    if (label) {
+      label.textContent = reason === 'offline'
+        ? '当前处于离线状态，为保护账号数据已暂停页面。网络恢复后会自动确认登录状态。'
+        : '暂时无法确认登录状态，为保护账号数据已暂停页面。请重新连接后继续。';
+    }
+    if (!pauseOverlay.parentNode) {
+      document.documentElement.appendChild(pauseOverlay);
+    }
+    try {
+      if (document.body) {
+        if (document.activeElement && document.activeElement.blur) {
+          document.activeElement.blur();
+        }
+        document.body.inert = true;
+        document.body.setAttribute('aria-hidden', 'true');
+      }
+    } catch (error) {}
+  }
+
+  function pauseGate(reason) {
+    if (gateState === 'revoked' || redirectingToAccountEntry) return;
+    gateState = 'paused';
+    scopeReady = false;
+    showPauseOverlay(reason);
+    try {
+      global.dispatchEvent(new CustomEvent('mao:account-scope-paused', {
+        detail: { accountId: accountId, reason: reason || 'unconfirmed' }
+      }));
+    } catch (error) {}
+  }
+
+  function unlockGate() {
+    lastVerifiedAt = Date.now();
+    if (gateState === 'revoked' || redirectingToAccountEntry) return;
+    var wasPaused = gateState === 'paused';
+    gateState = 'ready';
+    scopeReady = true;
+    removePauseOverlay();
+    if (wasPaused) {
+      try {
+        global.dispatchEvent(new CustomEvent('mao:account-scope-ready', {
+          detail: { accountId: accountId }
+        }));
+      } catch (error) {}
+    }
   }
 
   function scopeInactiveError() {
@@ -108,6 +213,23 @@
           });
         }
         headers.set('x-mao-account-context', accountId);
+        if (!scopeReady && !redirectingToAccountEntry) {
+          // Paused pages issue no further same-origin reads/writes. Only
+          // the identity probe itself and logout may pass, so recovery
+          // and signing out stay possible while everything else waits.
+          var method = String((init && init.method) ||
+            (input && input.method) || 'GET').toUpperCase();
+          var isProbe = method === 'GET' &&
+            requestUrl.pathname === '/api/accounts/me' &&
+            headers.get('x-mao-session-probe') === '1';
+          var isLogout = method === 'POST' &&
+            requestUrl.pathname === '/api/accounts/logout';
+          if (!isProbe && !isLogout) {
+            var pausedError = scopeInactiveError();
+            pausedError.code = 'ACCOUNT_SCOPE_PAUSED';
+            return Promise.reject(pausedError);
+          }
+        }
         var nextInit = Object.assign({}, init || {});
         nextInit.headers = headers;
         return nativeFetch(input, nextInit);
@@ -143,15 +265,25 @@
     try {
       prototype.open = function (method, url) {
         var bindContext = false;
+        var requestPath = '';
         try {
           var requestUrl = new global.URL(String(url), global.location.href);
           bindContext = requestUrl.origin === global.location.origin &&
             /^\/api(?:\/|$)/.test(requestUrl.pathname);
+          requestPath = requestUrl.pathname;
         } catch (error) {}
         this[marker] = bindContext;
+        this[marker + 'Path'] = requestPath;
+        this[marker + 'Method'] = String(method || 'GET').toUpperCase();
         return nativeOpen.apply(this, arguments);
       };
       prototype.send = function () {
+        if (this[marker] && !scopeReady && !redirectingToAccountEntry &&
+            !(this[marker + 'Method'] === 'POST' &&
+              this[marker + 'Path'] === '/api/accounts/logout')) {
+          try { this.abort(); } catch (abortError) {}
+          throw scopeInactiveError();
+        }
         if (this[marker]) {
           try {
             nativeSetRequestHeader.call(this, 'x-mao-account-context', accountId);
@@ -192,12 +324,16 @@
     }
   }
 
-  function verifyAccountSession() {
+  function verifyAccountSession(force) {
     if (typeof global.fetch !== 'function' || redirectingToAccountEntry) return;
     var now = Date.now();
-    // Collapse the startup/focus/visibility burst. A later independent focus
-    // supersedes an older pending check so stale account results cannot win.
-    if (lastSessionProbeAt && now - lastSessionProbeAt < 1000) return sessionProbeInFlight;
+    // Merge concurrent checks: a startup/focus/visibility burst shares one
+    // in-flight probe. An independent later trigger (or an explicit retry /
+    // BFCache return) supersedes it, and only the latest generation may
+    // unlock, redirect or pause the page; stale replies are discarded.
+    if (sessionProbeInFlight && !force && now - lastSessionProbeAt < 1000) {
+      return sessionProbeInFlight;
+    }
     lastSessionProbeAt = now;
     var probe = ++latestSessionProbe;
     if (sessionProbeController) sessionProbeController.abort();
@@ -207,7 +343,7 @@
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: { 'accept': 'application/json' }
+      headers: { 'accept': 'application/json', 'x-mao-session-probe': '1' }
     };
     if (controller) options.signal = controller.signal;
     var timer = controller ? global.setTimeout(function () { controller.abort(); }, 8000) : null;
@@ -223,10 +359,13 @@
             current.id === accountId &&
             current.role === role &&
             current.status === 'active') {
+          unlockGate();
           return null;
         }
         var errorCode = payload && payload.error && payload.error.code;
         if (response.ok && current && (current.id !== accountId || current.role !== role)) {
+          // Account switched elsewhere: discard this page's async results
+          // and leave both accounts' local data intact.
           redirectToAccountEntry('switched=1');
         } else if (errorCode === 'ACCOUNT_DISABLED' ||
                    (response.ok && current && (current.status === 'disabled' || current.status === 'revoked'))) {
@@ -237,20 +376,25 @@
         } else if (errorCode === 'IDENTITY_AUTHORITY_CHANGED' ||
                    (response.status === 403 && errorCode === 'QA_FOUNDER_MISMATCH') ||
                    (response.status === 409 && errorCode === 'ACCOUNT_CONTEXT_CHANGED')) {
-          // A different account signed in on another tab: the server rejected
-          // this page's old account context. Leave both accounts' data intact.
           redirectToAccountEntry('switched=1');
         } else if (response.ok && current && current.status !== 'active') {
           redirectToAccountEntry('');
+        } else {
+          // Network-shaped failures, 5xx, unconfirmed 401/403 and invalid
+          // payloads do not prove logout, but they no longer leave the
+          // page usable either: pause content/interaction/reads/writes
+          // behind a retryable state until a probe confirms active.
+          pauseGate('unconfirmed');
         }
-        // 403 without confirmed identity change, 5xx, and invalid responses
-        // do not establish that this account logged out. Keep local data intact
-        // while server-enforced API and page protections remain fail-closed.
         return null;
       });
     }).catch(function () {
-      // A transient network error does not erase local data. Cloud APIs remain
-      // individually session-checked and the next focus/heartbeat retries.
+      if (probe !== latestSessionProbe || redirectingToAccountEntry) return;
+      // Offline / timeout / aborted-by-timeout: pause, keep local data,
+      // retry via the overlay button, online/focus, or the existing
+      // 30-second interval. No new polling is added.
+      pauseGate(global.navigator && global.navigator.onLine === false
+        ? 'offline' : 'unconfirmed');
     }).then(function () {
       if (timer !== null) global.clearTimeout(timer);
       if (probe === latestSessionProbe) {
@@ -261,27 +405,92 @@
     return sessionProbeInFlight;
   }
 
+  function revalidateAfterAbsence() {
+    // Returning to a page whose authorization is stale: pause first,
+    // then let only a fresh same-account active probe unlock it.
+    if (Date.now() - lastVerifiedAt > AUTH_FRESH_MS) {
+      pauseGate('stale');
+      verifyAccountSession(true);
+    } else {
+      verifyAccountSession();
+    }
+  }
+
   function publishReadyScope() {
-    // The Worker has already authenticated the private HTML. Keep synchronous
-    // namespace readiness for existing offline pages, but revoke it when
-    // a newer session check confirms expiry, disablement or identity change.
+    // The Worker has already authenticated the private HTML, so the
+    // namespace is ready synchronously for app initialization; the probe
+    // below and every later trigger can pause or revoke it. Storage,
+    // fetch/XHR, IndexedDB and Cache guards all key off scopeReady, so
+    // pausing is enforced in the data layer, not only by the overlay.
     try {
-      global.__MAO_ACCOUNT_SCOPE__ = Object.freeze({
+      // Dynamic gate fields stay directly readable but non-enumerable:
+      // business code persists JSON.stringify(scope) as a stable account
+      // token (books, diary, backup lock, novel owner), so state and
+      // lastVerifiedAt must not change that serialized identity. The
+      // enumerable shape stays the pre-existing accountId/role/
+      // notifierEvents/ready, keeping already-stored tokens compatible.
+      var publishedScope = {
         accountId: accountId, role: role, notifierEvents: true,
         get ready() { return scopeReady; }
+      };
+      Object.defineProperties(publishedScope, {
+        state: { enumerable: false, get: function () { return gateState; } },
+        lastVerifiedAt: { enumerable: false, get: function () { return lastVerifiedAt; } },
+        retry: { enumerable: false, value: function () { return verifyAccountSession(true); } }
       });
+      global.__MAO_ACCOUNT_SCOPE__ = Object.freeze(publishedScope);
       scopeReady = true;
+      gateState = 'ready';
+      lastVerifiedAt = Date.now();
       verifyAccountSession();
       if (typeof global.setInterval === 'function') {
-        sessionProbeInterval = global.setInterval(verifyAccountSession, 30000);
+        sessionProbeInterval = global.setInterval(function () {
+          verifyAccountSession();
+        }, 30000);
       }
       if (global.addEventListener) {
-        global.addEventListener('focus', verifyAccountSession);
-        global.addEventListener('online', verifyAccountSession);
+        global.addEventListener('focus', revalidateAfterAbsence);
+        global.addEventListener('online', function () {
+          verifyAccountSession(true);
+        });
+        global.addEventListener('offline', function () {
+          // Discard any in-flight result: it predates the disconnect.
+          latestSessionProbe += 1;
+          if (sessionProbeController) sessionProbeController.abort();
+          sessionProbeController = null;
+          sessionProbeInFlight = null;
+          pauseGate('offline');
+        });
+        global.addEventListener('pageshow', function (event) {
+          // BFCache return: authorization may have changed while frozen.
+          if (event && event.persisted) {
+            pauseGate('stale');
+            verifyAccountSession(true);
+          }
+        });
       }
       if (document.addEventListener) {
         document.addEventListener('visibilitychange', function () {
-          if (!document.hidden) verifyAccountSession();
+          if (document.hidden) {
+            hiddenAt = Date.now();
+          } else if (hiddenAt && Date.now() - hiddenAt > AUTH_FRESH_MS) {
+            pauseGate('stale');
+            verifyAccountSession(true);
+          } else {
+            revalidateAfterAbsence();
+          }
+        });
+        // Interaction pause is enforced even if inert is unsupported:
+        // capture-phase events outside the gate overlay never reach
+        // the protected page while paused.
+        ['click', 'keydown', 'input', 'submit', 'touchstart'].forEach(function (type) {
+          document.addEventListener(type, function (event) {
+            if (gateState !== 'paused') return;
+            if (pauseOverlay && event.target &&
+                pauseOverlay.contains(event.target)) return;
+            event.preventDefault();
+            event.stopPropagation();
+          }, true);
         });
       }
     } catch (error) {

@@ -301,7 +301,7 @@ test('integration keeps MAO account identity, origin checks and AI chat isolated
   const contacts = fs.readFileSync(path.join(root, 'chat/contacts/contacts.html'), 'utf8');
   const mobile = fs.readFileSync(path.join(root, 'chat/contacts/real-friends.html'), 'utf8');
   const migrations = fs.readFileSync(path.join(root, 'worker/lib/migrations.js'), 'utf8');
-  assert.match(app, /assertSameOriginMutation\(request\);[\s\S]*?await assertAccountPageContext\(request, path\);[\s\S]*?await accountAuth.handle\(request, path, method\);[\s\S]*?await maoSocial.handle\(request, path, method\)/);
+  assert.match(app, /assertSameOriginMutation\(request\);[\s\S]*?await assertAccountPageContext\(request, path, gateSession\);[\s\S]*?await adminCloud\.handle\(request, path, method\);[\s\S]*?await accountAuth\.handle\(request, path, method, gateSession\);[\s\S]*?await creatorMarket\.handle\(request, path, method\);[\s\S]*?await maoSocial\.handle\(request, path, method\)/);
   assert.match(social, /MAO_SOCIAL_ENABLED !== 'true'/);
   assert.doesNotMatch(social, /REAL_USER_AUTH_ENABLED|REAL_USER_FRIENDS_ENABLED|D1|real_user_sessions/);
   assert.match(migrations, /0018_mao_social/);
@@ -501,7 +501,7 @@ test('current fixed QA release retains full regression including social acceptan
   assert.equal(pkg.scripts.build, 'vite build');
   assert.match(release, /\['npm', \['run', 'test:account:ui-candidate'\]\]/);
   assert.match(release, /\['npm', \['run', 'build'\]\]/);
-  assert.match(release, /\['node', \['--test', '--test-concurrency=1'\]\]/);
+  assert.match(release, /\['node', \['--test', '--test-concurrency=3'\]\]/);
   for (const file of ['mao-social-approval.test.mjs','mao-social-e2ee.test.mjs','social-authority-proxy.test.mjs']) {
     assert.ok(fs.existsSync(path.join(root,'tests',file)), file+' must be discovered by the full Node gate');
   }

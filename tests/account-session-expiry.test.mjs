@@ -189,7 +189,12 @@ test('real sqlite session touch rejects revoked, expired and disabled sessions',
       CREATE TABLE mao_account_sessions (
         id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
         last_used_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-        revoked_at INTEGER
+        revoked_at INTEGER, prev_token_hash TEXT, prev_expires_at INTEGER
+      );
+      CREATE TABLE mao_account_audit (
+        id TEXT PRIMARY KEY, actor_account_id TEXT, target_account_id TEXT,
+        action TEXT NOT NULL, detail_json TEXT NOT NULL DEFAULT '{}',
+        created_at INTEGER NOT NULL
       );
     `);
     const insertAccount = db.prepare('INSERT INTO mao_accounts (id, status) VALUES (?, ?)');
@@ -200,12 +205,12 @@ test('real sqlite session touch rejects revoked, expired and disabled sessions',
     insertAccount.run('other', 'active');
     insertAccount.run('pending', 'pending_invite');
     insertAccount.run('disabled', 'disabled');
-    insertSession.run('valid', 'owner', 0, now + 60000, null);
-    insertSession.run('remote-revoked', 'owner', 0, now + 60000, now - 1);
-    insertSession.run('expired', 'owner', 0, now - 1, null);
-    insertSession.run('other-account', 'other', 0, now + 60000, null);
-    insertSession.run('pending-invite', 'pending', 0, now + 60000, null);
-    insertSession.run('disabled-account', 'disabled', 0, now + 60000, null);
+    insertSession.run('valid', 'owner', now - 3600000, now + 60000, null);
+    insertSession.run('remote-revoked', 'owner', now - 3600000, now + 60000, now - 1);
+    insertSession.run('expired', 'owner', now - 3600000, now - 1, null);
+    insertSession.run('other-account', 'other', now - 3600000, now + 60000, null);
+    insertSession.run('pending-invite', 'pending', now - 3600000, now + 60000, null);
+    insertSession.run('disabled-account', 'disabled', now - 3600000, now + 60000, null);
     const exec = (query, ...params) => db.prepare(query).all(...params);
     const store = createStore(exec);
     assert.equal(store.touchMaoAccountSession('valid', now), true);

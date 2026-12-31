@@ -69,9 +69,17 @@ try {
     await page.tap('#archiveWallpaper [data-back]');
     await page.waitForURL(base+'group-play.html?id=g1');
     await page.goto(base+'chat-detail.html?id=g1');
-    await page.waitForFunction(async ()=>getComputedStyle(document.getElementById('chat-messages')).backgroundImage.includes(await MAOMAOWallpaperStore.getByKey('chat_bg_g1')));
+    await page.waitForURL('**/chat/v21/r21.html*');
+    await page.waitForFunction(async ()=>{
+      const expected=await window.MAOMAOWallpaperStore?.getByKey('chat_bg_g1');
+      return !!expected && getComputedStyle(document.getElementById('p-chat')).backgroundImage.includes(expected);
+    });
     await page.goto(base+'chat-detail.html?id=peer');
-    await page.waitForFunction(async ()=>getComputedStyle(document.getElementById('chat-messages')).backgroundImage.includes(await MAOMAOWallpaperStore.getByKey('chat_bg_peer')));
+    await page.waitForURL('**/chat/v21/r21.html*');
+    await page.waitForFunction(async ()=>{
+      const expected=await window.MAOMAOWallpaperStore?.getByKey('chat_bg_peer');
+      return !!expected && getComputedStyle(document.getElementById('p-chat')).backgroundImage.includes(expected);
+    });
     await page.goto(settings+'peer');
     await openWallpaper();
     await page.tap('[data-photo=""]');

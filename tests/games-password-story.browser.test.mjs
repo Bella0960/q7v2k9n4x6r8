@@ -10,15 +10,18 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test(name+'
     browser=await engine.launch();
     for(const width of [390,820]){
       const ctx=await browser.newContext({viewport:{width,height:width>500?1180:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+      await ctx.route('**/*',r=>new URL(r.request().url()).origin===server.origin?r.continue():r.abort());
       await installLifeFixture(ctx);
+      await ctx.route('**/api/accounts/me',r=>r.fulfill({json:{ok:true,account:{id:'MAO-TEST0000000001',role:'user',status:'active'}}}));
       const page=await ctx.newPage();
       await page.addInitScript(()=>{
         localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'game-role',name:'测试角色',affection:80}]));
         Math.random=()=>0.999999;
+        localStorage.setItem('maomao_code_len','42');
       });
-      await ctx.route('**/*',r=>new URL(r.request().url()).origin===server.origin?r.continue():r.abort());
       await page.goto(server.origin+'/games/games.html');
       await page.locator('[data-game="code"]').tap();
+      assert.equal(await page.locator('#codeInput').getAttribute('maxlength'),'3','invalid persisted difficulty falls back to 3');
       for(const [len,secret] of [[3,'012'],[4,'0123'],[5,'01234']]){
         await page.locator('[data-code-len="'+len+'"]').tap();
         const submit=page.locator('#submitCode'),input=page.locator('#codeInput'),feedback=page.locator('#codeFeedback');
@@ -36,7 +39,8 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test(name+'
         assert.equal(await submit.isDisabled(),true);
       }
       const story=await ctx.newPage();
-      story.on('dialog',d=>d.accept());
+      const messages=[];
+      story.on('dialog',async d=>{messages.push(d.message());await d.accept();});
       await story.goto(server.origin+'/games/story-create.html');
       assert.deepEqual(await story.locator('#choices1 .chNext option').evaluateAll(es=>es.map(e=>e.value)),['1','2']);
       await story.locator('#f_title').fill('测试双幕');
@@ -44,9 +48,24 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]])test(name+'
       await story.locator('#scText2').fill('第二幕已到达');
       await story.locator('#choices1 .chText').fill('走进第二幕');
       await story.locator('#choices1 .chNext').selectOption('2');
-      await story.evaluate(()=>saveBook());
+      let target='2';
+      if(width>500){
+        await story.locator('#scene2 .scene-head button').tap();
+        assert.equal(await story.locator('#choices1 .chNext').inputValue(),'','deleted destination cannot silently retarget');
+        await story.getByRole('button',{name:'保存剧本'}).tap();
+        await story.waitForFunction(()=>location.pathname.endsWith('/story-create.html'));
+        assert.ok(messages.some(m=>m.includes('重新选择跳转目标')));
+        await story.getByRole('button',{name:'添加一个场景'}).tap();
+        assert.deepEqual(await story.locator('#sceneList .scene-card').evaluateAll(es=>es.map(e=>e.id)),['scene1','scene3']);
+        assert.equal(await story.locator('#scene3 .scene-head span').innerText(),'场景 2');
+        assert.deepEqual(await story.locator('#choices1 .chNext option').evaluateAll(es=>es.map(e=>e.value)),['','1','3']);
+        target='3';
+        await story.locator('#scText3').fill('第二幕已到达');
+        await story.locator('#choices1 .chNext').selectOption(target);
+      }
+      await story.getByRole('button',{name:'保存剧本'}).tap();
       await story.waitForURL('**/games/story.html');
-      assert.equal(await story.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('maomao_story_custom')||'{}')).find(b=>b.meta.title==='测试双幕')?.scenes?.myScene1?.choices?.[0]?.next),'myScene2');
+      assert.equal(await story.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('maomao_story_custom')||'{}')).find(b=>b.meta.title==='测试双幕')?.scenes?.myScene1?.choices?.[0]?.next),'myScene'+target);
       await story.locator('.book-card').filter({hasText:'测试双幕'}).tap();
       if(await story.locator('#nameModal').isVisible()){
         await story.locator('#nameInput').fill('测试玩家');

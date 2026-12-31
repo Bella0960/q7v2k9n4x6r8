@@ -12,7 +12,8 @@ const detail = read('chat/chat/chat-detail.html');
 const chatNotifier = read('shared/js/chat-notifier.js');
 const navPage = read('shared/js/nav.js');
 const homePage = read('index.html');
-const momentsPage = read('chat/moments/moments.html');
+const momentsPage = read('chat/v21/r21.html');
+const momentsAction = read('shared/js/phone/moments-chat-action.js');
 const groupPlay = read('chat/chat/group-play.html');
 const inspectPhone = read('inspect-phone/phone.html');
 const inspectFeature = read('inspect-phone/inspect-feature.js');
@@ -72,18 +73,20 @@ const pwaCacheVersion = Number(serviceWorker.match(/^const CACHE_NAME = 'phone-a
 
 const profileEditor = read('profile/edit-profile.html');
 const chatListPage = read('chat/chat/chat.html');
-const contactsPage = read('chat/contacts/contacts.html');
+const contactsPage = read('chat/v21/r21.html');
 const profilePage = read('profile/profile.html');
 const wechatThemeCss = read('shared/css/wechat-theme-refinements.css');
 const packageJson = JSON.parse(read('package.json'));
 
 test('contacts page keeps the neutral background continuous through the bottom shell', () => {
-  const shellRule = contactsPage.match(/\.phone-mockup\s*\{([\s\S]*?)\n\s*\}/)?.[1] || '';
-  const stageRule = contactsPage.match(/\.contact-stage\s*\{([\s\S]*?)\n\s*\}/)?.[1] || '';
+  const shellRule = contactsPage.match(/\.phone\{([^}]+)\}/)?.[1] || '';
+  const stageRule = contactsPage.match(/\.page\{([^}]+)\}/)?.[1] || '';
   const silverTheme = read('shared/css/silver-butterfly-theme.css');
 
-  assert.match(shellRule, /background-color:\s*#FAFAFA/i, 'outer contacts shell should match the neutral contact canvas');
-  assert.match(stageRule, /background:\s*#FAFAFA/i, 'contact content stage should retain its neutral canvas');
+  assert.match(shellRule, /background:var\(--paper\)/, 'active R21 shell uses the shared neutral canvas');
+  assert.match(stageRule, /background:var\(--paper\)/, 'active contact page uses the same canvas');
+  assert.match(contactsPage, /--paper:#f7f7f7/i);
+  assert.match(contactsPage, /create\('contacts',rootnav\('contacts'\)/);
   assert.match(silverTheme, /\.phone-mockup\[data-chat-theme-preset="silver-butterfly"\][\s\S]*?background:\s*linear-gradient/i);
   assert.match(wechatThemeCss, /\.phone-mockup\[data-chat-theme-preset="wechat"\][\s\S]*?background:\s*var\(--wechat-page\)\s*!important/i);
 });
@@ -1963,8 +1966,10 @@ test('chat, group chat and Moments prompts consume the same public timeline with
   assert.ok(detail.includes('RolePublicTimeline.buildRolePrompt'));
   assert.ok(detail.includes('RolePublicTimeline.buildGroupPrompt'));
   assert.ok(detail.includes('PhoneStorage.getMoments()'));
-  assert.ok(momentsPage.includes('role-public-timeline.js?v=20261102v1'));
-  assert.ok(momentsPage.includes('RolePublicTimeline.buildRolePrompt'));
+  assert.match(momentsPage, /role-public-timeline\.js/);
+  assert.match(momentsPage, /moments-chat-action\.js/);
+  assert.match(momentsAction, /root\.RolePublicTimeline/);
+  assert.match(momentsAction, /collectRolePublicMoments/);
   assert.ok(pwaCacheVersion >= 204, 'PWA cache must not regress below v204');
   assert.ok(serviceWorker.includes('role-public-timeline.js?v=20261102v1'));
 });
@@ -2105,15 +2110,16 @@ test('theme store uses a bounded viewport scroll area on mobile', () => {
 
 
 test('chat contacts page uses the shared full-screen mobile layout', () => {
-  const contacts = read('chat/contacts/contacts.html');
+  const contacts = read('chat/v21/r21.html');
   const chatHome = read('chat/chat/chat.html');
   const mobileFit = read('shared/css/mobile-fit.css');
 
   assert.ok(chatHome.includes('shared/css/mobile-fit.css'), 'chat home should load shared mobile layout');
-  assert.ok(contacts.includes('shared/css/mobile-fit.css'), 'contacts must use the same mobile layout');
-  assert.ok(contacts.indexOf('shared/css/mobile-fit.css') > contacts.indexOf('</style>'), 'shared overrides must load after page-local CSS');
+  assert.match(contacts, /\.phone\{[^}]*width:100%;[^}]*height:var\(--mao-viewport-height,100dvh\)/, 'active R21 adapts its phone height to the live viewport');
+  assert.match(contacts, /\.page\{[^}]*inset:0;[^}]*overflow:hidden/);
+  assert.match(contacts, /\.scroll\{[^}]*flex:1;[^}]*min-height:0;[^}]*overflow-y:auto/);
   assert.match(mobileFit, /\.phone-mockup,[\s\S]*?height: 100vh !important;[\s\S]*?height: 100dvh !important;/);
-  assert.ok(contacts.includes('.contact-stage'), 'contacts scroll stage should remain present');
+  assert.match(contacts, /create\('contacts',rootnav\('contacts'\)\+`<div class="scroll pad contacts"/, 'active contact scroll stage remains present');
 });
 
 
@@ -2158,12 +2164,16 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
   for (const path of [
     'chat/chat/chat.html',
     'chat/chat/chat-detail.html',
-    'chat/contacts/contacts.html',
-    'chat/moments/moments.html',
     'profile/profile.html'
   ]) {
     assert.ok(read(path).includes('chat-page-theme.js?v=20261105v1'), path + ' should load the refreshed theme bridge');
   }
+  for (const path of ['chat/contacts/contacts.html','chat/moments/moments.html']) {
+    assert.match(read(path),/location\.replace\('\.\.\/v21\/r21\.html\?/);
+    assert.doesNotMatch(read(path),/chat-page-theme\.js|<script[^>]*src=/);
+  }
+  assert.match(contactsPage,/chat-v21-bridge\.js/);
+  assert.doesNotMatch(contactsPage,/chat-list-theme\.js/);
   assert.ok(pwaCacheVersion >= 204, 'the PhoneAPI and settings changes require at least PWA cache v204');
 });
 
@@ -2392,9 +2402,12 @@ test('WeChat page refinements load on all five core pages and stay isolated from
 });
 
 test('WeChat Moments keeps the cover action menu available', () => {
-  assert.ok(momentsPage.includes('id="btnAdd"'));
-  assert.ok(momentsPage.includes('id="btnAiPost"'));
-  assert.ok(momentsPage.includes('id="roleSelect"'));
+  assert.match(momentsPage,/create\('moments',rootnav\('moments'/);
+  assert.match(momentsPage,/\[ NEW \]/);
+  assert.match(momentsPage,/create\('composeMoment'/);
+  assert.match(momentsPage,/id="postText"/);
+  assert.match(momentsPage,/publishMoment\(\)/);
+  assert.match(read('shared/js/chat-v21-p0.js'),/#p-moments \.moment-cover/);
   assert.match(
     wechatThemeCss,
     /\.cover-add-btn \{\r?\n  display: flex !important;/,
