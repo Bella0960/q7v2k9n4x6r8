@@ -699,15 +699,7 @@
       var role = (activeRole && String(active.name) === String(name) ? activeRole : roleByName(name)) || activeRole;
       var isSelf = !role || String(name) === profileName() || String(name) === '';
       if (isSelf) {
-        var p = profileRaw();
-        showOverlay('<div class="sysheader"><span>PROFILE</span><span>LOCAL ACCOUNT</span></div>' +
-          '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(p.avatarAvatar || p.avatar || p.avatarUrl) + '></span>' +
-          '<div><div class="serif" style="font-size:22px;letter-spacing:2px;margin-bottom:6px">' + esc(profileName()) + '</div>' +
-          '<span class="mono muted">' + esc(p.wechatId || p.account || '本地账号') + '</span></div></div>' +
-          '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(p.sign || p.signature || p.signatureText || '尚未设置个性签名。') + '</p>' +
-          '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
-        var ownSheet = document.querySelector('#overlayContent .profile-sheet');
-        if (ownSheet) ownSheet.setAttribute('data-identity', 'self');
+        window.MaoRootMe.showSelfProfile(profileRaw(),profileName(),esc,safeAvatar);
         return;
       }
       var persona = String(role.persona || role.description || role.signature || '').trim();
@@ -2481,28 +2473,7 @@
         var friends = moment.querySelector('[data-moment-friends]');
         if (friends) friends.textContent = String(roles().length).padStart(2, '0');
       }
-      var me = document.querySelector('#p-me .me-hero .name'); if (me) me.textContent = profileName();
-      var mh2 = document.querySelector('#p-me .me-hero .mono.muted'); if (mh2 && p.wechatId) mh2.textContent = p.wechatId;
-      var ownPhoto = document.querySelector('#p-me .me-portrait .sheet-photo');
-      if (ownPhoto) {
-        var ownSource = safeAvatar(p.avatar || p.avatarUrl || p.portrait);
-        ownPhoto.style.backgroundImage = ownSource ? 'url(' + JSON.stringify(ownSource) + ')' : 'none';
-        var ownPhotoOpening = ownPhoto.closest('button');
-        if (ownPhotoOpening && !ownPhotoOpening.hasAttribute('data-mao-own-photo-opening')) {
-          ownPhotoOpening.setAttribute('data-mao-own-photo-opening', '');
-          ownPhotoOpening.addEventListener('click', function (event) {
-            var current = profileRaw();
-            var src = safeAvatar(current.avatar || current.avatarUrl || current.portrait);
-            if (!src || typeof window.imageOverlay !== 'function') return;
-            event.stopImmediatePropagation();
-            window.imageOverlay('una');
-            var photoPreview = document.querySelector('#overlayContent .fullphoto');
-            if (!photoPreview) return;
-            photoPreview.style.backgroundImage = 'url(' + JSON.stringify(src) + ')';
-            photoPreview.setAttribute('data-mao-own-avatar', '');
-          }, true);
-        }
-      }
+      window.MaoRootMe.syncHeader(p,profileName(),safeAvatar,profileRaw);
     }
     // Formal profile photos override only the existing avatar surface. Pair B
     // is a per-conversation asset, not the user's global profile photo.

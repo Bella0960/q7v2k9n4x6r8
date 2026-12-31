@@ -168,6 +168,81 @@
     bindActions: bindContactRootActions
   });
 
+
+  // The owner-approved R21 personal root and formal projection are shared by
+  // both authorized shells. Definition alone neither mounts nor reads data.
+  function meRootTemplate(label,link,folder,row,pic) { return `<div class="scroll pad"><div class="me-hero"><div class="topline mono muted"><span>ARCHIVE / 01</span><span>EST. 2026</span></div><div class="me-portrait"><button onclick="imageOverlay('una')" style="position:relative;flex-shrink:0"><span class="index">ID:004</span>${pic('una','photo sheet-photo')}<div class="portrait-line"></div></button><div><div class="name">Una.</div><span class="mono muted">@una_04</span><p class="bio">Collecting memories, not things.<span class="sub">静かに、雪のように降り積もる。</span></p></div></div></div><div class="stats me-stats"><div class="stat"><strong>04</strong><small>FRIENDS</small></div><div class="stat"><strong>02</strong><small>MOMENTS</small></div><div class="stat"><strong>03</strong><small>ARCHIVES</small></div></div>${label('SYSTEM ARCHIVE','<button class="mono" onclick="viewProfile(\'Una\');editProfile()">[ EDIT ]</button>')}<div class="timeline">${link('01','我的收藏','FAVORITES','favorites')}${link('02','黑名单','BLOCKED','blocked')}${link('03','隐私与权限','PRIVACY','privacy')}${link('06','资料库','LIBRARY','library')}${folder('07','个人功能','PERSONAL',row('01','我的主页','[ VIEW ]',"viewProfile('Una')")+row('03','摇一摇','[ VIEW ]',"previewSetting('摇一摇','SHAKE')")+row('04','拍一拍 / 戳一戳','[ EDIT ]',"window.MaoChatPoke.openSettings()"),false,false)}</div><button class="danger" onclick="go('settings')">SYSTEM & SETTINGS</button></div>`; }
+  function renderRootMe(runtime,safeImage) {
+    var directory = runtime.listContacts();
+    var profile = directory.profile;
+    var page = document.getElementById('p-me');
+    if (!page) return;
+    var name = page.querySelector('.me-portrait .name');
+    var handle = page.querySelector('.me-portrait .mono');
+    var bio = page.querySelector('.me-portrait .bio');
+    var avatar = page.querySelector('.me-portrait .sheet-photo');
+    if (name) name.textContent = profile.name || '我';
+    if (handle) handle.textContent = profile.raw.wechatId || profile.raw.account || profile.raw.wechat_id || '@MAO';
+    if (bio) {
+      var signature = profile.raw.sign || profile.raw.signature || profile.raw.signatureText || '';
+      bio.textContent = signature || '尚未设置个性签名。';
+    }
+    if (avatar) {
+      var image = safeImage(profile.raw.avatar || profile.raw.avatarUrl || profile.raw.portrait);
+      if (image) avatar.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+    }
+    var stats = page.querySelectorAll('.me-stats .stat strong');
+    if (stats[0]) stats[0].textContent = String(directory.roles.length).padStart(2, '0');
+    if (stats[1]) stats[1].textContent = String(runtime.listMoments().length).padStart(2, '0');
+  }
+  function syncRootMeHeader(p,profileNameValue,safeAvatar,profileReader) {
+  var me = document.querySelector('#p-me .me-hero .name'); if (me) me.textContent = profileNameValue;
+  var mh2 = document.querySelector('#p-me .me-hero .mono.muted'); if (mh2 && p.wechatId) mh2.textContent = p.wechatId;
+  var ownPhoto = document.querySelector('#p-me .me-portrait .sheet-photo');
+  if (ownPhoto) {
+    var ownSource = safeAvatar(p.avatar || p.avatarUrl || p.portrait);
+    ownPhoto.style.backgroundImage = ownSource ? 'url(' + JSON.stringify(ownSource) + ')' : 'none';
+    var ownPhotoOpening = ownPhoto.closest('button');
+    if (ownPhotoOpening && !ownPhotoOpening.hasAttribute('data-mao-own-photo-opening')) {
+      ownPhotoOpening.setAttribute('data-mao-own-photo-opening', '');
+      ownPhotoOpening.addEventListener('click', function (event) {
+        var current = profileReader();
+        var src = safeAvatar(current.avatar || current.avatarUrl || current.portrait);
+        if (!src || typeof window.imageOverlay !== 'function') return;
+        event.stopImmediatePropagation();
+        window.imageOverlay('una');
+        var photoPreview = document.querySelector('#overlayContent .fullphoto');
+        if (!photoPreview) return;
+        photoPreview.style.backgroundImage = 'url(' + JSON.stringify(src) + ')';
+        photoPreview.setAttribute('data-mao-own-avatar', '');
+      }, true);
+    }
+  }
+  }
+  function safeRootMeAvatar(value) {
+    var src = String(value || '').trim();
+    if (!src) return '';
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg/i.test(src)) return '';
+    try {
+      if (window.PhoneStorage && typeof window.PhoneStorage.isRetiredBuiltinAvatar === 'function' &&
+          window.PhoneStorage.isRetiredBuiltinAvatar(src)) return '';
+    } catch (_) {}
+    return /^(data:image\/|https?:\/\/|blob:|\/|\.\.?\/)/i.test(src) ? src : '';
+  }
+  function showRootMeSelfProfile(p,name,escapeHtml,safeAvatar) {
+    window.showOverlay('<div class="sysheader"><span>PROFILE</span><span>LOCAL ACCOUNT</span></div>' +
+          '<div class="profile-sheet"><span class="photo small-avatar photo-gray"></span>' +
+          '<div><div class="serif" style="font-size:22px;letter-spacing:2px;margin-bottom:6px">' + escapeHtml(name) + '</div>' +
+          '<span class="mono muted">' + escapeHtml(p.wechatId || p.account || '本地账号') + '</span></div></div>' +
+          '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + escapeHtml(p.sign || p.signature || p.signatureText || '尚未设置个性签名。') + '</p>' +
+          '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
+        var ownSheet = document.querySelector('#overlayContent .profile-sheet');
+        var picture=ownSheet&&ownSheet.querySelector('.photo');var src=safeAvatar(p.avatarAvatar||p.avatar||p.avatarUrl);if(picture&&src)picture.style.backgroundImage='url('+JSON.stringify(src)+')';
+        if (ownSheet) ownSheet.setAttribute('data-identity', 'self');
+  }
+  window.MaoRootMe=Object.freeze({template:meRootTemplate,render:renderRootMe,syncHeader:syncRootMeHeader,showSelfProfile:showRootMeSelfProfile,safeAvatar:safeRootMeAvatar});
+
+  var meChildPages=['favorites','blocked','privacy','library','settings','editRecord'];
   var params = new URLSearchParams(location.search);
   var isR21 = /\/chat\/v21\/r21\.html(?:[?#]|$)/.test(location.pathname + location.search);
   var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
@@ -1413,7 +1488,7 @@
   function installR34RootContacts() {
     var initialScope = window.__MAO_ACCOUNT_SCOPE__;
     if (!initialScope || !initialScope.ready || typeof initialScope.retry !== 'function') return;
-    var owner=initialScope.accountId, epoch=0, renderContacts=null, bound=false;
+    var owner=initialScope.accountId, epoch=0, renderContacts=null, bound=false, pokeLoader=null;
     var originalGo=window.go;
     function ready() {
       var scope=window.__MAO_ACCOUNT_SCOPE__;
@@ -1459,6 +1534,60 @@
         if(!el.closest('button'))el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(e);}});
       });
     }
+
+    function safeProfileName(profile){return String(profile.nickname||profile.name||profile.wechatId||'我').trim()||'我';}
+    function loadMePokeSettings(){
+      if(window.MaoChatPoke&&typeof window.MaoChatPoke.openSettings==='function')return Promise.resolve(true);
+      if(pokeLoader)return pokeLoader;
+      pokeLoader=new Promise(function(resolve){
+        var script=document.createElement('script');
+        script.src=base?new URL('chat-poke-r21.js'+new URL(base).search,base).href:new URL('../../shared/js/chat-poke-r21.js',location.href).href;
+        script.async=true;
+        script.onload=function(){resolve(!!window.MaoChatPoke?.openSettings);};
+        script.onerror=function(){pokeLoader=null;resolve(false);};
+        document.head.appendChild(script);
+      });
+      return pokeLoader;
+    }
+    function meLabelChinese(en){
+      var labels={'FRIENDS':'好友','MOMENTS':'动态','ARCHIVES':'档案','SYSTEM ARCHIVE':'系统档案','PERSONAL':'个人功能','FAVORITES':'收藏','BLOCKED':'黑名单','PRIVACY':'隐私','LIBRARY':'资料库','SHAKE':'摇一摇','PREVIEW':'预览','PORTRAIT':'肖像'};
+      if(labels[en])return labels[en];var m;
+      if((m=en.match(/^(UID|ID|G)\s*:\s*(\d+)$/i)))return ({UID:'用户编号',ID:'编号',G:'群编号'})[m[1].toUpperCase()]+' '+m[2];
+      if((m=en.match(/^@([\w.]+)(?:\s*·\s*UID:(\d+))?$/i)))return '账号 @'+m[1]+(m[2]?' · 用户编号 '+m[2]:'');
+      if((m=en.match(/^(GROUP|PAIRED|RECORD|PORTRAIT|FILE|IMAGE|ARCHIVE|INDEX)\s*\/\s*(\d+)$/i)))return ({GROUP:'分组',PAIRED:'配对',RECORD:'记录',PORTRAIT:'肖像',FILE:'文件',IMAGE:'影像',ARCHIVE:'档案',INDEX:'索引'})[m[1].toUpperCase()]+' / '+m[2];
+      if((m=en.match(/^(EST\.)\s*(.+)$/i)))return '始于 '+m[2];
+      return '';
+    }
+    function bindMeLabels(root){
+      root.querySelectorAll('.section-label>span,.sysheader>span,.stat small,.folder-title small,.archive-link .mono,.me-hero .topline>span,.index,.mono.muted').forEach(function(el){
+        if(el.children.length||el.matches('button,input,textarea,select,option,[onclick]')||el.closest('[data-en]')||el.dataset.translateReady)return;
+        var en=el.textContent.trim(),zh=meLabelChinese(en);if(!zh)return;
+        var original={font:el.style.fontFamily,spacing:el.style.letterSpacing};
+        el.dataset.translateReady='1';el.classList.add('translate-label');
+        if(!el.closest('button')){el.setAttribute('role','button');el.tabIndex=0;}
+        function flip(e){e.stopPropagation();var toZh=el.textContent.trim()===en;el.style.transition='all .3s var(--route-ease)';el.textContent=toZh?'[ '+zh+' ]':en;el.classList.toggle('translated',toZh);el.style.fontFamily=toZh?'var(--serif)':original.font;el.style.letterSpacing=toZh?'1.5px':original.spacing;
+          if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&el.animate){el.getAnimations().filter(function(a){return a.id==='archive-label';}).forEach(function(a){a.cancel();});var animation=el.animate([{opacity:.25},{opacity:1}],{duration:300,easing:'cubic-bezier(.25,.8,.25,1)'});animation.id='archive-label';}
+        }
+        el.addEventListener('click',flip);
+        if(!el.closest('button'))el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(e);}});
+      });
+    }
+    function refreshMe(){
+      var runtime=window.MaoV21Chat;
+      if(!ready()||typeof runtime?.listContacts!=='function'||typeof runtime?.listMoments!=='function'||!window.MaoChatPoke?.openSettings)return false;
+      var root=window.v21R34CreateMeRoot(),profile=myProfile();
+      window.MaoRootMe.syncHeader(profile,safeProfileName(profile),window.MaoRootMe.safeAvatar,myProfile);
+      window.MaoRootMe.render(runtime,safeImage);
+      root.querySelectorAll('.folder').forEach(window.syncDrawer);bindMeLabels(root);
+      return true;
+    }
+    window.viewProfile=function(){
+      if(!ready()||window.__MAO_V21_STATE__?.page!=='me')return;
+      var profile=myProfile();window.MaoRootMe.showSelfProfile(profile,safeProfileName(profile),esc,window.MaoRootMe.safeAvatar);
+      bindMeLabels(document.getElementById('overlayContent'));
+    };
+    window.editProfile=function(){if(ready()&&window.__MAO_V21_STATE__?.page==='me')window.go('editRecord');};
+
     window.v21OpenConversation=function(id,type,name,mid){
       if(!ready()||!id||!name)return;
       var query=new URLSearchParams({chat:String(id),name:String(name),type:type==='group'?'group':'role'});
@@ -1466,19 +1595,21 @@
       location.href='r21.html?'+query.toString();
     };
     async function route(page, historyMode) {
-      var turn=++epoch, requestedAt=Date.now();
+      var turn=++epoch, requestedAt=Date.now(),pokeReady=page==='me'?loadMePokeSettings():null;
       await initialScope.retry();
+      if(pokeReady)await pokeReady;
       if(turn!==epoch || !ready() || initialScope.lastVerifiedAt<requestedAt) return;
       // A failed optional runtime load retains the existing formal contact route.
       if(page==='contacts'&&!refreshContacts()){
         location.href='r21.html?page=contacts';return;
       }
+      if(page==='me'&&!refreshMe()){location.href='r21.html?page=me';return;}
       if(page==='home')refreshList();
       if(turn!==epoch||!ready())return;
       window.v21R34ShowRoot(page);
       if(historyMode!=='pop'){
         var url=new URL(location.href);
-        if(page==='contacts')url.searchParams.set('page','contacts');else url.searchParams.delete('page');
+        if(page==='contacts'||page==='me')url.searchParams.set('page',page);else url.searchParams.delete('page');
         if(url.href!==location.href)history[historyMode==='replace'?'replaceState':'pushState'](history.state,'',url.href);
       }
     }
@@ -1489,14 +1620,16 @@
         if(active==='contacts'&&ready()){window.closeOverlay();return;}
         return route('contacts');
       }
-      if(page==='home'&&active==='contacts')return route('home');
+      if(page==='me'){if(active==='me'&&ready()){window.closeOverlay();return;}return route('me');}
+      if(page==='home'&&(active==='contacts'||active==='me'))return route('home');
+      if(active==='me'&&meChildPages.includes(page)){++epoch;window.closeOverlay();location.href='r21.html?'+new URLSearchParams({page:page,fromRoot:'me'}).toString();return;}
       ++epoch;return originalGo.apply(this,arguments);
     };
     window.addFriend=function(){window.closeDrawer();window.closeOverlay();window.go('contacts');};
-    window.addEventListener('popstate',function(){route(new URL(location.href).searchParams.get('page')==='contacts'?'contacts':'home','pop');});
-    window.addEventListener('mao:account-scope-paused',function(){++epoch;var root=document.getElementById('p-contacts');if(root)root.querySelectorAll('.contact,.letter,.list-empty').forEach(function(el){el.remove();});window.closeOverlay();if(window.__MAO_V21_STATE__?.page==='contacts'){var content=document.getElementById('overlayContent');if(content)content.replaceChildren();}});
-    window.addEventListener('mao:account-scope-ready',function(){if(ready()){if(window.__MAO_V21_STATE__?.page==='contacts')refreshContacts();else refreshList();}});
-    if(params.get('page')==='contacts')route('contacts','replace');
+    window.addEventListener('popstate',function(){var page=new URL(location.href).searchParams.get('page');route(page==='contacts'||page==='me'?page:'home','pop');});
+    window.addEventListener('mao:account-scope-paused',function(){++epoch;var root=document.getElementById('p-contacts');if(root)root.querySelectorAll('.contact,.letter,.list-empty').forEach(function(el){el.remove();});var me=document.getElementById('p-me');if(me)me.remove();window.closeOverlay();if(['contacts','me'].includes(window.__MAO_V21_STATE__?.page)){var content=document.getElementById('overlayContent');if(content)content.replaceChildren();}});
+    window.addEventListener('mao:account-scope-ready',function(){if(ready()){if(window.__MAO_V21_STATE__?.page==='contacts')refreshContacts();else if(window.__MAO_V21_STATE__?.page==='me'){if(refreshMe())window.v21R34ShowRoot('me');}else refreshList();}});
+    if(params.get('page')==='contacts'||params.get('page')==='me')route(params.get('page'),'replace');
   }
 
   function installR34() {
@@ -1908,6 +2041,7 @@
     // The live conversation list belongs to R34, not the embedded preview.
     var originalChangeRoute = window.changeRoute;
     window.changeRoute = function (page, backward) {
+      if (backward && page==='me' && params.get('fromRoot')==='me' && meChildPages.includes(params.get('page'))) {location.replace('home.html?page=me');return;}
       if (backward && page === 'home') {
         location.replace('home.html');
         return;
@@ -2910,29 +3044,7 @@
         }
       });
 
-      function syncMe() {
-        var directory = runtime.listContacts();
-        var profile = directory.profile;
-        var page = document.getElementById('p-me');
-        if (!page) return;
-        var name = page.querySelector('.me-portrait .name');
-        var handle = page.querySelector('.me-portrait .mono');
-        var bio = page.querySelector('.me-portrait .bio');
-        var avatar = page.querySelector('.me-portrait .sheet-photo');
-        if (name) name.textContent = profile.name || '我';
-        if (handle) handle.textContent = profile.raw.wechatId || profile.raw.account || profile.raw.wechat_id || '@MAO';
-        if (bio) {
-          var signature = profile.raw.sign || profile.raw.signature || profile.raw.signatureText || '';
-          bio.textContent = signature || '尚未设置个性签名。';
-        }
-        if (avatar) {
-          var image = safeImage(profile.raw.avatar || profile.raw.avatarUrl || profile.raw.portrait);
-          if (image) avatar.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
-        }
-        var stats = page.querySelectorAll('.me-stats .stat strong');
-        if (stats[0]) stats[0].textContent = String(directory.roles.length).padStart(2, '0');
-        if (stats[1]) stats[1].textContent = String(runtime.listMoments().length).padStart(2, '0');
-      }
+      function syncMe() { return renderRootMe(runtime,safeImage); }
 
       var editingSelfProfile = false;
       if (typeof window.viewProfile === 'function') {
@@ -3576,7 +3688,9 @@
       var page = params.get('page');
       if (page) {
         window.setTimeout(function () {
-          if (typeof window.go === 'function') window.go(page, true);
+          var meBack=params.get('fromRoot')==='me'&&meChildPages.includes(page);
+          if(meBack&&page==='editRecord'&&typeof window.editProfile==='function'){window.go('me',true);window.editProfile();}
+          else {if (typeof window.go === 'function') window.go(page, true);if(meBack&&window.__MAO_V21_R21_STATE__)window.__MAO_V21_R21_STATE__.stack=['me'];}
           if(page==='contacts'&&params.get('add')==='1'&&typeof window.openPersona==='function'){
             window.openPersona(-1);
             params.delete('add');try{history.replaceState(history.state,'','r21.html?'+params.toString());}catch(_){}
