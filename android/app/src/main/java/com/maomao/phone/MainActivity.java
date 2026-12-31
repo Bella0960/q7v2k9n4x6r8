@@ -112,6 +112,11 @@ public final class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                if (desktop && policy.desktop(url)) fitDesktop();
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceErrorCompat error) {
                 if (request.isForMainFrame()) showRetry();
             }
@@ -233,9 +238,7 @@ public final class MainActivity extends Activity {
                 container.getPaddingRight(), container.getPaddingBottom());
         if (desktop && policy.desktop(webView.getUrl())) {
             // Keep the wallpaper edge-to-edge. No bridge, data extraction or page requests.
-            webView.evaluateJavascript("(()=>{const s=document.querySelector('body.maomao-home .phone-screen');"
-                    + "if(s)s.style.setProperty('padding-top','max(env(safe-area-inset-top,0px),'+("
-                    + topInset + "/window.devicePixelRatio)+'px)','important')})()", null);
+            webView.evaluateJavascript(DesktopInsets.script(topInset), null);
         }
     }
 
