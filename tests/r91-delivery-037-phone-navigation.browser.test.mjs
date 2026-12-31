@@ -192,6 +192,7 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
   await page.getByRole('button', { name: 'MOMENTS', exact: true }).click();
   await page.locator('#p-moments.active').waitFor({ state: 'visible' });
   assert.equal(await activePageId(), 'p-moments');
+  assert.equal(await page.evaluate(()=>window.__r91RootToken),rootToken,'Moments keeps the original document');
   assert.equal((await rootNavState()).buttons.find(b => b.cls === 'active')?.text, 'MOMENTS');
   assertRootNavGeometry(await rootNavState(), 'R21 moments');
   await assertNoHorizontalOverflow('R21 moments');
@@ -199,6 +200,7 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
   await page.getByRole('button', { name: 'ME', exact: true }).click();
   await page.locator('#p-me.active').waitFor({ state: 'visible' });
   assert.equal(await activePageId(), 'p-me');
+  assert.equal(await page.evaluate(()=>window.__r91RootToken),rootToken,'Me keeps the original document');
   assert.equal((await rootNavState()).buttons.find(b => b.cls === 'active')?.text, 'ME');
   assertRootNavGeometry(await rootNavState(), 'R21 me');
   await assertNoHorizontalOverflow('R21 me');
@@ -208,6 +210,7 @@ test('DELIVERY-037 keeps R34 home swipe/navigation, R21 routes and wallet contro
   await page.locator('#conversationList .archive-swipe[data-conversation="r1"]').waitFor({ state: 'visible' });
   assert.deepEqual(await opened(), [], 'returning to the list must not leave the old row open');
   assertRootNavGeometry(await rootNavState(), 'R34 home return');
+  assert.equal(await page.evaluate(()=>window.__r91RootToken),rootToken,'all four authorized root tabs keep one actual document');
 
   // Root actions are real controls, not decoration.
   await page.getByRole('button', { name: '[ SEARCH ]', exact: true }).click();
