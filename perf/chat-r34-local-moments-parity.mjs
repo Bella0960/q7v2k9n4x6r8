@@ -86,6 +86,9 @@ async function capture(browser,engine,root,width,candidate){
     await nav('CONTACTS').tap();await p.locator('#p-contacts.active .contact').first().waitFor();
     await nav('MOMENTS').tap();await p.locator('#p-moments.active').waitFor();assert.equal(await p.evaluate(()=>window.__momentsDocumentToken),1);
     await nav('ME').tap();await p.locator('#p-me.active').waitFor();await nav('MOMENTS').tap();await p.locator('#p-moments.active').waitFor();assert.equal(await p.evaluate(()=>window.__momentsDocumentToken),1);
+    // Real own-comment deletion, not a prototype or a peer's comment.
+    const ownSaved=p.locator('#postList .timeline-item').filter({hasText:'合成旧多图'}).locator('.b3-comment').filter({hasText:'本轮自己的评论'});await ownSaved.scrollIntoViewIfNeeded();const bounds=await ownSaved.boundingBox();await p.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await p.mouse.down();await p.waitForTimeout(620);await p.mouse.up();await p.locator('#overlay.active .setting-row').filter({hasText:'删除这条评论'}).tap();
+    await p.waitForFunction(()=>!JSON.parse(localStorage.getItem('moments')).find(x=>x.id==='self-post').commentList.some(c=>c.content==='本轮自己的评论'));
     // Real protected MediaRepository binary from the formal publish runtime.
     const binary=await p.evaluate(async image=>{const result=await MaoV21Chat.createMomentWithMedia({text:'正式二进制动态',images:[image],authorId:'me'});return {ok:result.ok,id:result.post?.id};},picData);
     assert.equal(binary.ok,true);
@@ -100,13 +103,19 @@ async function capture(browser,engine,root,width,candidate){
     const live=await p.evaluate(async f=>{const blob=(data,mime)=>new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:mime});const result=await MaoV21Chat.createMomentWithMedia({text:'本地真实动态照片',images:[{kind:'livePhoto',photo:blob(f.cover,'image/png'),clip:blob(f.clip,'video/mp4')}],authorId:'me'});return {ok:result.ok,code:result.code};},liveFixture);assert.equal(live.ok,true,live.code);
     await nav('MOMENTS').tap();await p.locator('#postList .timeline-item').filter({hasText:'本地真实动态照片'}).locator('.moment-photo-slot').tap();await p.locator('#momentLivePlay').tap();await p.waitForFunction(()=>!document.querySelector('#momentLiveVideo')?.hidden&&document.querySelector('#momentLiveVideo')?.src.startsWith('blob:'));const videoUrl=await p.locator('#momentLiveVideo').getAttribute('src');
     const videoBytes=await p.evaluate(async u=>{const bytes=new Uint8Array(await (await fetch(u)).arrayBuffer());let str='';for(const n of bytes)str+=String.fromCharCode(n);return btoa(str)},videoUrl);assert.equal(videoBytes,liveFixture.clip);await p.locator('#overlay.active button.close').tap();assert.equal(await p.evaluate(async u=>fetch(u).then(()=>false,()=>true),videoUrl),true);
+    // Delete only the new own post through the real formal confirm action.
+    await p.locator('#postList .timeline-item').filter({hasText:'正式二进制动态'}).locator('.momentbar .delete').tap();await p.locator('#confirmAction').tap();await p.waitForFunction(()=>JSON.parse(localStorage.getItem('moments')).some(x=>x.content==='正式二进制动态'&&x.deletedInV21===true));
     // A text comment draft must survive the original full composer handoff;
     // a retained composer draft remains in its original R21 document.
     const draftPost=p.locator('#postList .timeline-item').filter({hasText:'合成旧多图'});
     if(!(await draftPost.locator('.comment-form input').isVisible()))await draftPost.locator('.momentbar [data-fold]').tap();
     await draftPost.locator('.comment-form input').fill('不发送的评论草稿');
+    await nav('CHATS').tap();await p.locator('#p-home.active').waitFor();await nav('MOMENTS').tap();await draftPost.locator('.comment-form input').waitFor();assert.equal(await draftPost.locator('.comment-form input').inputValue(),'不发送的评论草稿');
+    // A currently unsupported image comment is never silently discarded when
+    // crossing into the separate R21 composer document.
+    const chosen=p.waitForEvent('filechooser');await draftPost.locator('.comment-add').tap();await (await chosen).setFiles({name:'draft.png',mimeType:'image/png',buffer:Buffer.from(picData.split(',')[1],'base64')});await draftPost.locator('.comment-draft .comment-paper').waitFor();await p.locator('#p-moments.active .rootactions button').tap();await p.getByText('请先处理待发送的图片评论草稿，避免切换后丢失。',{exact:true}).waitFor();assert.equal(await draftPost.locator('.comment-draft .comment-paper').count(),1);await draftPost.locator('.comment-draft .comment-paper').tap();
     await p.locator('#p-moments.active .rootactions button').tap();await p.locator('#p-composeMoment.active').waitFor();await p.locator('#postText').fill('保留的发布草稿');
-    await p.locator('#p-composeMoment.active .nav button').first().tap();await p.locator('#overlay.active button').filter({hasText:'保 留'}).last().tap();
+    await p.locator('#p-composeMoment.active .nav button').first().tap();await p.locator('#overlay.active button').filter({hasText:/^\[\s*保\s*留\s*\]$/}).tap();
     await p.locator('#p-moments.active').waitFor();assert.equal(await p.locator('#postList .timeline-item').filter({hasText:'合成旧多图'}).locator('.comment-form input').inputValue(),'不发送的评论草稿');
     await p.locator('#p-moments.active .rootactions button').tap();assert.equal(await p.locator('#postText').inputValue(),'保留的发布草稿');
     // Original deep-link composer is retained; no duplicate publication.
