@@ -80,7 +80,12 @@ async function run(id,width,i,root) {
   // without routing requests through Playwright (HTTP cache remains genuine).
   const server = await startPwaBuiltServer({root,navigationAccountFixture:id==='contacts'});
   const nested = ['contacts','moments'].includes(id);
-  const localContacts = id==='contacts' && fs.readFileSync(root+'/chat/v21/home.html','utf8').includes('v21R34CreateContactRoot');
+  // The current official DIST must exercise the local route, never pass via
+  // the fallback. Optional historical BASE may still own contacts in R21;
+  // inspect its classic bridge (Vite extracts inline home scripts).
+  const bridgePath=root+'/shared/js/chat-v21-bridge.js';
+  const localContacts = id==='contacts' && (root===(process.env.DIST||'dist') ||
+    (fs.existsSync(bridgePath)&&fs.readFileSync(bridgePath,'utf8').includes('v21R34CreateContactRoot')));
   const tile = '[data-drag="app_'+(nested?'chat':id)+'"]';
   const p = await browser.newPage({...devices[apple?'iPhone 13':'Pixel 7'],
     viewport:{width,height:844}, deviceScaleFactor:1, serviceWorkers:'block'});
@@ -88,7 +93,7 @@ async function run(id,width,i,root) {
   p.setDefaultTimeout(20000);
   const errors = [];
   p.on('pageerror', e=>errors.push(e.message));
-  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release};
+  const sample = {root,id,width,i,engine:browser.browserType().name(),version:browser.version(),release:server.release,localContacts};
   try {
     await p.addInitScript(admin=>{
       if(admin && location.pathname==='/index.html'){
@@ -160,6 +165,7 @@ async function run(id,width,i,root) {
         await tap('.page-dots [data-page="'+page+'"]');
         await p.waitForFunction(n=>Math.abs(homeScreen.scrollLeft-homeScreen.clientWidth*n)<2,Number(page));
       }
+      sample.phase=mode+':desktop-tile';
       await tap(tile);
       await p.waitForURL(u=>u.pathname===new URL(href,server.origin).pathname,{waitUntil:'commit'});
       if(nested)await hit('#p-home.active .r21-desktop-return');
@@ -171,6 +177,7 @@ async function run(id,width,i,root) {
         documentToken=await p.evaluate(()=>window.__maoNavigationDocumentToken=crypto.randomUUID());
       }
       if(nested){
+        sample.phase=mode+':enter-root';
         await tap('#p-home.active .tabs [onclick*="'+id+'"]');
         if(localContacts){
           await p.waitForFunction(token=>location.pathname.endsWith('/home.html')&&new URLSearchParams(location.search).get('page')==='contacts'&&
@@ -182,7 +189,9 @@ async function run(id,width,i,root) {
       }
       const exit=nested?'#p-'+id+'.active .tabs button:first-child':
         back[id] || 'a[href$="/index.html"],button[onclick*="index.html"]';
+      sample.phase=mode+':ready-root';
       await measure(mode,exit,start);
+      sample.phase=mode+':return-root';
       if(id==='wallet')await p.locator(exit).tap(); // Wait for the moving control to settle.
       else await tap(exit);
       if(nested){
@@ -193,6 +202,7 @@ async function run(id,width,i,root) {
       }
       const ret=nested ? await p.evaluate(()=>window.__maoBenchClick()) : null;
       if(nested)assert.ok(ret>0,'Root return tap timestamp must survive the actual navigation');
+      sample.phase=mode+':return-desktop';
       if(nested)await tap('#p-home.active .r21-desktop-return');
       await p.waitForURL('**/index.html*',{waitUntil:'commit'});
       await measure(mode+'Back',tile,ret);
