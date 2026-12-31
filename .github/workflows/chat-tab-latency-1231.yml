@@ -1,0 +1,37 @@
+name: Diagnose chat root-tab latency 1231
+on:
+  push:
+    branches: [diagnostic/chat-tab-latency-1231]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deterministic state and data regression
+        run: node --test tests/chat-root-tabs-contract.test.mjs tests/chat-inactive-layout-contract.test.mjs tests/r91-chat-ui-contract.test.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Build exact baseline and candidate with same dependencies
+        run: |
+          git show b2f6a01c0ca72ce27088c11f3c8e1710fd62aa79:chat/v21/r21.html > chat/v21/r21.html
+          git show b2f6a01c0ca72ce27088c11f3c8e1710fd62aa79:shared/js/chat-v21-bridge.js > shared/js/chat-v21-bridge.js
+          npm run build
+          mv dist "$RUNNER_TEMP/chat-tabs-baseline"
+          git checkout 1b2434d8c4ff0793aa9caad63482dcf1be904307 -- chat/v21/r21.html shared/js/chat-v21-bridge.js
+          npm run build
+      - name: Chromium actual root tabs (same-machine A/B)
+        run: ENGINE=chromium BASE="$RUNNER_TEMP/chat-tabs-baseline" node perf/chat-root-tabs.mjs
+      - name: WebKit actual root tabs (same-machine A/B)
+        if: always()
+        run: ENGINE=webkit BASE="$RUNNER_TEMP/chat-tabs-baseline" node perf/chat-root-tabs.mjs
+      - name: Existing contact pinyin and Moments behavior
+        if: always()
+        run: node --test tests/r6-contacts-pinyin.browser.test.mjs tests/r6-moments.browser.test.mjs
