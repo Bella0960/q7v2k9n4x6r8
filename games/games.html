@@ -1636,7 +1636,8 @@ function createSecret(len){
 }
 function startCode(){reactionSequence++;
   setRoundLabel();
-  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3');
+  var codeLen=parseInt(localStorage.getItem('maomao_code_len')||'3',10);
+  if([3,4,5].indexOf(codeLen)<0)codeLen=3;
   var maxAttempts=codeLen+4;
   gameState={session:++gameSession,secret:createSecret(codeLen),attempts:0,maxAttempts:maxAttempts,ended:false,history:[],codeLen:codeLen};
   byId('gameContent').innerHTML=
@@ -1661,12 +1662,13 @@ function startCode(){reactionSequence++;
 function submitCodeGuess(){
   if(gameState.ended)return;
   var input=byId('codeInput').value.trim();
-  if(!/^\d{3}$/.test(input)){byId('codeFeedback').textContent='请输入恰好三位数字。';return;}
-  if(new Set(input.split('')).size!==3){byId('codeFeedback').textContent='三个数字不能重复，换一个组合试试。';return;}
+  var codeLen=gameState.codeLen||3;
+  if(!new RegExp('^\\d{'+codeLen+'}$').test(input)){byId('codeFeedback').textContent='请输入恰好'+codeLen+'位数字。';return;}
+  if(new Set(input.split('')).size!==codeLen){byId('codeFeedback').textContent=codeLen+'个数字不能重复，换一个组合试试。';return;}
   gameState.attempts++;
   var exact=0,common=0;
-  for(var i=0;i<3;i++)if(input[i]===gameState.secret[i])exact++;
-  for(var j=0;j<3;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
+  for(var i=0;i<codeLen;i++)if(input[i]===gameState.secret[i])exact++;
+  for(var j=0;j<codeLen;j++)if(gameState.secret.indexOf(input[j])>=0)common++;
   var misplaced=common-exact;
   gameState.history.unshift({guess:input,exact:exact,misplaced:misplaced});
   byId('codeRemaining').textContent=gameState.maxAttempts-gameState.attempts;
@@ -1675,7 +1677,7 @@ function submitCodeGuess(){
     return '<div class="code-attempt"><span><strong>'+esc(h.guess.split('').join(' '))+'</strong><span style="display:block;font-size:9px;color:#929292;margin-top:4px">尝试 '+String(gameState.attempts-i).padStart(2,'0')+'</span></span><span>位置正确 '+h.exact+' · 数字正确 '+h.misplaced+'</span></div>';
   }).join('');
   byId('codeInput').value='';
-  if(exact===3){
+  if(exact===codeLen){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>密码破解成功。</strong> 答案是 '+esc(gameState.secret)+'，用了 '+gameState.attempts+' 次。';
     saveStat('code','win');byId('submitCode').disabled=true;
     var codeWinTaunts=gameState.attempts<=3?[
@@ -1688,7 +1690,7 @@ function submitCodeGuess(){
       '可以啊，最后还是被你破解了。'
     ];
     var codeWinTaunt=codeWinTaunts[Math.floor(Math.random()*codeWinTaunts.length)];
-    roleLine('玩家破解了三位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
+    roleLine('玩家破解了'+codeLen+'位数密码 '+gameState.secret+'，用了 '+gameState.attempts+' 次。请用角色语气夸奖或轻松回应。',codeWinTaunt);
     addChatAfterGame('win','code');
   }else if(gameState.attempts>=gameState.maxAttempts){
     gameState.ended=true;byId('codeFeedback').innerHTML='<strong>机会用完了。</strong> 正确密码是 '+esc(gameState.secret)+'。';
@@ -1699,7 +1701,7 @@ function submitCodeGuess(){
       '没关系啦，这个密码确实有点难。再来一局？'
     ];
     var codeLoseTaunt=codeLoseTaunts[Math.floor(Math.random()*codeLoseTaunts.length)];
-    roleLine('玩家没有在七次内破解密码。正确答案是 '+gameState.secret+'。请用角色语气安慰并鼓励再来一局。',codeLoseTaunt);
+    roleLine('玩家没有在'+gameState.maxAttempts+'次内破解密码。正确答案是 '+gameState.secret+'。请用角色语气安慰并鼓励再来一局。',codeLoseTaunt);
     addChatAfterGame('lose','code');
   }else{
     byId('codeFeedback').textContent='位置正确 '+exact+' 位；数字正确但位置不对 '+misplaced+' 位。继续推理。';
