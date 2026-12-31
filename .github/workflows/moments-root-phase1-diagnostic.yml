@@ -1,0 +1,43 @@
+name: Moments root extraction original route and media guard
+on:
+  push:
+    branches: ['diagnostic/r34-moments-phase1-verification-1231']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact old source references
+        run: git grep -nE 'momentSources|momentThumb|momentPreview|openMomentPhoto|renderPosts|momentDate|mapMoment|syncMoments|paintMomentAvatars|create\(.moments|r21\\.html.{0,80}moments|page=moments' -- tests perf | cut -c1-420 || true
+      - run: node --check shared/js/chat-v21-bridge.js
+      - run: node --test tests/chat-root-tabs-contract.test.mjs tests/chat-regression-contract.test.mjs tests/r91-chat-ui-contract.test.mjs tests/retired-contact-moments-routes.test.mjs
+  original-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - name: Original nine-grid and viewport-only thumbnail
+        run: |
+          node tests/moments-nine-grid.browser.mjs
+          ENGINE=webkit node tests/moments-nine-grid.browser.mjs
+      - name: Original live photo lifecycle
+        if: always()
+        run: ENGINE=webkit node tests/moments-live-photo.browser.mjs
+      - name: Original R6 moments interaction and owner publication
+        if: always()
+        run: |
+          node --test tests/r6-moments.browser.test.mjs
+          node tests/moments-publication.browser.mjs
