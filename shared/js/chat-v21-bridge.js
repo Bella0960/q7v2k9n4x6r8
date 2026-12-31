@@ -6,6 +6,140 @@
 (function () {
   'use strict';
 
+  // Pure template/factory definitions are available to either authorized root
+  // shell; their definition performs no storage reads, network or DOM mounting.
+  function contactRootTemplate(folder, row, members, pic) {
+    return `<div class="scroll pad contacts"><div class="contact-directory">${folder('00','通讯录档案','CONTACT INDEX',row('01','添加角色与人设','[ NEW ]',"openPersona(-1)")+row('02','好友申请','[ 02 NEW ]',"go('contactRequests')")+row('03','分组管理','[ GROUPS ]',"go('contactGroups')"))}</div>${['A','R','U'].map(letter=>`<div class="letter">${letter}</div>${members.filter(m=>m[0][0]===letter).map((m,i)=>`<div class="contact"><button class="contact-head" onclick="toggleContact(this)"><span style="position:relative"><span class="index">0${i+1}</span>${pic(m[3],'photo sheet-photo')}</span><span class="info"><span class="name" style="display:block">${m[0]}</span><span class="mono muted">${m[1]} · <span class="role-label">${m[2]==='YOU'?'YOU':'FRIEND'}</span></span></span><span class="mono muted fold-glyph">+</span></button><div class="drawer"><div><div class="contact-actions"><button onclick="openChat('${m[0]}')">[ 发送消息 ]</button><button onclick="viewProfile('${m[0]}')">[ 查看名片 ]</button><button onclick="openPersona(${members.indexOf(m)})">[ 设定人设 ]</button></div></div></div></div>`).join('')}`).join('')}</div>`;
+  }
+  // Root contacts controller: reuse the signed row template and formal directory
+  // projection. No mounting or data reads happen until the caller invokes render.
+  function createContactDirectoryRenderer(runtime, escapeHtml, safeImage) {
+    // P0-11：通讯录按拼音/英文字母首字母分类；只显示实际存在的分区，
+    // 无法识别首字母的名称才归入 #。禁止写死具体联系人姓名。
+    var CONTACT_PINYIN_LETTERS = 'ABCDEFGHJKLMNOPQRSTWXYZ';
+    var CONTACT_PINYIN_BOUNDARIES = ['阿', '八', '嚓', '哒', '妸', '发', '旮', '哈', '丌', '咔', '垃', '妈', '拿', '噢', '趴', '七', '然', '撒', '他', '挖', '夕', '丫', '匝'];
+    var contactPinyinCollator = null;
+    try {
+      contactPinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin');
+    } catch (_) {
+      try { contactPinyinCollator = new Intl.Collator('zh-Hans-CN'); } catch (__) {}
+    }
+    function initialLetter(name) {
+      var raw = String(name == null ? '' : name).trim();
+      if (raw && typeof raw.normalize === 'function') raw = raw.normalize('NFKC').trim();
+      if (!raw) return '#';
+      var first = raw.charAt(0).toUpperCase();
+      if (/^[A-Z]$/.test(first)) return first;
+      if (contactPinyinCollator && /[\u3400-\u9fff\uf900-\ufaff]/.test(first)) {
+        for (var i = 0; i < CONTACT_PINYIN_BOUNDARIES.length; i += 1) {
+          if (contactPinyinCollator.compare(first, CONTACT_PINYIN_BOUNDARIES[i]) < 0) {
+            return i === 0 ? '#' : CONTACT_PINYIN_LETTERS.charAt(i - 1);
+          }
+        }
+        return 'Z';
+      }
+      return '#';
+    }
+
+    function avatarMarkup(person, extraClass) {
+      var image = safeImage(person.avatar);
+      return '<div class="photo sheet-photo photo-gray ' + (extraClass || '') + '" data-v21-avatar="' +
+        escapeHtml(image) + '" data-v21-fallback="" aria-hidden="true"></div>';
+    }
+
+    function contactRow(person, index) {
+      var typeLabel = person.type === 'group' ? 'GROUP' : 'FRIEND';
+      var handle = person.handle ? escapeHtml(person.handle) + ' · ' : '';
+      return '<div class="contact" data-v21-contact="' + escapeHtml(person.id) + '" data-v21-type="' +
+        escapeHtml(person.type) + '" data-v21-name="' + escapeHtml(person.name) + '">' +
+        '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
+        '<span style="position:relative"><span class="index">' + String(index + 1).padStart(2, '0') + '</span>' +
+        avatarMarkup(person) + '</span>' +
+        '<span class="info"><span class="name" style="display:block">' + escapeHtml(person.name) + '</span>' +
+        '<span class="mono muted">' + handle + '<span class="role-label">' + typeLabel + '</span></span></span>' +
+        '<span class="mono muted fold-glyph">+</span></button>' +
+        '<div class="drawer"><div><div class="contact-actions">' +
+        '<button type="button" data-v21-action="chat">[ 发送消息 ]</button>' +
+        '<button type="button" data-v21-action="profile">[ 查看资料 ]</button>' +
+        '</div></div></div></div>';
+    }
+
+    function renderContacts() {
+      var root = document.querySelector('#p-contacts .contacts');
+      if (!root) return;
+      var data = runtime.listContacts();
+      var directory = root.querySelector('.contact-directory');
+      root.querySelectorAll(':scope > .letter,:scope > .contact').forEach(function (node) { node.remove(); });
+
+      var people = data.roles.concat(data.groups);
+      if (!people.length) {
+        root.insertAdjacentHTML('beforeend', '<p class="list-empty">暂无角色或群聊。可先在角色档案中创建。</p>');
+        return;
+      }
+
+      var groups = new Map();
+      people.forEach(function (person) {
+        var letter = initialLetter(person.name);
+        if (!groups.has(letter)) groups.set(letter, []);
+        groups.get(letter).push(person);
+      });
+
+      var html = '';
+      Array.from(groups.keys()).sort(function (a, b) {
+        if (a === '#') return 1;
+        if (b === '#') return -1;
+        return a < b ? -1 : 1;
+      }).forEach(function (letter) {
+        html += '<div class="letter">' + escapeHtml(letter) + '</div>';
+        groups.get(letter).forEach(function (person, index) {
+          html += contactRow(person, index);
+        });
+      });
+      root.insertAdjacentHTML('beforeend', html);
+
+      root.querySelectorAll('[data-v21-avatar]').forEach(function (node) {
+        var image = node.getAttribute('data-v21-avatar');
+        if (image) node.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+      });
+      if (typeof window.syncDrawer === 'function') {
+        root.querySelectorAll('.contact').forEach(function (node) { window.syncDrawer(node); });
+      }
+      try {
+        if (typeof window.enableLabelTranslations === 'function') window.enableLabelTranslations(root);
+      } catch (_) {}
+    }
+
+    return renderContacts;
+  }
+  function toggleContactRoot(b, queryAll, syncDrawer) {let p=b.parentElement,was=p.classList.contains('open');queryAll('.contact.open').forEach(x=>{x.classList.remove('open');syncDrawer(x)});if(!was)p.classList.add('open');syncDrawer(p)}
+  function bindContactRootActions(runtime, showProfile) {
+    document.addEventListener('click', function (event) {
+      var actionButton = event.target.closest && event.target.closest('[data-v21-action]');
+      if (!actionButton) return;
+      var row = actionButton.closest('[data-v21-contact]');
+      if (!row) return;
+      var person = {
+        id: row.dataset.v21Contact,
+        type: row.dataset.v21Type,
+        name: row.dataset.v21Name
+      };
+      var data = runtime.listContacts();
+      var full = data.roles.concat(data.groups).find(function (item) { return String(item.id) === String(person.id); }) || person;
+      if (actionButton.dataset.v21Action === 'chat') {
+        window.v21OpenConversation(full.id, full.type, full.name);
+      } else if (actionButton.dataset.v21Action === 'profile') {
+        showProfile(full);
+      }
+    });
+  }
+
+  window.MaoRootContacts = Object.freeze({
+    template: contactRootTemplate,
+    createRenderer: createContactDirectoryRenderer,
+    toggle: toggleContactRoot,
+    bindActions: bindContactRootActions
+  });
+
   var params = new URLSearchParams(location.search);
   var isR21 = /\/chat\/v21\/r21\.html(?:[?#]|$)/.test(location.pathname + location.search);
   var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
@@ -2526,100 +2660,7 @@
         return /^(https?:\/\/|data:image\/|blob:)/i.test(value) ? value : '';
       }
 
-      // P0-11：通讯录按拼音/英文字母首字母分类；只显示实际存在的分区，
-      // 无法识别首字母的名称才归入 #。禁止写死具体联系人姓名。
-      var CONTACT_PINYIN_LETTERS = 'ABCDEFGHJKLMNOPQRSTWXYZ';
-      var CONTACT_PINYIN_BOUNDARIES = ['阿', '八', '嚓', '哒', '妸', '发', '旮', '哈', '丌', '咔', '垃', '妈', '拿', '噢', '趴', '七', '然', '撒', '他', '挖', '夕', '丫', '匝'];
-      var contactPinyinCollator = null;
-      try {
-        contactPinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin');
-      } catch (_) {
-        try { contactPinyinCollator = new Intl.Collator('zh-Hans-CN'); } catch (__) {}
-      }
-      function initialLetter(name) {
-        var raw = String(name == null ? '' : name).trim();
-        if (raw && typeof raw.normalize === 'function') raw = raw.normalize('NFKC').trim();
-        if (!raw) return '#';
-        var first = raw.charAt(0).toUpperCase();
-        if (/^[A-Z]$/.test(first)) return first;
-        if (contactPinyinCollator && /[\u3400-\u9fff\uf900-\ufaff]/.test(first)) {
-          for (var i = 0; i < CONTACT_PINYIN_BOUNDARIES.length; i += 1) {
-            if (contactPinyinCollator.compare(first, CONTACT_PINYIN_BOUNDARIES[i]) < 0) {
-              return i === 0 ? '#' : CONTACT_PINYIN_LETTERS.charAt(i - 1);
-            }
-          }
-          return 'Z';
-        }
-        return '#';
-      }
-
-      function avatarMarkup(person, extraClass) {
-        var image = safeImage(person.avatar);
-        return '<div class="photo sheet-photo photo-gray ' + (extraClass || '') + '" data-v21-avatar="' +
-          escapeHtml(image) + '" data-v21-fallback="" aria-hidden="true"></div>';
-      }
-
-      function contactRow(person, index) {
-        var typeLabel = person.type === 'group' ? 'GROUP' : 'FRIEND';
-        var handle = person.handle ? escapeHtml(person.handle) + ' · ' : '';
-        return '<div class="contact" data-v21-contact="' + escapeHtml(person.id) + '" data-v21-type="' +
-          escapeHtml(person.type) + '" data-v21-name="' + escapeHtml(person.name) + '">' +
-          '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
-          '<span style="position:relative"><span class="index">' + String(index + 1).padStart(2, '0') + '</span>' +
-          avatarMarkup(person) + '</span>' +
-          '<span class="info"><span class="name" style="display:block">' + escapeHtml(person.name) + '</span>' +
-          '<span class="mono muted">' + handle + '<span class="role-label">' + typeLabel + '</span></span></span>' +
-          '<span class="mono muted fold-glyph">+</span></button>' +
-          '<div class="drawer"><div><div class="contact-actions">' +
-          '<button type="button" data-v21-action="chat">[ 发送消息 ]</button>' +
-          '<button type="button" data-v21-action="profile">[ 查看资料 ]</button>' +
-          '</div></div></div></div>';
-      }
-
-      function renderContacts() {
-        var root = document.querySelector('#p-contacts .contacts');
-        if (!root) return;
-        var data = runtime.listContacts();
-        var directory = root.querySelector('.contact-directory');
-        root.querySelectorAll(':scope > .letter,:scope > .contact').forEach(function (node) { node.remove(); });
-
-        var people = data.roles.concat(data.groups);
-        if (!people.length) {
-          root.insertAdjacentHTML('beforeend', '<p class="list-empty">暂无角色或群聊。可先在角色档案中创建。</p>');
-          return;
-        }
-
-        var groups = new Map();
-        people.forEach(function (person) {
-          var letter = initialLetter(person.name);
-          if (!groups.has(letter)) groups.set(letter, []);
-          groups.get(letter).push(person);
-        });
-
-        var html = '';
-        Array.from(groups.keys()).sort(function (a, b) {
-          if (a === '#') return 1;
-          if (b === '#') return -1;
-          return a < b ? -1 : 1;
-        }).forEach(function (letter) {
-          html += '<div class="letter">' + escapeHtml(letter) + '</div>';
-          groups.get(letter).forEach(function (person, index) {
-            html += contactRow(person, index);
-          });
-        });
-        root.insertAdjacentHTML('beforeend', html);
-
-        root.querySelectorAll('[data-v21-avatar]').forEach(function (node) {
-          var image = node.getAttribute('data-v21-avatar');
-          if (image) node.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
-        });
-        if (typeof window.syncDrawer === 'function') {
-          root.querySelectorAll('.contact').forEach(function (node) { window.syncDrawer(node); });
-        }
-        try {
-          if (typeof window.enableLabelTranslations === 'function') window.enableLabelTranslations(root);
-        } catch (_) {}
-      }
+      var renderContacts = window.MaoRootContacts.createRenderer(runtime, escapeHtml, safeImage);
 
       // 第五轮 P0-07：分组管理原稿结构（r21 contactGroups）接入正式联系人数据。
       function contactGroupFolderMarkup(group, index, contactMap) {
@@ -3355,24 +3396,7 @@
         }
       }
 
-      document.addEventListener('click', function (event) {
-        var actionButton = event.target.closest && event.target.closest('[data-v21-action]');
-        if (!actionButton) return;
-        var row = actionButton.closest('[data-v21-contact]');
-        if (!row) return;
-        var person = {
-          id: row.dataset.v21Contact,
-          type: row.dataset.v21Type,
-          name: row.dataset.v21Name
-        };
-        var data = runtime.listContacts();
-        var full = data.roles.concat(data.groups).find(function (item) { return String(item.id) === String(person.id); }) || person;
-        if (actionButton.dataset.v21Action === 'chat') {
-          window.v21OpenConversation(full.id, full.type, full.name);
-        } else if (actionButton.dataset.v21Action === 'profile') {
-          showProfile(full);
-        }
-      });
+      window.MaoRootContacts.bindActions(runtime, showProfile);
 
       var originalRouteForDirectory = window.renderRoute;
       if (typeof originalRouteForDirectory === 'function') {
