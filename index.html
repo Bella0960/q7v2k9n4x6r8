@@ -866,6 +866,12 @@
       var dragMutationObserver = null;
       var dragReorderAnimations = new Map();
       var edgeCooldownTimer = null;
+      var freeDragTarget = null;
+      var freeSwapEl = null;
+      var freeOriginPos = null;
+      var freeGrabOffset = null;
+      var freeInvalidDrop = false;
+      var freeOriginDockIndex = null;
 
       var activePageIndex = 0;
       var edgeTimer = null;
@@ -896,6 +902,8 @@
             ['app_library', 'app_envelope', 'app_diary', 'app_novelstudio', 'app_dreamtravel', 'app_date']
           ],
           dock: ['app_chat', 'app_shop'],
+          placementMode: 'auto',
+          freePositions: {},
           removed: ['image', 'postcard', 'polaroid', 'dialog', 'music', 'clock', 'todo', 'calendar', 'countdown', 'note', 'social', 'triple', 'ins', 'profile', 'stack']
         };
       }
@@ -925,6 +933,13 @@
         }
         if (isValidLayout(v)) {
           if (!Array.isArray(v.removed)) v.removed = [];
+          v.placementMode = v.placementMode === 'free' ? 'free' : 'auto';
+          if (!v.freePositions || typeof v.freePositions !== 'object' || Array.isArray(v.freePositions)) v.freePositions = {};
+          Object.keys(v.freePositions).forEach(function (id) {
+            var pos = v.freePositions[id];
+            if (!pos || !Number.isInteger(pos.page) || !Number.isInteger(pos.col) || !Number.isInteger(pos.row) ||
+                pos.page < 0 || pos.page >= MAX_PAGES || pos.col < 0 || pos.col > 3 || pos.row < 0 || pos.row > 4095) delete v.freePositions[id];
+          });
           while (v.pages.length < 3) v.pages.push([]);
           v.v = 14;
           return v;
@@ -1335,6 +1350,7 @@
           if (pages[i].querySelectorAll('[data-drag]').length === 0) pages[i].remove();
         }
 
+        applyFreePositions();
         updateDotsUI();
         updateDefaultGridComposition();
       }
@@ -1342,6 +1358,7 @@
       // 样式归一化转换
       function setElementAsDock(el) {
         if (!el) return;
+        clearFreeInline(el);
         el.classList.remove('app-card');
         el.classList.add('dock-item', 'app-tile');
       }
@@ -1547,6 +1564,8 @@
             '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2h-2.6v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H6.3v-2.6h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5v-.2H15v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.2v2.6h-.2a1.7 1.7 0 0 0-1.5 1z"/></svg><span>自定义</span></button>' +
           '<button type="button" class="home-action-item" role="menuitem" data-home-action="wallpaper">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><span>编辑墙纸</span></button>' +
+          '<button type="button" class="home-action-item" role="menuitem" data-home-action="placement" aria-pressed="' + (isFreePlacement() ? 'true' : 'false') + '">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v4H4zM16 4h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z"/></svg><span>摆放方式：' + (isFreePlacement() ? '自由摆放' : '自动补位') + '</span></button>' +
           '<button type="button" class="home-action-item" role="menuitem" data-home-action="addpage">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg><span>新增页面</span></button>';
         document.body.appendChild(menu);
@@ -1584,7 +1603,9 @@
             return;
           }
           closeHomeActionMenu();
-          if (action === 'widgets') {
+          if (action === 'placement') {
+            togglePlacementMode();
+          } else if (action === 'widgets') {
             window.location.href = 'desktop/widgets.html';
           } else if (action === 'wallpaper') {
             window.location.href = 'settings/settings.html?page=05&sub=wallpaper-manager';
@@ -1625,6 +1646,7 @@
 
       // ===== 保存当前 DOM 顺序 =====
       function persistCurrentDOM() {
+        if (isFreePlacement()) applyFreePositions();
         var pages = getPages();
         var pagesOrder = [];
         pages.forEach(function (p) {
@@ -1645,11 +1667,167 @@
           if (el.dataset && el.dataset.drag) removedOrder.push(el.dataset.drag);
         });
 
-        currentLayout = Object.assign({}, currentLayout, { v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder });
+        currentLayout = Object.assign({}, currentLayout, { v: 14, pages: pagesOrder, dock: dockOrder, removed: removedOrder, placementMode: isFreePlacement() ? 'free' : 'auto', freePositions: collectFreePositions() });
         if (!saveLayout(currentLayout)) {
           showTip(layoutConflict ? '其他页面已更新桌面，本次未保存，请刷新后重试' : '桌面布局保存失败，请检查存储空间');
         }
         updateDefaultGridComposition();
+      }
+
+
+      // ===== 自由摆放：坐标与 pages 成员关系并存，旧读取者仍可按顺序理解 =====
+      function isFreePlacement() { return currentLayout && currentLayout.placementMode === 'free'; }
+      function clearFreeInline(el) {
+        if (!el || !el.style) return;
+        el.style.removeProperty('grid-column-start'); el.style.removeProperty('grid-column-end');
+        el.style.removeProperty('grid-row-start'); el.style.removeProperty('grid-row-end');
+        if (el.dataset) { delete el.dataset.freeCol; delete el.dataset.freeRow; }
+      }
+      function freeSpan(el) {
+        var cols = Number(el && el.dataset && el.dataset.freeCols);
+        var rows = Number(el && el.dataset && el.dataset.freeRows);
+        if (!Number.isInteger(cols) || cols < 1) cols = Math.min(4, getDraggedGridSpan(el, 'column'));
+        if (!Number.isInteger(rows) || rows < 1) rows = getDraggedGridSpan(el, 'row');
+        cols = Math.max(1, Math.min(4, cols)); rows = Math.max(1, Math.min(4096, rows));
+        if (el && el.dataset) { el.dataset.freeCols = String(cols); el.dataset.freeRows = String(rows); }
+        return { cols: cols, rows: rows };
+      }
+      function setFreeInline(el, col, row) {
+        var span = freeSpan(el);
+        el.style.setProperty('grid-column-start', String(col + 1), 'important');
+        el.style.setProperty('grid-column-end', String(col + span.cols + 1), 'important');
+        el.style.setProperty('grid-row-start', String(row + 1), 'important');
+        el.style.setProperty('grid-row-end', String(row + span.rows + 1), 'important');
+        el.dataset.freeCol = String(col); el.dataset.freeRow = String(row);
+      }
+      function cellsOverlap(a, aSpan, b, bSpan) {
+        return a.col < b.col + bSpan.cols && b.col < a.col + aSpan.cols &&
+          a.row < b.row + bSpan.rows && b.row < a.row + aSpan.rows;
+      }
+      function firstFreeFit(occupied, cols, rows) {
+        for (var row = 0; row <= 4096 - rows; row++) for (var col = 0; col <= 4 - cols; col++) {
+          var pos = { col: col, row: row }, ok = true;
+          for (var i = 0; i < occupied.length; i++) if (cellsOverlap(pos, { cols: cols, rows: rows }, occupied[i].pos, occupied[i].span)) { ok = false; break; }
+          if (ok) return pos;
+        }
+        var maxRow = occupied.reduce(function (m, o) { return Math.max(m, o.pos.row + o.span.rows); }, 0);
+        return { col: 0, row: Math.min(4095, maxRow) };
+      }
+      function captureAutoPositions() {
+        var positions = {};
+        getPages().forEach(function (page, pageIndex) {
+          var grid = page.querySelector('.desktop-grid'); if (!grid) return;
+          var occupied = [], cursor = { col: 0, row: 0 };
+          Array.from(grid.querySelectorAll(':scope > [data-drag]')).forEach(function (el) {
+            var span = freeSpan(el), style = window.getComputedStyle(el);
+            var colStart = Number(style.gridColumnStart), rowStart = Number(style.gridRowStart), pos;
+            if (Number.isInteger(colStart) && Number.isInteger(rowStart) && colStart >= 1 && rowStart >= 1 &&
+                !occupied.some(function (o) { return cellsOverlap({ col: colStart - 1, row: rowStart - 1 }, span, o.pos, o.span); })) {
+              pos = { col: colStart - 1, row: rowStart - 1 };
+            } else {
+              // Sparse row auto-flow: search from the cursor, never backfill earlier holes.
+              pos = null;
+              for (var row = cursor.row; row <= 4096 - span.rows && !pos; row++) {
+                for (var col = row === cursor.row ? cursor.col : 0; col <= 4 - span.cols; col++) {
+                  var candidate = { col: col, row: row };
+                  if (!occupied.some(function (o) { return cellsOverlap(candidate, span, o.pos, o.span); })) { pos = candidate; break; }
+                }
+              }
+              if (!pos) pos = firstFreeFit(occupied, span.cols, span.rows);
+            }
+            positions[el.dataset.drag] = { page: pageIndex, col: pos.col, row: pos.row };
+            occupied.push({ pos: pos, span: span });
+            cursor = { col: pos.col + span.cols, row: pos.row };
+            if (cursor.col >= 4) cursor = { col: 0, row: pos.row + 1 };
+          });
+        });
+        return positions;
+      }
+      function applyFreePositions() {
+        var pages = getPages();
+        if (!isFreePlacement()) {
+          document.querySelectorAll('.desktop-grid > [data-drag]').forEach(clearFreeInline);
+          return;
+        }
+        if (!currentLayout.freePositions || typeof currentLayout.freePositions !== 'object') currentLayout.freePositions = {};
+        pages.forEach(function (page, pageIndex) {
+          var grid = page.querySelector('.desktop-grid'); if (!grid) return;
+          var occupied = [], items = Array.from(grid.querySelectorAll(':scope > [data-drag]'));
+          items.forEach(function (el) {
+            var span = freeSpan(el), pos = currentLayout.freePositions[el.dataset.drag];
+            var valid = pos && pos.page === pageIndex && Number.isInteger(pos.col) && Number.isInteger(pos.row) &&
+              pos.col >= 0 && pos.col + span.cols <= 4 && pos.row >= 0 && pos.row + span.rows <= 4096 &&
+              !occupied.some(function (o) { return cellsOverlap(pos, span, o.pos, o.span); });
+            if (!valid) {
+              pos = firstFreeFit(occupied, span.cols, span.rows);
+              currentLayout.freePositions[el.dataset.drag] = { page: pageIndex, col: pos.col, row: pos.row };
+            }
+            occupied.push({ pos: { col: pos.col, row: pos.row }, span: span });
+            setFreeInline(el, pos.col, pos.row);
+          });
+        });
+        document.querySelectorAll('#dockBar > [data-drag], #itemShelf > [data-drag]').forEach(clearFreeInline);
+      }
+      function sortFreeDOM() {
+        getPages().forEach(function (page) {
+          var grid = page.querySelector('.desktop-grid'); if (!grid) return;
+          var items = Array.from(grid.querySelectorAll(':scope > [data-drag]'));
+          var sorted = items.slice().sort(function (a, b) {
+            return (Number(a.dataset.freeRow || 0) - Number(b.dataset.freeRow || 0)) ||
+              (Number(a.dataset.freeCol || 0) - Number(b.dataset.freeCol || 0));
+          });
+          if (sorted.some(function (el, i) { return el !== items[i]; })) sorted.forEach(function (el) { grid.appendChild(el); });
+        });
+      }
+      function collectFreePositions() {
+        var out = {};
+        getPages().forEach(function (page, pageIndex) {
+          page.querySelectorAll('.desktop-grid > [data-drag]').forEach(function (el) {
+            var saved = currentLayout.freePositions && currentLayout.freePositions[el.dataset.drag];
+            var col = el.dataset.freeCol !== undefined ? Number(el.dataset.freeCol) : saved && saved.col;
+            var row = el.dataset.freeRow !== undefined ? Number(el.dataset.freeRow) : saved && saved.row;
+            if (Number.isInteger(col) && Number.isInteger(row)) out[el.dataset.drag] = { page: pageIndex, col: col, row: row };
+          });
+        });
+        return out;
+      }
+      function togglePlacementMode() {
+        if (isDragging) return;
+        if (!isFreePlacement()) {
+          currentLayout.freePositions = captureAutoPositions();
+          currentLayout.placementMode = 'free';
+          applyFreePositions();
+          showTip('已切换为自由摆放，图标可放在任意空位');
+        } else {
+          applyFreePositions(); sortFreeDOM();
+          currentLayout.placementMode = 'auto';
+          applyFreePositions();
+          showTip('已切换为自动补位');
+        }
+        persistCurrentDOM();
+      }
+      function freePointerCell(grid, cx, cy, cols, rows) {
+        var rect = grid.getBoundingClientRect(), style = window.getComputedStyle(grid);
+        var padL = parseFloat(style.paddingLeft) || 0, padT = parseFloat(style.paddingTop) || 0;
+        var padR = parseFloat(style.paddingRight) || 0;
+        var gapX = parseFloat(style.columnGap) || 10, gapY = parseFloat(style.rowGap) || 10;
+        var colW = (rect.width - padL - padR - gapX * 3) / 4;
+        var rowPitch = placeholder && placeholder.parentNode === grid && placeholder.offsetHeight
+          ? (placeholder.offsetHeight + gapY) / rows : 82;
+        var grabX = freeGrabOffset ? freeGrabOffset.x : colW / 2;
+        var col = Math.floor((cx - grabX - rect.left - padL) / (colW + gapX) + 0.5);
+        var grabY = freeGrabOffset ? freeGrabOffset.y : rowPitch / 2;
+        var row = Math.floor((cy - grabY - rect.top - padT) / rowPitch + 0.5);
+        return { col: Math.max(0, Math.min(4 - cols, col)), row: Math.max(0, Math.min(4096 - rows, row)) };
+      }
+      function placeFreePlaceholder(grid, pos, cols, rows) {
+        if (placeholder.parentNode !== grid) grid.appendChild(placeholder);
+        placeholder.style.setProperty('grid-column-start', String(pos.col + 1), 'important');
+        placeholder.style.setProperty('grid-column-end', String(pos.col + cols + 1), 'important');
+        placeholder.style.setProperty('grid-row-start', String(pos.row + 1), 'important');
+        placeholder.style.setProperty('grid-row-end', String(pos.row + rows + 1), 'important');
+        freeDragTarget = { page: getPages().indexOf(grid.closest('.home-page')), col: pos.col, row: pos.row };
+        invalidateDragGeometry();
       }
 
       // Measure actual grid occupancy (e.g. 4×2 clock, 4×3 social card).
@@ -1685,6 +1863,12 @@
         var dragRows = getDraggedGridSpan(targetItem, 'row');
         var originalPageElement = targetItem.closest('.home-page');
         dragOriginPage = originalPageElement ? getPages().indexOf(originalPageElement) : null;
+        freeSwapEl = null; freeDragTarget = null; freeInvalidDrop = false;
+        var sourceRect = targetItem.getBoundingClientRect();
+        freeGrabOffset = { x: cx - sourceRect.left, y: cy - sourceRect.top };
+        freeOriginPos = isFreePlacement() && dragOriginPage !== null && targetItem.dataset.freeCol !== undefined
+          ? { page: dragOriginPage, col: Number(targetItem.dataset.freeCol), row: Number(targetItem.dataset.freeRow) } : null;
+        freeOriginDockIndex = targetItem.parentNode === dockBar ? Array.from(dockBar.children).indexOf(targetItem) : null;
         isDragging = true;
         dragEl = targetItem;
         document.body.classList.add('home-dragging');
@@ -1710,6 +1894,9 @@
         // 把占位符插入源位置
         if (dragEl.parentNode) {
           dragEl.parentNode.insertBefore(placeholder, dragEl);
+          if (isFreePlacement() && freeOriginPos && dragEl.parentNode.classList.contains('desktop-grid')) {
+            placeFreePlaceholder(dragEl.parentNode, freeOriginPos, dragCols, dragRows);
+          }
         }
 
         // 隐藏原元素
@@ -1972,7 +2159,13 @@
           var grid = target && target.querySelector('.desktop-grid');
           if (!grid) { clearDragEdgeIntent(); return; }
           goToPage(targetIdx);
-          placeDragPlaceholder(grid, null);
+          if (isFreePlacement()) {
+            freeSwapEl = null;
+            var span = freeSpan(dragEl), occupied = Array.from(grid.querySelectorAll(':scope > [data-drag]')).filter(function (el) { return el !== dragEl; }).map(function (el) {
+              return { pos: { col: Number(el.dataset.freeCol || 0), row: Number(el.dataset.freeRow || 0) }, span: freeSpan(el) };
+            });
+            placeFreePlaceholder(grid, firstFreeFit(occupied, span.cols, span.rows), span.cols, span.rows);
+          } else placeDragPlaceholder(grid, null);
           lockDragEdge();
         }, 320);
       }
@@ -1984,19 +2177,17 @@
         var isWidget = dragEl.classList.contains('ds-widget');
 
         if (isOverDock) {
+          freeDragTarget = null; freeSwapEl = null;
+          if (placeholder) { placeholder.style.removeProperty('grid-column-start'); placeholder.style.removeProperty('grid-column-end'); placeholder.style.removeProperty('grid-row-start'); placeholder.style.removeProperty('grid-row-end'); }
           // 悬停在底部 Dock 栏上方
-          if (isWidget) {
-            // 组件不可放置到底部 Dock 栏，提示或保持在当前桌面
-            return;
-          }
+          if (isWidget) { freeInvalidDrop = true; return; }
 
           var dockGeometry = getDragGeometry(dockBar);
           var dockItems = dockGeometry.entries;
 
           // 限制 Dock 最多容纳 5 个应用
-          if (dockItems.length >= 5 && placeholder.parentNode !== dockBar) {
-            return;
-          }
+          if (dockItems.length >= 5 && placeholder.parentNode !== dockBar) { freeInvalidDrop = true; return; }
+          freeInvalidDrop = false;
 
           if (isPointInDragSlot(dockGeometry.slot, cx, cy, 5)) return;
 
@@ -2025,6 +2216,25 @@
           var curGrid = curPage.querySelector('.desktop-grid');
           if (!curGrid) return;
 
+          if (isFreePlacement()) {
+            freeInvalidDrop = false;
+            var span = freeSpan(dragEl);
+            var pos = freePointerCell(curGrid, cx, cy, span.cols, span.rows);
+            if (freeDragTarget && freeDragTarget.page === activePageIndex && freeDragTarget.col === pos.col && freeDragTarget.row === pos.row && placeholder.parentNode === curGrid) return;
+            var hits = Array.from(curGrid.querySelectorAll(':scope > [data-drag]')).filter(function (el) {
+              if (el === dragEl) return false;
+              return cellsOverlap(pos, span, { col: Number(el.dataset.freeCol || 0), row: Number(el.dataset.freeRow || 0) }, freeSpan(el));
+            });
+            if (!hits.length) { freeSwapEl = null; placeFreePlaceholder(curGrid, pos, span.cols, span.rows); }
+            else if (hits.length === 1 && freeOriginPos && freeOriginPos.page === activePageIndex) {
+              var hitSpan = freeSpan(hits[0]);
+              var hitPos = { col: Number(hits[0].dataset.freeCol || 0), row: Number(hits[0].dataset.freeRow || 0) };
+              if (hitSpan.cols === span.cols && hitSpan.rows === span.rows && hitPos.col === pos.col && hitPos.row === pos.row) {
+                freeSwapEl = hits[0]; placeFreePlaceholder(curGrid, pos, span.cols, span.rows);
+              } else { freeSwapEl = null; freeInvalidDrop = true; if (freeOriginPos && freeOriginPos.page === activePageIndex) placeFreePlaceholder(curGrid, freeOriginPos, span.cols, span.rows); else if (freeOriginDockIndex !== null) { placeholder.style.removeProperty('grid-column-start'); placeholder.style.removeProperty('grid-column-end'); placeholder.style.removeProperty('grid-row-start'); placeholder.style.removeProperty('grid-row-end'); dockBar.insertBefore(placeholder, dragEl); freeDragTarget = null; } }
+            } else { freeSwapEl = null; freeInvalidDrop = true; if (freeOriginPos && freeOriginPos.page === activePageIndex) placeFreePlaceholder(curGrid, freeOriginPos, span.cols, span.rows); else if (freeOriginDockIndex !== null) { placeholder.style.removeProperty('grid-column-start'); placeholder.style.removeProperty('grid-column-end'); placeholder.style.removeProperty('grid-row-start'); placeholder.style.removeProperty('grid-row-end'); dockBar.insertBefore(placeholder, dragEl); freeDragTarget = null; } }
+            return;
+          }
           var geometry = getDragGeometry(curGrid);
           var gridItems = geometry.entries;
 
@@ -2113,6 +2323,8 @@
           goToPage(dragOriginPage);
         }
         dragOriginPage = null;
+        freeDragTarget = null; freeSwapEl = null; freeOriginPos = null; freeGrabOffset = null; freeInvalidDrop = false; freeOriginDockIndex = null;
+        applyFreePositions();
       }
 
       function endDrag(finalPoint) {
@@ -2140,6 +2352,16 @@
         }
 
         if (dragEl && placeholder && placeholder.parentNode) {
+          if (isFreePlacement() && freeInvalidDrop && freeOriginDockIndex !== null) {
+            placeholder.style.removeProperty('grid-column-start'); placeholder.style.removeProperty('grid-column-end');
+            placeholder.style.removeProperty('grid-row-start'); placeholder.style.removeProperty('grid-row-end');
+            dockBar.insertBefore(placeholder, dragEl); freeSwapEl = null;
+          }
+          if (isFreePlacement() && freeInvalidDrop && freeOriginPos) {
+            var originPage = getPages()[freeOriginPos.page];
+            var originGrid = originPage && originPage.querySelector('.desktop-grid');
+            if (originGrid) { originGrid.appendChild(placeholder); freeSwapEl = null; }
+          }
           var targetParent = placeholder.parentNode;
 
           // 替换占位符
@@ -2154,8 +2376,26 @@
           // 根据归属地应用对应样式
           if (targetParent.id === 'dockBar') {
             setElementAsDock(dragEl);
+            if (currentLayout.freePositions) delete currentLayout.freePositions[dragEl.dataset.drag];
           } else {
             setElementAsDesktop(dragEl);
+            if (isFreePlacement()) {
+              var targetPage = getPages().indexOf(targetParent.closest('.home-page'));
+              var span = freeSpan(dragEl);
+              var pos = !freeInvalidDrop && freeDragTarget && freeDragTarget.page === targetPage ? freeDragTarget : (freeOriginPos && freeOriginPos.page === targetPage ? freeOriginPos : null);
+              if (!pos) {
+                var occupied = Array.from(targetParent.querySelectorAll(':scope > [data-drag]')).filter(function (el) { return el !== dragEl; }).map(function (el) {
+                  return { pos: { col: Number(el.dataset.freeCol || 0), row: Number(el.dataset.freeRow || 0) }, span: freeSpan(el) };
+                });
+                pos = firstFreeFit(occupied, span.cols, span.rows);
+              }
+              if (freeSwapEl && freeOriginPos && freeSwapEl.parentNode === targetParent) {
+                currentLayout.freePositions[freeSwapEl.dataset.drag] = { page: freeOriginPos.page, col: freeOriginPos.col, row: freeOriginPos.row };
+                setFreeInline(freeSwapEl, freeOriginPos.col, freeOriginPos.row);
+              }
+              currentLayout.freePositions[dragEl.dataset.drag] = { page: targetPage, col: pos.col, row: pos.row };
+              setFreeInline(dragEl, pos.col, pos.row);
+            }
           }
 
         }
@@ -2167,6 +2407,9 @@
 
         dragEl = null;
         dragOriginPage = null;
+        var invalidOriginPage = freeInvalidDrop && freeOriginPos ? freeOriginPos.page : null;
+        freeDragTarget = null; freeSwapEl = null; freeOriginPos = null; freeGrabOffset = null; freeInvalidDrop = false; freeOriginDockIndex = null;
+        if (invalidOriginPage !== null && invalidOriginPage !== activePageIndex) goToPage(invalidOriginPage);
 
         // 清理空页与持久化
         cleanupEmptyTrailingPages();

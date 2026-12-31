@@ -40,7 +40,7 @@
             name: '朋友圈',
             description: '动态与评论',
             icon: '💬',
-            page: '/chat/moments/moments.html',
+            page: '/chat/v21/r21.html?page=moments',
             prompt: `根据提供的人物设定、记忆、聊天记录和其他 App 数据，
 生成该角色的朋友圈动态。
 

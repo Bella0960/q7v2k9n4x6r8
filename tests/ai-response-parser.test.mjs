@@ -96,7 +96,7 @@ test('chatText does not turn malformed provider output or unrelated object into 
 
 test('all relevant PhoneAPI page imports load the shared adapter before phone_api.js', () => {
     const pages = [
-        'chat/chat/chat-detail.html', 'chat/moments/moments.html',
+        'chat/chat/chat-detail.html', 'chat/v21/r21.html',
         'chat/footprint/footprint.html', 'chat/shake/shake.html',
         'games/cooking.html', 'cafe/cafe.html', 'wallet/finance.html',
         'forum/forum.html', 'forum/forum-detail.html', 'diary/diary.html',
