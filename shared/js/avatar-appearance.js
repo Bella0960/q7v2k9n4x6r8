@@ -27,6 +27,21 @@
     'html[data-mao-own-avatar-color] #overlayContent .profile-sheet[data-identity="self"] .photo,' +
     'html[data-mao-own-avatar-color] #overlayContent .fullphoto[data-mao-own-avatar],' +
     'html[data-mao-own-avatar-color] #p-settings .profile-sheet .photo{filter:none}';
+  // The dedicated self-avatar setting is independent of the general chat
+  // media filter. Its explicit on/off must win only on self archive surfaces,
+  // including the newly unified profile editor, not recolor other roles.
+  var outsideSelf = [
+    '#profileAvatar.archive-me-photo',
+    '#p-me .me-portrait .photo',
+    '#p-editRecord #recordPortrait[data-mao-own-avatar]',
+    '#p-avatarArchive #imgRight',
+    '#p-chatSettings .profile-sheet[data-identity="self"] .photo',
+    '#overlayContent .profile-sheet[data-identity="self"] .photo',
+    '#overlayContent .fullphoto[data-mao-own-avatar]',
+    '#p-settings .profile-sheet .photo'
+  ];
+  style.textContent += outsideSelf.map(function(s){return 'html:not([data-mao-own-avatar-color]) '+s;}).join(',')+'{filter:grayscale(1)!important}';
+  style.textContent += outsideSelf.map(function(s){return 'html[data-mao-own-avatar-color] '+s;}).join(',')+'{filter:none!important}';
   document.head.appendChild(style);
   global.MaoAvatarAppearance = {
     isEnabled: isEnabled,

@@ -211,6 +211,7 @@ try {
   assert.equal(liveState.text, '');
   pass('companion-live-default-host-avatar-is-plain-gray');
 
+  await page.evaluate(()=>localStorage.setItem('forum_posts',JSON.stringify([{id:'fixture-gray-forum-post',name:'合成用户',body:'测试论坛灰头像',topic:'今日话题',themeId:'reality',owner:'me',comments:[],avatar:'',created:Date.now()}])));
   await page.goto(server.origin + '/forum/forum.html');
   await page.waitForSelector('.post-avatar');
   const forumState = await page.evaluate(() => {

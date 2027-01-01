@@ -4,7 +4,7 @@ import { withChatExt } from './helpers/r8-chat-ext.mjs';
 async function openEditor(page) {
   await page.evaluate(()=>window.go('chatSettings'));
   const pane=page.locator('#p-chatSettings.active');await pane.waitFor();
-  const mask=pane.locator('.setting-row').filter({hasText:/^面具/});
+  const mask=pane.locator('.setting-row').filter({hasText:'面具'});
   const head=pane.locator('.folder-head').filter({hasText:'聊天工具'});
   if(!await head.evaluate(el=>el.parentElement.classList.contains('open')))await head.tap();
   await mask.tap();
