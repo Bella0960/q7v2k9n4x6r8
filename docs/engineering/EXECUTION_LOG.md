@@ -10,6 +10,11 @@ This is the durable checkpoint for owner-assigned, multi-step work. Update it af
 - GitHub WebKit 27.2 窄测 job 163731101597 首返 787 ms，桌面 DCL 在 85 ms，诊断去掉文字阴影后为 223 ms。job 163735437830 同机原版首入/首返 951/782 ms，单独提示首章编号后 1233/223 ms。单次对照不代表验收，换序五轮和完整门禁以 PR 回件为准。
 - 本地构建、WebKit 封面与目录回归通过。双引擎 390px 下对照编号分层前后 200、500、760、1600 ms 定帧，像素差均为零。真实 iOS/Android 仍需复核。未合并、未发布。
 
+## MAO-749-TOOLS · #10 / 48, 50, 51, 56
+Based on 745. Keep the existing release gate and its exact ledger. Use npm run test:browser:inventory for filename discovery. Run npm run test:browser:run -- tests/theme-package-font.browser.mjs for a single affected test or select data, core or feature for a wider sweep. Filename risk tags are triage hints only. Run all for periodic regression in an isolated built workspace with Chromium and WebKit installed, no production credentials. The supplemental selection covers names outside Node default test discovery. A failed or incomplete result blocks acceptance. Inventory alone is not a pass.
+
+Font fixtures are original single square glyph test fonts in three formats, never installed as app fonts. NAV_BASELINE accepts a local worker module path. Lint checks duplicate keys, unreachable code and unsafe finally blocks. No deployment.
+
 ## 2026-12-31 · NEXT-CANDIDATE · 722+723+Gate49
 
 - 以 722 exact d0856ec2 为基底组装下一候选，未发布、未合并，线上仍 716（a67ba4f6）。叠加 723 字体 exact 62a91432 三文件：home.html 与 722 同版直接接入；chat-v21-bridge.js 与 719 同文件逐段合并，仅移除 font-loader 注入项，719 表情修复保留；字体契约测试原样接入。
