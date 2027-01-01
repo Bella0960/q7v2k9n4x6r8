@@ -25,6 +25,19 @@ test('build emits a manifest containing every HTML entry point', () => {
 });
 
 
+test('removed destructive game maintenance routes are absent from source, build and precache', () => {
+  const pageManifest = JSON.parse(read('dist/pwa-pages.json'));
+  for (const retired of ['games/reset-cases.html', 'games/force-unlock.html']) {
+    assert.equal(fs.existsSync(path.join(root, retired)), false, retired + ' source must stay removed');
+    assert.equal(fs.existsSync(path.join(root, 'dist', retired)), false, retired + ' must not be distributed');
+    assert.ok(!pageManifest.includes(retired), retired + ' must not enter PWA page manifest');
+    assert.ok(!serviceWorker.includes(retired), retired + ' must not be precached');
+    assert.ok(!homePage.includes(retired), retired + ' must not be a desktop route');
+  }
+  assert.ok(pageManifest.includes('games/games.html'));
+  assert.ok(fs.existsSync(path.join(root,'dist/games/games.html')));
+});
+
 test('every desktop app shortcut is emitted as a real HTML page in the production build', () => {
   const builtHome = read('dist/index.html');
   const pageManifest = JSON.parse(read('dist/pwa-pages.json'));
