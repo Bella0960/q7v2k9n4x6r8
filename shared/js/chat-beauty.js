@@ -130,28 +130,6 @@
     }
 
     var CHAT_THEME_KEY = 'maomao_chat_theme_preset';
-    // Only values written by the old built-in iMessage preset are eligible for automatic cleanup.
-    var LEGACY_IMESSAGE_VALUES = {
-        bubbleGap: 9, bubbleGapX: 0, bubbleMaxWidth: 80, bubblePadding: 10,
-        myBubbleBg: '#007AFF', myBubbleOpacity: 100, myBubbleColor: '#FFFFFF',
-        myBubbleRadius: '18px 18px 5px 18px', myBubbleRadiusTL: 18, myBubbleRadiusTR: 18,
-        myBubbleRadiusBR: 5, myBubbleRadiusBL: 18, myBubbleBorderColor: '#007AFF',
-        myBubbleBorderWidth: 0, myBubbleBorderStyle: 'solid', myBubbleLineHeight: 1.45,
-        myBubbleShadowVisible: false, myBubbleRadiusSize: '', myBubblePadding: 10,
-        myBubbleFontSize: 12, myBubbleFontFamily: 'system', myBubbleTailSize: 7,
-        myBubbleTailX: 5, myBubbleTailY: 10, myBubbleTailShape: 'round', myBubbleTailColor: '#007AFF',
-        partnerBubbleBg: '#E9E9EB', partnerBubbleOpacity: 100, partnerBubbleColor: '#111111',
-        partnerBubbleRadius: '18px 18px 18px 5px', partnerBubbleRadiusTL: 18,
-        partnerBubbleRadiusTR: 18, partnerBubbleRadiusBR: 18, partnerBubbleRadiusBL: 5,
-        partnerBubbleBorderColor: '#E9E9EB', partnerBubbleBorderWidth: 0,
-        partnerBubbleBorderStyle: 'solid', partnerBubbleLineHeight: 1.45,
-        partnerBubbleShadowVisible: false, partnerBubbleRadiusSize: '', partnerBubblePadding: 10,
-        partnerBubbleFontSize: 12, partnerBubbleFontFamily: 'system', partnerBubbleTailSize: 7,
-        partnerBubbleTailX: -5, partnerBubbleTailY: 10, partnerBubbleTailShape: 'round',
-        partnerBubbleTailColor: '#E9E9EB', messageTimeVisible: true, messageTimeColor: '#8E8E93',
-        messageTimeSize: 10, messageTimePosition: 'above', messageTimeShowRead: true,
-        messageReadPosition: 'inline', messageShowDate: false, imageBubbleRadius: 16
-    };
     // The account-scoped Storage proxy exposes a key-only iterator. Object.keys
     // asks its descriptors for each value, including unrelated large histories.
     // Native Storage similarly exposes key(index) without retrieving values.
@@ -171,23 +149,6 @@
             }
             return Object.keys(localStorage);
         } catch (e) { return []; }
-    }
-    function cleanupLegacyThemeValues() {
-        var keys = storageKeyNames();
-        keys.forEach(function (key) {
-            if (key !== GLOBAL_KEY && key.indexOf(ROLE_PREFIX) !== 0) return;
-            var cfg = readJSON(key, null);
-            if (!cfg || !cfg.vars || cfg.vars.themePreset !== 'imessage') return;
-            Object.keys(LEGACY_IMESSAGE_VALUES).forEach(function (field) {
-                if (Object.prototype.hasOwnProperty.call(cfg.vars, field) &&
-                    JSON.stringify(cfg.vars[field]) === JSON.stringify(LEGACY_IMESSAGE_VALUES[field])) {
-                    delete cfg.vars[field];
-                }
-            });
-            delete cfg.vars.themePreset;
-            cfg.updatedAt = Date.now();
-            writeJSON(key, cfg);
-        });
     }
     // Defaults for the page-wide iMessage theme; explicit bubble settings remain higher priority.
     // WeChat supplies fallback colors only; saved global/role bubble choices still win.
@@ -236,23 +197,6 @@
         messageShowDate: false, imageBubbleRadius: 18
     };
 
-    var CHAT_THEME_MIGRATED_FLAG = 'maomao_chat_theme_migrated_v1';
-    // Migrate the former page-wide preset into its own global key once, then detach
-    // the exact built-in values it previously wrote into the bubble customization configs.
-    (function migrateLegacyPageTheme() {
-        // Retired: do not rewrite historical theme preferences on V19 startup.
-        return;
-        try {
-            if (localStorage.getItem(CHAT_THEME_MIGRATED_FLAG) === '1') return;
-            var saved = localStorage.getItem(CHAT_THEME_KEY);
-            if (saved !== 'default' && saved !== 'imessage' && saved !== 'qq' && saved !== 'silver-butterfly' && saved !== 'wechat' && saved !== 'atmosphere' &&
-                readScope('global').themePreset === 'imessage') {
-                localStorage.setItem(CHAT_THEME_KEY, 'imessage');
-            }
-            cleanupLegacyThemeValues();
-            localStorage.setItem(CHAT_THEME_MIGRATED_FLAG, '1');
-        } catch (e) {}
-    })();
     // Archive V19 is the sole active chat appearance. Historical selections remain
     // in storage for recovery/export, but must never select another live layout.
     NS.getThemePreset = function () { return 'default'; };
