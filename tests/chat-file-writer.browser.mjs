@@ -12,6 +12,37 @@ const browser = await (apple ? webkit : chromium).launch({
   env: {...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8'}
 });
 let stage='context';
+// Bounded, source-only failure evidence. Do not copy exception messages,
+// query strings, document text, filenames or account values into CI logs.
+function safeWriterPageError(error,phase,origin){
+  const types=new Set(['Error','TypeError','ReferenceError','SyntaxError','RangeError','SecurityError','AbortError','NetworkError','QuotaExceededError','InvalidStateError','NotAllowedError','DOMException']);
+  const name=types.has(error?.name)?error.name:'OtherError';
+  const message=typeof error?.message==='string'?error.message:'';
+  const classification=[
+    ['missing-reference',/Can't find variable:|is not defined/],
+    ['undefined-object',/undefined is not an object|Cannot read properties of undefined/],
+    ['null-object',/null is not an object|Cannot read properties of null/],
+    ['not-callable',/is not a function|is not a constructor/],
+    ['network-failure',/Load failed|Failed to fetch|NetworkError/],
+    ['operation-aborted',/aborted|AbortError/i],
+    ['storage-denied',/SecurityError|QuotaExceededError|storage is disabled/i]
+  ].find(([,pattern])=>pattern.test(message))?.[0]||'other';
+  const frames=[];
+  const stack=typeof error?.stack==='string'?error.stack:'';
+  for(const line of stack.split('\n').slice(0,20)){
+    const match=/(https?:\/\/[^\s)]+):(\d{1,7}):(\d{1,7})/.exec(line);
+    if(!match)continue;
+    try{
+      const url=new URL(match[1]);
+      if(url.origin!==origin||!/^\/(?:shared\/js|chat\/v21|assets)\/[A-Za-z0-9_.\/-]{1,150}\.(?:js|mjs|html)$/.test(url.pathname))continue;
+      const frame=url.pathname+':'+match[2]+':'+match[3];
+      if(!frames.includes(frame))frames.push(frame);
+    }catch{}
+    if(frames.length>=6)break;
+  }
+  return {stage:/^[a-z-]{1,36}$/.test(phase)?phase:'unknown',name,classification,frames};
+}
+
 try {
   const ctx = await browser.newContext({
     ...devices[apple ? 'iPhone 13' : 'Pixel 7'], viewport:{width:390,height:844},
@@ -28,7 +59,10 @@ try {
   });
   const p = await ctx.newPage();
   const errors = [], actual = [], wanted = [];
-  p.on('pageerror', e => errors.push(e.message));
+  p.on('pageerror', e => {
+    errors.push(e.message); // Preserve the original hard no-pageerror assertion.
+    if(errors.length<=8)console.error('FILE_WRITER_PAGEERROR='+JSON.stringify(safeWriterPageError(e,stage,server.origin)));
+  });
   p.setDefaultTimeout(12000);
   const tickets = p.locator('#chatStream .ticket.file-ticket');
   const overlay = p.locator('#overlay.active');
