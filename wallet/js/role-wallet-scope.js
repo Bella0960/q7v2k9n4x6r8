@@ -25,7 +25,7 @@
   var scope = valid ? 'v2.'+accountId+':role.'+encodeURIComponent(roleId) : null;
   var exactKeys = new Set([
     'close_pay','maomao_role_family_cards_v1',
-    'workData',
+    'workData', 'nini_wallet_data', 'mao_wallet_ios_ui_v1',
     'finance_records',
     'shop_cart',
     'shop_orders',

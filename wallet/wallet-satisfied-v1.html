@@ -740,7 +740,10 @@
 
 
 
-<script src="../shared/js/role_family_cards.js"></script>
+<script src="../shared/js/phone/inspect_account_guard.js?v=1218v3"></script>
+<script src="./js/role-wallet-scope.js?v=20270101wallet1"></script>
+<script src="./js/role-link.js?v=1218v6"></script>
+<script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
 <script src="./js/wallet-ledger.js?v=20261218wallet1"></script>
 <script>
 
@@ -1008,13 +1011,32 @@ const walletSystem = {
 
 };
 
-window.walletSystem = walletSystem;
+const walletParams = new URLSearchParams(location.search);
+const roleRequested = walletParams.has('id') || walletParams.has('roleId');
+const walletScope = window.MaoWalletScope;
+const roleReady = walletScope?.scoped && !walletScope.blocked &&
+    walletScope.storage === window.localStorage && window.MaoRoleLinks &&
+    walletScope.mapKey('mao_wallet_ios_ui_v1') !== 'mao_wallet_ios_ui_v1';
+if (roleRequested && !roleReady) {
+    document.getElementById('app-root').inert = true;
+    document.getElementById('wallet-balance-num').textContent = '—';
+    walletSystem.showToast('角色钱包暂不可用，请返回后重试');
+} else {
+    window.walletSystem = walletSystem;
 
-document.addEventListener('DOMContentLoaded',()=>walletSystem.init());
+    document.addEventListener('DOMContentLoaded', () => {
+        if (roleRequested && !walletSystem.__maoLedgerBridge) {
+            document.getElementById('app-root').inert = true;
+            walletSystem.showToast('钱包账本暂不可用，请返回后重试');
+            return;
+        }
+        walletSystem.init();
+    });
+}
 
 </script>
 
-<script src="./js/wallet-satisfied-bridge.js?v=20261218wallet1"></script>
+<script src="./js/wallet-satisfied-bridge.js?v=20270101wallet1"></script>
 <script src="../shared/js/statusbar-control.js"></script>
 </body>
 
