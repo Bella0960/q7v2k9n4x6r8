@@ -70,7 +70,7 @@ for(const [name,browserType] of [['chromium',chromium],['webkit',webkit]]) {
    await page.waitForFunction(()=>document.getElementById('sub-module-backup')?.classList.contains('active')&&!!window.MAOMAOBackupEngine);
    const snapshot=()=>raw.evaluate(({own,base,other})=>({active:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith(own)).map(k=>[k.slice(own.length),localStorage.getItem(k)])),owner:localStorage.getItem(base+'chat_history_a'),other:localStorage.getItem(other+'chat_history_a')}),{own,base,other});
    const assertUnchanged=async()=>{const s=await snapshot();for(const [k,v] of Object.entries(initial))assert.equal(s.active[k],v,k);assert.equal(s.owner,'[{"mid":"owner-must-stay"}]');assert.equal(s.other,'[{"mid":"other-account-must-stay"}]');};
-   const setFile=async(selector,obj)=>page.locator(selector).setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(obj))});
+   const setFile=async(selector,obj)=>{await page.evaluate(()=>{window.__backupFixtureToasts=[];const t=document.getElementById('toastMsg')||document.getElementById('toastBox')||document.getElementById('toast');if(t)t.textContent='';});await page.locator(selector).setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(obj))});};
    const waitToast=async(fragment)=>{try{await page.waitForFunction(s=>window.__backupFixtureToasts.some(t=>t.includes(s))||[...document.querySelectorAll('#toastMsg,#toastBox,[class*=toast]')].some(el=>el.textContent.includes(s)),fragment,{timeout:12000});}catch(e){throw Error('Expected '+fragment+'; observed '+JSON.stringify(await page.evaluate(()=>window.__backupFixtureToasts)),{cause:e});}};
    await page.selectOption('#backupModuleSelect','chats');
    await setFile('#moduleRestoreInput',pkg('chats',{chat_history_b:'[]'}));
@@ -84,8 +84,10 @@ for(const [name,browserType] of [['chromium',chromium],['webkit',webkit]]) {
    await openSettings();await page.locator('.lp-item[data-idx="11"]').click();
    await page.locator('[data-v9-page="12"] #fullFile').waitFor({state:'attached'});
    await page.waitForFunction(()=>!!window.MAOMAOBackupEngine);
-   await setFile('[data-v9-page="12"] #fullFile',pkg('',{phone_data_v2:legacy,ai_custom_characters:initial.ai_custom_characters}));
+   await setFile('[data-v9-page="12"] #fullFile',pkg('',{phone_data_v2:legacy,ai_custom_characters:initial.ai_custom_characters,chat_memories_a:'[]'}));
    await waitToast('旧聊天重新出现');await assertUnchanged();
+   await setFile('[data-v9-page="12"] #fullFile',pkg('',{phone_data_v2:legacy,ai_custom_characters:initial.ai_custom_characters,chat_history_a:'[]'}));
+   await waitToast('旧记忆重新出现');await assertUnchanged();
    const valid=pkg('',{...initial,diary_entry_a:'RESTORED'});
    await page.evaluate(()=>{window.__backupFixtureRace=true;});await setFile('[data-v9-page="12"] #fullFile',valid);
    await waitToast('恢复期间本机数据有变化');
