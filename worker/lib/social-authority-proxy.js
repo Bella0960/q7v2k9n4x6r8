@@ -8,12 +8,12 @@ const ORIGIN='https://mao520.com';
 
 export function isSocialAuthorityRoute(path,method) {
   if(method==='GET'){
-    if(['/api/social/friends','/api/social/friend-requests','/api/social/e2ee/conversations','/api/social/e2ee/keys','/api/admin/social/friend-approvals'].includes(path))return true;
-    return /^\/api\/social\/e2ee\/(?:keys\/MAO-[A-Z0-9]{12,24}|chats\/MAO-[A-Z0-9]{12,24}\/(?:messages|media\/med_[A-Za-z0-9_-]{16,64}))$/.test(path);
+    if(['/api/social/status','/api/social/friends','/api/social/friend-requests','/api/social/e2ee/conversations','/api/social/e2ee/keys','/api/admin/social/friend-approvals'].includes(path))return true;
+    return /^\/api\/social\/e2ee\/(?:notifications\/msg_[A-Za-z0-9_-]{16,64}|keys\/MAO-[A-Z0-9]{12,24}|chats\/MAO-[A-Z0-9]{12,24}\/(?:messages|media\/med_[A-Za-z0-9_-]{16,64}))$/.test(path);
   }
   if(method==='POST'){
     if(['/api/social/friend-codes','/api/social/friend-requests','/api/social/e2ee/keys'].includes(path))return true;
-    return /^\/api\/social\/(?:friend-requests\/[A-Za-z0-9_-]{8,96}\/(?:accept|decline|cancel)|friends\/MAO-[A-Z0-9]{12,24}\/block|e2ee\/chats\/MAO-[A-Z0-9]{12,24}\/(?:messages|media))$/.test(path) ||
+    return /^\/api\/social\/(?:friend-requests\/[A-Za-z0-9_-]{8,96}\/(?:accept|decline|cancel)|friends\/MAO-[A-Z0-9]{12,24}\/(?:block|report)|e2ee\/chats\/MAO-[A-Z0-9]{12,24}\/(?:messages|media|receipts))$/.test(path) ||
       /^\/api\/admin\/social\/friend-approvals\/[A-Za-z0-9_-]{8,96}\/(?:approve|reject)$/.test(path);
   }
   return method==='DELETE' && /^\/api\/social\/friends\/MAO-[A-Z0-9]{12,24}(?:\/block)?$/.test(path);
@@ -59,13 +59,13 @@ export async function proxySocialAuthority({request,path,method,env,accountAuth}
     throw new ApiError(503,'SOCIAL_AUTHORITY_NOT_READY','真人好友身份服务未通过隔离核验');
   const query=new URLSearchParams();
   const allowed=path==='/api/social/friend-requests'&&method==='GET'?['direction']:
-    method==='GET'&&path.endsWith('/messages')?['after']:[];
+    method==='GET'&&path.endsWith('/messages')?['after','generation']:[];
   for(const [key,value] of new URL(request.url).searchParams){
-    if(!allowed.includes(key)||query.has(key)||value.length>40)throw new ApiError(400,'SOCIAL_QUERY_INVALID','真人好友查询参数无效');
+    if(!allowed.includes(key)||query.has(key)||value.length>(key==='generation'?96:40))throw new ApiError(400,'SOCIAL_QUERY_INVALID','真人好友查询参数无效');
     query.set(key,value);
   }
   const headers={authorization:'Bearer '+token,accept:'application/json','x-mao-account-context':actor.account_id};
-  const init={method,headers,redirect:'error'};
+  const init={method,headers,redirect:'manual'};
   if(method!=='GET')headers.origin=ORIGIN;
   if(method==='POST'){
     // Accept the historical empty action POSTs, but never forward arbitrary content types.

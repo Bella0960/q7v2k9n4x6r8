@@ -81,6 +81,9 @@ test('real SQLite authority: consent, founder approval, encrypted message, remov
   const meta={friendshipId:reqId,senderId:A,recipientId:B,clientMessageId,sk:a.keyId,rk:b.keyId};
   const envelope=await encryptText('synthetic test',key,meta,webcrypto.subtle,webcrypto.getRandomValues.bind(webcrypto));
   const sent=await call(A,'/api/social/e2ee/chats/'+B+'/messages','POST',{clientMessageId,friendshipId:reqId,envelope});assert.equal(sent.status,200);
+  const conversations=()=>call(A,'/api/social/e2ee/conversations');
+  assert.deepEqual((await conversations()).data.conversations,[{id:B,displayName:B,lastMessageAt:NOW}]);
+  assert.deepEqual((await call(C,'/api/social/e2ee/conversations')).data.conversations,[]);
   const got=await call(B,'/api/social/e2ee/chats/'+A+'/messages?after=0');assert.equal(got.status,200);
   assert.equal(await decryptText(got.data.messages[0].envelope,recipientKey,meta,webcrypto.subtle),'synthetic test');
   assert.equal((await call(C,'/api/social/e2ee/chats/'+A+'/messages')).status,403);
@@ -88,8 +91,10 @@ test('real SQLite authority: consent, founder approval, encrypted message, remov
   s.db.prepare("UPDATE mao_accounts SET status='disabled' WHERE id=?").run(B);
   assert.equal((await call(A,'/api/social/e2ee/chats/'+B+'/messages')).status,403);
   assert.equal((await call(A,'/api/social/friends')).data.friends.length,0);
+  assert.deepEqual((await conversations()).data.conversations,[]);
   s.db.prepare("UPDATE mao_accounts SET status='active' WHERE id=?").run(B);
   assert.equal((await call(B,'/api/social/friends/'+A+'/block','POST')).data.blocked,true);
+  assert.deepEqual((await conversations()).data.conversations,[]);
   assert.equal((await call(A,'/api/social/e2ee/chats/'+B+'/messages')).status,403);
  }finally{s.db.close();}
 });
