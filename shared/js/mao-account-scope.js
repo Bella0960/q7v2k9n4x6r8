@@ -159,7 +159,7 @@
     return new Error('MAO 账号会话已失效，存储访问被拒绝');
   }
   function assertScopeActive() {
-    if (!scopeReady) throw scopeInactiveError();
+    if (!scopeReady || !maskContextFresh()) throw scopeInactiveError();
   }
 
   if (previousRuntime) {
@@ -202,6 +202,7 @@
         } catch (error) {
           return nativeFetch(input, init);
         }
+        if (maskDocumentChanged || (scopeReady && !maskContextFresh())) return Promise.reject(scopeInactiveError());
         if (requestUrl.origin !== global.location.origin) {
           return nativeFetch(input, init);
         }
@@ -278,6 +279,10 @@
         return nativeOpen.apply(this, arguments);
       };
       prototype.send = function () {
+        if (maskDocumentChanged || (scopeReady && !maskContextFresh())) {
+          try { this.abort(); } catch (_) {}
+          throw scopeInactiveError();
+        }
         if (this[marker] && !scopeReady && !redirectingToAccountEntry &&
             !(this[marker + 'Method'] === 'POST' &&
               this[marker + 'Path'] === '/api/accounts/logout')) {
@@ -435,6 +440,7 @@
       };
       Object.defineProperties(publishedScope, {
         state: { enumerable: false, get: function () { return gateState; } },
+        maskId: { enumerable: false, get: function () { return maskContext ? maskContext.activeId : null; } },
         lastVerifiedAt: { enumerable: false, get: function () { return lastVerifiedAt; } },
         retry: { enumerable: false, value: function () { return verifyAccountSession(true); } }
       });
@@ -511,6 +517,74 @@
   var useDeployedGeneration = generationMeta?.content === 'dual-v1' || legacyPath || global.__MAO_STORAGE_GENERATION_COMPAT_V1__ === 'dual-v1';
   var accountPrefix = role === 'super_admin' ? '' : '__mao_account_v1__' + encodeURIComponent(accountId) + '__';
   var prefix = useDeployedGeneration ? accountPrefix + accountPrefix : accountPrefix;
+  // A manifest is only created by explicit identity migration (never at page
+  // startup). Until then the old shared data remains exactly where it was.
+  var MASK_MANIFEST = '__mao_mask_partition_v1__';
+  var MASK_PREFIX = '__mao_mask_v1__';
+  var maskManifestRaw = null;
+  var maskContext = null;
+  var maskDocumentChanged = false;
+  var businessPrefix = prefix;
+  var accountGlobalKeys = new Set(['user_masks', 'active_mask_id', 'mao.cloud.device']);
+  function stopStaleMaskDocument() {
+    if (maskDocumentChanged) return false;
+    maskDocumentChanged = true;
+    invalidateScope();
+    try { global.location.replace('/chat/v21/home.html'); } catch (_) {}
+    return false;
+  }
+  function maskContextFresh() {
+    if (maskDocumentChanged) return false;
+    if (!rawLocalStorage) return true;
+    try {
+      if (rawLocalStorage.getItem(prefix + MASK_MANIFEST) !== maskManifestRaw) return stopStaleMaskDocument();
+      return true;
+    } catch (_) { return stopStaleMaskDocument(); }
+  }
+  function validMaskId(id) {
+    return typeof id === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(id);
+  }
+  function readMaskManifest(storage) {
+    var raw = storage.getItem(prefix + MASK_MANIFEST);
+    if (raw === null) return;
+    var value = JSON.parse(raw);
+    var catalog = JSON.parse(storage.getItem(prefix + 'user_masks') || '[]');
+    if (!value || value.version !== 1 || !validMaskId(value.activeId) ||
+        !validMaskId(value.legacyOwnerId) || !Array.isArray(catalog) ||
+        !catalog.some(function (x) { return x && x.id === value.activeId; }) ||
+        !catalog.some(function (x) { return x && x.id === value.legacyOwnerId; })) {
+      throw new Error('Invalid mask partition manifest');
+    }
+    maskManifestRaw = raw;
+    maskContext = Object.freeze({ activeId: value.activeId, legacyOwnerId: value.legacyOwnerId });
+    if (value.activeId !== value.legacyOwnerId) businessPrefix = prefix + MASK_PREFIX + value.activeId.length + '_' + value.activeId + '__';
+  }
+  function reservedLogical(name) {
+    return name.indexOf(MASK_PREFIX) === 0 || name === MASK_MANIFEST ||
+      name.indexOf('__mao_account_v1__') === 0;
+  }
+  function businessLogical(name) {
+    if (typeof name !== 'string' || name.indexOf(businessPrefix) !== 0) return null;
+    var logical = name.slice(businessPrefix.length);
+    if (reservedLogical(logical)) return null;
+    return logical;
+  }
+  function businessPhysical(name) {
+    name = String(name);
+    if (reservedLogical(name)) throw new Error('Reserved MAO storage namespace');
+    return businessPrefix + name;
+  }
+  function storageLogical(name, storage) {
+    if (maskContext && storage === rawLocalStorage && name.indexOf(prefix) === 0 &&
+        accountGlobalKeys.has(name.slice(prefix.length))) return null; // never included in a mask backup/clear
+    return businessLogical(name);
+  }
+  function storagePhysical(name, storage) {
+    name = String(name);
+    if (maskContext && storage === rawLocalStorage && accountGlobalKeys.has(name)) return prefix + name;
+    return businessPhysical(name);
+  }
+
 
   // Notify only the owning document after a successful logical localStorage
   // mutation. Cross-tab updates still use the actual native storage event.
@@ -559,7 +633,7 @@
       var result = [];
       for (var i = 0; i < nativeLength; i += 1) {
         var key = nativeStorage.key(i);
-        if (key && key.indexOf(prefix) === 0) result.push(key);
+        if (key && storageLogical(key, nativeStorage) !== null) result.push(key);
       }
       cachedKeys = result;
       cachedNativeLength = nativeLength;
@@ -571,8 +645,15 @@
     function noteKeyRemoved(physicalKey) {
       if (cachedKeys && cachedKeys.indexOf(physicalKey) !== -1) cachedKeys = null;
     }
-    function physical(key) {
-      return prefix + String(key);
+    function physical(key, write) {
+      if (write && maskContext && nativeStorage === rawLocalStorage &&
+          String(key) === 'active_mask_id') throw new Error('Switch mask through the identity controller');
+      return storagePhysical(key, nativeStorage);
+    }
+    function readValue(key) {
+      if (maskContext && nativeStorage === rawLocalStorage && String(key) === 'active_mask_id') return maskContext.activeId;
+      if (reservedLogical(String(key))) return null;
+      return nativeStorage.getItem(physical(key));
     }
 
     return new Proxy(nativeStorage, {
@@ -580,42 +661,42 @@
         if (property === 'length') return scopeReady ? keys().length : 0;
         if (property === 'getItem') return function (key) {
           if (!scopeReady) return null;
-          var value = nativeStorage.getItem(physical(key));
+          var value = readValue(key);
           return value == null ? null : value;
         };
         if (property === 'setItem') return function (key, value) {
           assertScopeActive();
-          var physicalKey = physical(key);
+          var physicalKey = physical(key, true);
           nativeStorage.setItem(physicalKey, String(value));
           noteKeyAdded(physicalKey);
           notifyLocalChange(nativeStorage, key);
         };
         if (property === 'removeItem') return function (key) {
           assertScopeActive();
-          var physicalKey = physical(key);
+          var physicalKey = physical(key, true);
           nativeStorage.removeItem(physicalKey);
           noteKeyRemoved(physicalKey);
           notifyLocalChange(nativeStorage, key);
         };
         if (property === 'clear') return function () {
           assertScopeActive();
-          keys().forEach(function (key) { nativeStorage.removeItem(key); cachedKeys=null; notifyLocalChange(nativeStorage, key.slice(prefix.length)); });
+          keys().forEach(function (key) { nativeStorage.removeItem(key); cachedKeys=null; notifyLocalChange(nativeStorage, storageLogical(key, nativeStorage)); });
           cachedKeys = null;
         };
         if (property === 'key') return function (index) {
           if (!scopeReady) return null;
           var list = keys();
           var key = list[Number(index)];
-          return key == null ? null : key.slice(prefix.length);
+          return key == null ? null : storageLogical(key, nativeStorage);
         };
         if (property === Symbol.toStringTag) return 'Storage';
         if (property === Symbol.iterator) return function () {
           if (!scopeReady) return [][Symbol.iterator]();
-          return keys().map(function (key) { return key.slice(prefix.length); })[Symbol.iterator]();
+          return keys().map(function (key) { return storageLogical(key, nativeStorage); })[Symbol.iterator]();
         };
         if (typeof property === 'string') {
           if (!scopeReady) return undefined;
-          var value = nativeStorage.getItem(physical(property));
+          var value = readValue(property);
           return value == null ? undefined : value;
         }
         return Reflect.get(target, property, target);
@@ -623,7 +704,7 @@
       set: function (target, property, value) {
         if (typeof property !== 'string') return false;
         assertScopeActive();
-        var physicalKey = physical(property);
+        var physicalKey = physical(property, true);
         nativeStorage.setItem(physicalKey, String(value));
         noteKeyAdded(physicalKey);
         notifyLocalChange(nativeStorage, property);
@@ -632,7 +713,7 @@
       deleteProperty: function (target, property) {
         if (typeof property === 'string') {
           assertScopeActive();
-          var physicalKey = physical(property);
+          var physicalKey = physical(property, true);
           nativeStorage.removeItem(physicalKey);
           noteKeyRemoved(physicalKey);
           notifyLocalChange(nativeStorage, property);
@@ -641,15 +722,15 @@
       },
       has: function (target, property) {
         return scopeReady && typeof property === 'string' &&
-          nativeStorage.getItem(physical(property)) !== null;
+          readValue(property) !== null;
       },
       ownKeys: function () {
         if (!scopeReady) return [];
-        return keys().map(function (key) { return key.slice(prefix.length); });
+        return keys().map(function (key) { return storageLogical(key, nativeStorage); });
       },
       getOwnPropertyDescriptor: function (target, property) {
         if (!scopeReady || typeof property !== 'string') return undefined;
-        var value = nativeStorage.getItem(physical(property));
+        var value = readValue(property);
         if (value === null) return undefined;
         return { configurable: true, enumerable: true, writable: true, value: value };
       },
@@ -658,7 +739,7 @@
           return false;
         }
         assertScopeActive();
-        var physicalKey = physical(property);
+        var physicalKey = physical(property, true);
         nativeStorage.setItem(physicalKey, String(descriptor.value));
         noteKeyAdded(physicalKey);
         notifyLocalChange(nativeStorage, property);
@@ -708,6 +789,7 @@
     void rawLocalStorage.length;
     void rawSessionStorage.length;
     rawLocalStorage.key(0);
+    readMaskManifest(rawLocalStorage);
     rawSessionStorage.key(0);
     if (!replaceWindowProperty('localStorage', scopedStorage(rawLocalStorage))) {
       stopUnsafeAccountPage();
@@ -733,7 +815,12 @@
       // object) never matches it and a guarded bust would never run.
       bustKeyCaches();
       if (event.storageArea !== rawLocalStorage && event.storageArea !== rawSessionStorage) return;
-      if (!event.key || event.key.indexOf(prefix) !== 0) {
+      if (event.storageArea === rawLocalStorage && (!event.key || event.key === prefix + MASK_MANIFEST)) {
+        maskContextFresh();
+        if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+        return;
+      }
+      if (!event.key || (storageLogical(event.key,event.storageArea) === null && !(maskContext && event.storageArea === rawLocalStorage && accountGlobalKeys.has(event.key.slice(prefix.length)) && event.key.indexOf(prefix) === 0))) {
         if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
       }
     }, true);
@@ -792,7 +879,7 @@
       if (typeof cache[method] !== 'function') return;
       var native = cache[method];
       defineGuarded(cache, method, function () {
-        if (!scopeReady) return Promise.reject(scopeInactiveError());
+        if (!scopeReady || !maskContextFresh()) return Promise.reject(scopeInactiveError());
         return native.apply(cache, arguments);
       });
     });
@@ -810,7 +897,7 @@
       get: function (target, property) {
         if (property === 'open') return function (name, version) {
           assertScopeActive();
-          var nextName = prefix + String(name);
+          var nextName = businessPhysical(name);
           var request = version === undefined ? target.open(nextName) : target.open(nextName, version);
           // 登记并守卫已打开的连接：会话失效时统一 close，
           // 且旧句柄上的 transaction()/objectStore 读写立即被拒绝。
@@ -819,6 +906,7 @@
               var db = request.result;
               if (!db) return;
               guardDatabase(db);
+              if (!scopeReady || !maskContextFresh()) { try { db.close(); } catch (_) {} return; }
               if (openedDatabases.indexOf(db) === -1) openedDatabases.push(db);
             });
           }
@@ -826,16 +914,16 @@
         };
         if (property === 'deleteDatabase') return function (name) {
           assertScopeActive();
-          return target.deleteDatabase(prefix + String(name));
+          return target.deleteDatabase(businessPhysical(name));
         };
         if (property === 'databases' && typeof target.databases === 'function') {
           return function () {
-            if (!scopeReady) return Promise.reject(scopeInactiveError());
+            if (!scopeReady || !maskContextFresh()) return Promise.reject(scopeInactiveError());
             return target.databases().then(function (items) {
               return items.filter(function (item) {
-                return String(item.name || '').indexOf(prefix) === 0;
+                return businessLogical(String(item.name || '')) !== null;
               }).map(function (item) {
-                return { name: String(item.name).slice(prefix.length), version: item.version };
+                return { name: businessLogical(String(item.name)), version: item.version };
               });
             });
           };
@@ -863,34 +951,35 @@
     var cacheProxy = new Proxy(nativeCaches, {
       get: function (target, property) {
         if (property === 'open') return function (name) {
-          if (!scopeReady) return Promise.reject(scopeInactiveError());
-          return target.open(prefix + String(name)).then(guardCache);
+          if (!scopeReady || !maskContextFresh()) return Promise.reject(scopeInactiveError());
+          return target.open(businessPhysical(name)).then(guardCache);
         };
         if (property === 'delete') return function (name) {
-          if (!scopeReady) return Promise.reject(scopeInactiveError());
-          return target.delete(prefix + String(name));
+          if (!scopeReady || !maskContextFresh()) return Promise.reject(scopeInactiveError());
+          return target.delete(businessPhysical(name));
         };
         if (property === 'has') return function (name) {
-          if (!scopeReady) return Promise.reject(scopeInactiveError());
-          return target.has(prefix + String(name));
+          if (!scopeReady || !maskContextFresh()) return Promise.reject(scopeInactiveError());
+          return target.has(businessPhysical(name));
         };
         if (property === 'keys') return function () {
-          if (!scopeReady) return Promise.reject(scopeInactiveError());
+          if (!scopeReady || !maskContextFresh()) return Promise.reject(scopeInactiveError());
           return target.keys().then(function (items) {
-            return items.filter(function (name) { return name.indexOf(prefix) === 0; })
-              .map(function (name) { return name.slice(prefix.length); });
+            return items.filter(function (name) { return businessLogical(name) !== null; })
+              .map(function (name) { return businessLogical(name); });
           });
         };
         // CacheStorage.match() searches the origin-wide cache list by
         // default. Walk only this account's physical caches so a shared shell
         // cache or another account's Cache cannot leak a private Response.
         if (property === 'match') return function (request, options) {
-          if (!scopeReady) return Promise.reject(scopeInactiveError());
+          if (!scopeReady || !maskContextFresh()) return Promise.reject(scopeInactiveError());
           var queryOptions = options ? Object.assign({}, options) : {};
           return target.keys().then(function (items) {
-            var scopedNames = items.filter(function (name) { return name.indexOf(prefix) === 0; });
+            var scopedNames = items.filter(function (name) { return businessLogical(name) !== null; });
             return scopedNames.reduce(function (chain, name) {
               return chain.then(function (found) {
+                if (!scopeReady || !maskContextFresh()) throw scopeInactiveError();
                 if (found) return found;
                 return target.open(name).then(function (cache) {
                   return cache.match(request, queryOptions);

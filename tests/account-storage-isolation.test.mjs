@@ -498,3 +498,80 @@ test('localStorage 的键枚举只返回当前账号键，跨账号 storage 事�
   listener.listener(own);
   assert.equal(own.stopped, false, '当前账号自己的存储事件可以正常传播');
 });
+
+test('mask physical partition retains old default data without copying it and isolates future identity', async () => {
+  const accountId = 'MAO-AAAAAAAAAAAA';
+  const prefix = '__mao_account_v1__' + accountId + '__';
+  const manifestKey = prefix + '__mao_mask_partition_v1__';
+  const catalog = JSON.stringify([{id:'default_mask'},{id:'other_mask'}]);
+  const manifest = activeId => JSON.stringify({version:1,activeId,legacyOwnerId:'default_mask'});
+  const otherPrefix = prefix+'__mao_mask_v1__10_other_mask__';
+  const storage = makeStorage({
+    [prefix+'user_masks']:catalog,
+    [prefix+'active_mask_id']:'default_mask',
+    [manifestKey]:manifest('default_mask'),
+    [prefix+'chat_history_role']:'old-history',
+    [prefix+'myProfile']:'old-profile',
+    [otherPrefix+'chat_history_role']:'other-history',
+    [prefix+'api_profiles_v1']:'old-api',
+    ['__mao_account_v1__MAO-BBBBBBBBBBBB__chat_history_role']:'foreign'
+  });
+  const caches=createNativeCacheStorage();
+  const a=createScope({accountId,localStorageBacking:storage,caches});
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.maskId,'default_mask');
+  assert.equal(a.window.localStorage.getItem('chat_history_role'),'old-history');
+  assert.equal(a.window.localStorage.getItem('user_masks'),catalog);
+  assert.equal(a.window.localStorage.getItem('active_mask_id'),'default_mask');
+  assert.deepEqual(Object.keys(a.window.localStorage).sort(),['api_profiles_v1','chat_history_role','myProfile']);
+  assert.equal(a.window.localStorage.getItem('__mao_mask_v1__10_other_mask__chat_history_role'),null);
+  assert.throws(()=>a.window.localStorage.setItem('active_mask_id','other_mask'),/identity controller/);
+  const oldCache=await a.window.caches.open('media');
+  a.window.indexedDB.open('media',1);
+  assert.deepEqual(a.openCalls[0],['open',prefix+'media',1]);
+  storage.setItem(manifestKey,manifest('other_mask'));
+  assert.throws(()=>a.window.localStorage.setItem('chat_history_role','late'),/存储访问被拒绝/);
+  assert.equal(a.window.redirectedTo,'/chat/v21/home.html');
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready,false);
+  await assert.rejects(a.window.fetch('/api/cloud/role'),/存储访问被拒绝/);
+  await assert.rejects(oldCache.match('/image'),/存储访问被拒绝/);
+  assert.equal(storage.getItem(prefix+'chat_history_role'),'old-history');
+  const b=createScope({accountId,localStorageBacking:storage,caches});
+  assert.equal(b.window.__MAO_ACCOUNT_SCOPE__.maskId,'other_mask');
+  assert.equal(b.window.localStorage.getItem('active_mask_id'),'other_mask','manifest is the authoritative selection');
+  assert.equal(b.window.localStorage.getItem('chat_history_role'),'other-history');
+  assert.equal(b.window.localStorage.getItem('myProfile'),null);
+  assert.equal(b.window.localStorage.getItem('api_profiles_v1'),null);
+  assert.deepEqual(Object.keys(b.window.localStorage),['chat_history_role']);
+  b.window.localStorage.setItem('myProfile','other-profile');
+  assert.equal(storage.getItem(otherPrefix+'myProfile'),'other-profile');
+  b.window.indexedDB.open('media',1);
+  assert.deepEqual(b.openCalls[0],['open',otherPrefix+'media',1]);
+  await b.window.caches.open('media');
+  assert.deepEqual(await b.window.caches.keys(),['media']);
+  b.window.localStorage.clear();
+  assert.equal(storage.getItem(otherPrefix+'myProfile'),null);
+  assert.equal(storage.getItem(prefix+'myProfile'),'old-profile');
+  assert.equal(storage.getItem(prefix+'user_masks'),catalog);
+  assert.equal(storage.getItem(manifestKey),manifest('other_mask'));
+  storage.setItem(manifestKey,manifest('default_mask'));
+  const restored=createScope({accountId,localStorageBacking:storage,caches});
+  assert.equal(restored.window.localStorage.getItem('myProfile'),'old-profile');
+  assert.equal(restored.window.localStorage.getItem('chat_history_role'),'old-history');
+});
+
+test('invalid manifest fails closed, never silently selects shared data; founder cannot enumerate other accounts', () => {
+  const storage=makeStorage({
+    '__mao_mask_partition_v1__':'{"version":1,"activeId":"missing","legacyOwnerId":"unknown"}',
+    'myProfile':'creator-data',
+    '__mao_account_v1__MAO-BBBBBBBBBBBB__myProfile':'foreign-data'
+  });
+  const blocked=createScope({accountId:'MAO-AAAAAAAAAAAA',role:'super_admin',localStorageBacking:storage});
+  assert.equal(blocked.window.__MAO_ACCOUNT_SCOPE__,undefined);
+  assert.equal(storage.getItem('myProfile'),'creator-data');
+  storage.removeItem('__mao_mask_partition_v1__');
+  const founder=createScope({accountId:'MAO-AAAAAAAAAAAA',role:'super_admin',localStorageBacking:storage});
+  assert.deepEqual(Object.keys(founder.window.localStorage),['myProfile']);
+  assert.equal(founder.window.localStorage.getItem('__mao_account_v1__MAO-BBBBBBBBBBBB__myProfile'),null);
+  assert.throws(()=>founder.window.localStorage.setItem('__mao_account_v1__MAO-BBBBBBBBBBBB__myProfile','corrupt'),/Reserved MAO/);
+  assert.equal(storage.getItem('__mao_account_v1__MAO-BBBBBBBBBBBB__myProfile'),'foreign-data');
+});
