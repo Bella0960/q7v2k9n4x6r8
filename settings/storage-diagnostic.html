@@ -60,6 +60,11 @@
       'verdict ' + (VERDICT_CLASS[report.verdict] || ''), report.verdict));
     var table = el('table');
     row(table, '账号', report.accountId + '（' + report.role + '）');
+    if(report.maskScope){
+      row(table,'当前面具可见键数',report.visibleViaProxy);
+      row(table,'可见 IndexedDB 库',report.idbEnumeration==='unknown'?'部分覆盖待确认':d.double+d.unscoped);
+      row(table,'旧单代存量',report.legacyBlindExcluded?'未扫描，原样保留':'不适用');
+    }else{
     row(table, '物理键总数', report.totalPhysicalKeys);
     row(table, '当前可见（双代）', c.double);
     row(table, '不可见旧存量（单代键）', report.blindSingle);
@@ -73,6 +78,7 @@
         ? '枚举失败，未知'
         : d.double + ' / ' + d.single + ' / ' + d.unscoped);
     row(table, '两代冲突逻辑键', report.conflicts.length);
+    }
     summary.appendChild(table);
     document.getElementById('report').textContent = JSON.stringify(report, null, 2);
   }
@@ -84,7 +90,7 @@
       summary.appendChild(el('div', 'verdict bad', '扫描失败'));
       summary.appendChild(el('p', 'note',
         '无法读取物理命名空间（' + String(e && e.message || e)
-        + '）。这不代表没有盲区，请换浏览器或用 DevTools 在未注入隔离的同源页面枚举。'));
+        + '）。这不代表没有盲区，请重新进入当前身份后重试。'));
     });
   }
   document.getElementById('rescan').addEventListener('click', scan);

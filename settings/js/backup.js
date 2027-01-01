@@ -187,6 +187,27 @@
             /(?:^|[_-])(?:password|private[_-]?key|secret)(?:$|[_-])/i.test(key) ||
             /^(mao|maomao)[_-].*(?:auth[_-]?token|session[_-]?token|refresh[_-]?token|password|secret|private[_-]?key)$/i.test(key);
     }
+    function activeBackupMaskId() {
+        var runtime=typeof window!=='undefined'&&window.__MAO_ACCOUNT_SCOPE__;
+        return runtime&&runtime.ready===true&&typeof runtime.maskId==='string'?runtime.maskId:'';
+    }
+    function maskControlKey(key) {
+        key=String(key||'');
+        return /^__mao_(?:account|mask)_/.test(key) ||
+            (activeBackupMaskId() && ['user_masks','active_mask_id','mao.cloud.device'].indexOf(key)>=0);
+    }
+    function backupMaskMismatch(account) {
+        var current=activeBackupMaskId(), backup=account&&typeof account==='object'&&account.maskId;
+        if(backup!==undefined&&backup!==false&&backup!==null&&backup!=='') {
+            if(typeof backup!=='string'||!/^[-_A-Za-z0-9]{1,120}$/.test(backup))return true;
+            return !current||backup!==current||account.id!==currentAccountId();
+        }
+        if(!current)return false;
+        var runtime=window.__MAO_ACCOUNT_SCOPE__;
+        // Old unlabelled files can only be restored to the expressly selected
+        // original-history owner; never silently feed them into a new identity.
+        return current!==runtime.legacyMaskId || !!(account && typeof account==='object' && account.id && account.id!==currentAccountId());
+    }
     function backupRegistry() {
         return (typeof window !== 'undefined' && window.MAOMAOBackupRegistry) || null;
     }
@@ -243,7 +264,7 @@
         try { keys = Object.keys(localStorage); } catch (e) {}
         keys.forEach(function (k) {
             if (dropCaches && EXCLUDE_KEYS.indexOf(k) !== -1) return;
-            if (!includePrivateLocalKeys && typeof neverBackupKey === 'function' && neverBackupKey(k)) return;
+            if (!includePrivateLocalKeys && ((typeof neverBackupKey === 'function' && neverBackupKey(k)) || maskControlKey(k))) return;
             if (dropSecrets && SECRET_KEYS.indexOf(k) !== -1) return;
             try { out[k] = localStorage.getItem(k); } catch (e) {}
         });
@@ -400,6 +421,7 @@
         var idbCounts = (scan && scan.idbCounts) || {};
         return {
             status: idbUnknown ? 'partial' : 'scanned',
+            ...(scan && scan.maskScope ? {maskScoped:true,legacyBlindExcluded:!!scan.legacyBlindExcluded} : {}),
             verdict: scan ? scan.verdict : null,
             role: scan && scan.role ? scan.role : null,
             blindSingle: scan ? scan.blindSingle : null,
@@ -676,7 +698,7 @@
                     if (!scope && scan.blindValues && Object.keys(scan.blindValues).length) {
                         blindSpot = Object.create(null);
                         Object.keys(scan.blindValues).forEach(function (k) {
-                            if (neverBackupKey(k) || SECRET_KEYS.indexOf(k) >= 0) {
+                            if (neverBackupKey(k) || maskControlKey(k) || SECRET_KEYS.indexOf(k) >= 0) {
                                 blindFilteredSecrets++;
                                 return;
                             }
@@ -714,7 +736,7 @@
                 schema: BACKUP_SCHEMA,
                 exportedAt: exportedAt,
                 scope: scope || null,
-                account: { id: exportAccountId || null },
+                account: { id: exportAccountId || null, ...(activeBackupMaskId()?{maskId:activeBackupMaskId()}:{}) },
                 localStorage: {
                     count: Object.keys(snap).length,
                     keys: Object.keys(snap).sort()
@@ -854,7 +876,9 @@
                     + ' 个当前账号下不可见的单代 IndexedDB 库，其内容未收进备份，'
                     + '此备份不完整，请保留本机数据勿清理）';
             }
-            if (coverage.status === 'partial') {
+            if(coverage.legacyBlindExcluded){
+                msg += '（本次仅收存当前面具可见数据，旧单代存量未扫描且原样保留）';
+            } else if (coverage.status === 'partial') {
                 msg += '（IndexedDB 枚举失败，无法确认是否存在不可见的单代数据库）';
             } else if (coverage.status !== 'scanned') {
                 msg += '（未能扫描存储命名空间，无法确认是否存在不可见的旧存量）';
@@ -945,6 +969,7 @@
 
     // 清空后整份写入；逐键 try/catch，任一键失败即视为整体失败
     function restore(snap) {
+        if(Object.keys(snap).some(maskControlKey))return false;
         localStorage.clear();
         var failed = false;
         Object.keys(snap).forEach(function (k) {
@@ -958,7 +983,7 @@
     // IDB references are restored in non-destructive merge mode separately.
     function restoreScoped(snap, scope) {
         var registry = backupRegistry();
-        if (!registry || !registry.get(scope)) return false;
+        if (!registry || !registry.get(scope) || Object.keys(snap).some(maskControlKey)) return false;
         var failed = false;
         Object.keys(localStorage).forEach(function(k) {
             if (!registry.belongsTo(scope,k) || neverBackupKey(k) ||
@@ -2727,6 +2752,7 @@
         if (manifest && !report.account.backupId)
             warn('备份未记录账号归属，无法确认是否来自当前账号');
 
+        if (backupMaskMismatch(manifest && manifest.account)) fail('备份属于其他面具或原历史归属未明确，请切回对应面具后再恢复');
         var idb = (obj && obj.indexedDB && typeof obj.indexedDB === 'object') ? obj.indexedDB : {};
         var targets = backupTargets(scope);
         var targetMap = Object.create(null);
@@ -3076,7 +3102,7 @@
             // Never import auth/session secrets from an old or externally supplied archive.
             var incoming = Object.create(null);
             Object.keys(obj.data).forEach(function(k) {
-                if (!neverBackupKey(k)) incoming[k] = obj.data[k];
+                if (!neverBackupKey(k) && !maskControlKey(k)) incoming[k] = obj.data[k];
             });
             var count = Object.keys(incoming).length;
             var label = obj.__backup.exportedAt ? '（导出于 ' + String(obj.__backup.exportedAt).slice(0, 10) + '）' : '';

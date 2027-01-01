@@ -21,14 +21,14 @@ function makeLocalStorage(initial={},writeHook=null) {
   });
   return storage;
 }
-function browser(initial={},writeHook=null) {
+function browser(initial={},writeHook=null,scope=null) {
   const storage=makeLocalStorage(initial,writeHook);
-  const win={};
+  const win=scope?{__MAO_ACCOUNT_SCOPE__:scope}:{};
   const ctx={window:win,document:{getElementById:()=>null},localStorage:storage,
     console,Date,Promise,Blob,setTimeout,clearTimeout,URL,confirm:()=>true};
   runInNewContext(registrySource,ctx,{filename:'backup-modules.js'});
   const source=backupSource.replace(injection,
-    '    window.__probe = { snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore, verifyReaderBackupOwnership };\n'+injection);
+    '    window.__probe = { snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore, verifyReaderBackupOwnership, backupMaskMismatch,maskControlKey };\n'+injection);
   runInNewContext(source,ctx,{filename:'backup.js'});
   return {reg:win.MAOMAOBackupRegistry,tools:win.__probe,storage};
 }
@@ -292,4 +292,18 @@ test('reading backup owns real maomao_reader keys, old archives preserve local p
   const foreign='maomao_reader_budget_v1:'+encodeURIComponent(JSON.stringify(['MAO-BBBBBBBBBBBB',null]));
   assert.match(tools.verifyReaderBackupOwnership({[foreign]:old[budget]}, {}, '')[0],/其他账号/);
   assert.match(tools.verifyReaderBackupOwnership({}, {'maomao-reading-library':{comments:[{id:'1',accountToken:JSON.stringify(['MAO-BBBBBBBBBBBB',null])}]}},'')[0],/其他账号/);
+});
+
+test('mask backups refuse foreign identity routing keys before touching existing data',()=>{
+ const account='MAO-AAAAAAAAAAAA',scope={ready:true,accountId:account,maskId:'new_mask',legacyMaskId:'old_mask'};
+ const {tools,storage}=browser({myProfile:'own',user_masks:'directory',active_mask_id:'new_mask','mao.cloud.device':'device'},null,scope);
+ assert.deepEqual(Object.keys(tools.snapshot(true,true)),['myProfile']);
+ assert.equal(tools.backupMaskMismatch({id:account,maskId:'new_mask'}),false);
+ assert.equal(tools.backupMaskMismatch({id:account,maskId:'old_mask'}),true);
+ assert.equal(tools.backupMaskMismatch({id:account}),true);
+ assert.equal(tools.backupMaskMismatch({id:'MAO-BBBBBBBBBBBB',maskId:'new_mask'}),true);
+ assert.equal(tools.restore({myProfile:'changed',user_masks:'forged'}),false);
+ assert.equal(storage.getItem('myProfile'),'own');assert.equal(storage.getItem('user_masks'),'directory');
+ const old=browser({},null,{...scope,maskId:'old_mask'}).tools;
+ assert.equal(old.backupMaskMismatch({id:account}),false);
 });

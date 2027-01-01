@@ -320,6 +320,34 @@
         var scope = global.__MAO_ACCOUNT_SCOPE__;
         if (!identity.accountId || !scope || scope.ready !== true)
             return Promise.reject(new Error('Account unavailable'));
+        // Mask-aware pages must never create the raw same-origin frame:
+        // an account-level physical scan would expose other identities.
+        if (scope.maskId) {
+            var maskId=scope.maskId, names=[], size=0;
+            for(var i=0;i<global.localStorage.length;i++){
+                var key=global.localStorage.key(i); if(key===null)continue;
+                var value=global.localStorage.getItem(key);
+                names.push({logical:key,bytes:typeof value==='string'?utf8Bytes(value):0});
+                size+=names[names.length-1].bytes;
+            }
+            var databases=global.indexedDB&&typeof global.indexedDB.databases==='function'
+                ? global.indexedDB.databases().catch(function(){return null;}) : Promise.resolve(null);
+            return databases.then(function(rows){
+                if(scope!==global.__MAO_ACCOUNT_SCOPE__||!scope.ready||scope.maskId!==maskId)throw new Error('Mask changed');
+                var buckets=emptyBuckets(),idbBuckets=emptyBuckets(),legacy=scope.legacyMaskId===maskId;
+                var kind=identity.role==='super_admin'?'unscoped':'double';
+                buckets[kind]=names;
+                if(Array.isArray(rows))idbBuckets[kind]=rows.map(function(row){return {logical:row.name};});
+                return {tool:'mao-storage-diagnostic',version:1,generatedAt:new Date().toISOString(),
+                    accountId:identity.role==='super_admin'?'(super_admin)':identity.accountId,role:identity.role,
+                    maskScope:true,legacyBlindExcluded:legacy,verdict:'MASK_SCOPE',counts:countsOf(buckets),
+                    idbCounts:countsOf(idbBuckets),totalPhysicalKeys:names.length,totalBytes:size,visibleViaProxy:names.length,
+                    blindSingle:legacy?null:0,blindIndexedDB:legacy||!Array.isArray(rows)?null:0,
+                    idbEnumeration:legacy||!Array.isArray(rows)?'unknown':'scanned',
+                    otherAccountCoexistence:false,hasUnscopedLegacy:false,blindChatHistories:legacy?null:0,
+                    conflicts:[],buckets:buckets,idbBuckets:idbBuckets};
+            });
+        }
         return collectPhysicalSnapshot({ timeoutMs: options.timeoutMs }).then(function (snapshot) {
             if (scope !== global.__MAO_ACCOUNT_SCOPE__ || !scope.ready ||
                 currentIdentity().accountId !== identity.accountId) throw new Error('Account changed');

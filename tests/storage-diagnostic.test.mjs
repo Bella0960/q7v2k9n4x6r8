@@ -292,3 +292,16 @@ test('the browser diagnostic cannot export a foreign account by overriding scan 
   win.__MAO_ACCOUNT_SCOPE__.ready=false;
   await assert.rejects(api.scanCurrentPage(),/unavailable/);
 });
+
+test('active mask diagnostic uses scoped logical storage and never opens raw cross-identity frame',async()=>{
+ const scope={ready:true,accountId:'MAO-AAAAAAAAAAAA',role:'user',maskId:'new_mask',legacyMaskId:'old_mask'};
+ const storage={length:1,key:()=> 'chat_history_own',getItem:()=> 'own'};
+ const win={__MAO_ACCOUNT_SCOPE__:scope,localStorage:storage,indexedDB:{databases:async()=>[{name:'own_db'}]},document:{createElement(){throw Error('raw frame forbidden')}}};
+ runInNewContext(source,{window:win,Date,Promise,Object,Array,Set,encodeURIComponent,decodeURIComponent});
+ const report=await win.MAOMAOStorageDiagnostic.scanCurrentPage({includeBlindValues:true});
+ assert.equal(report.maskScope,true);assert.equal(report.visibleViaProxy,1);assert.equal(report.blindSingle,0);
+ assert.equal(report.blindValues,undefined);assert.equal(report.buckets.double[0].logical,'chat_history_own');
+ scope.maskId='old_mask';
+ const legacy=await win.MAOMAOStorageDiagnostic.scanCurrentPage({includeBlindValues:true});
+ assert.equal(legacy.legacyBlindExcluded,true);assert.equal(legacy.blindSingle,null);assert.equal(legacy.blindIndexedDB,null);
+});

@@ -316,7 +316,7 @@ function buildCtxFull(opts) {
         'restoreStore', 'restoreDatabase',
         // B04-05/B04-06 完整性清单与媒体配对校验
         'currentAccountId', 'base64PayloadValid',
-    'canonicalJson', 'sha256Hex', 'manifestChecksumCore', 'checksumSections', 'buildChecksums', 'checksumsWellFormed', 'verifyBackupChecksums', 'coverageFromScan', 'unknownCoverage', 'finalBackupComplete', 'hasExportableContent', 'neverBackupKey',
+    'canonicalJson', 'sha256Hex', 'manifestChecksumCore', 'checksumSections', 'buildChecksums', 'checksumsWellFormed', 'verifyBackupChecksums', 'coverageFromScan', 'unknownCoverage', 'finalBackupComplete', 'hasExportableContent', 'neverBackupKey', 'activeBackupMaskId', 'maskControlKey', 'backupMaskMismatch',
         'base64DecodedLength', 'uniqueStrings', 'compatibleDecorGifBytes', 'compatibleDecorGifEncoded',
         'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',
