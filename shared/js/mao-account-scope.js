@@ -501,7 +501,16 @@
   // 唯一创始管理员继续使用原始键（prefix 为空，物理名即逻辑名，数据不迁移），
   // 但同样安装失效守卫：会话失效后不允许旧页面再用已持有的
   // localStorage / IndexedDB / Cache 句柄读写创作者数据。
-  var prefix = role === 'super_admin' ? '' : '__mao_account_v1__' + encodeURIComponent(accountId) + '__';
+  // Keep the physical name that the deployed old-first + new-second runtime
+  // actually used. This is a compatibility namespace, not a second wrapper.
+  // Older single-runtime documents/tests without the generation marker retain
+  // their one-prefix storage; never mix or silently resurrect those values.
+  var generationMeta = document.querySelector('meta[name="mao-storage-generation"]');
+  var legacyPath = false;
+  try { legacyPath = new global.URL(document.currentScript?.src || '', global.location.href).pathname === '/account/account-scope.js'; } catch (_) {}
+  var useDeployedGeneration = generationMeta?.content === 'dual-v1' || legacyPath || global.__MAO_STORAGE_GENERATION_COMPAT_V1__ === 'dual-v1';
+  var accountPrefix = role === 'super_admin' ? '' : '__mao_account_v1__' + encodeURIComponent(accountId) + '__';
+  var prefix = useDeployedGeneration ? accountPrefix + accountPrefix : accountPrefix;
 
   // Notify only the owning document after a successful logical localStorage
   // mutation. Cross-tab updates still use the actual native storage event.

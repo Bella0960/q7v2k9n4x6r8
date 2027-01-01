@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-// Both scope scripts injected in Worker order (double wrap, current reality).
+// Historic dual-prefix data stays readable with one canonical runtime; old URL marker is compatibility only.
 // Verifies the enumeration cache: correctness under mutation + scan count.
 const accountSource = readFileSync(new URL('../account/account-scope.js', import.meta.url), 'utf8');
 const sharedSource = readFileSync(new URL('../shared/js/mao-account-scope.js', import.meta.url), 'utf8');
@@ -25,7 +25,7 @@ function countingStorage(seed) {
   };
 }
 
-function doubleWrapped(seed) {
+function doubleWrapped(seed,canonicalOnly=false) {
   const local = countingStorage(seed);
   const session = countingStorage({});
   const listeners = {};
@@ -53,6 +53,7 @@ function doubleWrapped(seed) {
     querySelector(sel) {
       if (sel.includes('mao-account-id')) return { content: A };
       if (sel.includes('mao-account-role')) return { content: 'user' };
+      if (canonicalOnly && sel.includes('mao-storage-generation')) return { content: 'dual-v1' };
       return null;
     },
     addEventListener() {},
@@ -60,7 +61,7 @@ function doubleWrapped(seed) {
   };
   const ctx = { window: win, document, console, Promise, Symbol, Proxy, Reflect, Object, Array, String, Number, JSON, Error, Date };
   ctx.globalThis = win;
-  runInNewContext(accountSource, ctx, { filename: 'account-scope.js' });
+  if(!canonicalOnly)runInNewContext(accountSource, ctx, { filename: 'account-scope.js' });
   runInNewContext(sharedSource, ctx, { filename: 'mao-account-scope.js' });
   return { win, local, listeners };
 }
@@ -129,4 +130,16 @@ test('cache invalidation: add/remove/clear/value-write/storage-event', () => {
   // data and unscoped keys are untouched (no silent destruction).
   assert.equal(local.raw.get(P + 'chat_history_legacy'), 'blind');
   assert.equal(local.raw.get('unscoped'), 'x');
+});
+
+test('single canonical runtime preserves the exact deployed dual physical generation; single-generation evidence remains intact',()=>{
+  const {win,local}=doubleWrapped(seed(4),true);
+  assert.deepEqual(Object.keys(win.localStorage).sort(),['key_0','key_1','key_2','key_3']);
+  assert.equal(win.localStorage.getItem('key_1'),'v1');
+  assert.equal(win.localStorage.getItem('chat_history_legacy'),null);
+  win.localStorage.setItem('chat_history_role','history');
+  assert.equal(local.raw.get(P+P+'chat_history_role'),'history');
+  assert.equal(local.raw.get(P+'chat_history_legacy'),'blind','previously invisible generation remains untouched, no silent merge');
+  win.localStorage.removeItem('chat_history_role');assert.equal(local.raw.has(P+P+'chat_history_role'),false);
+  assert.equal(local.raw.get('unscoped'),'x');
 });

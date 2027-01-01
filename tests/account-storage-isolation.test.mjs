@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 import worker from '../worker.js';
 
-const scopeSource = fs.readFileSync(new URL('../account/account-scope.js', import.meta.url), 'utf8');
+const scopeSource = fs.readFileSync(new URL('../shared/js/mao-account-scope.js', import.meta.url), 'utf8');
 
 function makeStorage(seed = {}) {
   const values = new Map(Object.entries(seed));
@@ -71,16 +71,19 @@ function createScope({ accountId, role = 'user', fetchImpl = null, caches = null
     deleteDatabase(name) { openCalls.push(['delete', name]); return { name }; },
     databases() { return Promise.resolve([{ name: 'public-db', version: 1 }, { name: '__mao_account_v1__' + encodeURIComponent(accountId) + '__private-db', version: 2 }]); }
   };
+  const node=()=>({style:{},children:[],setAttribute(){},removeAttribute(){},appendChild(n){this.children.push(n);n.parentNode=this;},removeChild(n){this.children=this.children.filter(x=>x!==n);n.parentNode=null;},querySelector(id){if(id==='#mao-account-gate-text')return this.children.flatMap(x=>x.children||[]).find(x=>x.id==='mao-account-gate-text')||null;return null;},addEventListener(){}});
   const document = {
+    createElement:node,body:node(),
     querySelector(selector) {
       if (selector.includes('mao-account-id')) return { content: accountId };
       if (selector.includes('mao-account-role')) return { content: role };
       return null;
     },
+    addEventListener() {},
     open() { this.opened = true; },
     write(value) { this.written = value; },
     close() { this.closed = true; },
-    documentElement: {}
+    documentElement: node()
   };
   const storageListeners = [];
   const clock = { now: 10000 };
@@ -252,7 +255,9 @@ test('QA session probe failure must not redirect a verified account page', async
     });
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(a.window.redirectedTo, undefined, scenario.label);
-    assert.equal(a.window.__MAO_ACCOUNT_SCOPE__?.ready, true, scenario.label);
+    assert.equal(a.window.__MAO_ACCOUNT_SCOPE__?.ready, false, scenario.label);
+    assert.equal(a.window.__MAO_ACCOUNT_SCOPE__?.state,'paused',scenario.label);
+    assert.equal(a.local.getItem('ai_custom_characters'),'[{"id":"legacy-owner"}]');
   }
 });
 
@@ -288,8 +293,9 @@ test('409 with unrelated error code must not log out or clear a scoped account',
   a.window.localStorage.setItem('chat_history_1', '[{"mid":"m1"}]');
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(a.window.redirectedTo, undefined);
-  assert.equal(a.window.localStorage.getItem('chat_history_1'), '[{"mid":"m1"}]');
-  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__?.ready, true);
+  assert.equal(a.window.localStorage.getItem('chat_history_1'), null, 'unconfirmed identity pauses protected reads');
+  assert.equal(a.local.getItem('__mao_account_v1__'+accountId+'__chat_history_1'),'[{"mid":"m1"}]','paused data must not be cleared');
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__?.ready, false);
 });
 
 test('late 409 from older heartbeat cannot undo a newer verified session', async () => {
@@ -411,10 +417,10 @@ test('不同 MAO 永久 ID 的 localStorage、IndexedDB 与 CacheStorage 相互�
 });
 test('唯一超级管理员继续使用创作者现有本地数据，不迁移或清空旧数据', () => {
   const admin = createScope({ accountId: 'MAO-CCCCCCCCCCCC', role: 'super_admin' });
-  assert.equal(admin.window.localStorage, admin.local);
-  assert.equal(admin.window.sessionStorage, admin.session);
-  assert.equal(admin.window.indexedDB, admin.nativeIndexedDB);
-  assert.equal(admin.window.caches, admin.nativeCaches);
+  assert.equal(admin.window.localStorage.getItem('ai_custom_characters'),'[{"id":"legacy-owner"}]');
+  admin.window.localStorage.setItem('check','value');assert.equal(admin.local.getItem('check'),'value');
+  admin.window.sessionStorage.setItem('check','value');assert.equal(admin.session.getItem('check'),'value');
+  admin.window.indexedDB.open('creator-db',1);assert.deepEqual(admin.openCalls[0],['open','creator-db',1]);
   assert.equal(admin.local.getItem('ai_custom_characters'), '[{"id":"legacy-owner"}]');
 });
 
@@ -457,7 +463,9 @@ test('private HTML requires an active account and loads its isolated storage bef
     assert.equal(response.headers.get('vary'), 'Cookie');
     const html = await response.text();
     assert.ok(html.includes(id));
-    assert.ok(html.includes('/account/account-scope.js'));
+    assert.ok(html.includes('/shared/js/mao-account-scope.js'));
+    assert.ok(!html.includes('/account/account-scope.js'), 'only one account runtime');
+    assert.match(html,/name="mao-storage-generation" content="dual-v1"/);
     assert.ok(html.indexOf('account-scope.js') < html.indexOf('app.js'));
   }
 });
