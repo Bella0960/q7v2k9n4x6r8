@@ -313,7 +313,7 @@ export default defineConfig({
     },
     async closeBundle() {
       // emptyOutDir is false: remove only retired generated copies from prior builds.
-      for (const file of retiredMusicSampleArtwork) {
+      for (const file of [...retiredMusicSampleArtwork, 'games/force-unlock.html', 'games/reset-cases.html']) {
         fs.rmSync(resolve(__dirname, 'dist', file), {force:true});
       }
       await transpileChrome61(resolve(__dirname, 'dist'));
