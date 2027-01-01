@@ -28,7 +28,7 @@ function browser(initial={},writeHook=null,scope=null) {
     console,Date,Promise,Blob,setTimeout,clearTimeout,URL,confirm:()=>true};
   runInNewContext(registrySource,ctx,{filename:'backup-modules.js'});
   const source=backupSource.replace(injection,
-    '    window.__probe = { snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore, verifyReaderBackupOwnership, backupMaskMismatch,maskControlKey };\n'+injection);
+    '    window.__probe = { restoreConflict, snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore, verifyReaderBackupOwnership, backupMaskMismatch,maskControlKey };\n'+injection);
   runInNewContext(source,ctx,{filename:'backup.js'});
   return {reg:win.MAOMAOBackupRegistry,tools:win.__probe,storage};
 }
@@ -306,4 +306,22 @@ test('mask backups refuse foreign identity routing keys before touching existing
  assert.equal(storage.getItem('myProfile'),'own');assert.equal(storage.getItem('user_masks'),'directory');
  const old=browser({},null,{...scope,maskId:'old_mask'}).tools;
  assert.equal(old.backupMaskMismatch({id:account}),false);
+});
+
+test('scoped restore refuses to expose an older chat when a primary disappears',()=>{
+  const initial={chat_history_a:'[]', phone_data_v2:JSON.stringify({a:{chat:{history:[{text:'deleted'}]}}})};
+  const {tools,storage}=browser(initial);
+  assert.match(tools.restoreConflict({},'chats',initial),/旧聊天/);
+  assert.equal(tools.restoreConflict({chat_history_a:'[]'},'chats',initial),'');
+  assert.equal(tools.restoreConflict({},'themes',initial),'');
+  assert.deepEqual({...storage},initial);
+  storage.setItem('chat_history_b','[]');
+  assert.match(tools.restoreConflict({},'chats',initial),/变化/);
+  storage.removeItem('chat_history_b');
+  storage.setItem('chat_history_a','[{}]');
+  assert.match(tools.restoreConflict({},'',initial),/变化/);
+});
+test('full restore reports silent dropped writes',()=>{
+  const {tools}=browser({},key=>key!=='chat_history_a');
+  assert.equal(tools.restore({chat_history_a:'[]'}),false);
 });

@@ -4,6 +4,9 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## MAO-748-RESTORE · #10 / 6, 29
+745 scoped chat restore checks for omitted primary histories with shadowed legacy data. Recheck identity and snapshot before commit. Preserve local bytes on conflict. No migration, no deployment. Full historical backup reconciliation remains open.
+
 ## 2026-12-31 · STUDIO-FIRST-FRAME · 工作台冷返回
 
 - 总控 #10 / 8241859902，基于 #724 的 033b1484。只为首章编号提示独立合成，沿用既有离场状态撤销提示，减少动态效果时不启用。保留原阴影、山图、动画时间、入口与全部性能门禁，无存储或接口迁移。回退本次变更即可撤销。

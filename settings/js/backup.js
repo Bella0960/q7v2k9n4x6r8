@@ -973,7 +973,7 @@
         localStorage.clear();
         var failed = false;
         Object.keys(snap).forEach(function (k) {
-            try { localStorage.setItem(k, String(snap[k])); }
+            try { localStorage.setItem(k, String(snap[k])); if (localStorage.getItem(k) !== String(snap[k])) failed = true; }
             catch (e) { failed = true; }
         });
         return !failed;
@@ -990,7 +990,7 @@
                 SECRET_KEYS.indexOf(k) >= 0) return;
             if (PRESERVE_ON_MISSING_KEYS.indexOf(k) >= 0 || /^maomao_reader_/.test(k)) return;
             if (Object.prototype.hasOwnProperty.call(snap,k)) return;
-            try { localStorage.removeItem(k); } catch(e) { failed = true; }
+            try { localStorage.removeItem(k); if (localStorage.getItem(k) !== null) failed = true; } catch(e) { failed = true; }
         });
         Object.keys(snap).forEach(function(k) {
             if (!registry.belongsTo(scope,k) || neverBackupKey(k) ||
@@ -1743,6 +1743,35 @@
         else if(consents.length){try{var c=readReadingConsent(consents[0]);target[consentKey]=JSON.stringify({auto:false,interval:c.interval,limit:c.limit});}catch(e){target[consentKey]=JSON.stringify({auto:false,interval:180,limit:20});}}
         return target;
     }
+    // A chat-only restore can remove a primary without touching phone_data_v2.
+    // Never let that make an older, previously shadowed conversation readable.
+    function restoreConflict(incoming, scope, before) {
+        try {
+            var keys = Object.keys(localStorage);
+            if (keys.length !== Object.keys(before).length || keys.some(function(k) {
+                return !Object.prototype.hasOwnProperty.call(before,k) ||
+                    before[k] === null || localStorage.getItem(k) !== before[k];
+            })) return '恢复期间本机数据有变化，请重新导入。';
+            if (scope !== 'chats' || before.phone_data_v2 == null) return '';
+            var omitted = keys.filter(function(k) {
+                return k.indexOf('chat_history_') === 0 && !Object.prototype.hasOwnProperty.call(incoming,k);
+            });
+            if (!omitted.length) return '';
+            var root = JSON.parse(before.phone_data_v2);
+            if (!root || typeof root !== 'object' || Array.isArray(root)) throw Error();
+            for (var key of omitted) {
+                var bucket = root[key.slice('chat_history_'.length)];
+                var history = bucket && bucket.chat && bucket.chat.history;
+                if (history != null && (!Array.isArray(history) || history.length)) {
+                    return '这份分类备份缺少部分会话，继续恢复会让旧聊天重新出现。请核对备份文件。';
+                }
+            }
+            return '';
+        } catch (error) {
+            return '无法核对本机记录，请先保留原数据。';
+        }
+    }
+
     function restoreIncoming(incoming, scope, beforeSnap) {
         try {
             var target=mergeReaderRestoreSafety(incoming,beforeSnap,scope);
@@ -3021,6 +3050,10 @@
 
     function handleImportFile(file) {
         var requestedScope = arguments[1];
+        var ownerAtSelection = currentAccountId(), maskAtSelection = activeBackupMaskId();
+        function sameOwner() {
+            return currentAccountId() === ownerAtSelection && activeBackupMaskId() === maskAtSelection;
+        }
         if (!file) return;
         if (musicBackupPendingClear()) { musicBackupBlockedMessage(); return; }
         var reader = new FileReader();
@@ -3153,7 +3186,10 @@
             // 1. 建立本机恢复点：把当前 localStorage 快照写入独立 IndexedDB，
             //    写完立即读回并用 verifyRestore 对 localStorage 实际内容做校验。
             //    恢复点 DB 独立于三个业务库的 version，localStorage.clear() 炸不到它。
+            if (!sameOwner()) { toast('账号或面具已变化，请重新选择备份。'); return; }
             var current = snapshot(false, false, true);
+            var initialConflict = restoreConflict(incoming, scope, current);
+            if (initialConflict) { toast('已中止导入：' + initialConflict); return; }
             var rpSnap = null;       // 从恢复点读回的真正快照
             var rpReady = false;
             try {
@@ -3208,6 +3244,9 @@
 
             // 2. localStorage 覆盖写入；失败则从恢复点回滚后结束（IndexedDB 还没动）
             if (musicBackupPendingClear()) { musicBackupBlockedMessage(); return; }
+            if (!sameOwner()) { toast('账号或面具已变化，已停止恢复。'); return; }
+            var conflict = restoreConflict(incoming, scope, rpSnap);
+            if (conflict) { toast('已中止导入：' + conflict); return; }
             var ok = restoreIncoming(incoming, scope, rpSnap);
             if (!ok) {
                 // 回滚：直接用恢复点里读回来的快照，而不是内存里的 current
