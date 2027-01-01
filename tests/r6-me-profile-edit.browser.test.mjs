@@ -252,7 +252,7 @@ try {
   assert.equal(masks2[0].cover, p1.cover);
   assert.equal(await json('ai_custom_characters'),null,'第二面具不能看到原角色');
   await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
-  await page.locator('#p-editRecord button.record-mask').tap();
+  await page.locator('#p-editRecord button.record-mask', { hasText: 'SWITCH MASK' }).tap();
   await page.locator('#recordMaskManager .record-mask-line',{hasText:'日常设定'}).locator('.record-mask-select').tap();
   await page.locator('#recordMaskSwitch button',{hasText:'确认切换'}).tap();
   await openAfterSwitch('m1');
