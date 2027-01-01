@@ -2,6 +2,9 @@
 
 > Release instructions: always read the latest main [RELEASE_POLICY.md](RELEASE_POLICY.md). Historical workflow names, versions, and checkpoints are not active instructions.
 
+### MAO-747-REDIRECT · #10 / 45 · 745 a7a7d15636013531f29f85e607f2968c484582cd
+Vite pre-transform for both legacy chat URLs. Keep the historical source available to direct source tests until those contracts can be migrated individually. No Worker, authentication, SW or storage changes. Local route transform test covers escaped IDs, repeated query keys and anchors. No deployment.
+
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
 ## 2026-12-31 · STUDIO-FIRST-FRAME · 工作台冷返回
