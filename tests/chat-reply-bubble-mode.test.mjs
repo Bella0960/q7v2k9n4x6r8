@@ -277,8 +277,10 @@ test('备份兼容：快照包含字段，恢复后字段与其它属性全部�
   const snapshotSource = extractFunction(backupSource, 'function snapshot(dropCaches, dropSecrets)', '\n    }');
   const excludeDecl = backupSource.match(/var EXCLUDE_KEYS = [^\n]+;/)[0];
   const secretDecl = backupSource.match(/var SECRET_KEYS = [^\n]+;/)[0];
+  const maskSource = extractFunction(backupSource, 'function maskControlKey(key)', '\n    }');
+  const activeMaskSource = extractFunction(backupSource, 'function activeBackupMaskId()', '\n    }');
   const context = { localStorage: storage, JSON, Object, Array };
-  runInNewContext(`${excludeDecl}\n${secretDecl}\n${snapshotSource}\nglobalThis.__snapshot = snapshot;`, context);
+  runInNewContext(`${excludeDecl}\n${secretDecl}\n${activeMaskSource}\n${maskSource}\n${snapshotSource}\nglobalThis.__snapshot = snapshot;`, context);
   const snapshot = context.__snapshot;
 
   const exported = snapshot(true, true);

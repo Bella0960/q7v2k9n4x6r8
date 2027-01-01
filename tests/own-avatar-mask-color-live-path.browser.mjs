@@ -136,7 +136,9 @@ try {
     await page.evaluate(()=>window.go('avatarArchive'));
     const left=page.locator('#p-avatarArchive.active #imgLeft'),right=page.locator('#p-avatarArchive.active #imgRight');
     await right.waitFor();
-    assert.match(await left.evaluate(e=>getComputedStyle(e).filter),/grayscale/,'left is a role, not the current user');
+    assert.equal(await left.evaluate(e=>getComputedStyle(e).filter),'none','role archive follows the general chat filter default OFF');
+    await page.evaluate(()=>{localStorage.setItem('mao_chat_ui_grayscale','1');window.MaoChatGrayscale.syncRoute();});
+    assert.match(await left.evaluate(e=>getComputedStyle(e).filter),/grayscale/,'left is a role and follows general chat gray ON, not the current user');
     assert.equal(await right.evaluate(e=>getComputedStyle(e).filter),'none','right belongs to current user');
     await setGray(true);
     await editor();

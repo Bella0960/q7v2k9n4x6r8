@@ -211,21 +211,21 @@ try {
   assert.equal(liveState.text, '');
   pass('companion-live-default-host-avatar-is-plain-gray');
 
-  await page.evaluate(()=>localStorage.setItem('forum_posts',JSON.stringify([{id:'fixture-gray-forum-post',name:'合成用户',body:'测试论坛灰头像',topic:'今日话题',themeId:'reality',owner:'me',comments:[],avatar:'',created:Date.now()}])));
+  await page.evaluate(()=>localStorage.setItem('forum_posts',JSON.stringify([{id:'fixture-gray-forum-post',name:'合成用户',body:'测试论坛灰头像',topic:'今日话题',themeId:'reality',owner:'me',comments:[],avatar:'',featured:true,created:Date.now()},{id:'fixture-gray-forum-feed',name:'合成访客',body:'测试列表灰头像',topic:'今日话题',themeId:'reality',owner:'community',comments:[],avatar:'',created:Date.now()-1}])));
   await page.goto(server.origin + '/forum/forum.html');
   await page.waitForSelector('.post-avatar');
   const forumState = await page.evaluate(() => {
     const bad = [];
-    document.querySelectorAll('.post-avatar').forEach(el => {
+    document.querySelectorAll('.post-avatar,.feature-byline .avatar').forEach(el => {
       const hasImg = !!el.querySelector('img');
       if (!hasImg) {
         if (el.textContent.trim() !== '' || getComputedStyle(el).backgroundColor !== 'rgb(222, 222, 222)') bad.push(el.outerHTML.slice(0, 160));
       }
     });
-    return { count: document.querySelectorAll('.post-avatar').length, bad,
+    return { count: document.querySelectorAll('.post-avatar,.feature-byline .avatar').length, bad,
       oldRefs: document.querySelectorAll('[src*="avatar-bunny"], [src*="avatar-cat"]').length };
   });
-  assert.ok(forumState.count > 0);
+  assert.equal(forumState.count,2);
   assert.deepEqual(forumState.bad, []);
   assert.equal(forumState.oldRefs, 0);
   pass('forum-default-avatars-are-plain-gray');

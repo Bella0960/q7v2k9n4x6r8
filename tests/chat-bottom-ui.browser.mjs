@@ -178,7 +178,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         await page.goBack();
         await page.waitForURL('**/chat/v21/home.html');
         await (await visibleNav(page)).locator('.tabs button').nth(1).click();
-        await page.waitForURL('**/chat/v21/r21.html?page=contacts');
+        await page.waitForURL('**/chat/v21/home.html?page=contacts');
         await checkDock(page,'CONTACTS','#p-contacts .scroll.pad.contacts','#p-contacts .contact');
         assert.equal(await page.locator('#p-contacts .contact').count(),35);
         // Contacts search goes through the same in-place archive search.
@@ -213,7 +213,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
             assert.ok(!page.url().includes('scan-friend'),'guest cannot reach the scan route');
             await openAdd(page);
             await addOption(page,'NEW CONTACT').click();
-            await page.waitForURL('**/chat/v21/r21.html?page=contacts');
+            await page.waitForURL('**/chat/v21/home.html?page=contacts');
             assert.ok(!page.url().includes('real-friends'),'guest cannot reach account-only friends');
             await (await visibleNav(page)).locator('.tabs button').first().click();
             await page.waitForURL('**/chat/v21/home.html');
@@ -231,12 +231,11 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
             await page.locator('.archive-swipe').filter({hasText:'验收群聊'}).first().waitFor();
           }
           await page.goto(origin+contacts);
-          await page.waitForURL('**/chat/v21/r21.html?page=contacts');
+          await page.waitForURL('**/chat/v21/home.html?page=contacts');
           await checkDock(page,'CONTACTS');
         }
-        // Moments and Me are V21 pages inside r21; profile editing is the
-        // in-place EDIT RECORD page, and the standalone profile page keeps
-        // its own edit flow without touching the chat cover.
+        // Contacts, Moments and Me are the local R34 roots; EDIT RECORD is
+        // the unified in-place R21 detail page, also used by standalone profile.
         await (await visibleNav(page)).locator('.tabs button').nth(2).click();
         await page.waitForFunction(()=>document.querySelector('.page.active')?.id==='p-moments');
         await checkDock(page,'MOMENTS');
