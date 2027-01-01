@@ -407,11 +407,12 @@
 
         // One or more ordinary/AI/group message bubbles are appended together.
         // The caller may check the latest state under the lock via guard.
-        appendManyIf: async function (contactId, messages, guard, initial) {
+        appendManyIf: async function (contactId, messages, guard, initial, liveGuard) {
             if (!Array.isArray(messages) || !messages.length ||
                 !messages.every(validMessage) ||
                 (guard != null && typeof guard !== 'function') ||
-                (initial !== undefined && !Array.isArray(initial))) return fail('VALIDATION_FAILED');
+                (initial !== undefined && !Array.isArray(initial)) ||
+                (liveGuard != null && typeof liveGuard !== 'function')) return fail('VALIDATION_FAILED');
 
             return withLatest(contactId, function (latest) {
                 var allowed = guardAllows(guard, latest);
@@ -454,7 +455,7 @@
                     alreadyPersisted: pending.length === 0,
                     output: { appended: pending.length, skipped: skipped }
                 };
-            }, initial);
+            }, initial, liveGuard);
         },
 
         // Backward compatible response shape for the existing notifier.

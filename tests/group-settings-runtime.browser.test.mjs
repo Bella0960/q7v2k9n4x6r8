@@ -393,12 +393,22 @@ try {
   assert.equal(group.members.find((m) => m.id === 'A').muted, true, '角色管理员隐藏动作经治理校验后真实禁言');
   publicHistory = (await rawGroup()).filter((m) => m.role === 'assistant' && m.type !== 'group_private');
   assert.equal(publicHistory[publicHistory.length - 1].text, '好的', '群动作隐藏标记不进入公开正文');
-  // 禁言成员即使被 @ 也不得被选为发言者。
+  // 禁言成员即使被 @ 也不得被选为发言者。明确点名不可用成员
+  // 不应花额度让无关角色代答；保留用户消息，并明确提示原因。
   turnN = (await assistantTurns()).length;
+  const mutedRequests = requests.length;
   await sendText('@测试角色 还能说话吗');
+  await page.waitForFunction(gid => JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').some(m=>m.role==='user'&&m.text==='@测试角色 还能说话吗'),GROUP_ID);
+  await page.locator('#overlayContent').getByText(/不可发言/).waitFor({timeout:8000});
+  await page.waitForFunction(gid=>!window.MaoV21Chat.isBusy(gid),GROUP_ID);
+  assert.equal(requests.length, mutedRequests, '点名禁言成员不得触发其他成员请求');
+  assert.equal((await assistantTurns()).length, turnN, '点名禁言成员无代答写入');
+  await page.locator('#overlayContent').getByRole('button',{name:/知道了|稍后/}).click();
+  await sendText('@成员乙 请你回答');
   await waitTurnCount(turnN + 1);
   prompt = lastPrompt();
-  assert.ok(prompt.includes('由你（成员乙）'), '被禁言成员被排除发言选择，即使被 @');
+  assert.equal(requests.length, mutedRequests + 1, '可用成员仍正常响应一次');
+  assert.ok(prompt.includes('由你（成员乙）'), '可用成员被选为本轮实际发言者');
   // 解除禁言并验证旧 meta-only 禁言也能被运行时读取。
   await page.evaluate((gid) => {
     const list = JSON.parse(localStorage.getItem('phone_groups') || '[]');
