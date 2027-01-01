@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 768, taskId: 'MAO-MEMORY-ROUTES-0101',
+      guideIds: ['other-apps'], title: '记忆与聊天入口', status: 'qa-pending',
+      highlights: ['管理同日回忆时可以逐条编辑。旧聊天链接会带着原会话编号跳转到现行页面。']
+    },
+    {
       date: '2027-01-01', pr: 746, taskId: 'MAO-746-MEMORY',
       guideIds: ['memory'], title: '同日记忆管理', status: 'qa-pending',
       highlights: ['管理同一天的回忆时，先看清原文和条数。只想删其中一条，请到记忆列表里单独操作。']
