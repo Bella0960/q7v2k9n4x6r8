@@ -39,6 +39,13 @@ function extractFunction(src, name) {
         if (escape) { escape = false; continue; }
         if (c === '\\') { escape = true; continue; }
         if (inStr) { if (c === inStr) inStr = null; continue; }
+        // Comments can contain unmatched quotation marks or braces.
+        if (c === '/' && src[i + 1] === '/') {
+            const end = src.indexOf('\n', i + 2); if (end < 0) break; i = end; continue;
+        }
+        if (c === '/' && src[i + 1] === '*') {
+            const end = src.indexOf('*/', i + 2); if (end < 0) break; i = end + 1; continue;
+        }
         if (c === '"' || c === "'" || c === '`') { inStr = c; continue; }
         if (c === '{') depth++;
         else if (c === '}') { depth--; if (depth === 0) return src.slice(start, i + 1); }

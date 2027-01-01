@@ -16,7 +16,7 @@ function makeLocalStorage(initial={},writeHook=null) {
     getItem:{value(k){return Object.hasOwn(this,k)?this[k]:null}},
     setItem:{value(k,v){if(!writeHook||writeHook(k,v)!==false)this[k]=String(v)}},
     removeItem:{value(k){delete this[k]}},
-    clear:{value(){for(const k of Object.keys(this))delete this[k]}},
+    clear:{value(){for(const k of Object.keys(this))delete this[k]},configurable:true},
     key:{value(i){return Object.keys(this)[i]||null}},
   });
   return storage;
@@ -324,4 +324,38 @@ test('scoped restore refuses to expose an older chat when a primary disappears',
 test('full restore reports silent dropped writes',()=>{
   const {tools}=browser({},key=>key!=='chat_history_a');
   assert.equal(tools.restore({chat_history_a:'[]'}),false);
+});
+
+test('full and character restores never expose an omitted chat or memories primary',()=>{
+  const legacy=JSON.stringify({a:{chat:{history:[{mid:'old-chat'}]},memories:{items:[{text:'old-memory'}]}}});
+  const initial={chat_history_a:'[]',chat_memories_a:'[]',phone_data_v2:legacy,diary_entry_a:'keep'};
+  const {tools,storage}=browser(initial);
+  assert.match(tools.restoreConflict({phone_data_v2:legacy},'',initial),/旧聊天/);
+  assert.match(tools.restoreConflict({chat_history_a:'[]',phone_data_v2:legacy},'',initial),/旧记忆/);
+  assert.match(tools.restoreConflict({phone_data_v2:legacy},'characters',initial),/旧记忆/);
+  assert.equal(tools.restoreConflict({chat_history_a:'[]',chat_memories_a:'[]',phone_data_v2:legacy},'',initial),'');
+  assert.equal(tools.restoreConflict({phone_data_v2:'{}'},'',initial),'');
+  assert.equal(tools.restoreConflict({phone_data_v2:legacy,chat_memories_a:'[]'},'characters',initial),'');
+  assert.deepEqual({...storage},initial);
+});
+test('characters restore does not change legacy-only chats; a fresh full legacy import remains allowed',()=>{
+  const original=JSON.stringify({a:{chat:{history:[{mid:'active'}]},memories:{items:[]}}});
+  const changed=JSON.stringify({a:{chat:{history:[{mid:'older'}]},memories:{items:[{text:'new'}]}}});
+  const sameChat=JSON.stringify({a:{memories:{items:[{text:'new'}]},chat:{history:[{mid:'active'}]}}});
+  const initial={phone_data_v2:original,diary_entry_x:'keep'};
+  const {tools,storage}=browser(initial);
+  assert.match(tools.restoreConflict({phone_data_v2:changed},'characters',initial),/旧聊天/);
+  assert.match(tools.restoreConflict({},'characters',initial),/旧聊天/);
+  assert.equal(tools.restoreConflict({phone_data_v2:sameChat},'characters',initial),'');
+  assert.deepEqual({...storage},initial);
+  const clean=browser({});
+  assert.equal(clean.tools.restoreConflict({phone_data_v2:original},'',{}),'');
+});
+test('recovery point verifies exact keys and refuses an incomplete silent clear',()=>{
+  const {tools,storage}=browser({chat_history_old:'[]',diary_entry_a:'keep'});
+  assert.equal(tools.verifyRestore({diary_entry_a:'keep'}).ok,false,'unexpected older key must not be counted as successful rollback');
+  assert.deepEqual([...tools.verifyRestore({diary_entry_a:'keep'}).unexpected],['chat_history_old']);
+  Object.defineProperty(storage,'clear',{value(){},configurable:true});
+  assert.equal(tools.restore({diary_entry_a:'new'}),false);
+  assert.equal(storage.getItem('diary_entry_a'),'keep','stop before writing when clear did not complete');
 });

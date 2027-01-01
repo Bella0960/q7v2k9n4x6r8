@@ -970,7 +970,12 @@
     // 清空后整份写入；逐键 try/catch，任一键失败即视为整体失败
     function restore(snap) {
         if(Object.keys(snap).some(maskControlKey))return false;
-        localStorage.clear();
+        // A guarded or quota-affected storage implementation can fail to
+        // clear without throwing. Do not write a replacement over that state.
+        try {
+            localStorage.clear();
+            if (Object.keys(localStorage).some(function(k) { return !Object.prototype.hasOwnProperty.call(snap,k); })) return false;
+        } catch (e) { return false; }
         var failed = false;
         Object.keys(snap).forEach(function (k) {
             try { localStorage.setItem(k, String(snap[k])); if (localStorage.getItem(k) !== String(snap[k])) failed = true; }
@@ -1008,8 +1013,8 @@
     // 判定依据：snapshot 的每个 key 都存在，且值严格相等。
     function verifyRestore(snap) {
         var snapKeys = Object.keys(snap);
-        var curKeys = [];
-        try { curKeys = Object.keys(localStorage); } catch (e) {}
+        var curKeys = [], readFailed = false;
+        try { curKeys = Object.keys(localStorage); } catch (e) { readFailed = true; }
         var missingKeys = [];   // 快照里有但实际没有的
         var mismatchedKeys = []; // 快照里有、实际也有、但值不等的
         snapKeys.forEach(function (k) {
@@ -1019,8 +1024,10 @@
                 if (curVal !== snap[k]) mismatchedKeys.push(k);
             } catch (e) { mismatchedKeys.push(k); }
         });
+        var extraKeys = curKeys.filter(function(k){return !Object.prototype.hasOwnProperty.call(snap,k);});
         return {
-            ok: missingKeys.length === 0 && mismatchedKeys.length === 0,
+            ok: !readFailed && missingKeys.length === 0 && mismatchedKeys.length === 0 && extraKeys.length === 0,
+            unexpected: extraKeys,
             total: snapKeys.length,
             matched: snapKeys.length - missingKeys.length - mismatchedKeys.length,
             missing: missingKeys,
@@ -1743,8 +1750,10 @@
         else if(consents.length){try{var c=readReadingConsent(consents[0]);target[consentKey]=JSON.stringify({auto:false,interval:c.interval,limit:c.limit});}catch(e){target[consentKey]=JSON.stringify({auto:false,interval:180,limit:20});}}
         return target;
     }
-    // A chat-only restore can remove a primary without touching phone_data_v2.
-    // Never let that make an older, previously shadowed conversation readable.
+    // A category or full restore must not make a shadowed legacy primary
+    // readable again. Current primary records, even [] or damaged records,
+    // are authoritative. Preserve both the user's current bytes and the
+    // original backup when the intended restore would expose a stale copy.
     function restoreConflict(incoming, scope, before) {
         try {
             var keys = Object.keys(localStorage);
@@ -1752,18 +1761,58 @@
                 return !Object.prototype.hasOwnProperty.call(before,k) ||
                     before[k] === null || localStorage.getItem(k) !== before[k];
             })) return '恢复期间本机数据有变化，请重新导入。';
-            if (scope !== 'chats' || before.phone_data_v2 == null) return '';
-            var omitted = keys.filter(function(k) {
-                return k.indexOf('chat_history_') === 0 && !Object.prototype.hasOwnProperty.call(incoming,k);
-            });
-            if (!omitted.length) return '';
-            var root = JSON.parse(before.phone_data_v2);
-            if (!root || typeof root !== 'object' || Array.isArray(root)) throw Error();
-            for (var key of omitted) {
-                var bucket = root[key.slice('chat_history_'.length)];
-                var history = bucket && bucket.chat && bucket.chat.history;
-                if (history != null && (!Array.isArray(history) || history.length)) {
-                    return '这份分类备份缺少部分会话，继续恢复会让旧聊天重新出现。请核对备份文件。';
+            if (scope && scope !== 'chats' && scope !== 'characters') return '';
+
+            var has = function(obj,k) { return Object.prototype.hasOwnProperty.call(obj,k); };
+            function rootFrom(raw) {
+                if (raw == null) return Object.create(null);
+                var root = JSON.parse(raw);
+                if (!root || typeof root !== 'object' || Array.isArray(root)) throw Error('invalid legacy root');
+                return root;
+            }
+            function legacyRows(root,id,kind) {
+                var bucket = has(root,id) ? root[id] : null;
+                if (bucket == null) return null;
+                if (typeof bucket !== 'object' || Array.isArray(bucket)) throw Error('invalid legacy role');
+                var entry = kind === 'chat' ? bucket.chat : bucket.memories;
+                if (entry == null) return null;
+                if (typeof entry !== 'object' || Array.isArray(entry)) throw Error('invalid legacy entry');
+                var rows = kind === 'chat' ? entry.history : entry.items;
+                if (rows == null) return null;
+                if (!Array.isArray(rows)) throw Error('invalid legacy rows');
+                return rows;
+            }
+            var nextRootRaw = scope === 'chats' ? before.phone_data_v2 : incoming.phone_data_v2;
+            var displaced = keys.map(function(k){
+                if ((!scope || scope === 'chats') && k.indexOf('chat_history_') === 0 && !has(incoming,k))
+                    return {id:k.slice('chat_history_'.length),kind:'chat'};
+                if ((!scope || scope === 'characters') && k.indexOf('chat_memories_') === 0 && !has(incoming,k))
+                    return {id:k.slice('chat_memories_'.length),kind:'memory'};
+                return null;
+            }).filter(Boolean);
+            if (displaced.length && nextRootRaw != null) {
+                var nextRoot = rootFrom(nextRootRaw);
+                for (var entry of displaced) {
+                    var rows = legacyRows(nextRoot,entry.id,entry.kind);
+                    if (rows && rows.length) {
+                        return entry.kind === 'chat'
+                            ? '这份备份缺少部分会话主记录，继续恢复会让旧聊天重新出现。请核对备份文件。'
+                            : '这份备份缺少部分记忆主记录，继续恢复会让旧记忆重新出现。请核对备份文件。';
+                    }
+                }
+            }
+            if (scope === 'characters' && before.phone_data_v2 !== nextRootRaw) {
+                // The legacy root is registered under characters but also
+                // holds chat histories. A character-only restore must not
+                // change a chat which is using its legacy-only history.
+                var oldRoot = rootFrom(before.phone_data_v2), targetRoot = rootFrom(nextRootRaw);
+                var ids = new Set(Object.keys(oldRoot).concat(Object.keys(targetRoot)));
+                for (var id of ids) {
+                    if (has(before,'chat_history_'+id)) continue;
+                    var oldRows = legacyRows(oldRoot,id,'chat') || [];
+                    var newRows = legacyRows(targetRoot,id,'chat') || [];
+                    if (JSON.stringify(oldRows) !== JSON.stringify(newRows))
+                        return '角色分类备份会改动仍在使用的旧聊天，请改用完整备份并核对原记录。';
                 }
             }
             return '';
@@ -3181,13 +3230,16 @@
             if (importCoverage && importCoverage.blindIndexedDB > 0)
                 promptText += '\\n\\n注意：导出时检测到 ' + importCoverage.blindIndexedDB
                     + ' 个不可见的单代 IndexedDB 库，其内容未收进此文件。';
+            // Bind the confirmation to the same local state; another tab
+            // may commit while the dialog is open.
+            if (!sameOwner()) { toast('账号或面具已变化，请重新选择备份。'); return; }
+            var current = snapshot(false, false, true);
             if (!confirm(promptText)) return;
 
             // 1. 建立本机恢复点：把当前 localStorage 快照写入独立 IndexedDB，
             //    写完立即读回并用 verifyRestore 对 localStorage 实际内容做校验。
             //    恢复点 DB 独立于三个业务库的 version，localStorage.clear() 炸不到它。
             if (!sameOwner()) { toast('账号或面具已变化，请重新选择备份。'); return; }
-            var current = snapshot(false, false, true);
             var initialConflict = restoreConflict(incoming, scope, current);
             if (initialConflict) { toast('已中止导入：' + initialConflict); return; }
             var rpSnap = null;       // 从恢复点读回的真正快照
@@ -3273,6 +3325,7 @@
                         + verify.matched + '/' + verify.total + ' 项匹配'
                         + (verify.missing && verify.missing.length ? '，缺失 ' + verify.missing.length + ' 项' : '')
                         + (verify.mismatched && verify.mismatched.length ? '，值不等 ' + verify.mismatched.length + ' 项' : '')
+                        + (verify.unexpected && verify.unexpected.length ? '，残留 ' + verify.unexpected.length + ' 项' : '')
                         + '）。当前数据可能不完整');
                 }
                 return;  // 失败路径：不清理恢复点（让它留着便于排查或下次覆盖）
