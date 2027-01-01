@@ -178,7 +178,7 @@ async function readLocal(page, key) {
 
 async function blobToText(page, dbName, storeName, id) {
   return page.evaluate(({ dbName, storeName, id }) => new Promise((res, rej) => {
-    const req = indexedDB.open(dbName, 2);
+    const req = indexedDB.open(dbName, 3);
     req.onsuccess = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(storeName)) { db.close(); return res(null); }
@@ -232,7 +232,7 @@ async function main() {
         const out = {};
         for (const name of ['maomao-assets']) {
           out[name] = await new Promise((res) => {
-            const req = indexedDB.open(name, 2);
+            const req = indexedDB.open(name, 3);
             req.onsuccess = () => { const db = req.result; res(Array.from(db.objectStoreNames)); db.close(); };
             req.onerror = () => res('open-error');
             req.onblocked = () => res('blocked');

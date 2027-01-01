@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {chromium,webkit} from 'playwright';
 const backup=readFileSync(new URL('../settings/js/backup.js',import.meta.url),'utf8');
+const storage=readFileSync(new URL('../shared/js/phone/phone_storage.js',import.meta.url),'utf8');
 const media=readFileSync(new URL('../shared/js/phone/storage/media-repository.js',import.meta.url),'utf8');
 const start=backup.indexOf('    function idbOpen(dbName, version, storeDefs)');
 const end=backup.indexOf('\n    }',start)+6;
@@ -20,7 +21,7 @@ try{for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
   const ctx=await browser.newContext();const p=await ctx.newPage();
   try{
    await p.goto('http://127.0.0.1:'+server.address().port+'/');
-   await p.addScriptTag({content:setup});await p.addScriptTag({content:media});
+   await p.addScriptTag({content:setup});await p.addScriptTag({content:storage});await p.addScriptTag({content:media});
    const actual=await p.evaluate(async mode=>{
     const request=r=>new Promise((ok,fail)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});
     const txDone=t=>new Promise((ok,fail)=>{t.oncomplete=ok;t.onerror=()=>fail(t.error);t.onabort=()=>fail(t.error);});
