@@ -2284,7 +2284,10 @@ html:root body.maomao-home :is(.desktop-grid,.dock-bar,.drag-avatar) .app-icon[d
 
 body.maomao-home #homeScreen[data-mao-launching] {
   overflow-x: hidden !important;
-  touch-action: pan-y pinch-zoom !important;
+  touch-action: pan-y !important;
+}
+body.maomao-home:is(.home-dragging, .home-paging) #homeScreen {
+  touch-action: pan-x pan-y !important;
 }
 html:root body.maomao-home .app-icon[data-mao-custom-icon] {
   -webkit-backdrop-filter: none !important;
