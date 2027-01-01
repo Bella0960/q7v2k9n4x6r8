@@ -8,7 +8,7 @@ import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 
 const apple=process.env.ENGINE==='webkit';
-const bytes=readFileSync(process.env.MAO_TEST_TTF||'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+const bytes=readFileSync(process.env.MAO_TEST_TTF||new URL('./fixtures/square.ttf',import.meta.url));
 const sha256=createHash('sha256').update(bytes).digest('hex');
 const fileMeta={format:'truetype',sha256,byteLength:bytes.length};
 const refs=['tp_'+'a'.repeat(32),'tp_'+'b'.repeat(32)];
