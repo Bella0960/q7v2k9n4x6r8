@@ -1,7 +1,7 @@
 /* ============================================================
  * media-repository.js  —— 媒体资源仓储（IndexedDB）
  *
- * 底层：独立数据库 maomao-assets (version 2)
+ * 底层：独立数据库 maomao-assets (version 3)
  *   stores:
  *     assets / blobs / refs → Blob 资源及引用关系
  *     image_records → 按角色索引的生图记录（只存 assetId，不存图片二进制）
@@ -30,7 +30,7 @@
     };
 
     var DB_NAME = 'maomao-assets';
-    var DB_VERSION = 2;
+    var DB_VERSION = 3; // repair missing indexes from legacy backup-created v2 databases
     var STORES = {
         ASSETS: 'assets',   // keyPath: assetId, index on hash
         BLOBS:  'blobs',    // keyPath: assetId
@@ -70,25 +70,22 @@
                 try { req = global.indexedDB.open(DB_NAME, DB_VERSION); } catch (e) { reject(e); return; }
                 req.onupgradeneeded = function () {
                     var db = req.result;
-                    if (!db.objectStoreNames.contains(STORES.ASSETS)) {
-                        var s1 = db.createObjectStore(STORES.ASSETS, { keyPath: 'assetId' });
-                        s1.createIndex('hash', 'hash', { unique: false });
-                    }
-                    if (!db.objectStoreNames.contains(STORES.BLOBS)) {
-                        db.createObjectStore(STORES.BLOBS, { keyPath: 'assetId' });
-                    }
-                    if (!db.objectStoreNames.contains(STORES.REFS)) {
-                        var s3 = db.createObjectStore(STORES.REFS, { keyPath: 'assetId' });
-                        s3.createIndex('owner', ['ownerType', 'ownerId'], { unique: false });
-                    }
-                    if (!db.objectStoreNames.contains(STORES.IMAGES)) {
-                        var imageStore = db.createObjectStore(STORES.IMAGES, { keyPath: 'id' });
-                        imageStore.createIndex('characterId', 'characterId', { unique: false });
-                        imageStore.createIndex('characterCreatedAt', ['characterId', 'createdAt'], { unique: false });
-                        imageStore.createIndex('createdAt', 'createdAt', { unique: false });
-                    }
+                    // Backup could create v2 without secondary indexes. Upgrade
+                    // existing stores in place; no record or blob is removed.
+                    function store(name,keyPath){return db.objectStoreNames.contains(name)
+                        ? req.transaction.objectStore(name) : db.createObjectStore(name,{keyPath:keyPath});}
+                    function index(s,name,keyPath){if(!s.indexNames.contains(name))s.createIndex(name,keyPath,{unique:false});}
+                    var assets=store(STORES.ASSETS,'assetId');index(assets,'hash','hash');
+                    store(STORES.BLOBS,'assetId');
+                    var refs=store(STORES.REFS,'assetId');index(refs,'owner',['ownerType','ownerId']);
+                    var images=store(STORES.IMAGES,'id');index(images,'characterId','characterId');
+                    index(images,'characterCreatedAt',['characterId','createdAt']);index(images,'createdAt','createdAt');
                 };
-                req.onsuccess = function () { resolve(req.result); };
+                req.onsuccess = function () {
+                    var db=req.result;
+                    db.onversionchange=function(){db.close();_dbPromise=null;};
+                    resolve(db);
+                };
                 req.onerror = function () { reject(req.error || new Error('open failed')); };
                 req.onblocked = function () { reject(new Error('db blocked')); };
             }).catch(function (error) {

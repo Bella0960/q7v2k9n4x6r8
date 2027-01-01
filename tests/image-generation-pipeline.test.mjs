@@ -180,9 +180,9 @@ test('settings, backup, and chat are connected to the assetId-based image record
     assert.match(settingsSubpageSource, /\.\.\/shared\/js\/phone\/image-generation\.js/);
     assert.match(imagePageSource, /角色图库/);
     assert.match(imagePageSource, /data-filter="private"/);
-    assert.match(mediaSource, /var DB_VERSION = 2/);
+    assert.match(mediaSource, /var DB_VERSION = 3/);
     assert.match(mediaSource, /IMAGES: 'image_records'/);
-    assert.match(backupSource, /db: 'maomao-assets',[\s\S]*?version: 2,[\s\S]*?store: 'image_records'/);
+    assert.match(backupSource, /db: 'maomao-assets',[\s\S]*?version: 3,[\s\S]*?store: 'image_records'/);
     assert.match(chatSource, /type: 'image-pending'/);
     assert.ok(chatSource.includes("match(/^\\/photo"), 'the chat trigger is the explicit /photo command');
     assert.match(chatSource, /assetId: result\.assetId/);

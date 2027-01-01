@@ -231,7 +231,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
             await page.locator('.archive-swipe').filter({hasText:'验收群聊'}).first().waitFor();
           }
           await page.goto(origin+contacts);
-          await page.waitForURL('**/chat/v21/home.html?page=contacts');
+          await page.waitForURL('**/chat/v21/r21.html?page=contacts');
           await checkDock(page,'CONTACTS');
         }
         // Contacts, Moments and Me are the local R34 roots; EDIT RECORD is

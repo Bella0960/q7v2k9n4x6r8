@@ -241,17 +241,17 @@ async function main() {
         return out;
       })));
 
-      const assets = await readStore(page, 'maomao-assets', 2, 'assets');
+      const assets = await readStore(page, 'maomao-assets', 3, 'assets');
       check('A4 assets 恢复（2 条，字段原样）',
         assets && assets.vals.length === 2 &&
         assets.vals.some(v => v && v.assetId === 'asset_1' && v.size === 12),
         assets && assets.vals);
-      const refs = await readStore(page, 'maomao-assets', 2, 'refs');
+      const refs = await readStore(page, 'maomao-assets', 3, 'refs');
       check('A5 refs 恢复（2 条，引用关系原样）',
         refs && refs.keys.includes('asset_1') && refs.keys.includes('asset_2') &&
         refs.vals.some(v => v && v.owner === 'moments_post_1'),
         refs);
-      const images = await readStore(page, 'maomao-assets', 2, 'image_records');
+      const images = await readStore(page, 'maomao-assets', 3, 'image_records');
       check('A6 image_records 恢复（引用指向 asset_1）',
         images && images.vals.some(v => v && v.id === 'img_1' && v.assetId === 'asset_1'),
         images);
@@ -355,7 +355,7 @@ async function main() {
       check('C5 无核心数据键的备份被拒绝并明确提示',
         toastForeign.indexOf('找不到') !== -1 || toastForeign.indexOf('失败') !== -1,
         toastForeign);
-      const assetsC5 = await readStore(page, 'maomao-assets', 2, 'assets');
+      const assetsC5 = await readStore(page, 'maomao-assets', 3, 'assets');
       const lsC5 = await page.evaluate(() => window.localStorage.getItem('chat_history_role_a'));
       check('C6 两次拒绝后本机数据持续零破坏',
         lsC5 !== null && lsC5.indexOf('must survive') !== -1 &&
@@ -447,7 +447,7 @@ async function main() {
       await page.evaluate(async size => {
         localStorage.setItem('chat_history_role_a', '[]');
         await new Promise((resolve, reject) => {
-          const request = indexedDB.open('maomao-assets', 2);
+          const request = indexedDB.open('maomao-assets', 3);
           request.onerror = () => reject(request.error);
           request.onsuccess = () => {
             const db = request.result;
@@ -467,7 +467,7 @@ async function main() {
       await toast.waitFor();
       const message = await toast.textContent();
       const unchanged = await page.evaluate(() => new Promise((resolve, reject) => {
-        const request = indexedDB.open('maomao-assets', 2);
+        const request = indexedDB.open('maomao-assets', 3);
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;

@@ -146,7 +146,7 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       }
     }
     const footprint=()=>page.evaluate(()=>new Promise((resolve,reject)=>{
-      const request=indexedDB.open('maomao-assets',2);
+      const request=indexedDB.open('maomao-assets',3);
       request.onerror=()=>reject(request.error);
       request.onsuccess=()=>{
         const db=request.result,names=['assets','blobs','refs','image_records'];

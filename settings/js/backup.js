@@ -120,15 +120,15 @@
         //   确保恢复后的数据库状态与备份时完全一致，不残留原有数据。
         {
             db: 'maomao-assets',
-            version: 2,
+            version: 3,
             atomicExport: true,
             clearOnRestore: true,
             stores: [
-                { store: 'assets', keyPath: 'assetId' },
+                { store: 'assets', keyPath: 'assetId', indexes: [['hash','hash']] },
                 { store: 'blobs',  keyPath: 'assetId', blobFields: ['blob'],
                   blobMaxBytes: FONT_BLOB_MAX_BYTES, blobStoreMaxBytes: FONT_STORE_MAX_BYTES },
-                { store: 'refs',   keyPath: 'assetId' },
-                { store: 'image_records', keyPath: 'id' }
+                { store: 'refs',   keyPath: 'assetId', indexes: [['owner',['ownerType','ownerId']]] },
+                { store: 'image_records', keyPath: 'id', indexes: [['characterId','characterId'], ['characterCreatedAt',['characterId','createdAt']], ['createdAt','createdAt']] }
             ]
         },
         // 番外故事存档与偏好（chat/chat/js/chat-fanwai.js）。此前未登记，
@@ -1105,10 +1105,19 @@
             req.onupgradeneeded = function () {
                 var db = req.result;
                 storeDefs.forEach(function (def) {
-                    if (!db.objectStoreNames.contains(def.store)) {
+                    var existing=db.objectStoreNames.contains(def.store), store;
+                    if (!existing) {
                         var opts = def.keyPath ? { keyPath: def.keyPath } : undefined;
-                        db.createObjectStore(def.store, opts);
+                        store=db.createObjectStore(def.store, opts);
+                    } else if (def.indexes && def.indexes.length) {
+                        store=req.transaction.objectStore(def.store);
                     }
+                    // Export/restore can be the first creator of a mask's
+                    // media database; use the same schema as MediaRepository.
+                    (def.indexes || []).forEach(function(index) {
+                        if(!existing || !store.indexNames.contains(index[0]))
+                            store.createIndex(index[0],index[1],{unique:false});
+                    });
                 });
             };
             req.onsuccess = function () { resolve(req.result); };

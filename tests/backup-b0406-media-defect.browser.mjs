@@ -188,7 +188,7 @@ async function importBackup(page, text) {
 
 async function readAssetsStore(page, storeName) {
   return page.evaluate((storeName) => new Promise((res, rej) => {
-    const req = indexedDB.open('maomao-assets', 2);
+    const req = indexedDB.open('maomao-assets', 3);
     req.onsuccess = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(storeName)) { db.close(); return res(null); }
@@ -212,7 +212,7 @@ async function readLocal(page, key) {
 
 async function readBlobText(page, id) {
   return page.evaluate((id) => new Promise((res, rej) => {
-    const req = indexedDB.open('maomao-assets', 2);
+    const req = indexedDB.open('maomao-assets', 3);
     req.onsuccess = () => {
       const db = req.result;
       const tx = db.transaction('blobs', 'readonly');
