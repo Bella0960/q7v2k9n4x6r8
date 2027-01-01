@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const page=read('wallet/takeout.html'),chat=read('chat/v21/r21.html');
 const account='MAO-TEST00000001',id='宝宝';
 const roleWallet='workData:v2.'+account+':role.'+encodeURIComponent(id);
-function fixture(){
+function fixture(shopId='s4'){
   const data=new Map(),locks=new Map();
   const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
   const window={localStorage:storage,crypto,__MAO_ACCOUNT_SCOPE__:{ready:true,accountId:account},
@@ -17,7 +17,7 @@ function fixture(){
   for(const p of ['shared/js/phone/inspect_account_guard.js','shared/js/phone/chat-history-atomic.js','wallet/js/wallet-ledger.js','shared/js/phone/takeout-request.js']){
     vm.runInNewContext(read(p),{window});
   }
-  const shop=vm.runInNewContext(page.slice(page.indexOf('const SHOPS ='),page.indexOf('window.__MAO_TAKEOUT_PAGE__'))+';SHOPS.find(x=>x.id==="s4")');
+  const shop=vm.runInNewContext(page.slice(page.indexOf('const SHOPS ='),page.indexOf('window.__MAO_TAKEOUT_PAGE__'))+';SHOPS').find(shop=>shop.id===shopId);
   const dish=shop.dishes[0],items=[{dish,dishId:dish.id,qty:1}];
   const cart=JSON.stringify({[dish.id]:{dish,qty:1}});
   data.set('takeout_cart',cart);data.set('takeout_cart_shop_id',shop.id);
@@ -161,4 +161,23 @@ for(const first of ['user','role'])test('shop checkout and role payment race, fi
   assert.equal(data.has(roleWallet),first==='role');
   data.set('takeout_cart',cart);data.set('takeout_cart_shop_id','s4');
   assert.equal(api.target(m,id),null);
+});
+
+test('delivery fee is charged once and a free-delivery threshold is never a fee',async()=>{
+  for (const [shop,total,fee] of [['s3',28,3],['s2',14,0]]) {
+    const {send,data,api,readRows}=fixture(shop);
+    await send();
+    const card=readRows()[0];
+    assert.equal(api.view(card).amount,'¥'+total.toFixed(2));
+    assert.equal(card.order.deliveryFee,fee);
+    assert.equal(await api.settle(card,id,'accept',()=>true),'paid');
+    assert.equal(await api.settle(card,id,'accept',()=>true),false);
+    assert.equal(JSON.parse(data.get(roleWallet)).balance,1000-total);
+    assert.equal(JSON.parse(data.get('workData')).balance,123);
+    const orders=JSON.parse(data.get('takeout_orders'));
+    assert.equal(orders.length,1);
+    assert.equal(orders[0].total,total);
+    const rows=JSON.parse(data.get(roleWallet.replace('workData','finance_records')));
+    assert.equal(rows.reduce((sum,row)=>sum+row.amount,0),total);
+  }
 });

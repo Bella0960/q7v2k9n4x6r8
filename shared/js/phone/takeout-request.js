@@ -15,7 +15,7 @@
     !read('chat_blocked_ids',[]).map(String).includes(id);
   const labels={pending:'待代付',paid:'已代付',declined:'已婉拒',insufficient:'余额不足',expired:'已失效',legacy:'历史请求',processing:'待核对'};
   const price=n=>'¥'+Number(n).toFixed(2);
-  const summary=o=>o.items.map(x=>x.name+' × '+x.qty).join('、');
+  const summary=o=>o.items.map(x=>x.name+' × '+x.qty).join('、')+(o.deliveryFee?' · 配送费 '+price(o.deliveryFee):'');
   function snapshot(shop,items){
     if(!shop||!items.length)throw Error('请重新确认店铺和菜品');
     const lines=items.map(it=>{
@@ -23,9 +23,11 @@
       if(!dish||dish.price!==it.dish.price||!Number.isSafeInteger(it.qty)||it.qty<1)throw Error('菜品已变化，请重新结算');
       return {id:dish.id,name:dish.name,price:dish.price,qty:it.qty};
     });
-    const total=lines.reduce((sum,x)=>sum+Math.round(x.price*100)*x.qty,0);
+    const deliveryFee=shop.deliveryFee??0;
+    if(!Number.isFinite(deliveryFee)||deliveryFee<0)throw Error('配送费无效');
+    const total=lines.reduce((sum,x)=>sum+Math.round(x.price*100)*x.qty,Math.round(deliveryFee*100));
     if(!Number.isSafeInteger(total)||total<=0)throw Error('订单金额无效');
-    return {shop:shop.name,shopId:shop.id,delivery:shop.delivery,items:lines,total:total/100};
+    return {shop:shop.name,shopId:shop.id,delivery:shop.delivery,items:lines,deliveryFee,total:total/100};
   }
   function sameCart(record){
     return record.cart===w.localStorage.getItem('takeout_cart')&&

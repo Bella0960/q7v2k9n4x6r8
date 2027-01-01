@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 764, taskId: 'MAO-TAKEOUT-FEE-0101',
+      guideIds: ['other-apps'], title: '外卖 · 核对配送费', status: 'qa-pending',
+      highlights: ['结算时查看菜品小计和配送费。深夜烧烤摊每单配送费为3元，代付卡片显示含配送费的总金额。']
+    },
+    {
       date: '2027-01-01', pr: 763, taskId: 'MAO-WALLET-CANVAS-0101',
       guideIds: ['other-apps'], title: '钱包与商店', status: 'qa-pending',
       highlights: ['亲属卡页面上方显示“钱包 / 权益”和“专属权益”。手机和平板上，滚动到底仍保持原页面底色。']
