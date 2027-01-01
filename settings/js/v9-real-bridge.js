@@ -2232,7 +2232,7 @@
     };
     function fail(message) { if (errorBox) errorBox.textContent = message; }
     if (!values.currentPassword) { fail('请输入当前密码。'); return; }
-    if (values.newPassword.length < 8) { fail('新密码至少需要 8 位。'); return; }
+    if (values.newPassword.length < 10 || values.newPassword.length > 128) { fail('新密码长度需要为 10–128 位。'); return; }
     if (values.newPassword !== values.confirmPassword) { fail('两次输入的新密码不一致。'); return; }
     if (errorBox) errorBox.textContent = '';
     form.dataset.maoBusy = '1';
@@ -2250,7 +2250,7 @@
         renderAccountDevices(root);
       });
     }).catch(function (error) {
-      fail(error && error.status === 401 ? '当前未登录，无法修改密码。' : String((error && error.message) || '密码修改失败。'));
+      fail(error && error.code === 'CURRENT_PASSWORD_INVALID' ? '当前密码不正确。' : error && error.status === 401 ? '当前未登录，无法修改密码。' : String((error && error.message) || '密码修改失败。'));
     }).finally(function () {
       delete form.dataset.maoBusy;
       if (submitButton) submitButton.disabled = false;
