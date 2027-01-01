@@ -1963,6 +1963,28 @@ function handleSaveRole() {
             setSaveStatus('这个角色 ID 已存在，已停止创建，原角色不会被覆盖。', 'error');
             return;
         }
+        // A deleted character can still own history. A matching ID alone
+        // does not authorize a new character to inherit that history.
+        try {
+            const reserved = ['chat_history_', 'chat_memories_', 'v21_chat_settings_', 'chat_lastread_']
+                .some(prefix => localStorage.getItem(prefix + savedRoleId) !== null);
+            const legacyRaw = localStorage.getItem('phone_data_v2');
+            const legacy = legacyRaw === null ? {} : JSON.parse(legacyRaw);
+            const groupRaw = localStorage.getItem('phone_groups');
+            const groups = groupRaw === null ? [] : JSON.parse(groupRaw);
+            if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy) || !Array.isArray(groups)) {
+                throw Error('ROLE_HISTORY_UNREADABLE');
+            }
+            const memberOfGroup = groups.some(group => [group?.members, group?.memberIds].some(list =>
+                Array.isArray(list) && list.some(m => String(m?.id ?? m?.roleId ?? m) === savedRoleId)));
+            if (reserved || memberOfGroup || Object.prototype.hasOwnProperty.call(legacy, savedRoleId)) {
+                setSaveStatus('该角色编号仍关联旧记录，已停止创建。请用新角色档案保存，旧记录未改动。', 'error');
+                return;
+            }
+        } catch (_) {
+            setSaveStatus('无法核对旧角色记录，未创建角色。请保留草稿后重试。', 'error');
+            return;
+        }
         // 保留「邂逅」的结构化来源，供后续物件、命运、人物关系玩法读取。
         // 不影响已有角色字段，也绝不对旧角色追加或覆盖设定。
         let encounterOrigin = null;
