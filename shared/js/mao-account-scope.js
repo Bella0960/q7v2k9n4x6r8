@@ -447,6 +447,14 @@
         legacyMaskId: { enumerable: false, get: function () { return maskContext ? maskContext.legacyOwnerId : null; } },
         switchMaskPartition: { enumerable: false, value: switchMaskPartition },
         isCurrentMask: { enumerable: false, value: function(){return scopeReady&&maskContextFresh();} },
+        decodeStorageEventKey: { enumerable: false, value: function(key){
+          if(!scopeReady||typeof key!=='string'||!maskContextFresh())return '';
+          return storageLogical(key,rawLocalStorage)||'';
+        } },
+        storageEventKey: { enumerable: false, value: function(key){
+          if(!scopeReady||!maskContextFresh()||typeof key!=='string'||reservedLogical(key))return null;
+          return storagePhysical(key,rawLocalStorage);
+        } },
         lastVerifiedAt: { enumerable: false, get: function () { return lastVerifiedAt; } },
         retry: { enumerable: false, value: function () { return verifyAccountSession(true); } }
       });

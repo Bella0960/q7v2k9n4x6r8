@@ -215,6 +215,8 @@
     var guard = accountGuard();
     if (!guard.ok) return null;
     if (!guard.scoped) return key;
+    var scope=global.__MAO_ACCOUNT_SCOPE__;
+    if(scope && typeof scope.storageEventKey==='function')return scope.storageEventKey(key);
     if (String(guard.role || '') === FOUNDER_ROLE) return key;
     return '__mao_account_v1__' + encodeURIComponent(guard.accountId) + '__' + key;
   }

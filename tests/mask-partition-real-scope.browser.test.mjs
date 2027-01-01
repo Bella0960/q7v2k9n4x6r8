@@ -54,6 +54,9 @@ try{for(const [name,type] of [['chromium',chromium],['webkit',webkit]]){
   assert.deepEqual(await routing(),{state:'active',activeId:'next_mask',legacy:false,wire:true});
   const empty=await page.evaluate(async()=>({history:localStorage.getItem('chat_history_same'),profile:localStorage.getItem('myProfile'),dbNames:(await indexedDB.databases()).map(x=>x.name),caches:await caches.keys(),keys:Object.keys(localStorage)}));
   assert.deepEqual(empty,{history:null,profile:null,dbNames:[],caches:[],keys:[]});
+  const scopedKeys=await page.evaluate(P=>{const scope=window.__MAO_ACCOUNT_SCOPE__,key='chat_history_same',own=P+'__mao_mask_v1__9_next_mask__'+key;return [scope.storageEventKey(key),scope.decodeStorageEventKey(own),scope.decodeStorageEventKey(P+key),scope.decodeStorageEventKey(P+'__mao_mask_v1__12_default_mask__'+key),scope.decodeStorageEventKey(null),scope.storageEventKey('__mao_mask_partition_v1__')];},P);
+  assert.deepEqual(scopedKeys,[P+'__mao_mask_v1__9_next_mask__chat_history_same','chat_history_same','','','',null]);
+
   await page.evaluate(async()=>{localStorage.setItem('chat_history_same','new-history');localStorage.setItem('myProfile','new-profile');const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('media',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos');r.onsuccess=()=>resolve(r.result);r.onerror=reject});await new Promise((resolve,reject)=>{const t=db.transaction('photos','readwrite');t.objectStore('photos').put('new-photo','same');t.oncomplete=resolve;t.onerror=reject});db.close();const c=await caches.open('media');await c.put(new Request(location.origin+'/image'),new Response('new-image'));});
   await switchWithAssertions(page,async()=>{if(!await window.__MAO_ACCOUNT_SCOPE__.switchMaskPartition('default_mask','next_mask'))throw Error('return failed')});
   await ready(page,'default_mask');await ready(oldTab,'default_mask');
