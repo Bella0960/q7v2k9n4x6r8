@@ -20,6 +20,7 @@ try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   let mockStatus = 200;
+  let beforeResponse = null;
   const requests = [];
   const isGenerationRequest = (item) => {
     const first = item && item.payload && Array.isArray(item.payload.messages) ? item.payload.messages[0] : null;
@@ -37,6 +38,7 @@ try {
     let payload = {};
     try { payload = JSON.parse(req.postData() || '{}'); } catch (_) {}
     requests.push({ url: req.url(), payload });
+    if (beforeResponse && isGenerationRequest({payload})) await beforeResponse();
     if (mockStatus !== 200) {
       return route.fulfill({
         status: mockStatus,
@@ -197,6 +199,7 @@ try {
   await page.waitForFunction(() => { const h = JSON.parse(localStorage.getItem('chat_history_A') || '[]'); return h.some((m) => m.type === 'narration' && /旧铁皮/.test(m.text || '')); }, null, { timeout: 8000 });
   assert.match(await page.locator('#chatStream .narration').last().innerText(), /旧铁皮/);
 
+  await page.locator('#r4NarrText').waitFor({state:'hidden'});
   await page.evaluate(() => window.matrixAction(3));
   await page.locator('#r4SongName').fill('灰色轨迹');
   await page.locator('#r4SongArtist').fill('Beyond');
@@ -403,6 +406,52 @@ try {
   assert.equal(await groupPage.locator('#chatStream .interaction-paper').count(), 2);
   assert.match(await groupPage.locator('#chatStream').innerText(), /麻辣烫/);
   assert.match(await groupPage.locator('#chatStream').innerText(), /\[ 已结束 \]/);
+
+  // Replay an earlier group turn, not the last reply. A later speaker
+  // and later user text must not affect routing or the request payload.
+  const oldTurn = [
+    {mid:'earlier-user',role:'user',type:'text',text:'@测试角色 BEFORE_REPLAY',time:10001},
+    {mid:'earlier-a',turnId:'historical-turn',role:'assistant',memberId:'B',type:'text',text:'重玩原第一句',time:10002},
+    {mid:'earlier-b',turnId:'historical-turn',role:'assistant',memberId:'B',type:'text',text:'重玩原第二句',time:10003},
+    {mid:'later-user',role:'user',type:'text',text:'后续用户绝密剧情',time:10004},
+    {mid:'later-reply',role:'assistant',type:'text',memberId:'A',text:'后续回复绝密剧情',time:10005}
+  ];
+  await groupPage.evaluate(({gid,rows}) => {
+    const key = 'chat_history_'+gid;
+    const history = JSON.parse(localStorage.getItem(key)||'[]');
+    localStorage.setItem(key,JSON.stringify(history.concat(rows)));
+    window.MaoV21Chat.refresh();
+  },{gid:GROUP_ID,rows:oldTurn});
+  const beforeReplay = await rawGroup(groupPage);
+  const count = generationRequests().length;
+  const replay = await groupPage.evaluate(()=>window.MaoV21Chat.regenerateReply('earlier-b'));
+  assert.equal(replay.ok,true,JSON.stringify(replay));
+  assert.equal(generationRequests().length,count+1);
+  const body = JSON.stringify(generationRequests().at(-1).payload);
+  assert.match(body,/BEFORE_REPLAY/);
+  assert.doesNotMatch(body,/后续用户绝密剧情|后续回复绝密剧情|重玩原第一句|重玩原第二句/);
+  const afterReplay = await rawGroup(groupPage);
+  assert.deepEqual(afterReplay.slice(0,-3),beforeReplay.slice(0,-4));
+  assert.deepEqual(afterReplay.slice(-2),beforeReplay.slice(-2));
+  assert.equal(afterReplay.at(-3).memberId,'B');
+  assert.equal(afterReplay.at(-3).time,10002);
+  assert.match(afterReplay.at(-3).text,/NEW_REPLY/);
+
+  // Another tab edits the target while the provider is responding.
+  beforeResponse = async () => {
+    beforeResponse = null;
+    await groupPage.evaluate(gid=>{
+      const key='chat_history_'+gid, rows=JSON.parse(localStorage.getItem(key));
+      rows.at(-3).text='CONCURRENT_EDIT';
+      localStorage.setItem(key,JSON.stringify(rows));
+    },GROUP_ID);
+  };
+  const stale = await groupPage.evaluate(mid=>window.MaoV21Chat.regenerateReply(mid),afterReplay.at(-3).mid);
+  assert.equal(stale.ok,false);
+  assert.equal(stale.code,'REPLAY_TARGET_CHANGED');
+  const afterEdit = await rawGroup(groupPage);
+  assert.equal(afterEdit.at(-3).text,'CONCURRENT_EDIT');
+  assert.deepEqual(afterEdit.slice(-2),beforeReplay.slice(-2));
 
   // 12) 直播间：单聊菜单进入 companion/live.html，并写入当前联系人供直播间读取。
   const livePage = await context.newPage();

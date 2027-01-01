@@ -2667,6 +2667,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         GROUP_NOT_FOUND: '没有找到当前群资料，已停止生成；消息保存未受影响。',
         GROUP_MENTION_LIMIT: '一次最多点名 3 人，请分开发送。',
         GROUP_MENTION_AMBIGUOUS: '请重新输入 @，从成员列表选择要点名的人。',
+        REPLAY_TARGET_CHANGED: '聊天记录已变化，原回复已保留，请重新选择。',
+        INVALID_REPLAY_TARGET: '这条消息不能安全重玩，原内容已保留。',
         NO_AVAILABLE_GROUP_SPEAKER: '当前点名的角色或群内成员不可发言，请检查角色是否存在、黑名单和禁言设置。',
         GROUP_SPEAKER_UNAVAILABLE: '本轮发言角色已不在群内、被删除或无法发言，回复已停止，没有保存迟到内容。',
         MISSING_ROLE_CONTEXT: '角色人设、世界书或全局协议未完整读取，已停止本轮请求。',

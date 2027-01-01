@@ -3351,9 +3351,10 @@
       limit = depth ? Math.min(limit, roleChatSettings.summaryLimit) : roleChatSettings.summaryLimit;
     }
     var groupCfg = current.type === 'group' && options.group ? resolveGroupSettings(options.group) : null;
-    var allowPrivateMemory = !groupCfg || groupCfg.memorySharing === true;
+    // Current memory summaries and life records have no historical snapshots.
+    var allowPrivateMemory = !options.historicalReplay && (!groupCfg || groupCfg.memorySharing === true);
     var memories = (!allowPrivateMemory || (depth && !depth.sources.includes('memory'))) ? '' : memoryText(speaker.id,limit,options.text||'');
-    if (current.type === 'role' && String(speaker.id) === current.id &&
+    if (!options.historicalReplay && current.type === 'role' && String(speaker.id) === current.id &&
         (!depth || depth.sources.includes('memory')) && global.MaoLifeMemory) {
       try {
         var life = global.MaoLifeMemory.dialogueBackground(current.id);
@@ -4872,11 +4873,22 @@
       }
       var promptHistory = history;
       if (regenTarget) {
-        promptHistory = history.filter(function (message) {
-          if (!message) return false;
-          if (regenTarget.turnId && message.turnId === regenTarget.turnId) return false;
-          return String(message.mid || '') !== String(regenTarget.mid || '');
-        });
+        // Replay replaces one contiguous assistant turn. Mixed turns may
+        // contain durable transactions or another member's reply.
+        var replayStart = regenIndex, replayEnd = regenIndex + 1;
+        if (regenTarget.turnId) {
+          while (replayStart && history[replayStart-1]?.turnId === regenTarget.turnId) replayStart--;
+          while (history[replayEnd]?.turnId === regenTarget.turnId) replayEnd++;
+        }
+        var replayRows = history.slice(replayStart,replayEnd);
+        if (replayRows.some(function (m) {
+          return !['assistant','received','ai'].includes(m.role) || m.deleted || m.recalled ||
+            m.actionId || m.paymentId || m.inviteId || m.postId ||
+            (m.type && !['text','voice','sticker'].includes(m.type)) ||
+            (conversation.type === 'group' && (!m.memberId || String(m.memberId)!==String(regenTarget.memberId)));
+        })) throw Error('INVALID_REPLAY_TARGET');
+        var replaySnapshot = JSON.stringify(history);
+        promptHistory = history.slice(0,replayStart);
       }
       promptHistory = promptHistory.filter(onlineStorySource);
       if(batch){
@@ -4910,7 +4922,9 @@
       if (current.type === 'group') {
         group = findGroup(current.id);
         if (group) current.entity = group;
-        var member = selectGroupSpeaker(group, options.text || '', promptHistory, {
+        var member = regenTarget ? availableGroupMembers(group,Date.now()).find(function (m) {
+          return String(m.id) === String(regenTarget.memberId);
+        }) : selectGroupSpeaker(group, options.text || '', promptHistory, {
           mentionIds: options.mentionIds,
           followup: options.groupFollowup === true
         });
@@ -4966,7 +4980,8 @@
         text: options.text || '',
         recent: promptHistory.slice(-Math.min(20,historyLimit(current && current.id))).filter(function(m){return !(m && m.type==='poke' && m.poke && m.poke.actorId===m.poke.targetId);}),
         group: group,
-        identity: identitySnapshot
+        identity: identitySnapshot,
+        historicalReplay: !!regenTarget && replayEnd < history.length
       });
       if (group) context.system += '\n\n' + groupPromptSections(group, speaker, speakerName, context.includeGroupRelation).join('\n\n');
       if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.naturalReplyPrompt === 'function') {
@@ -6010,17 +6025,16 @@
           throw new Error('ATOMIC_HISTORY_UNAVAILABLE');
         }
         var expectedHistory = loadRaw(generationCid);
-        var targetStill = expectedHistory.some(function (message) {
-          return message && String(message.mid || '') === String(regenTarget.mid || '');
+        if (JSON.stringify(expectedHistory) !== replaySnapshot) throw Error('REPLAY_TARGET_CHANGED');
+        if (!streamResult.ok || !replies.length) throw Error('GENERATION_FAILED');
+        // Reuse the original time slots so later chronological sorts cannot
+        // move the replacement beyond the following user message.
+        replies.forEach(function (reply,index) {
+          var slot = replayRows[Math.min(index,replayRows.length-1)];
+          if (slot.time != null) reply.time = slot.time;
+          else delete reply.time;
         });
-        if (!targetStill) throw new Error('REPLAY_TARGET_CHANGED');
-        var excludeMid = String(regenTarget.mid || '');
-        var excludeTurn = regenTarget.turnId ? String(regenTarget.turnId) : '';
-        var nextHistory = expectedHistory.filter(function (message) {
-          if (!message) return false;
-          if (excludeTurn && String(message.turnId || '') === excludeTurn) return false;
-          return String(message.mid || '') !== excludeMid;
-        }).concat(replies);
+        var nextHistory = expectedHistory.slice(0,replayStart).concat(replies,expectedHistory.slice(replayEnd));
         var replaced = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, expectedHistory, nextHistory, undefined, group ? groupTurnLive : undefined);
         if (!replaced || replaced.ok === false) {
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
@@ -6670,7 +6684,7 @@
             candidate.hiddenInV21 !== true) { target = candidate; break; }
       }
     }
-    if (!target) return { ok: false, code: 'NO_REPLY_TO_REPLAY' };
+    if (!target || !target.mid) return { ok: false, code: 'NO_REPLY_TO_REPLAY' };
     if (target.role !== 'assistant' && target.role !== 'received' && target.role !== 'ai') {
       return { ok: false, code: 'INVALID_REPLAY_TARGET' };
     }
