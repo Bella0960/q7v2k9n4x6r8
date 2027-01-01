@@ -576,16 +576,16 @@ test('invalid manifest fails closed, never silently selects shared data; founder
   assert.equal(storage.getItem('__mao_account_v1__MAO-BBBBBBBBBBBB__myProfile'),'foreign-data');
 });
 
-test('explicit partition switch requires verified history owner and never rewrites old identity or messages', () => {
+test('explicit partition switch requires verified history owner and never rewrites old identity or messages', async () => {
   const accountId='MAO-AAAAAAAAAAAA', p='__mao_account_v1__'+accountId+'__';
   const rows=JSON.stringify([{id:'first_mask'},{id:'next_mask'}]);
   const storage=makeStorage({[p+'user_masks']:rows,[p+'active_mask_id']:'first_mask',[p+'myProfile']:'original',[p+'chat_history_role']:'history'});
   const a=createScope({accountId,localStorageBacking:storage});
   const scope=a.window.__MAO_ACCOUNT_SCOPE__;
-  assert.equal(scope.switchMaskPartition('next_mask','first_mask',null),false);
-  assert.equal(scope.switchMaskPartition('next_mask','bad_mask','first_mask'),false);
+  assert.equal(await scope.switchMaskPartition('next_mask','first_mask',null),false);
+  assert.equal(await scope.switchMaskPartition('next_mask','bad_mask','first_mask'),false);
   assert.equal(storage.getItem(p+'__mao_mask_partition_v1__'),null);
-  assert.equal(scope.switchMaskPartition('next_mask','first_mask','first_mask'),true);
+  assert.equal(await scope.switchMaskPartition('next_mask','first_mask','first_mask'),true);
   assert.equal(scope.ready,false);
   assert.equal(storage.getItem(p+'myProfile'),'original');
   assert.equal(storage.getItem(p+'chat_history_role'),'history');
@@ -597,22 +597,44 @@ test('explicit partition switch requires verified history owner and never rewrit
   b.window.localStorage.setItem('active_mask_id','next_mask'); // legacy save alias is an idempotent no-op
   assert.throws(()=>b.window.localStorage.setItem('user_masks',JSON.stringify([{id:'next_mask'}])),/history owner/);
   assert.throws(()=>b.window.localStorage.removeItem('user_masks'),/cannot be cleared/);
-  assert.equal(bs.switchMaskPartition('first_mask','next_mask','next_mask'),false);
-  assert.equal(bs.switchMaskPartition('first_mask','next_mask'),true);
+  assert.equal(await bs.switchMaskPartition('first_mask','next_mask','next_mask'),false);
+  assert.equal(await bs.switchMaskPartition('first_mask','next_mask'),true);
   const c=createScope({accountId,localStorageBacking:storage});
   assert.equal(c.window.localStorage.getItem('chat_history_role'),'history');
 });
 
-test('explicit switch seeds only new mask persona fields, never copies prior identity or role data',()=>{
+test('explicit switch seeds only new mask persona fields, never copies prior identity or role data',async()=>{
  const accountId='MAO-AAAAAAAAAAAA',p='__mao_account_v1__'+accountId+'__';
  const rows=JSON.stringify([{id:'first_mask',nickname:'A',persona:'A person'},{id:'next_mask',nickname:'B',persona:'B person',region:'B region'}]);
  const storage=makeStorage({[p+'user_masks']:rows,[p+'active_mask_id']:'first_mask',[p+'myProfile']:'{"nickname":"A","privateField":"A only"}',[p+'ai_custom_characters']:'[{"id":"A-role"}]'});
  const a=createScope({accountId,localStorageBacking:storage});
- assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.switchMaskPartition('next_mask','first_mask','first_mask'),true);
+ assert.equal(await a.window.__MAO_ACCOUNT_SCOPE__.switchMaskPartition('next_mask','first_mask','first_mask'),true);
  const b=createScope({accountId,localStorageBacking:storage});
  const profile=JSON.parse(b.window.localStorage.getItem('myProfile'));
  assert.equal(profile.nickname,'B');assert.equal(profile.about,'B person');assert.equal(profile.region,'B region');
  assert.equal(profile.privateField,undefined);assert.equal(b.window.localStorage.getItem('ai_custom_characters'),null);
  assert.equal(storage.getItem(p+'myProfile'),'{"nickname":"A","privateField":"A only"}');
  assert.equal(storage.getItem(p+'ai_custom_characters'),'[{"id":"A-role"}]');
+});
+
+test('explicit different old-history owner preserves raw profile and prevents that earlier profile appearing as selected identity',async()=>{
+ const accountId='MAO-AAAAAAAAAAAA',p='__mao_account_v1__'+accountId+'__';
+ const catalog=[{id:'first_mask',nickname:'A',persona:'A person'},{id:'next_mask',nickname:'B',persona:'B person'}];
+ const original='{"nickname":"A","extra":"only A","about":"A person"}';
+ const storage=makeStorage({[p+'user_masks']:JSON.stringify(catalog),[p+'active_mask_id']:'first_mask',[p+'myProfile']:original,[p+'chat_history_same']:'old-shared-history'});
+ const a=createScope({accountId,localStorageBacking:storage});
+ assert.equal(await a.window.__MAO_ACCOUNT_SCOPE__.switchMaskPartition('next_mask','first_mask','next_mask'),true);
+ const b=createScope({accountId,localStorageBacking:storage});
+ let current=JSON.parse(b.window.localStorage.getItem('myProfile'));
+ assert.equal(current.nickname,'B');assert.equal(current.extra,undefined);
+ assert.equal(b.window.localStorage.getItem('chat_history_same'),'old-shared-history');
+ assert.equal(storage.getItem(p+'myProfile'),original);
+ assert.ok(Object.keys(b.window.localStorage).includes('myProfile'));
+ assert.equal(Object.keys(b.window.localStorage).filter(k=>k==='myProfile').length,1);
+ b.window.localStorage.setItem('myProfile','{"nickname":"B changed"}');
+ assert.equal(storage.getItem(p+'myProfile'),original);
+ assert.equal(await b.window.__MAO_ACCOUNT_SCOPE__.switchMaskPartition('first_mask','next_mask'),true);
+ const c=createScope({accountId,localStorageBacking:storage});
+ assert.equal(c.window.localStorage.getItem('myProfile'),original);
+ assert.equal(c.window.localStorage.getItem('chat_history_same'),null);
 });

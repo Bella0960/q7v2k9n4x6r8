@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { webcrypto } from 'node:crypto';
+import {maskRoleWireId} from '../worker/lib/mask-role-partition.js';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const swSource = read('sw.js');
@@ -14,7 +16,7 @@ const OTHER = 'MAO-MNOPQRSTUVWX';
 const ROLE = 'role-synthetic';
 const MESSAGE_ID = 'message_0000000000001';
 
-function swHarness({ session = ACCOUNT, online = true, preview=null, accountRole='user' } = {}) {
+function swHarness({ session = ACCOUNT, online = true, preview=null, accountRole='user', routing=null } = {}) {
   const listeners = new Map(), notices = [], opened = [], requests = [];
   const self = {
     location: { origin: 'https://preview.mao520.com' },
@@ -37,8 +39,10 @@ function swHarness({ session = ACCOUNT, online = true, preview=null, accountRole
     }) };
   };
   const cacheKeys=[], databaseNames=[];
-  const indexedDB={open(name){databaseNames.push(name);const req={};queueMicrotask(()=>{req.result={close(){},transaction(){const tx={objectStore(){return {get(id){cacheKeys.push(id);const command={result:preview};queueMicrotask(()=>tx.oncomplete());return command;}}}};return tx;}};req.onsuccess();});return req;}};
-  runInNewContext(swSource, { self, URL, fetch, console, caches:{}, indexedDB, Response });
+  const indexedDB={open(name){databaseNames.push(name);const req={};const isRouting=name.endsWith('__mao_mask_routing_v1__');queueMicrotask(()=>{
+    if(isRouting&&!routing){req.transaction={abort(){queueMicrotask(()=>req.onerror());}};req.onupgradeneeded();return;}
+    req.result={close(){},transaction(){const tx={objectStore(){return {get(id){if(!isRouting)cacheKeys.push(id);const command={result:isRouting?routing:preview};queueMicrotask(()=>tx.oncomplete());return command;}}}};return tx;}};req.onsuccess();});return req;}};
+  runInNewContext(swSource, { self, URL, fetch, console, caches:{}, indexedDB, Response, setTimeout, clearTimeout, crypto:webcrypto, TextEncoder });
   return {
     notices, opened, requests, cacheKeys, databaseNames,
     async push(payload, empty = false) {
@@ -77,7 +81,7 @@ test('v157 shows sender and message but strips visible origin and ignores unsafe
   assert.doesNotMatch(JSON.stringify(h.notices[0]), /https?:\/\/|secret|credentials|mao520/);
   await h.click({ ...h.notices[0].options.data, url: 'https://external.invalid/hijack' });
   assert.deepEqual(h.opened, [
-    'https://preview.mao520.com/chat/chat/chat-detail.html?id=role-synthetic'
+    'https://preview.mao520.com/chat/v21/r21.html?chat=role-synthetic&type=role&account=MAO-ABCDEFGHIJKL&maskRoute=unpartitioned-v1'
   ]);
 });
 
@@ -89,8 +93,8 @@ test('cloud inbox remains generic unless this device explicitly opted in and has
   assert.equal(opted.notices[0].title,'本机小狐狸');assert.match(opted.notices[0].options.body,/今天有点冷/);
   assert.doesNotMatch(opted.notices[0].options.body,/example|ftp:|127\.0\.0\.1|https?:/);
   assert.equal(opted.cacheKeys[0],ACCOUNT);
-  assert.equal(opted.databaseNames[0],'__mao_account_v1__'+ACCOUNT+'__mao-local-role-preview-v1');
-  const founder=swHarness({preview:record,accountRole:'super_admin'});await founder.push(payload);assert.equal(founder.databaseNames[0],'mao-local-role-preview-v1');
+  assert.equal(opted.databaseNames.find(n=>n.endsWith('mao-local-role-preview-v1')),('__mao_account_v1__'+ACCOUNT+'__').repeat(2)+'mao-local-role-preview-v1');
+  const founder=swHarness({preview:record,accountRole:'super_admin'});await founder.push(payload);assert.equal(founder.databaseNames.find(n=>n.endsWith('mao-local-role-preview-v1')),'mao-local-role-preview-v1');
   assert.deepEqual(Object.keys(opted.notices[0].options.data).sort(),['accountId','cloudInbox','kind','roleId']);
   await opted.click(opted.notices[0].options.data);assert.match(opted.opened[0],/r21\.html\?chat=role-synthetic&type=role&account=MAO-ABCDEFGHIJKL/);
   for(const preview of [{...record,enabled:false},{...record,accountId:OTHER},{...record,roles:[['different','不属于本角色']]}]){
@@ -436,4 +440,24 @@ test('role life refuses stale scope and blocks, never comments on changed text o
   await h.inbox.sync();assert.equal(h.acked,1);
   assert.equal(JSON.parse(h.values.get('moments'))[0].commentList,undefined);
   assert.equal(JSON.parse(h.values.get('chat_history_'+ROLE)).length,1);
+});
+
+test('mask notification rejects inactive, pending and legacy-to-new routing; wire target stays opaque until current role resolution',async()=>{
+ const a=await maskRoleWireId('mask_a',ROLE),b=await maskRoleWireId('mask_b',ROLE);
+ const base={type:'chat_message',accountId:ACCOUNT,roleId:a,cloudInbox:true,title:'remote',body:'role A text'};
+ const record={version:1,accountId:ACCOUNT,state:'active',activeId:'mask_a',legacyOwnerId:'old_mask'};
+ const active=swHarness({routing:record,preview:{version:1,accountId:ACCOUNT,enabled:true,roles:[[ROLE,'角色甲']]}});
+ await active.push(base);assert.equal(active.notices.length,1);assert.equal(active.notices[0].title,'角色甲');
+ assert.ok(active.databaseNames.includes(('__mao_account_v1__'+ACCOUNT+'__').repeat(2)+'__mao_mask_v1__6_mask_a__mao-local-role-preview-v1'));
+ await active.click(active.notices[0].options.data);
+ assert.equal(new URL(active.opened[0]).searchParams.get('cloudWire'),a);
+ assert.match(active.opened[0],/chat\/v21\/home/);
+ for(const route of [null,{...record,state:'pending'},{...record,activeId:'mask_b'}]){
+   const h=swHarness({routing:route});await h.push(base);await h.click({kind:'chat_message',accountId:ACCOUNT,roleId:a});assert.equal(h.notices.length,0);assert.equal(h.opened.length,0);
+ }
+ const other=swHarness({routing:record});
+ await other.push({...base,roleId:b});await other.push({...base,roleId:ROLE});
+ assert.equal(other.notices.length,0);
+ const legacy=swHarness({routing:{...record,activeId:'old_mask'}});await legacy.push({...base,roleId:ROLE});
+ assert.equal(legacy.notices.length,1);
 });

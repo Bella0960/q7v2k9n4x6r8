@@ -446,6 +446,7 @@
         maskId: { enumerable: false, get: function () { return maskContext ? maskContext.activeId : null; } },
         legacyMaskId: { enumerable: false, get: function () { return maskContext ? maskContext.legacyOwnerId : null; } },
         switchMaskPartition: { enumerable: false, value: switchMaskPartition },
+        isCurrentMask: { enumerable: false, value: function(){return scopeReady&&maskContextFresh();} },
         lastVerifiedAt: { enumerable: false, get: function () { return lastVerifiedAt; } },
         retry: { enumerable: false, value: function () { return verifyAccountSession(true); } }
       });
@@ -453,6 +454,7 @@
       scopeReady = true;
       gateState = 'ready';
       lastVerifiedAt = Date.now();
+      if(maskContext)void synchronizeMaskRouting().catch(function(){});
       verifyAccountSession();
       if (typeof global.setInterval === 'function') {
         sessionProbeInterval = global.setInterval(function () {
@@ -526,6 +528,7 @@
   // startup). Until then the old shared data remains exactly where it was.
   var MASK_MANIFEST = '__mao_mask_partition_v1__';
   var MASK_PREFIX = '__mao_mask_v1__';
+  var MASK_ROUTING_DB='__mao_mask_routing_v1__';
   var maskManifestRaw = null;
   var maskContext = null;
   var maskDocumentChanged = false;
@@ -546,6 +549,7 @@
       return true;
     } catch (_) { return stopStaleMaskDocument(); }
   }
+  function maskPhysicalPrefix(id){return prefix+MASK_PREFIX+id.length+'_'+id+'__';}
   function validMaskId(id) {
     return typeof id === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(id);
   }
@@ -557,10 +561,61 @@
     }
     return rows;
   }
-  function switchMaskPartition(targetId, expectedId, confirmedLegacyOwnerId) {
-    // Explicit activation only, with the caller's confirmed history owner.
-    // Do not rewrite myProfile in the OLD partition and do not copy histories.
+  function maskRoutingEnabled(){return !!global.navigator?.serviceWorker;}
+  function activeRouting(activeId,legacyOwnerId){
+    return {version:1,accountId:accountId,state:'active',activeId:activeId,legacyOwnerId:legacyOwnerId};
+  }
+  function mutateMaskRouting(change){
+    if(!maskRoutingEnabled())return Promise.resolve(true);
+    return new Promise(function(resolve,reject){
+      var request,db,tx,timer,settled=false;
+      function finish(ok){if(settled)return;settled=true;if(timer)global.clearTimeout(timer);try{db?.close();}catch(_){}resolve(ok);}
+      try{
+        timer=global.setTimeout(function(){try{tx?.abort();}catch(_){}finish(false);},2500);
+        request=nativeIndexedDB.open(prefix+MASK_ROUTING_DB,1);
+        request.onupgradeneeded=function(){if(!request.result.objectStoreNames.contains('routing'))request.result.createObjectStore('routing',{keyPath:'accountId'});};
+        request.onerror=request.onblocked=function(){finish(false);};
+        request.onsuccess=function(){
+          db=request.result;if(settled){db.close();return;}
+          try{tx=db.transaction('routing','readwrite');var store=tx.objectStore('routing'),get=store.get(accountId),changed=false;
+            get.onsuccess=function(){
+              try{var next=change(get.result||null);if(next){store.put(next);changed=true;}}catch(_){try{tx.abort();}catch(__){}}
+            };
+            tx.oncomplete=function(){finish(changed);};tx.onerror=tx.onabort=function(){finish(false);};
+          }catch(_){finish(false);}
+        };
+      }catch(_){finish(false);}
+    });
+  }
+  function synchronizeMaskRouting(){
+    if(!maskContext||!maskRoutingEnabled())return Promise.resolve(true);
+    return mutateMaskRouting(function(prior){
+      if(!scopeReady||!maskContextFresh())return null;
+      if(prior?.state==='pending'&&prior.targetId!==maskContext.activeId&&Date.now()-prior.at<10000)return null;
+      if(prior?.state==='active'&&prior.activeId===maskContext.activeId&&prior.legacyOwnerId===maskContext.legacyOwnerId)return null;
+      return activeRouting(maskContext.activeId,maskContext.legacyOwnerId);
+    });
+  }
+  async function verifyMaskAwareWorker(){
+    var serviceWorker=global.navigator?.serviceWorker;
+    var controller=serviceWorker?.controller;
+    if(!controller&&typeof serviceWorker?.getRegistration==='function'){
+      try{controller=(await serviceWorker.getRegistration())?.active;}catch(_){return false;}
+    }
+    if(!controller)return Promise.resolve(true);
+    if(typeof global.MessageChannel!=='function')return Promise.resolve(false);
+    return new Promise(function(resolve){
+      var channel=new global.MessageChannel(),done=false,timer=global.setTimeout(function(){finish(false);},1000);
+      function finish(ok){if(done)return;done=true;global.clearTimeout(timer);channel.port1.close();resolve(ok);}
+      channel.port1.onmessage=function(e){finish(e.data?.type==='MAO_MASK_ROUTING_READY'&&e.data.version===1);};
+      try{controller.postMessage({type:'MAO_MASK_ROUTING_CAPABILITY',version:1},[channel.port2]);}catch(_){finish(false);}
+    });
+  }
+  async function switchMaskPartition(targetId, expectedId, confirmedLegacyOwnerId) {
+    // A true switch creates a durable push fence before publishing the
+    // local manifest. Old service workers cannot safely follow new masks.
     if (!scopeReady || !maskContextFresh() || !validMaskId(targetId)) return false;
+    var token=null,encoded=null,committed=false,oldOwner=null;
     try {
       var raw = rawLocalStorage.getItem(prefix + 'user_masks');
       var catalog = parseMaskDirectory(raw);
@@ -569,19 +624,58 @@
       if (!previous || !exists(previous) || previous !== expectedId || !exists(targetId)) return false;
       if (targetId === previous) return true;
       var owner = maskContext ? maskContext.legacyOwnerId : confirmedLegacyOwnerId;
+      oldOwner=maskContext?.legacyOwnerId||null;
       if (!exists(owner) || (maskContext && confirmedLegacyOwnerId && confirmedLegacyOwnerId !== owner)) return false;
+      if (!await verifyMaskAwareWorker())return false;
       if (!maskContextFresh() || rawLocalStorage.getItem(prefix + 'user_masks') !== raw) return false;
+      if(maskRoutingEnabled()){
+        token=String(Date.now())+':'+String(Math.random());
+        if(!await mutateMaskRouting(function(prior){
+          if(!scopeReady||!maskContextFresh()||prior?.state==='pending'&&Date.now()-prior.at<10000)return null;
+          return {version:1,accountId:accountId,state:'pending',targetId:targetId,token:token,at:Date.now()};
+        })){token=null;return false;}
+      }
+      var originalProfileOwner=maskContext?.legacyProfileOwnerId||(!maskContext&&previous!==owner?previous:null);
+      if(!maskContext&&originalProfileOwner){
+        // The user explicitly attributed formerly shared history to a different
+        // identity. Keep original physical profile byte-for-byte; place the
+        // original active identity's own profile in its new compartment and
+        // initialize the history owner's separate identity profile only.
+        var rawProfile=rawLocalStorage.getItem(prefix+'myProfile');
+        var originalKey=maskPhysicalPrefix(originalProfileOwner)+'myProfile';
+        if(rawProfile!==null&&rawLocalStorage.getItem(originalKey)===null){
+          rawLocalStorage.setItem(originalKey,rawProfile);
+          if(rawLocalStorage.getItem(originalKey)!==rawProfile)throw Error('原资料保留失败');
+        }
+        seedMaskProfile(rawLocalStorage,maskPhysicalPrefix(owner),catalog.find(function(row){return row.id===owner;}));
+      }
       if (targetId !== owner) {
-        var targetPrefix=prefix + MASK_PREFIX + targetId.length + '_' + targetId + '__';
+        var targetPrefix=maskPhysicalPrefix(targetId);
         seedMaskProfile(rawLocalStorage,targetPrefix,catalog.find(function(row){return row.id===targetId;}));
       }
       if (!maskContextFresh() || rawLocalStorage.getItem(prefix + 'user_masks') !== raw) return false;
-      var encoded = JSON.stringify({version:1,activeId:targetId,legacyOwnerId:owner});
+      encoded = JSON.stringify({version:1,activeId:targetId,legacyOwnerId:owner,...(originalProfileOwner?{legacyProfileOwnerId:originalProfileOwner}:{})});
       rawLocalStorage.setItem(prefix + MASK_MANIFEST, encoded);
       if (rawLocalStorage.getItem(prefix + MASK_MANIFEST) !== encoded) return stopStaleMaskDocument();
+      committed=true;
+      // The manifest has changed; all old storage/API writes fail instantly.
+      // The new page may also reconcile the pending routing record after load.
+      if(token)await mutateMaskRouting(function(prior){
+        if(rawLocalStorage.getItem(prefix+MASK_MANIFEST)!==encoded)return null;
+        if(prior?.state==='pending'&&prior.token===token)return activeRouting(targetId,owner);
+        return null;
+      });
       stopStaleMaskDocument();
       return true;
-    } catch (_) { return false; }
+    } catch (_) {
+      if(committed){stopStaleMaskDocument();return true;}
+      return false;
+    } finally {
+      if(token&&!committed)await mutateMaskRouting(function(prior){
+        if(prior?.state!=='pending'||prior.token!==token||rawLocalStorage.getItem(prefix+MASK_MANIFEST)!==maskManifestRaw)return null;
+        return activeRouting(expectedId,oldOwner||expectedId);
+      });
+    }
   }
   function readMaskManifest(storage) {
     var raw = storage.getItem(prefix + MASK_MANIFEST);
@@ -589,18 +683,20 @@
     var value = JSON.parse(raw);
     var catalog = parseMaskDirectory(storage.getItem(prefix + 'user_masks'));
     if (!value || value.version !== 1 || !validMaskId(value.activeId) ||
-        !validMaskId(value.legacyOwnerId) || !Array.isArray(catalog) ||
+        !validMaskId(value.legacyOwnerId) || (value.legacyProfileOwnerId!=null&&!validMaskId(value.legacyProfileOwnerId)) || !Array.isArray(catalog) ||
         !catalog.some(function (x) { return x && x.id === value.activeId; }) ||
         !catalog.some(function (x) { return x && x.id === value.legacyOwnerId; })) {
       throw new Error('Invalid mask partition manifest');
     }
     maskManifestRaw = raw;
-    maskContext = Object.freeze({ activeId: value.activeId, legacyOwnerId: value.legacyOwnerId });
+    maskContext = Object.freeze({ activeId: value.activeId, legacyOwnerId: value.legacyOwnerId,legacyProfileOwnerId:value.legacyProfileOwnerId||null });
     if (value.activeId !== value.legacyOwnerId) {
-      businessPrefix = prefix + MASK_PREFIX + value.activeId.length + '_' + value.activeId + '__';
+      businessPrefix = maskPhysicalPrefix(value.activeId);
       // Profile initialization is optional on a subsequent page load (e.g.
       // after an explicit business-data reset). Never read another profile.
       try { seedMaskProfile(storage,businessPrefix,catalog.find(function(row){return row.id===value.activeId;})); } catch (_) {}
+    }else if(maskContext.legacyProfileOwnerId){
+      try{seedMaskProfile(storage,maskPhysicalPrefix(value.activeId),catalog.find(function(row){return row.id===value.activeId;}));}catch(_){}
     }
   }
   function seedMaskProfile(storage,targetPrefix,definition) {
@@ -630,7 +726,7 @@
       }
   }
   function reservedLogical(name) {
-    return name.indexOf(MASK_PREFIX) === 0 || name === MASK_MANIFEST ||
+    return name.indexOf('__mao_mask_') === 0 || name === MASK_MANIFEST ||
       name.indexOf('__mao_account_v1__') === 0;
   }
   function businessLogical(name) {
@@ -644,13 +740,21 @@
     if (reservedLogical(name)) throw new Error('Reserved MAO storage namespace');
     return businessPrefix + name;
   }
+  function legacyProfileRemapped(storage){
+    return !!(maskContext?.legacyProfileOwnerId&&maskContext.activeId===maskContext.legacyOwnerId&&storage===rawLocalStorage);
+  }
   function storageLogical(name, storage) {
+    if(legacyProfileRemapped(storage)){
+      if(name===prefix+'myProfile')return null;
+      if(name===maskPhysicalPrefix(maskContext.activeId)+'myProfile')return 'myProfile';
+    }
     if (maskContext && storage === rawLocalStorage && name.indexOf(prefix) === 0 &&
         accountGlobalKeys.has(name.slice(prefix.length))) return null; // never included in a mask backup/clear
     return businessLogical(name);
   }
   function storagePhysical(name, storage) {
     name = String(name);
+    if(legacyProfileRemapped(storage)&&name==='myProfile')return maskPhysicalPrefix(maskContext.activeId)+'myProfile';
     if (maskContext && storage === rawLocalStorage && accountGlobalKeys.has(name)) return prefix + name;
     return businessPhysical(name);
   }

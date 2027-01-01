@@ -436,15 +436,17 @@ button{transition:color .25s var(--route-ease)}.folder-head,.contact-head,.archi
 <style id="personal-mask-v3">
 #overlay.record-mask-overlay,#overlay.record-persona-overlay{background:rgba(255,255,255,.08);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);align-items:center;padding:24px 0}
 #overlay.record-mask-overlay .overlay-content,#overlay.record-persona-overlay .overlay-content{width:85%;max-width:350px;background:transparent;border:0;box-shadow:none}
-#recordMaskManager .record-mask-list{max-height:45dvh;overflow:auto}
-#recordMaskManager .record-mask-line{display:flex;align-items:center;gap:8px;min-height:45px;border-bottom:1px dashed var(--line);padding:10px 0}
-#recordMaskManager .record-mask-no{font:7px var(--mono);color:var(--muted);flex:none}
-#recordMaskManager .record-mask-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:13px var(--serif);letter-spacing:1px}
-#recordMaskManager .record-mask-line button{font:10px var(--serif);min-height:32px;white-space:nowrap;color:var(--muted)}
+#recordMaskManager .record-mask-list,#recordMaskSwitch .record-mask-list{max-height:45dvh;overflow:auto}
+#recordMaskManager .record-mask-line,#recordMaskSwitch .record-mask-line{display:flex;align-items:center;gap:8px;min-height:45px;border-bottom:1px dashed var(--line);padding:10px 0}
+#recordMaskManager .record-mask-no,#recordMaskSwitch .record-mask-no{font:7px var(--mono);color:var(--muted);flex:none}
+#recordMaskManager .record-mask-name,#recordMaskSwitch .record-mask-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:13px var(--serif);letter-spacing:1px}
+#recordMaskManager .record-mask-line button,#recordMaskSwitch .record-mask-line>span:last-child{font:10px var(--serif);min-height:32px;white-space:nowrap;color:var(--muted)}
 #recordMaskManager .record-mask-remove{font:12px var(--mono);min-width:30px}
-#recordMaskManager .record-mask-actions{display:flex;justify-content:space-between;gap:15px;margin-top:26px}
-#recordMaskManager .record-mask-actions button{font:10px var(--serif);min-height:36px;letter-spacing:1px}
+#recordMaskManager .record-mask-actions,#recordMaskSwitch .record-mask-actions{display:flex;justify-content:space-between;gap:15px;margin-top:26px}
+#recordMaskManager .record-mask-actions button,#recordMaskSwitch .record-mask-actions button{font:10px var(--serif);min-height:36px;letter-spacing:1px}
 #recordMaskManager .record-mask-actions .record-add-mask{position:static;min-width:0}
+#recordMaskSwitch .record-mask-line{width:100%;text-align:left}
+#recordMaskSwitch>p{font:13px/1.8 var(--serif);margin-bottom:12px;color:var(--body)}
 #recordMaskForm .record-mask-avatar{display:block;width:56px;height:70px;background:#dedede center/cover no-repeat;margin:10px 0 20px}
 #recordMaskForm textarea,#recordMaskForm input{background:transparent}
 </style>
@@ -484,7 +486,7 @@ function flip(el,en,zh){const toZh=el.textContent.trim()===en;setLabelLanguage(e
 function toggleValue(el){let v=el.querySelector('.value');if(!v)return;if(v.textContent==='[ ON ]')v.textContent='[ OFF ]';else if(v.textContent==='[ OFF ]')v.textContent='[ ON ]';else toast('样机 · '+el.querySelector('span').textContent)}
 function toast(text){$('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.textContent=text;$('#phone').append(el);setTimeout(()=>el.remove(),1800)}
 var momentMedia=null;function releaseMomentPreview(){if(momentMedia)momentMedia.releaseMomentPreview()}
-let overlayFocusTimer=0;function showOverlay(html,focus=false){window.releaseChatLivePhoto?.();releaseMomentPreview();clearTimeout(overlayFocusTimer);const overlay=$('#overlay');$('#overlayContent').innerHTML=html;overlay.classList.toggle('is-confirm',!!$('#confirmAction'));overlay.classList.toggle('chat-mode-sheet',!!$('#chatModeSheet'));overlay.classList.toggle('record-persona-overlay',!!$('#recordPersonaForm'));overlay.classList.toggle('record-mask-overlay',!!$('#recordMaskManager')||!!$('#recordMaskForm')||!!$('#recordMaskDelete'));overlay.classList.add('active');if(focus)overlayFocusTimer=setTimeout(()=>{if(overlay.classList.contains('active'))$('#overlayContent input')?.focus({preventScroll:true})},300)}function closeOverlay(){window.releaseChatLivePhoto?.();releaseMomentPreview();clearTimeout(overlayFocusTimer);$('#overlay').classList.remove('active');if($('#overlay').contains(document.activeElement))document.activeElement.blur()}
+let overlayFocusTimer=0;function showOverlay(html,focus=false){window.releaseChatLivePhoto?.();releaseMomentPreview();clearTimeout(overlayFocusTimer);const overlay=$('#overlay');$('#overlayContent').innerHTML=html;overlay.classList.toggle('is-confirm',!!$('#confirmAction'));overlay.classList.toggle('chat-mode-sheet',!!$('#chatModeSheet'));overlay.classList.toggle('record-persona-overlay',!!$('#recordPersonaForm'));overlay.classList.toggle('record-mask-overlay',!!$('#recordMaskManager')||!!$('#recordMaskForm')||!!$('#recordMaskDelete')||!!$('#recordMaskSwitch'));overlay.classList.add('active');if(focus)overlayFocusTimer=setTimeout(()=>{if(overlay.classList.contains('active'))$('#overlayContent input')?.focus({preventScroll:true})},300)}function closeOverlay(){window.releaseChatLivePhoto?.();releaseMomentPreview();clearTimeout(overlayFocusTimer);$('#overlay').classList.remove('active');if($('#overlay').contains(document.activeElement))document.activeElement.blur()}
 $('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay')){if($('#noticeTitle')&&$('#noticeBody'))cancelNotice();else closeOverlay()}});const closeBtn='<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
 function confirmAction(title,desc,fn){showOverlay(`<div class="sysheader"><span>CONFIRM</span><span>ARCHIVE</span></div><p class="serif" style="font-size:14px;line-height:1.9">${esc(title)}</p><p class="sub">${esc(desc)}</p><div class="actions"><button onclick="closeOverlay()">[ 取消 ]</button><button class="primary" id="confirmAction">[ 确认 ]</button></div>`);$('#confirmAction').onclick=()=>{closeOverlay();fn()}}
 function localImage(cb){let f=$('#filePicker');f.removeAttribute('capture');f.value='';f.onchange=()=>{if(f.files[0])cb(URL.createObjectURL(f.files[0]))};f.click()}
@@ -1260,14 +1262,15 @@ function saveRecordMask(i){
  showOverlay(`<section id="recordMaskSwitch"><div class="sysheader"><span>切换面具</span><span>SWITCH / MASK</span></div><p class="serif">切换至「${name}」，将重新进入聊天首页。</p>${scope.legacyMaskId?'':`<p class="serif">旧版面具共用一份聊天资料。请选择旧资料归属，原文件不会被删除或复制。</p><div class="record-mask-list">${ownerRows}</div>`}<div class="record-mask-actions"><button type="button" onclick="cancelMaskPartition()">[ 取消 ]</button>${scope.legacyMaskId?'<button type="button" onclick="confirmMaskPartition()">[ 确认切换 ]</button>':''}</div></section>`);
 }
 function cancelMaskPartition(){pendingMaskSwitch=null;chooseRecordMask();}
-function confirmMaskPartition(ownerIndex){
+async function confirmMaskPartition(ownerIndex){
  const request=pendingMaskSwitch,scope=window.__MAO_ACCOUNT_SCOPE__;
  if(!request||request.scope!==scope||!recordScopeValid()||String(MaskSystem.getActiveId())!==request.current)return toast('身份已变化，请重新打开');
  const catalog=MaskSystem.getMasks(),ids=catalog.map(m=>String(m.id));
  if(JSON.stringify(ids)!==JSON.stringify(request.catalog))return toast('面具列表已变化，请重新选择');
  const owner=scope.legacyMaskId||ids[ownerIndex];
  if(!owner)return toast('请选择旧资料归属');
- if(!scope.switchMaskPartition(request.target,request.current,owner))return toast('切换失败，原资料仍保留');
+ if(request.busy)return;request.busy=true;
+ if(!await scope.switchMaskPartition(request.target,request.current,owner)){request.busy=false;return toast('切换失败，原资料仍保留。请刷新后重试');}
  pendingMaskSwitch=null;
 }
 function saveEditRecord(){
