@@ -140,9 +140,15 @@
     var account=window.__MAO_ACCOUNT_SCOPE__?.accountId;
     return memories(roleId).filter(function(m){return R.dailyScoped(m,roleId,account);});
   }
-  function groupedMemories(roleId) {
+  var cardRows = Symbol("cardRows"), cardScope = Symbol("cardScope");
+  function scopeOf(roleId) {
+    var scope = window.__MAO_ACCOUNT_SCOPE__ || {};
+    return JSON.stringify([roleId, scope.accountId, scope.maskId]);
+  }
+  function groupedMemories(roleId, list) {
     var days=new Map(),other=[];
-    for(var m of visibleMemories(roleId)){
+    for(var m of list || memories(roleId)){
+      if (!R.dailyScoped(m, roleId, window.__MAO_ACCOUNT_SCOPE__?.accountId)) continue;
       if(R.isDailyMemory(m)||R.isTurnEvidence(m)||['manual-summary','auto-summary'].includes(m.source)){
         if(m.dailyArchived)continue;
         var day=R.dailyKey(m.episodeDay||R.dailyDay(m.episodeAt??m.sourceMessageTime));
@@ -155,7 +161,7 @@
       for(var m of rows)for(var fact of R.isDailyMemory(m)?R.dailyFacts(m):[{content:m.content||m.text,importance:m.importance}]){
         var key=R.normalize(fact.content);if(key&&!seen.has(key)){seen.add(key);facts.push(fact);}
       }
-      other.push(Object.assign({},preferred,{episodeDay:day,__dailyText:R.dailyCompose(facts).content}));
+      other.push(Object.assign({},preferred,{[cardRows]:rows,[cardScope]:scopeOf(roleId),episodeDay:day,__dailyText:R.dailyCompose(facts).content}));
     });
     return other;
   }
@@ -200,14 +206,35 @@
     }
     return saveMemories(roleId, list);
   }
-  function removeMemory(roleId, target) {
-    if (!roleId) return false;
-    var list = memories(roleId).slice();
-    var index = -1;
-    for (var i = 0; i < list.length; i++) { if (sameMemory(list[i], target)) { index = i; break; } }
-    if (index < 0||!R.dailyScoped(list[index],roleId,window.__MAO_ACCOUNT_SCOPE__?.accountId)) return false;
-    list.splice(index, 1);
-    return saveMemories(roleId, list);
+  // Resolve against one fresh read. Never write the card projection to storage.
+  function commitCard(roleId, target, scope, values) {
+    if (!roleId || currentRoleId() !== roleId || scopeOf(roleId) !== scope) return false;
+    var list = memories(roleId);
+    var rows;
+    if (target[cardRows]) {
+      var card = groupedMemories(roleId, list).find(function (item) {
+        return item[cardRows] && item.episodeDay === target.episodeDay;
+      });
+      if (!card || JSON.stringify(card[cardRows]) !== JSON.stringify(target[cardRows])) return false;
+      rows = card[cardRows];
+    } else {
+      rows = list.filter(function (item) {
+        return R.dailyScoped(item, roleId, window.__MAO_ACCOUNT_SCOPE__?.accountId) &&
+          sameMemory(item, target) && JSON.stringify(item) === JSON.stringify(target);
+      });
+      if (rows.length !== 1) return false;
+    }
+    var selected = new Map(rows.map(function (row, i) { return [row, i]; }));
+    if (!values) return saveMemories(roleId, list.filter(function (row) { return !selected.has(row); }));
+    return saveMemories(roleId, list.map(function (row) {
+      if (!selected.has(row)) return row;
+      var content = values[selected.get(row)];
+      if (content === (row.content || row.text || '')) return row;
+      var next = Object.assign({}, row, {content:content, updatedAt:Date.now()});
+      if ('text' in next) next.text = content;
+      delete next.dailyItems;
+      return next;
+    }));
   }
 
   /* ---------------- 情绪主题（母版语义：只换阅读主题，不改记忆数据） ----------------
@@ -495,37 +522,45 @@
   }
 
   function askEdit(memory) {
-    var modal = $('modal');
-    if (!modal) return;
-    $('modalTitle').textContent = '编辑记忆';
-    $('modalText').textContent = '仅修改这条长期记忆的正文，原始聊天记录保持不变。';
-    var old = modal.querySelector('#maoEditInput');
-    if (old) old.remove();
-    var input = document.createElement('input');
-    input.id = 'maoEditInput';
-    input.className = 'full';
-    input.type = 'text';
-    input.value = String(memory.content || memory.text || '');
-    input.setAttribute('aria-label', '记忆内容');
-    $('modalText').insertAdjacentElement('afterend', input);
-    pendingAction = function () {
-      var value = String(input.value || '').trim().slice(0, 600);
-      input.remove();
-      if (!value) { say('记忆内容不能为空。'); return; }
-      var ok = updateMemory(currentRoleId(), memory, { content: value });
-      if (!ok) { say('保存失败：浏览器未允许本地存储。'); return; }
+    var roleId = currentRoleId(), scope = memory[cardScope] || scopeOf(roleId);
+    var rows = memory[cardRows] || [memory];
+    var inputs = [];
+    askDialog('编辑记忆', '共 ' + rows.length + ' 条原文，分别修改。原始聊天记录保持不变。', function () {
+      var values = inputs.map(function (input) {
+        return input.value === input.defaultValue ? input.defaultValue : input.value.trim();
+      });
+      if (values.some(function (value) { return !value; })) { say('记忆内容不能为空。'); return false; }
+      if (!commitCard(roleId, memory, scope, values)) {
+        say('保存失败，请检查存储空间或确认记忆是否已变化。');
+        return false;
+      }
       say('记忆已更新。');
       renderAll();
-    };
-    modal.showModal();
-    setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (e) {} }, 30);
+    });
+    var holder = document.createElement('div');
+    holder.id = 'maoEditInput';
+    holder.style.cssText = 'max-height:40dvh;overflow:auto';
+    rows.forEach(function (row, index) {
+      var input = document.createElement('textarea');
+      input.className = 'full';
+      input.defaultValue = String(row.content || row.text || '');
+      input.maxLength = Math.max(1000, input.defaultValue.length);
+      input.setAttribute('aria-label', '记忆内容 ' + (index + 1));
+      holder.append(input);
+      inputs.push(input);
+    });
+    $('modalText').insertAdjacentElement('afterend', holder);
+    inputs[0].focus({preventScroll:true});
   }
 
   function askDelete(memory) {
-    askDialog('删除此记忆？', '仅删除这条长期记忆，原始聊天记录不会被修改。', function () {
-      var ok = removeMemory(currentRoleId(), memory);
-      if (!ok) { say('删除失败：浏览器未允许本地存储。'); return; }
-      say('已删除该条记忆。');
+    var roleId = currentRoleId(), scope = memory[cardScope] || scopeOf(roleId);
+    var rows = memory[cardRows] || [memory];
+    askDialog('删除这 ' + rows.length + ' 条记忆？', '原始聊天记录保持不变。' +
+      rows.map(function (row) { return row.content || row.text; }).join(' / '), function () {
+      var ok = commitCard(roleId, memory, scope);
+      if (!ok) { say('删除失败，请检查存储空间或确认记忆是否已变化。'); return; }
+      say('已删除所选记忆。');
       renderAll();
     });
   }
@@ -1132,9 +1167,9 @@
       if (cancel) cancel.onclick = function () { pendingAction = null; modal.close(); };
       if (confirm) confirm.onclick = function () {
         var fn = pendingAction;
+        if (fn && fn() === false) return;
         pendingAction = null;
         modal.close();
-        if (fn) fn();
       };
       modal.addEventListener('close', function () {
         pendingAction = null;

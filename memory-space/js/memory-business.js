@@ -83,7 +83,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
         if(item&&typeof item.id==='string'&&typeof item.stamp==='string')coverage.set(item.id,item.stamp);
     }catch(_){}
     const autoCovered=new Set(history.filter(h=>coverage.get(h.id)===recall.dailyFingerprint(h.text,h.at)).map(h=>h.id));
-    return {...r,original,mem,history,rawHistoryCount:rawHistory.length,legacyGroups,autoCovered,remind:localStorage.getItem('chat_summary_auto_'+id)!=='0',
+    return {...r,storageMask:window.__MAO_ACCOUNT_SCOPE__?.maskId,original,mem,history,rawHistoryCount:rawHistory.length,legacyGroups,autoCovered,remind:localStorage.getItem('chat_summary_auto_'+id)!=='0',
       interval:Number(localStorage.getItem('chat_summary_interval_'+id))||20,
       processed:(()=>{const p=Number(localStorage.getItem('chat_summary_processed_'+id))||0;return Number.isSafeInteger(p)&&p>=0&&p<=rawHistory.length?p:0})(),
       recent:Number(data.config.recentByRole?.[id])||30};
@@ -124,7 +124,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
         localStorage.setItem('chat_summary_'+(kind==='remind'?'auto':'interval')+'_'+id,
           kind==='remind'?(r.remind?'1':'0'):String(r.interval));
       } else {
-        if(JSON.stringify(PhoneStorage.getMemories(id))!==JSON.stringify(r.original)) throw Error();
+        if(r.storageMask!==window.__MAO_ACCOUNT_SCOPE__?.maskId || JSON.stringify(PhoneStorage.getMemories(id))!==JSON.stringify(r.original)) throw Error();
         const next=[],materialized=[],newlyConfirmed=new Set();
         const legacyState=new Map();
         for(const [key,g] of r.legacyGroups){
@@ -141,8 +141,8 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
             if(!state.item){next.push({...m,dailyArchived:true,hiddenInV21:true});return}
             if(state.altered){
               // Pending source facts must not become independently recalled.
-              // Previously approved source evidence stays available as before.
-              next.push({...m,dailyArchived:true,...(m.status==='fixed'&&state.item.status==='confirmed'?{status:'confirmed'}:{})});return;
+              // Keep original evidence archived, outside active recall.
+              next.push({...m,dailyArchived:true,hiddenInV21:true,...(m.status==='fixed'&&state.item.status==='confirmed'?{status:'confirmed'}:{})});return;
             }
             next.push(m);return;
           }
@@ -186,6 +186,35 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
       render();
       return false;
     }
+  }
+  function editRows(rows) {
+    const r=role();
+    const inputs=[];
+    ask('编辑记忆','共 '+rows.length+' 条原文，分别修改。原始聊天记录保持不变。',()=>{
+      if(role()!==r || rows.some(row=>!r.mem.includes(row)) || inputs.some(el=>!el.value.trim())){
+        say('未保存，请检查角色及正文');
+        return false;
+      }
+      rows.forEach((row,i)=>{
+        if(inputs[i].value!==inputs[i].defaultValue)row.text=inputs[i].value.trim();
+      });
+      if(!persist()){
+        say('保存失败，请保留修改内容后刷新。');
+        return false;
+      }
+      say('已保存');
+      render();
+    });
+    rows.forEach((row,i)=>{
+      const input=document.createElement('textarea');
+      input.className='full';
+      input.rows=4;
+      input.defaultValue=row.text;
+      input.setAttribute('aria-label','记忆内容 '+(i+1));
+      $('modalText').append(input);
+      inputs.push(input);
+    });
+    inputs[0].focus();
   }
   function edit(item) {
     const r=role();
@@ -352,7 +381,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
           const parts=raw&&recall.isDailyMemory(raw)?recall.dailyFacts(raw):[{content:x.text,importance:x.importance}];
           for(const fact of parts)if(!facts.some(f=>recall.dailyEquivalent(f.content,fact.content)))facts.push(fact);
         }
-        return {...representative,episode:true,episodeDay:day,text:recall.dailyCompose(facts).content};
+        return {...representative,rows,episode:true,episodeDay:day,text:recall.dailyCompose(facts).content};
       }).concat(separate).sort((a,b)=>String(b.episodeDay==='undated'?'':b.episodeDay||'').localeCompare(String(a.episodeDay==='undated'?'':a.episodeDay||''))||
         Number(new Date(b.episodeAt??b.createdAt??0))-Number(new Date(a.episodeAt??a.createdAt??0))).slice(0,40);
       if(!entries.length)list.textContent='还没有整理成段的回忆。打开右上角编辑入口，选择近期总结或批量整理；原聊天记录仍在 INDEX。';
@@ -367,7 +396,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
         text.id='text_'+key;text.textContent=i?'SECURE':m.text;textData[key]=escapeText(m.text);
         if(i)text.classList.add('encrypted-text');
         const b=document.createElement('button');
-        b.className='mao-record-trigger';b.type='button';b.textContent='记忆管理';b.style.paddingRight='0';b.onclick=()=>menuFor(m.id,true);
+        b.className='mao-record-trigger';b.type='button';b.textContent='记忆管理';b.style.paddingRight='0';b.onclick=()=>menuFor(m.id,true,m.rows);
         const controls=block.querySelector('.m-controls');controls.querySelector('.m-mood')?.remove();controls.prepend(b);list.append(block);
       });
     };
@@ -420,5 +449,5 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     $('scope').onchange=e=>show(e.target.value);
   }
   function escapeText(text){const el=document.createElement('div');el.textContent=text;return el.innerHTML}
-  return {init,persist,edit,merge,summary,mount};
+  return {init,persist,edit,editRows,merge,summary,mount};
 };
