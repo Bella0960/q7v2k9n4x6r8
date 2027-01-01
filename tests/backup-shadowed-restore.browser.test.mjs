@@ -40,12 +40,28 @@ for(const [name,browserType] of [['chromium',chromium],['webkit',webkit]]) {
     localStorage.setItem(other+'chat_history_a','[{"mid":"other-account-must-stay"}]');
    },{base,own,other,initial});
    const page=await ctx.newPage();page.setDefaultTimeout(12000);
-   let race=false,dialogError=null;
-   page.on('dialog',async d=>{
-    try{if(race&&d.type()==='confirm'){race=false;await raw.evaluate(key=>localStorage.setItem(key,'CONCURRENT-WRITE'),own+'diary_entry_a');}
-     await d.accept();
-    }catch(e){dialogError=e;try{await d.dismiss();}catch(_){}}
+   // Keep the browser's real confirmation and simulate an overlapping native
+   // storage write at its boundary. No cross-page evaluation while a modal
+   // is open (WebKit may suspend the other page).
+   await page.addInitScript(()=>{
+    const native=window.confirm;
+    window.__backupFixtureRace=false;
+    window.confirm=function(message){
+     if(window.__backupFixtureRace&&message.includes('覆盖当前全部数据')){
+      window.__backupFixtureRace=false;
+      localStorage.setItem('diary_entry_a','CONCURRENT-WRITE');
+     }
+     return native.call(window,message);
+    };
+    window.__backupFixtureToasts=[];
+    const observer=new MutationObserver(()=>{
+     const t=document.getElementById('toastMsg')||document.getElementById('toastBox')||document.getElementById('toast');
+     if(t?.textContent&&window.__backupFixtureToasts.at(-1)!==t.textContent)window.__backupFixtureToasts.push(t.textContent);
+    });
+    observer.observe(document,{subtree:true,childList:true,characterData:true});
    });
+   page.on('dialog',async d=>{console.log(name,'dialog',d.type(),d.message().slice(0,100));await d.accept();});
+   page.on('pageerror',e=>console.log(name,'pageerror',e.message.slice(0,200)));
    const ready=()=>page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.__MAO_ACCOUNT_SCOPE__.maskId==='next_mask');
    const openSettings=async()=>{await page.goto(server.origin+'/settings/settings.html',{waitUntil:'domcontentloaded'});await ready();};
    await openSettings();
@@ -55,7 +71,7 @@ for(const [name,browserType] of [['chromium',chromium],['webkit',webkit]]) {
    const snapshot=()=>raw.evaluate(({own,base,other})=>({active:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith(own)).map(k=>[k.slice(own.length),localStorage.getItem(k)])),owner:localStorage.getItem(base+'chat_history_a'),other:localStorage.getItem(other+'chat_history_a')}),{own,base,other});
    const assertUnchanged=async()=>{const s=await snapshot();for(const [k,v] of Object.entries(initial))assert.equal(s.active[k],v,k);assert.equal(s.owner,'[{"mid":"owner-must-stay"}]');assert.equal(s.other,'[{"mid":"other-account-must-stay"}]');};
    const setFile=async(selector,obj)=>page.locator(selector).setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(obj))});
-   const waitToast=async(fragment)=>page.waitForFunction(s=>[...document.querySelectorAll('#toastMsg,#toastBox,[class*=toast]')].some(el=>el.textContent.includes(s)),fragment,{timeout:12000});
+   const waitToast=async(fragment)=>{try{await page.waitForFunction(s=>window.__backupFixtureToasts.some(t=>t.includes(s))||[...document.querySelectorAll('#toastMsg,#toastBox,[class*=toast]')].some(el=>el.textContent.includes(s)),fragment,{timeout:12000});}catch(e){throw Error('Expected '+fragment+'; observed '+JSON.stringify(await page.evaluate(()=>window.__backupFixtureToasts)),{cause:e});}};
    await page.selectOption('#backupModuleSelect','chats');
    await setFile('#moduleRestoreInput',pkg('chats',{chat_history_b:'[]'}));
    await waitToast('旧聊天重新出现');await assertUnchanged();
@@ -71,8 +87,8 @@ for(const [name,browserType] of [['chromium',chromium],['webkit',webkit]]) {
    await setFile('[data-v9-page="12"] #fullFile',pkg('',{phone_data_v2:legacy,ai_custom_characters:initial.ai_custom_characters}));
    await waitToast('旧聊天重新出现');await assertUnchanged();
    const valid=pkg('',{...initial,diary_entry_a:'RESTORED'});
-   race=true;await setFile('[data-v9-page="12"] #fullFile',valid);
-   await waitToast('恢复期间本机数据有变化');assert.ifError(dialogError);
+   await page.evaluate(()=>{window.__backupFixtureRace=true;});await setFile('[data-v9-page="12"] #fullFile',valid);
+   await waitToast('恢复期间本机数据有变化');
    let s=await snapshot();assert.equal(s.active.diary_entry_a,'CONCURRENT-WRITE');assert.equal(s.active.chat_history_a,'[]');
    assert.equal(s.owner,'[{"mid":"owner-must-stay"}]');assert.equal(s.other,'[{"mid":"other-account-must-stay"}]');
    await setFile('[data-v9-page="12"] #fullFile',valid);
@@ -80,7 +96,7 @@ for(const [name,browserType] of [['chromium',chromium],['webkit',webkit]]) {
    await page.waitForLoadState('domcontentloaded');s=await snapshot();
    assert.equal(s.active.chat_history_a,'[]');assert.equal(s.active.chat_memories_a,'[]');assert.equal(s.active.phone_data_v2,legacy);
    assert.equal(s.owner,'[{"mid":"owner-must-stay"}]');assert.equal(s.other,'[{"mid":"other-account-must-stay"}]');
-   console.log(name,'actual classified/full FileReader, stale chat/remember rejection, cross-mask refusal, native concurrent confirmation conflict, legitimate restore and both other identities PASS');
+   console.log(name,'actual classified/full FileReader, stale chat/remember rejection, cross-mask refusal, native storage confirmation-boundary conflict, legitimate restore and both other identities PASS');
   }finally{await ctx?.close();await browser?.close();await server.close();}
  });
 }

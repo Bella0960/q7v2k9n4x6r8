@@ -2,12 +2,8 @@
  * 一次性诊断探针（diagnose Phase 3/4）：验证"导入中途后续库真实写事务失败时回滚"假设。
  * 用真实 Chromium + 原生 IndexedDB，不 mock 被测函数、不用源码提取、不用假返回值。
  *
- * 故障注入方式（真实写入期 abort，而非导入前校验失败）：
- *   给 inline keyPath store(books) 的一条合法记录附加 __key/__value 包装。
- *   validateBackupPayload 对 keyPath store 只看 rec[def.keyPath]，校验通过；
- *   restoreStore 优先走 __key/__value 分支，调用 store.put(value, key)，
- *   对带 keyPath 的 store 显式提供 key → 真实 DataError → strict 事务 abort。
- *
+ * 故障注入：保持实际导出包与其完整校验和不变。在目标库写入
+ * 合法备份行时，对真实 IndexedDB 事务仅 abort 一次，确认真实回滚。
  * 场景 A：第4库(reading-library)的 books 失败 → 验证跨库回滚 + localStorage 回滚 + 恢复点保留。
  * 场景 B：第4库的 comments(第2个 store)失败，books(第1个 store)已提交 → 验证同库前序 store 是否回滚。
  */
@@ -63,9 +59,10 @@ const SEED = {
     { db: 'maomao_diary_photo_store_v1', version: 1, stores: [{ name: 'photos', keyPath: 'key', rows: [
       { key: 'photo_1', data: 'photo-bytes-1', note: '合成照片' }
     ] }] },
-    { db: 'maomao-reading-library', version: 1, stores: [
+    { db: 'maomao-reading-library', version: 2, stores: [
       { name: 'books', keyPath: 'id', rows: [ { id: 'book_1', title: '合成书' } ] },
-      { name: 'comments', keyPath: 'id', rows: [ { id: 'cmt_1', text: '合成评论' } ] }
+      { name: 'comments', keyPath: 'id', rows: [ { id: 'cmt_1', text: '合成评论' } ] },
+      { name: 'reader_fonts', keyPath: 'id', rows: [] }
     ] }
   ]
 };
@@ -140,8 +137,8 @@ async function setBeforeState(page) {
       put('maomao-moments-cover', 1, 'covers', { roleId: 'role_a', title: '本机旧封面', bytes: 'LOCAL' }, 'cover_role_a'),
       put('maomao-media-store', 2, 'wallpapers', { name: '本机旧壁纸', text: 'LOCAL_WP' }, 'wp_home'),
       put('maomao_diary_photo_store_v1', 1, 'photos', { key: 'photo_1', data: 'LOCAL_PHOTO', note: '本机' }),
-      put('maomao-reading-library', 1, 'books', { id: 'book_1', title: '本机旧书' }),
-      put('maomao-reading-library', 1, 'comments', { id: 'cmt_1', text: '本机旧评论' })
+      put('maomao-reading-library', 2, 'books', { id: 'book_1', title: '本机旧书' }),
+      put('maomao-reading-library', 2, 'comments', { id: 'cmt_1', text: '本机旧评论' })
     ]);
   });
 }
@@ -209,23 +206,32 @@ async function runScenario(browser, label, whichStore) {
   const good = await exportBackup(page);
   await setBeforeState(page);
 
-  // 篡改：给 reading-library 的目标 store 第一条记录附加 __key/__value（合法主键仍在 id 上）
-  const rec = good.indexedDB['maomao-reading-library'][whichStore][0];
-  rec.__key = 'FORCED_INVALID_INLINE_KEY';
-  rec.__value = JSON.parse(JSON.stringify(
-    whichStore === 'books' ? { id: 'book_1', title: '合成书' } : { id: 'cmt_1', text: '合成评论' }
-  ));
-
-  console.log('\n=== 场景 ' + label + '：篡改 reading-library.' + whichStore + ' 触发写入期 abort ===');
+  // Inject a one-time failure at the real IDB write, not in the package.
+  // Rollback writes the LOCAL values and must remain untouched.
+  await page.evaluate(target => {
+    const put = IDBObjectStore.prototype.put;
+    window.__midimportFaults = 0;
+    IDBObjectStore.prototype.put = function(value, ...keys) {
+      if (!window.__midimportFaults && this.transaction.db.name === 'maomao-reading-library' && this.name === target &&
+          (target === 'books' ? value?.title === '合成书' : value?.text === '合成评论')) {
+        window.__midimportFaults++;
+        this.transaction.abort();
+        throw new DOMException('Synthetic real transaction abort', 'AbortError');
+      }
+      return put.call(this, value, ...keys);
+    };
+  }, whichStore);
+  console.log('\n=== 场景 ' + label + '：reading-library.' + whichStore + ' 真实写入期 abort ===');
   const toast = await importAndWait(page, good);
   console.log('    [toast]', toast.slice(0, 240));
+  check(label + ' 实际触发一次事务失败', await page.evaluate(()=>window.__midimportFaults)===1);
 
   const ls = await page.evaluate(() => localStorage.getItem('chat_history_role_a'));
   const covers = await readStore(page, 'maomao-moments-cover', 1, 'covers');
   const wallpapers = await readStore(page, 'maomao-media-store', 2, 'wallpapers');
   const photos = await readStore(page, 'maomao_diary_photo_store_v1', 1, 'photos');
-  const books = await readStore(page, 'maomao-reading-library', 1, 'books');
-  const comments = await readStore(page, 'maomao-reading-library', 1, 'comments');
+  const books = await readStore(page, 'maomao-reading-library', 2, 'books');
+  const comments = await readStore(page, 'maomao-reading-library', 2, 'comments');
   const roles = await readRestoreRoles(page);
 
   check(label + ' H1 用户看到失败而非成功', /导入失败|回滚|恢复未完成/.test(toast) && !/导入成功/.test(toast), toast);
