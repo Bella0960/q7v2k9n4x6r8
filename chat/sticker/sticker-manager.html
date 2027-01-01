@@ -556,7 +556,11 @@
         if (e.target === this) { this.classList.remove('is-show'); batchQueue = []; }
     });
 
-    document.getElementById('backBtn').addEventListener('click', function () {
+    document.getElementById('backBtn').addEventListener('click', function (event) {
+        if (currentLibId === null) return;
+        // The inner view is an in-page state, not another browser history entry.
+        // Consume this click here; otherwise history.back() navigates away.
+        event.preventDefault();
         currentLibId = null;
         render();
     });

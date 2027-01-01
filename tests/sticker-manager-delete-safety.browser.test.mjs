@@ -55,6 +55,8 @@ for (const [name, engine] of [['chromium',chromium],['webkit',webkit]]) {
       await page.waitForFunction(async()=>!(await MAOMAOWallpaperStore.getByKey('sticker_media_own')));
       assert.equal((await lib())[0].stickers.length,1);assert.equal((await lib())[1].name,'其他库已更新');assert.equal(await media('sticker_media_shared'),sharedData);
       await page.locator('#backBtn').click();
+      await page.locator('.lib-row').filter({hasText:'原始库'}).waitFor();
+      assert.equal(page.url(),url,'return from library detail must stay in manager');
       await page.evaluate(()=>{window.__stickerFixtureWriteFailure='throw'});
       await page.locator('.lib-row').filter({hasText:'原始库'}).locator('.lib-del').click();
       assert.equal((await lib()).length,2);assert.equal(await media('sticker_media_shared'),sharedData);
