@@ -1865,3 +1865,6 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 ## 2026-12-28 · MAO-HANDOFF-C1-1228
 
 #660 代码节点 936484058，未发布。见 [接管记录](handoff-c1-1228/README.md) 和检查摘要。
+
+### 2027-01-01 · MAO-ROLE-HISTORY-0101 · #28 partial
+756 base. Refuse new character IDs with existing private history, memories, preferences, legacy data or group references. New role JSON imports already discard the file ID. Guard the actual reply write under the chat lock if a role is deleted while waiting. Preserve stored user data. Updated the append ordering assertion to bind the new live guard. 302/302 tests and 34 Chromium multipage cases including lock-time deletion passed. Group cleanup, scheduled work and explicit full backup restoration require separate reconciliation. Not deployed.

@@ -318,6 +318,33 @@ try {
     assert.deepEqual((await history('role-a')).map(m => m.text), ['saved user message']);
   });
 
+  await scenario('role deleted while reply waits for the history lock cannot receive a late write', async () => {
+    await a.evaluate(root => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{id:'role-a',name:'fixture',persona:'fixture'}]));
+      localStorage.setItem('api_settings', JSON.stringify({apiKey:'fixture',model:'fixture',baseUrl:root+'/v1'}));
+      localStorage.setItem('chat_history_role-a','[]');
+    },root);
+    await a.goto(root+'/chat/v21/r21.html?id=role-a&type=role');
+    await a.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='role-a');
+    await a.evaluate(()=>{window.lateSend=window.MaoV21Chat.sendText('pending removal');});
+    await a.waitForFunction(()=>Object.keys(localStorage).some(k=>k.startsWith('chat_stream_checkpoint_role-a:')));
+    const lockName='maomao:chat-history:'+encodeURIComponent(testAccount.id)+':role-a';
+    await b.evaluate(name=>new Promise(resolve=>{
+      navigator.locks.request(name,()=>new Promise(release=>{window.releaseHistory=release;resolve();}));
+    }),lockName);
+    try {
+      finishPendingReply();
+      await b.waitForFunction(async name=>(await navigator.locks.query()).pending.some(x=>x.name===name),lockName);
+      await b.evaluate(()=>localStorage.setItem('ai_custom_characters','[]'));
+    } finally { await b.evaluate(()=>window.releaseHistory()); }
+    const result=await a.evaluate(()=>window.lateSend);
+    assert.equal(result.backgrounded,true);
+    const stored=await history('role-a');
+    assert.deepEqual(stored.map(m=>m.text),['pending removal']);
+    assert.equal(stored[0].sendFailed,undefined);
+    assert.equal(await a.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('chat_stream_checkpoint_role-a:'))),false);
+  });
+
   await scenario('provider abort mid-stream does not resurrect the partial reply', async () => {
     await a.evaluate(root => {
       localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture', persona: 'fixture' }]));
