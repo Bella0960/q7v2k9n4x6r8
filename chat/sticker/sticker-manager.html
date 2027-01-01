@@ -210,7 +210,25 @@
     function getLibs() {
         try { var a = JSON.parse(localStorage.getItem(LIB_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
     }
-    function saveLibs(a) { try { localStorage.setItem(LIB_KEY, JSON.stringify(a)); return true; } catch (e) { return false; } }
+    function saveLibs(a, expectedRaw) {
+        try {
+            if (arguments.length > 1 && localStorage.getItem(LIB_KEY) !== expectedRaw) return false;
+            var next = JSON.stringify(a);
+            localStorage.setItem(LIB_KEY, next);
+            return localStorage.getItem(LIB_KEY) === next;
+        } catch (e) { return false; }
+    }
+    function readMutationState() {
+        var raw = localStorage.getItem(LIB_KEY);
+        var libraries = raw === null ? [] : JSON.parse(raw);
+        if (!Array.isArray(libraries) || libraries.some(function (lib) {
+            return !lib || typeof lib !== 'object' || !lib.id ||
+                (lib.stickers != null && (!Array.isArray(lib.stickers) || lib.stickers.some(function (st) {
+                    return !st || typeof st !== 'object' || !st.id;
+                })));
+        })) throw new Error('Invalid library index');
+        return {raw:raw, libraries:libraries};
+    }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 
     /* 贴纸媒体统一落在 maomao-media-store/wallpapers，localStorage 只保留 mediaKey。
@@ -225,16 +243,48 @@
         var key = 'sticker_media_' + String(id);
         return store.saveByKey(key, dataUrl).then(function () { return key; });
     }
-    function removeStickerMedia(sticker) {
+    // The index is the source of truth. Never erase media before a verified
+    // index commit; a quota error or no-op storage write must leave both intact.
+    function removeStickerMediaIfUnused(sticker) {
         var store = mediaStore();
-        if (!sticker || !sticker.mediaKey || !store || typeof store.removeByKey !== 'function') {
-            return Promise.resolve(false);
-        }
-        return store.removeByKey(sticker.mediaKey).catch(function () { return false; });
+        if (!sticker || !sticker.mediaKey) return Promise.resolve(true);
+        if (sticker.mediaKey !== 'sticker_media_' + String(sticker.id) || !store || typeof store.removeByKey !== 'function') return Promise.resolve(false);
+        try {
+            var latest = readMutationState().libraries;
+            if (latest.some(function (lib) { return (lib.stickers || []).some(function (st) { return st.mediaKey === sticker.mediaKey; }); })) return Promise.resolve(true);
+        } catch (_) { return Promise.resolve(false); }
+        return store.removeByKey(sticker.mediaKey).then(function (ok) { return ok === true; }).catch(function () { return false; });
     }
-    function removeLibraryMedia(lib) {
-        var stickers = lib && Array.isArray(lib.stickers) ? lib.stickers.slice() : [];
-        return Promise.all(stickers.map(removeStickerMedia));
+    function deleteLibraryOrSticker(renderedLib, renderedSticker) {
+        var removed = [], state;
+        try {
+            state = readMutationState();
+            var matches = state.libraries.filter(function (lib) { return String(lib.id) === String(renderedLib.id); });
+            if (matches.length !== 1) throw new Error('Library changed');
+            var live = matches[0];
+            if (renderedSticker) {
+                var stickers = live.stickers || [];
+                var selected = stickers.filter(function (st) { return String(st.id) === String(renderedSticker.id); });
+                if (selected.length !== 1 || JSON.stringify(selected[0]) !== JSON.stringify(renderedSticker)) throw new Error('Sticker changed');
+                removed = selected;
+                live.stickers = stickers.filter(function (st) { return String(st.id) !== String(renderedSticker.id); });
+            } else {
+                if (JSON.stringify(live) !== JSON.stringify(renderedLib)) throw new Error('Library changed');
+                removed = (live.stickers || []).slice();
+                state.libraries = state.libraries.filter(function (lib) { return String(lib.id) !== String(live.id); });
+            }
+        } catch (_) {
+            alert('表情资料已变化或无法读取，请刷新后再删除。原图片未改动。'); render(); return;
+        }
+        if (!saveLibs(state.libraries,state.raw)) {
+            alert('表情索引保存失败，未删除原图片，请检查存储空间后重试。'); render(); return;
+        }
+        // Read the latest committed index again before disposing of orphaned
+        // media; another library may legitimately reference the same asset.
+        render();
+        Promise.all(removed.map(removeStickerMediaIfUnused)).then(function (results) {
+            if (results.some(function (ok) { return !ok; })) alert('表情已从库中移除，部分图片清理未完成。');
+        });
     }
     function hydrateMedia(container) {
         var store = mediaStore();
@@ -307,10 +357,7 @@
                 row.addEventListener('click', function (e) {
                     if (e.target.closest('.lib-del')) {
                         if (confirm('删除库「' + lib.name + '」？')) {
-                            removeLibraryMedia(lib).then(function () {
-                                saveLibs(libs.filter(function (l) { return l.id !== lib.id; }));
-                                render();
-                            });
+                            deleteLibraryOrSticker(lib, null);
                         }
                         return;
                     }
@@ -342,11 +389,7 @@
                     '<div class="sticker-desc">' + esc(s.desc) + '</div>';
                 cell.querySelector('.sticker-del').addEventListener('click', function () {
                     if (confirm('删除这个表情？')) {
-                        removeStickerMedia(s).then(function () {
-                            lib.stickers = lib.stickers.filter(function (x) { return x.id !== s.id; });
-                            saveLibs(libs);
-                            render();
-                        });
+                        deleteLibraryOrSticker(lib, s);
                     }
                 });
                 grid.appendChild(cell);
