@@ -295,7 +295,7 @@ try {
   assert.equal((await json('myProfile')).cover, '');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#p-me.active').waitFor({ timeout: 15000 });
-  assert.equal(await page.evaluate(() => MaskSystem.getActiveId()), newMask.id);
+  assert.deepEqual(await page.evaluate(() => [window.__MAO_ACCOUNT_SCOPE__.maskId,localStorage.getItem('active_mask_id')]), [newMask.id,newMask.id]);
   await page.locator('#p-me').getByRole('button', { name: '[ 个人资料 ]', exact: true }).tap();
   await maskEntry.tap();
   await page.locator('#recordMaskManager .record-mask-line', { hasText: '工作设定' }).locator('.record-mask-select').tap();

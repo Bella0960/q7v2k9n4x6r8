@@ -194,7 +194,7 @@
     function maskControlKey(key) {
         key=String(key||'');
         return /^__mao_(?:account|mask)_/.test(key) ||
-            (activeBackupMaskId() && ['user_masks','active_mask_id','mao.cloud.device'].indexOf(key)>=0);
+            (activeBackupMaskId() && ['user_masks','active_mask_id','mao.cloud.device','cloud_device_v1'].indexOf(key)>=0);
     }
     function backupMaskMismatch(account) {
         var current=activeBackupMaskId(), backup=account&&typeof account==='object'&&account.maskId;

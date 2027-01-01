@@ -214,6 +214,8 @@
           });
         }
         headers.set('x-mao-account-context', accountId);
+        headers.delete('x-mao-mask-context');
+        if(maskContext&&maskContext.activeId!==maskContext.legacyOwnerId)headers.set('x-mao-mask-context',maskContext.activeId);
         if (!scopeReady && !redirectingToAccountEntry) {
           // Paused pages issue no further same-origin reads/writes. Only
           // the identity probe itself and logout may pass, so recovery
@@ -292,6 +294,7 @@
         if (this[marker]) {
           try {
             nativeSetRequestHeader.call(this, 'x-mao-account-context', accountId);
+            if(maskContext&&maskContext.activeId!==maskContext.legacyOwnerId)nativeSetRequestHeader.call(this,'x-mao-mask-context',maskContext.activeId);
           } catch (error) {
             try { this.abort(); } catch (abortError) {}
             throw error;
@@ -527,7 +530,7 @@
   var maskContext = null;
   var maskDocumentChanged = false;
   var businessPrefix = prefix;
-  var accountGlobalKeys = new Set(['user_masks', 'active_mask_id', 'mao.cloud.device']);
+  var accountGlobalKeys = new Set(['user_masks', 'active_mask_id', 'mao.cloud.device', 'cloud_device_v1']);
   function stopStaleMaskDocument() {
     if (maskDocumentChanged) return false;
     maskDocumentChanged = true;
