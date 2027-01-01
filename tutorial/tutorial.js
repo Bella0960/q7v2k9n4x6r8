@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 771, taskId: 'MAO-CHECKS-FANWAI-0101',
+      guideIds: ['other-apps'], title: '番外记录', status: 'qa-pending',
+      highlights: ['中断后从目录重新打开番外，核对内容后再继续。保存失败时请先保留原文。']
+    },
+    {
       date: '2027-01-01', pr: 769, taskId: 'MAO-ACCOUNT-PAIR-0101',
       guideIds: ['other-apps'], title: '账号与云端设置', status: 'qa-pending',
       highlights: ['修改密码需要核对当前密码。配对时请在有效期内使用完整配对码，切换角色后等作息读取完成再保存。']
