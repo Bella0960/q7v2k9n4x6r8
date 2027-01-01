@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 769, taskId: 'MAO-ACCOUNT-PAIR-0101',
+      guideIds: ['other-apps'], title: '账号与云端设置', status: 'qa-pending',
+      highlights: ['修改密码需要核对当前密码。配对时请在有效期内使用完整配对码，切换角色后等作息读取完成再保存。']
+    },
+    {
       date: '2027-01-01', pr: 768, taskId: 'MAO-MEMORY-ROUTES-0101',
       guideIds: ['other-apps'], title: '记忆与聊天入口', status: 'qa-pending',
       highlights: ['管理同日回忆时可以逐条编辑。旧聊天链接会带着原会话编号跳转到现行页面。']
