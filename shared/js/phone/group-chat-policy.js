@@ -93,6 +93,43 @@
     };
   }
 
+  function resolveMentionIds(text, members, selections) {
+    var ids = [], cursor = 0;
+    function add(id) { if (!ids.includes(id)) ids.push(id); }
+    function typed(chunk) {
+      // Prefer the longest literal name, including spaces and punctuation.
+      // Never interpret member data as a regular expression.
+      for (var at = chunk.indexOf('@'); at >= 0; at = chunk.indexOf('@',at+1)) {
+        var longest = 0, matches = new Set();
+        for (var member of members) {
+          if (!member || member.id == null) continue;
+          for (var alias of memberAliases(member)) {
+            var end = at + 1 + alias.length;
+            if (alias.length < longest || (end < chunk.length && !/[\s,，。！？!?；;：:、()[\]{}<>]/.test(chunk[end]))) continue;
+            if (chunk.slice(at+1,end).toLocaleLowerCase() !== alias.toLocaleLowerCase()) continue;
+            if (alias.length > longest) matches.clear();
+            longest = alias.length;
+            matches.add(asId(member.id));
+          }
+        }
+        if (matches.size > 1) return false;
+        if (matches.size) {
+          add(matches.values().next().value);
+          at += longest;
+        }
+      }
+      return true;
+    }
+    for (var item of selections || []) {
+      if (!item || !item.id || !Number.isInteger(item.start) || item.start < cursor ||
+          !item.token?.startsWith('@') || !text.startsWith(item.token,item.start) ||
+          !typed(text.slice(cursor,item.start))) return null;
+      add(asId(item.id));
+      cursor = item.start + item.token.length;
+    }
+    return typed(text.slice(cursor)) ? ids : null;
+  }
+
   function getPendingMentionIds(history, members, availableMembers, fallbackText) {
     var messages = Array.isArray(history) ? history : [];
     var memberList = Array.isArray(members) ? members : [];
@@ -107,7 +144,8 @@
         break;
       }
     }
-    var mentionedIds = extractMentionedMemberIds(sourceText, memberList);
+    var stored = messages[lastUserIndex]?.mentionIds;
+    var mentionedIds = Array.isArray(stored) ? stored.map(asId) : extractMentionedMemberIds(sourceText, memberList);
     if (!mentionedIds.length) return [];
 
     var spoken = Object.create(null);
@@ -777,6 +815,7 @@
     classifyGroupReplyOutcome: classifyGroupReplyOutcome,
     mergeConcurrentGroupHistory: mergeConcurrentGroupHistory,
     extractMentionedMemberIds: extractMentionedMemberIds,
+    resolveMentionIds: resolveMentionIds,
     getPendingMentionIds: getPendingMentionIds,
     getDirectionalRelationship: getDirectionalRelationship,
     calculateTopicRelevance: calculateTopicRelevance,

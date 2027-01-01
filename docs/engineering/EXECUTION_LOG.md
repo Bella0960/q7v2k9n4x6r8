@@ -1865,3 +1865,6 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 ## 2026-12-28 · MAO-HANDOFF-C1-1228
 
 #660 代码节点 936484058，未发布。见 [接管记录](handoff-c1-1228/README.md) 和检查摘要。
+
+### 2027-01-01 · MAO-GROUP-MENTIONS-0101 · #23
+From 756. Use current group data in the existing mention layout. Persist ordered member IDs for first reply, retries and pending responses. Keep the three-turn cap, refuse ambiguous names and excess targets before sending. Targeted tests 169/169, tutorial 22/22, build and Chromium/WebKit synthetic group tests 2/2 including duplicate names with spaces and brackets, four recipients and draft retention. No live API, no deployment. Reconcile with live baseline before release.
