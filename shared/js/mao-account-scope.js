@@ -32,6 +32,9 @@
   var sessionProbeController = null;
   var lastSessionProbeAt = 0;
   var sessionProbeInterval = null;
+  var recoveryProbeTimer = null;
+  var recoveryProbeAttempts = 0;
+  var RECOVERY_PROBE_DELAYS = [1200, 3000];
   // 失效前已打开的 IndexedDB 连接必须一并撤销：仅在 open() 时校验
   // 挡不住页面持有的旧句柄继续 transaction()/put()。
   var openedDatabases = [];
@@ -47,6 +50,7 @@
   }
 
   function invalidateScope() {
+    clearRecoveryProbe();
     scopeReady = false;
     gateState = 'revoked';
     removePauseOverlay();
@@ -140,6 +144,8 @@
   }
 
   function unlockGate() {
+    clearRecoveryProbe();
+    recoveryProbeAttempts = 0;
     lastVerifiedAt = Date.now();
     if (gateState === 'revoked' || redirectingToAccountEntry) return;
     var wasPaused = gateState === 'paused';
@@ -332,6 +338,28 @@
     }
   }
 
+  function clearRecoveryProbe() {
+    if (recoveryProbeTimer !== null) global.clearTimeout(recoveryProbeTimer);
+    recoveryProbeTimer = null;
+  }
+
+  function scheduleRecoveryProbe() {
+    // Stay fail-closed during short transport failures. Only the original
+    // authenticated probe can unlock; never infer permission from a timer.
+    // Two bounded, foreground-only retries per interruption; persistent
+    // failures keep the original 30s check/manual retry, not a new loop.
+    if (gateState !== 'paused' || redirectingToAccountEntry ||
+        global.navigator?.onLine === false || document.hidden ||
+        recoveryProbeTimer !== null || recoveryProbeAttempts >= RECOVERY_PROBE_DELAYS.length) return;
+    recoveryProbeTimer = global.setTimeout(function () {
+      recoveryProbeTimer = null;
+      if (gateState !== 'paused' || redirectingToAccountEntry ||
+          global.navigator?.onLine === false || document.hidden || sessionProbeInFlight) return;
+      recoveryProbeAttempts += 1;
+      verifyAccountSession();
+    }, RECOVERY_PROBE_DELAYS[recoveryProbeAttempts]);
+  }
+
   function verifyAccountSession(force) {
     if (typeof global.fetch !== 'function' || redirectingToAccountEntry) return;
     var now = Date.now();
@@ -342,6 +370,7 @@
     if (sessionProbeInFlight && !force && now - lastSessionProbeAt < 1000) {
       return sessionProbeInFlight;
     }
+    clearRecoveryProbe(); // a newer real probe supersedes the pending recovery timer
     lastSessionProbeAt = now;
     var probe = ++latestSessionProbe;
     if (sessionProbeController) sessionProbeController.abort();
@@ -393,6 +422,7 @@
           // page usable either: pause content/interaction/reads/writes
           // behind a retryable state until a probe confirms active.
           pauseGate('unconfirmed');
+          scheduleRecoveryProbe();
         }
         return null;
       });
@@ -403,6 +433,7 @@
       // 30-second interval. No new polling is added.
       pauseGate(global.navigator && global.navigator.onLine === false
         ? 'offline' : 'unconfirmed');
+      scheduleRecoveryProbe();
     }).then(function () {
       if (timer !== null) global.clearTimeout(timer);
       if (probe === latestSessionProbe) {
@@ -476,6 +507,7 @@
         });
         global.addEventListener('offline', function () {
           // Discard any in-flight result: it predates the disconnect.
+          clearRecoveryProbe();
           latestSessionProbe += 1;
           if (sessionProbeController) sessionProbeController.abort();
           sessionProbeController = null;
