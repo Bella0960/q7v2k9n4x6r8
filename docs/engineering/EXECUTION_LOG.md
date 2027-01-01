@@ -1865,3 +1865,6 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 ## 2026-12-28 · MAO-HANDOFF-C1-1228
 
 #660 代码节点 936484058，未发布。见 [接管记录](handoff-c1-1228/README.md) 和检查摘要。
+
+### 2027-01-01 · #755 Workerd control requests
+QA receipt 9bb72ee53fa00e78ecee811de36a38ac62ad1ff4. Diagnostic 53107838376 completed 285 files. Chromium delegated failed at fetch for /fixture-age before the response check (old lines 78 and 255). Node 22.23.5 local socket reset reproduced ECONNRESET on reuse, independent connection succeeded. Remote errno remains unknown. Isolate Node control connections, preserve browser behavior, revocation, push, model counts and all assertions. No application or gate changes. Built locally and standalone delegated Chromium passed. See control #10 for full validation and exact approval. No release yet.

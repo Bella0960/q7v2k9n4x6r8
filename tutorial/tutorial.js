@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 755, taskId: 'STICKER-DELETE-SAFETY-0101',
+      guideIds: ['stickers'], title: '表情包 · 删除保护', status: 'qa-pending',
+      highlights: ['删除表情或表情库时，若保存失败会提示并保留原图片；其他库仍使用的图片不会一并删除。']
+    },
+    {
       date: '2027-01-01', pr: 756, taskId: 'FRIEND-SCAN-ENTRY-0101',
       guideIds: ['chat-list-actions'], title: '聊天 · 扫一扫', status: 'qa-pending',
       highlights: ['聊天首页的添加菜单及侧栏快捷功能均可进入真实好友扫码页；未能确认当前账号时不会进入。']
@@ -862,7 +867,8 @@
         '在管理页可创建新的表情包库；填写库名称后点「创建」。',
         '进入一个库，点添加表情；可从相册多选图片，也可粘贴图片 URL 导入。',
         '批量导入时，按页面要求为每张图片填写描述词；描述应说明表情含义，方便 AI 判断何时使用。',
-        '返回聊天表情库，在「全部表情」中找到刚导入的图片，点「收藏给TA」才会放进当前角色的专属表情库。'
+        '返回聊天表情库，在「全部表情」中找到刚导入的图片，点「收藏给TA」才会放进当前角色的专属表情库。',
+        '删除单张表情或整个库时需确认；如果索引未保存成功，原图片不会被删除。'
       ],
       test:'创建一个临时表情库，导入一张图片并填写描述；回到角色聊天收藏给角色 A，再确认角色 B 看不到 A 的收藏。',
       href:'../chat/sticker/sticker-manager.html', action:'打开表情包管理'
