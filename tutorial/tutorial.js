@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 752, taskId: 'GROUP-SPEAKER-ELIGIBILITY-0101',
+      guideIds: ['chat-settings'], title: '群聊 · 发言资格', status: 'qa-pending',
+      highlights: ['群聊不会让已删除、拉黑或禁言的角色继续发言。点名不可发言的角色时会提示核对成员，不会擅自让其他角色替答。']
+    },
+    {
       date: '2027-01-01', pr: 745, taskId: 'PERSONAL-MASK-PARTITION-0101',
       guideIds: ['personal-mask-0101','chat-tools-settings','backup-integrity'], title: '个人资料与独立面具', status: 'qa-pending',
       highlights: ['聊天的我的右上角统一编辑个人资料和本人设定；首次切换时确认原聊天资料归属，新面具独立保存角色、聊天、记忆和媒体，切换后重新进入聊天首页。备份只操作当前面具。']

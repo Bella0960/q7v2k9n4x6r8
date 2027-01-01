@@ -444,3 +444,16 @@ test('identical repeated mid within a batch is stored once and conflicting paylo
     assert.equal(result.error.code, 'CONFLICT');
     assert.equal(store.dump(key('a')), before);
 });
+
+
+test('group append rechecks live participant before durable write, independently of history predicate',async()=>{
+    const store=storage({[key('group')]:'[{"mid":"original"}]'});
+    const api=tab(store,locks());
+    let checks=0;
+    const result=await api.appendManyIf('group',[{mid:'blocked-after-validation'}],()=>true,[],()=>++checks===1);
+    assert.equal(result.error.code,'STALE_CONTEXT');
+    assert.ok(checks>=2);
+    assert.equal(store.dump(key('group')),'[{"mid":"original"}]');
+    const allowed=await api.appendManyIf('group',[{mid:'allowed'}],()=>true,[],()=>true);
+    assert.equal(allowed.ok,true);
+});

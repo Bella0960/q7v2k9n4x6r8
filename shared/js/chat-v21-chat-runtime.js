@@ -858,9 +858,9 @@
     } catch (_) { return { list: [], sourceText: null }; }
   }
 
-  function appendMessages(id, messages, skipRenderRead) {
+  function appendMessages(id, messages, skipRenderRead, liveGuard) {
     if (global.ChatHistoryAtomic && typeof global.ChatHistoryAtomic.appendManyIf === 'function') {
-      return global.ChatHistoryAtomic.appendManyIf(id, messages, null, []).then(function (result) {
+      return global.ChatHistoryAtomic.appendManyIf(id, messages, null, [], liveGuard).then(function (result) {
         if (!result || result.ok === false) {
           var code = result && result.error && result.error.code || 'HISTORY_WRITE_FAILED';
           throw new Error(code);
@@ -868,6 +868,7 @@
         return skipRenderRead === true ? null : loadRaw(id);
       });
     }
+    if (liveGuard && !liveGuard()) return Promise.reject(new Error('STALE_CONTEXT'));
     var list = loadRaw(id);
     messages.forEach(function (message) {
       if (!message.mid) message.mid = uid('mid_');
@@ -3057,16 +3058,34 @@
     } catch (_) { return ''; }
   }
 
+  // A group row is a membership reference, not an independent role. The
+  // current mask's character directory and canonical blacklist determine
+  // who can actually start or finish a model turn.
+  function availableGroupMembers(group, now) {
+    var scope=global.__MAO_ACCOUNT_SCOPE__;
+    if(scope && scope.ready!==true)return [];
+    if(!group || (global.GroupGovernance?.userIsInGroup && !global.GroupGovernance.userIsInGroup(group)))return [];
+    var candidates=groupMemberList(group), ids=new Set(candidates.map(m=>String(m.id)));
+    var live=characters().filter(r=>r&&r.id!=null&&ids.has(String(r.id)));
+    var liveIds=new Set(live.map(r=>String(r.id)));
+    try {
+      var repo=global.PhoneStorage?.BlockedRoles;
+      var blocked=repo&&typeof repo.list==='function'?new Set(repo.list(live).map(String)):null;
+      return candidates.filter(function(member){
+        var id=String(member.id);
+        return liveIds.has(id) && !isGroupMemberMuted(member,now||Date.now()) &&
+          !(blocked?blocked.has(id):NS.chatSettings(id).blocked);
+      });
+    } catch (_) { return []; }
+  }
+
+  function groupSpeakerAvailable(group,roleId) {
+    return availableGroupMembers(group,Date.now()).some(m=>String(m.id)===String(roleId));
+  }
+
   function selectGroupSpeaker(group, text, history, options) {
     var followup = !!(options && options.followup);
-    if (!group || !Array.isArray(group.members)) return null;
-    var members = group.members.filter(function (member) {
-      if (!member || member.id == null) return false;
-      var id = String(member.id);
-      if (id === 'user' || id === 'me' || member.isUser === true || member.type === 'user') return false;
-      if (isGroupMemberMuted(member, Date.now())) return false;
-      return true;
-    });
+    var members = availableGroupMembers(group,Date.now());
     if (!members.length) return null;
     var previous = null;
     for (var i = history.length - 1; i >= 0; i -= 1) {
@@ -3081,6 +3100,9 @@
       var pending = !followup && text && typeof policy.extractMentionedMemberIds === 'function'
         ? policy.extractMentionedMemberIds(text, group.members)
         : typeof policy.getPendingMentionIds === 'function' ? policy.getPendingMentionIds(history, group.members, members, text) : [];
+      // If the only explicitly addressed members are unavailable, do not
+      // let another role answer in their place.
+      if (!followup && pending.length && !pending.some(id=>members.some(m=>String(m.id)===String(id)))) return null;
       var topic = text || '';
       if (followup && !topic) {
         var latestText = history.slice().reverse().find(function (m) {
@@ -3796,11 +3818,16 @@
 
   async function saveGroupPrivateMessage(group, speaker, pending) {
     if (!group || !pending || !pending.roleId || !pending.text) return false;
-    var latest = findGroup(group.id) || group;
-    var settings = resolveGroupSettings(latest);
-    var rawSpeaker = findGroupMember(latest, speaker && speaker.id);
-    if (!rawSpeaker || settings.allowPrivateMessages === false || settings.secretIdentity === true ||
-        isGroupMemberSecret(latest, rawSpeaker) || isGroupMemberMuted(rawSpeaker)) return false;
+    var latest = findGroup(group.id);
+    var account=accountIdNow(), scope=global.__MAO_ACCOUNT_SCOPE__;
+    function privateLive(){
+      var currentGroup=findGroup(group.id), settings=resolveGroupSettings(currentGroup);
+      var member=availableGroupMembers(currentGroup,Date.now()).find(m=>String(m.id)===String(speaker?.id));
+      return accountIdNow()===account && global.__MAO_ACCOUNT_SCOPE__===scope && scope?.ready!==false &&
+        !!member && String(member.id)===String(pending.roleId) && settings.allowPrivateMessages!==false &&
+        settings.secretIdentity!==true && !isGroupMemberSecret(currentGroup,member);
+    }
+    if (!latest || !privateLive()) return false;
     var role = findCharacter(pending.roleId);
     if (!role) return false;
     var time = Date.now();
@@ -3817,7 +3844,7 @@
       visibility: 'private'
     };
     try {
-      await appendMessages(String(pending.roleId), [privateMessage], true);
+      await appendMessages(String(pending.roleId), [privateMessage], true, privateLive);
     } catch (_) {
       toast('群私聊消息没有保存成功，未显示已发送状态');
       return false;
@@ -3836,7 +3863,7 @@
       time: time
     };
     try {
-      await appendMessages(String(latest.id), [pointer], true);
+      await appendMessages(String(latest.id), [pointer], true, privateLive);
     } catch (_) {
       toast('私聊已保存，但群聊中的私聊入口没有保存成功');
       return false;
@@ -3853,7 +3880,7 @@
     if (settings.allowRoleActions !== true) return 0;
     if (latest.settings.allowRoleActions !== true) latest.settings.allowRoleActions = true;
     var liveSpeaker = findGroupMember(latest, speaker && speaker.id);
-    if (!liveSpeaker || isGroupMemberMuted(liveSpeaker)) return 0;
+    if (!liveSpeaker || !groupSpeakerAvailable(latest,speaker.id)) return 0;
     var nameMap = { '改名': 'rename', '邀请': 'invite', '移除': 'remove', '禁言': 'mute', '解禁': 'unmute', '头衔': 'set-title' };
     var applied = 0;
     actions.slice(0, 4).forEach(function (item) {
@@ -3953,7 +3980,7 @@
 
   function canSendGroupPacket(group, id) {
     var member = groupMemberList(group).find(function (m) { return String(m.id) === String(id); });
-    return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
+    return !!member && groupSpeakerAvailable(group,id) && resolveGroupSettings(group).allowRoleActions;
   }
 
   var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment', 'poke', 'set_poke_suffix', 'chat_typo', 'chat_recall', 'moment_interact'];
@@ -4877,7 +4904,7 @@
       var speakerName = current.name;
 
       if (current.type === 'group') {
-        group = findGroup(current.id) || current.entity;
+        group = findGroup(current.id);
         if (group) current.entity = group;
         var member = selectGroupSpeaker(group, options.text || '', promptHistory, {
           followup: options.groupFollowup === true
@@ -4896,6 +4923,14 @@
       }
 
       var pokeSuffixScope=global.__MAO_ACCOUNT_SCOPE__;
+      function groupTurnLive(){
+        return !group || (accountIdNow()===generationAccountId &&
+          global.__MAO_ACCOUNT_SCOPE__===pokeSuffixScope && pokeSuffixScope?.ready!==false &&
+          groupSpeakerAvailable(findGroup(generationCid),speaker.id));
+      }
+      function requireGroupTurn(){
+        if(!groupTurnLive()) {clearPaint(conversation,false);throw Error('GROUP_SPEAKER_UNAVAILABLE');}
+      }
       var pokeSuffixRoleId=String(group ? speaker.id : generationCid);
       var pokeSuffixRoleBefore=findCharacter(pokeSuffixRoleId);
       var pokeSuffixSnapshot=pokeSuffixRoleBefore ? JSON.stringify(pokeSuffixRoleBefore) : '';
@@ -5242,7 +5277,8 @@
       var beforeSend = diagnostic && typeof diagnostic.isEnabled === 'function' &&
         typeof diagnostic.beforeSend === 'function' && diagnostic.isEnabled()
         ? function (messages) { return diagnostic.beforeSend(messages); } : null;
-      var privacyVerify = privacy || options.pokeMid || batch || photoTurn?.parts.length || stickerTurn.parts.length ? function () {
+      var privacyVerify = group || privacy || options.pokeMid || batch || photoTurn?.parts.length || stickerTurn.parts.length ? function () {
+        requireGroupTurn();
         if(photoTurn?.parts.length){verifyPhotoTurn();var actualProfile=aiConfig();if(actualProfile.model!==config.model||actualProfile.baseUrl!==config.baseUrl||actualProfile.apiKey!==config.apiKey)throw Error('CHAT_PHOTO_CHANGED');}
         if(stickerTurn.parts.length){verifyStickerTurn();var stickerProfile=aiConfig();if(stickerProfile.model!==config.model||stickerProfile.baseUrl!==config.baseUrl||stickerProfile.apiKey!==config.apiKey)throw Error('CHAT_STICKER_CHANGED');}
         if(batch && !batchLive())throw Error('BATCH_CHANGED');
@@ -5271,6 +5307,7 @@
         stopped:false,partial:''};
       if (job.controller) { generationJobs.set(generationCid,job); emitGenerationState(); }
       try {
+      requireGroupTurn();
       var result = await send({
         signal: job.controller?.signal,
         apiMessages: apiMessages,
@@ -5283,6 +5320,7 @@
         privacyVerify: privacyVerify,
         onPaint: function (text) {
           if(job.stopped)return;
+          if(!groupTurnLive()){clearPaint(conversation,false);job.controller?.abort();return;}
           if(meal||options.pokeMid)return; // Don't flash the private no-response marker.
           var shown = avatarPolicy ? avatarPolicy.strip(text) : text;
           if(couplePolicy) shown=couplePolicy.strip(shown);
@@ -5314,6 +5352,7 @@
         }
       });
       } catch (error) {
+        requireGroupTurn();
         if (!job.stopped) throw error;
       } finally {
         if (generationJobs.get(generationCid) === job) {
@@ -5321,6 +5360,7 @@
           emitGenerationState();
         }
       }
+      requireGroupTurn();
       if (job.stopped) {
         clearPaint(conversation, false);
         // Never execute a partial action or append a late provider result.
@@ -5334,13 +5374,14 @@
             /[[【{<]/.test(partial)) throw Error('GENERATION_STOPPED');
         var acceptsPartial = function (rows) {
           return job.account === accountIdNow() && job.scope === global.__MAO_ACCOUNT_SCOPE__ &&
-            job.scope?.ready !== false && JSON.stringify(rows) === JSON.stringify(history);
+            job.scope?.ready !== false && groupTurnLive() && JSON.stringify(rows) === JSON.stringify(history);
         };
         var fragment = {mid:uid('mid_'),role:'assistant',type:'text',text:partial,time:Date.now(),
           name:speakerName,senderId:speaker.id};
+        if(group)fragment.memberId=String(speaker.id);
         if (streamCheckpoint) fragment.turnId = streamCheckpoint.turnId;
         if (global.ChatHistoryAtomic?.appendManyIf) {
-          var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[]);
+          var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[],group ? groupTurnLive : undefined);
           if (!saved?.ok) throw Error('HISTORY_WRITE_FAILED');
         } else if (acceptsPartial(loadRaw(generationCid))) {
           await appendMessages(generationCid,[fragment]);
@@ -5619,6 +5660,7 @@
       var hadPhotoFailure = false, pendingPokeSuffix = null;
       var deferredPokes = [];
       for (var ai = 0; ai < actionSelections.length; ai++) {
+        requireGroupTurn();
         var sel = actionSelections[ai];
         var failType = sel.type || 'unknown';
         var actionId = actionSelections.length === 1 ? actionBaseId : actionBaseId + ':' + ai + ':' + failType;
@@ -5956,6 +5998,7 @@
         throw lateError;
       }
       // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
+      requireGroupTurn();
       if (regenTarget) {
         // 重玩：保留旧回复直到新回复成功；在同一历史版本上移除旧回复并写入新回复。
         if (!global.ChatHistoryAtomic || typeof global.ChatHistoryAtomic.replaceIfUnchanged !== 'function') {
@@ -5973,7 +6016,7 @@
           if (excludeTurn && String(message.turnId || '') === excludeTurn) return false;
           return String(message.mid || '') !== excludeMid;
         }).concat(replies);
-        var replaced = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, expectedHistory, nextHistory);
+        var replaced = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, expectedHistory, nextHistory, undefined, group ? groupTurnLive : undefined);
         if (!replaced || replaced.ok === false) {
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
@@ -5982,9 +6025,9 @@
           if(!streamResult.ok)throw Error('GENERATION_FAILED');
           await commitBatch(generationCid,generationAccountId,history,replies,batch,transactional);
         } else if (transactional) {
-          var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
+          var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies), undefined, group ? groupTurnLive : undefined);
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
-        } else await appendMessages(generationCid, replies, true);
+        } else await appendMessages(generationCid, replies, true, group ? groupTurnLive : undefined);
       }
       commitStreamCheckpoint(streamCheckpoint);
       if(coupleIntent){try{if(await couplePolicy.finish(couplePlan,coupleIntent))renderedChatTail=null}catch(_){}}
@@ -6235,20 +6278,13 @@
   function pendingGroupMentions(group, history) {
     var policy = global.GroupChatPolicy;
     if (!group || !Array.isArray(group.members) || typeof policy?.getPendingMentionIds !== 'function') return [];
-    var eligible = group.members.filter(function (m) {
-      return m && m.id != null && !m.isUser && m.type !== 'user' && !['user','me'].includes(String(m.id)) && !isGroupMemberMuted(m, Date.now());
-    });
+    var eligible = availableGroupMembers(group,Date.now());
     return policy.getPendingMentionIds(history, group.members, eligible, '');
   }
 
   function groupCanAutoTalk(group) {
     if (!group || !Array.isArray(group.members)) return false;
-    var now = Date.now();
-    var speakers = group.members.filter(function (member) {
-      if (!member || member.type === 'user' || member.isUser === true || String(member.id) === 'user' || String(member.id) === 'me') return false;
-      return !isGroupMemberMuted(member, now);
-    });
-    return speakers.length >= 2;
+    return availableGroupMembers(group,Date.now()).length >= 2;
   }
 
   function groupFollowupDelayMs(group) {
