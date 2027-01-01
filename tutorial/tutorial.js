@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 766, taskId: 'MAO-SMALL-REPAIRS-0101',
+      guideIds: ['other-apps'], title: '表情、旅行与游戏入口', status: 'qa-pending',
+      highlights: ['表情库内返回会先回到库列表。旅行搜索支持连续输入和清除。请从游戏大厅继续现有存档。']
+    },
+    {
       date: '2027-01-01', pr: 754, taskId: 'GAME-MAINTENANCE-RETIRE-0101',
       guideIds: ['other-apps'], title: '游戏大厅 · 历史调试入口清理', status: 'qa-pending',
       highlights: ['移除历史调试页面，避免误打开导致案件存档或缓存被修改；正常游戏大厅入口和现有存档保持不变。']
