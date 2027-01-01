@@ -318,3 +318,20 @@ test('explicit group mentions bypass hours while keeping mute and live persona c
   assert.deepEqual(gate.getGroupWakeMentionIds('', []), ['sleep']);
   assert.match(html, /getAvailableGroupMembers: function \(\) \{ return getAvailableGroupMembers\(wakeMentionIds\); \}/);
 });
+
+test('selected mentions keep identity across duplicate names, renames, edits and followups', () => {
+  const sandbox = {};
+  vm.runInNewContext(read('shared/js/phone/group-chat-policy.js'), sandbox);
+  const policy = sandbox.GroupChatPolicy;
+  const members = [{id:'A',name:'同 名[甲]'}, {id:'B',name:'同 名[甲]'}, {id:'C',name:'林 @.+ 雨'}];
+  assert.equal(policy.resolveMentionIds('@同 名[甲] 你好',members),null);
+  const selection = [{start:0,token:'@同 名[甲]',id:'B'}];
+  const text = '@同 名[甲] @林 @.+ 雨 @B';
+  const ids = policy.resolveMentionIds(text,members,selection);
+  assert.deepEqual([...ids],['B','C']);
+  assert.equal(policy.resolveMentionIds('改'+text,members,selection),null);
+  members[1].name = '已改名';
+  const history = [{role:'user',text,mentionIds:ids},{role:'assistant',memberId:'B'}];
+  assert.deepEqual([...policy.getPendingMentionIds(history,members,members)],['C']);
+  assert.deepEqual([...policy.getPendingMentionIds(history,members,[members[0]])],[]);
+});

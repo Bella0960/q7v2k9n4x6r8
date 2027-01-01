@@ -1871,3 +1871,6 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 
 ### 2027-01-01 · MAO-WALLET-ROLE-0101 · #9 #10
 From QA 756 9bb72ee53fa00e78ecee811de36a38ac62ad1ff4. Correct family card script path, load existing account guard, role scope and links before wallet code. Scope both UI keys and avoid personal legacy initialization on role pages. Reject conflicting role parameters. No migration or visual rewrite. Local Chromium wallet 24/24 including 411×818 and A/B/personal separation, wallet unit tests 14/14, tutorial 22/22. No deployment. Reconcile with latest QA before approval.
+
+### 2027-01-01 · MAO-GROUP-MENTIONS-0101 · #23
+From 756. Use current group data in the existing mention layout. Persist ordered member IDs for first reply, retries and pending responses. Keep the three-turn cap, refuse ambiguous names and excess targets before sending. Targeted tests 169/169, tutorial 22/22, build and Chromium/WebKit synthetic group tests 2/2 including duplicate names with spaces and brackets, four recipients and draft retention. No live API, no deployment. Reconcile with live baseline before release.
