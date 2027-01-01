@@ -1865,3 +1865,6 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 ## 2026-12-28 · MAO-HANDOFF-C1-1228
 
 #660 代码节点 936484058，未发布。见 [接管记录](handoff-c1-1228/README.md) 和检查摘要。
+
+### MAO-746-MEMORY · #10 / 6 · 745 a7a7d15636013531f29f85e607f2968c484582cd
+Both memory views now resolve daily edit/delete against visible source rows, retaining separate statuses. No key migration. Chromium 411×818 exercised both pages, stale-delete refusal, refresh and scoped recall. Backup merge, sync races, full gates and devices remain unverified. Candidate only. See web-runtime-lab #10 for current status.
