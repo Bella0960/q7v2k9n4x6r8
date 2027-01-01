@@ -31,7 +31,11 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
-    {date:'2027-01-01',pr:753,taskId:'TRAVEL-SEARCH-INPUT-0101',guideIds:['app-travel'],title:'触梦旅行 · 搜索',status:'qa-pending',highlights:['搜索目的地可以连续输入，也可以在搜索后直接清除或切换分类，不会卡在第一字。']},
+    {
+      date: '2027-01-01', pr: 753, taskId: 'TRAVEL-SEARCH-INPUT-0101',
+      guideIds: ['other-apps'], title: '触梦旅行 · 搜索', status: 'qa-pending',
+      highlights: ['搜索目的地可以连续输入，也可以在搜索后直接清除或切换分类，不会卡在第一字。']
+    },
     {
       date: '2027-01-01', pr: 745, taskId: 'PERSONAL-MASK-PARTITION-0101',
       guideIds: ['personal-mask-0101','chat-tools-settings','backup-integrity'], title: '个人资料与独立面具', status: 'qa-pending',
@@ -946,7 +950,7 @@
     {id:'app-encounter',category:'应用',title:'邂逅',summary:'随机认识新人物，先收藏候选，再决定是否加入角色库；已有角色保持不变。',location:'桌面 → 邂逅；右上角「···」调整抽卡偏好。',steps:['打开邂逅，查看当前人物卡；向左滑动可跳过，向右滑动或点「收藏」可保留候选。','打开「候选收藏」查看已保存的人物；更换卡片不会把原角色库中的人设覆盖。','需要深入认识时从候选详情选择故事起点；只有主动确认创建后才将候选加入正式角色库。','返回「角色库」核对新角色与原有角色均正常；如果提示重名、保存失败或身份冲突，停止提交并记录报错。'],test:'收藏一位人物后重新打开候选收藏，可以再决定是否加入角色库。创建前先确认没有重名或重复的人物。',href:'../encounter/encounter.html',action:'打开邂逅',issue:true},
     {id:'app-diary',category:'应用',title:'日记',summary:'按日期写入和回顾日记记录。',location:'桌面 → 日记。',steps:['打开日记，首页日期按本机当天显示，查看日历和已有记录。历史记录仍保留原日期。','选择日期后查看当日条目；使用页面内编辑入口新建或修改记录。','若页面提供「让角色读读这一页」，先检查选定角色，再决定是否发送给角色阅读。'],test:'新增一条无隐私的测试日记，切换日期后再返回确认记录保留。',href:'../diary/diary-v19-hidden-functions-v4.html',action:'打开日记'},
     {id:'app-novel',category:'应用',title:'小说工坊',summary:'从作品书架进入作品设定、故事资料库、章节策划和读者来信。',location:'桌面 → 小说工坊。',steps:['打开小说工坊，查看「书架」和「所有作品」。','进入一部作品后，先补充「作品设定」和「故事资料库」。','按创作需要打开「章节策划台」或「读者来信」，不同工具负责不同环节。'],test:'创建一部测试作品并返回书架，确认作品卡片出现。',href:'../novel/workshop.html',action:'打开小说工坊'},
-    {id:'app-travel',category:'应用',title:'触梦旅行',summary:'浏览目的地档案、即将出发和已经抵达的旅程。',location:'桌面 → 触梦旅行。',steps:['打开触梦旅行，查看「旅程档案」首页。','在目的地档案中浏览地点和介绍，再选择想查看的目的地。','在「即将出发」与「已经抵达」区域查看旅程状态。'],test:'打开一个目的地详情再返回，确认卡片和介绍都能显示。',href:'../travel/dream-travel.html',action:'打开触梦旅行'},
+    {id:'app-travel',category:'应用',title:'触梦旅行',summary:'浏览目的地档案、即将出发和已经抵达的旅程。',location:'桌面 → 触梦旅行。',steps:['打开触梦旅行，查看「旅程档案」首页。','在目的地档案搜索框连续输入关键词，可清除搜索、切换分类，再选择想查看的目的地。','在「即将出发」与「已经抵达」区域查看旅程状态。'],test:'打开一个目的地详情再返回，确认卡片和介绍都能显示。',href:'../travel/dream-travel.html',action:'打开触梦旅行'},
     {id:'real-friends',category:'聊天',title:'真人好友与加密会话',summary:'通过好友码申请，双方同意并由管理员批准后可聊天。',location:'真人好友页。',steps:['在真人好友页生成好友码，只交给希望添加的人。','接受对方的好友申请并等待管理员批准。','打开好友的会话发送消息；需要时可移除、拉黑或举报。'],test:'在已开通真人好友的环境中确认好友关系后打开双方会话。',href:'../chat/contacts/real-friends.html',action:'打开真人好友'},
     {id:'app-date',category:'聊天',title:'线下模式',summary:'与选定角色进入线下剧情/赴约流程；它和线上聊天是不同场景。',location:'桌面 → 线下模式。',steps:['打开线下模式，先按页面提示选择一位角色。如果页面提示还没有可以约见的人，点「角色库」创建一位角色。','阅读当前场景内容，再使用页面里的剧情输入区域继续。','退出时使用页面内返回，回到桌面或角色入口。'],test:'只进入一个测试角色的场景并返回，确认角色选择和当前场景没有串号。',href:'../chat/date/date.html',action:'打开线下模式'},
     {id:'app-chat',category:'聊天',title:'聊天列表与角色会话',summary:'从聊天列表进入角色会话；底部「＋」工具与顶部「⋯」对话设置是两个不同入口。',location:'桌面 Dock → 聊天。',steps:['打开聊天列表，点一位角色进入单聊；群聊则从群聊入口进入。','底部输入栏左侧「＋」打开发送和互动工具菜单。','右上角「⋯」打开当前会话的对话设置。','切换角色时确认顶部名称和头像同步变化，再发送测试消息。','已开通的账号可从单聊「云端消息」填写允许上传的简介、设置时段，再开启角色问候。'],test:'在两个角色之间切换并分别发一条测试消息，确认消息和设置不串角色。',href:'../chat/v21/home.html',action:'打开聊天'},
