@@ -2554,26 +2554,68 @@
       if (state) state.textContent = 'FAILED';
     });
   }
+  var pairingRequest = null;
   function requestPairingCode(root) {
-    var client = cloudClient();
+    var client = cloudClient(), owner = global.__MAO_ACCOUNT_SCOPE__;
     if (!client || typeof client.createDevicePairingToken !== 'function') {
-      toast(root, 'PAIRING UNAVAILABLE · CLOUD CLIENT MISSING');
+      toast(root, '配对服务暂不可用');
       return;
     }
-    client.createDevicePairingToken().then(function (payload) {
-      var code = String((payload && (payload.code || payload.pairingCode || payload.token)) || '');
-      var expires = Number(payload && (payload.expiresAt || payload.expiresIn));
-      var pretty = code.replace(/(.{4})/g, '$1 ').trim();
-      var boxes = [root.getElementById('pairCode'), root.getElementById('pairCodeSub')];
-      boxes.forEach(function (box) { if (box && pretty) box.textContent = pretty; });
-      var times = [root.getElementById('pairTime'), root.getElementById('pairTimeSub')];
-      var seconds = expires > 100000000000 ? Math.max(0, Math.round((expires - Date.now()) / 1000)) : Math.max(0, Math.round(expires || 300));
-      times.forEach(function (box) {
-        if (box) box.textContent = '[ ' + String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0') + ' ]';
+    var mask = owner && owner.maskId;
+    if (owner && owner.ready === false) { toast(root, '请等待账号验证完成'); return; }
+    if (pairingRequest && pairingRequest.owner === owner && pairingRequest.root === root &&
+        pairingRequest.mask === mask) {
+      toast(root, pairingRequest.issued ? '请使用当前显示的配对码' : '正在生成配对码');
+      return;
+    }
+    if (pairingRequest) pairingRequest.clear();
+    var entry = pairingRequest = {owner:owner, root:root, mask:mask, clear:function () { display('', ''); }};
+    function current() {
+      return pairingRequest === entry && owner === global.__MAO_ACCOUNT_SCOPE__ &&
+        (!owner || (owner.ready !== false && owner.maskId === mask));
+    }
+    function display(code, time) {
+      ['', 'Sub'].forEach(function (suffix) {
+        var box = root.getElementById('pairBox' + suffix);
+        var text = root.getElementById('pairCode' + suffix);
+        var clock = root.getElementById('pairTime' + suffix);
+        if (box) box.classList.toggle('show', Boolean(time));
+        if (text) {
+          text.textContent = code;
+          text.style.overflowWrap = 'anywhere';
+          text.style.minWidth = '0';
+          text.style.userSelect = 'all';
+        }
+        if (clock) clock.textContent = time;
       });
-      toast(root, code ? '配对码已生成 · 5 分钟内有效' : '配对码生成失败');
+    }
+    display('', '');
+    return Promise.resolve().then(function () {
+      if (current()) return client.createDevicePairingToken();
+    }).then(function (payload) {
+      if (!current()) return;
+      var code = payload && (payload.pairingToken || payload.code || payload.pairingCode || payload.token);
+      var expiry = Number(payload && payload.expiresAt);
+      if (!expiry && payload) expiry = Date.now() + Number(payload.ttlMs || payload.expiresIn * 1000);
+      if (typeof code !== 'string' || !code.trim() || !Number.isFinite(expiry) || expiry <= Date.now()) {
+        throw new Error('配对码或有效期无效');
+      }
+      entry.issued = true;
+      function tick() {
+        var left = Math.ceil((expiry - Date.now()) / 1000);
+        if (!current() || left <= 0) {
+          if (pairingRequest === entry) { display('', ''); pairingRequest = null; }
+          return;
+        }
+        display(code, '[ ' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0') + ' ]');
+        setTimeout(tick, 1000);
+      }
+      tick();
+      toast(root, '配对码已生成，请在倒计时结束前使用');
     }).catch(function (error) {
-      toast(root, '配对码未生成 · ' + String((error && (error.code || error.message)) || 'REQUEST_FAILED'));
+      if (!current()) return;
+      pairingRequest = null;
+      toast(root, '配对码未生成 · ' + String((error && error.code) || '请检查设备连接'));
     });
   }
   function disconnectCloud(root) {
@@ -4575,39 +4617,70 @@
       opt.textContent = String(role.name || role.id);
       sel.appendChild(opt);
     });
-    if (keep) sel.value = keep;
+    if (keep && list.some(function (role) { return String(role.id) === String(keep); })) sel.value = keep;
   }
   function rsReadWindow(root, a, b) {
     var start = String((document.getElementById(a) || {}).value || '').trim();
     var end = String((document.getElementById(b) || {}).value || '').trim();
     if (!start && !end) return [];
-    if (!rsTime(start) || !rsTime(end)) throw new Error('时间必须为 HH:MM');
+    if (!rsTime(start) || (!rsTime(end) && end !== '24:00')) throw new Error('时间必须为 HH:MM');
     return [{ start: start, end: end }];
+  }
+  var scheduleRead = null;
+  function rsCurrent(ticket) {
+    return ticket && ticket === scheduleRead && ticket.select === document.getElementById('rsRole') &&
+      ticket.select.value === ticket.id && ticket.owner === global.__MAO_ACCOUNT_SCOPE__ &&
+      (!ticket.owner || (ticket.owner.ready !== false && ticket.owner.maskId === ticket.mask));
+  }
+  function rsClock(windowValue, side) {
+    if (!windowValue) return '';
+    var minute = windowValue[side + 'Minute'];
+    if (minute == null) {
+      var text = windowValue[side];
+      if (rsTime(text) || (side === 'end' && text === '24:00')) return text;
+    } else if (Number.isInteger(minute) && minute >= 0 && minute <= (side === 'end' ? 1440 : 1439)) {
+      return String(Math.floor(minute / 60)).padStart(2,'0') + ':' + String(minute % 60).padStart(2,'0');
+    }
+    throw new Error('已保存的作息格式异常');
   }
   function rsLoad(root) {
     var client = cloudClient();
     var sel = document.getElementById('rsRole');
     var roleId = sel ? String(sel.value || '') : '';
+    var owner = global.__MAO_ACCOUNT_SCOPE__;
+    var ticket = scheduleRead = {select:sel, id:roleId, owner:owner, mask:owner && owner.maskId};
+    var controls = ['rsTimeZone','rsActiveStart','rsActiveEnd','rsBusyStart','rsBusyEnd',
+      'rsAsleepStart','rsAsleepEnd','rsAway','rsSave'].map(function (id) { return document.getElementById(id); });
+    controls.forEach(function (el) {
+      if (!el) return;
+      el.disabled = true;
+      if (el.id === 'rsAway') el.checked = false;
+      else if (el.id !== 'rsSave') el.value = '';
+    });
     if (!client || typeof client.getCharacterSchedule !== 'function') { rsSetState(root, '云端客户端不可用'); return; }
     if (!roleId) { rsSetState(root, '没有可用的角色'); return; }
     rsSetState(root, '读取中…');
-    Promise.resolve(client.getCharacterSchedule(roleId)).then(function (res) {
-      var data = res || {};
-      var tz = document.getElementById('rsTimeZone');
-      if (tz) tz.value = String(data.timeZone || 'Asia/Shanghai');
+    return Promise.resolve().then(function () {
+      if (rsCurrent(ticket)) return client.getCharacterSchedule(roleId);
+    }).then(function (data) {
+      if (!rsCurrent(ticket)) return;
+      if (!data || typeof data.configured !== 'boolean' || (data.configured && (!data.schedule || !data.timeZone))) {
+        throw new Error('未能确认作息数据');
+      }
       var schedule = data.schedule || {};
-      var active = Array.isArray(schedule.active) && schedule.active[0] ? schedule.active[0] : {};
-      var busy = Array.isArray(schedule.busy) && schedule.busy[0] ? schedule.busy[0] : {};
-      var asleep = Array.isArray(schedule.asleep) && schedule.asleep[0] ? schedule.asleep[0] : {};
-      function put(id, value) { var el = document.getElementById(id); if (el) el.value = value || ''; }
-      put('rsActiveStart', active.start); put('rsActiveEnd', active.end);
-      put('rsBusyStart', busy.start); put('rsBusyEnd', busy.end);
-      put('rsAsleepStart', asleep.start); put('rsAsleepEnd', asleep.end);
-      var away = document.getElementById('rsAway');
-      if (away) away.checked = !!schedule.away;
+      var values = [data.timeZone || 'Asia/Shanghai'];
+      ['active','busy','asleep'].forEach(function (name) {
+        var rows = schedule[name] == null ? [] : schedule[name];
+        if (!Array.isArray(rows) || rows.some(function (row) { return !row; })) throw new Error('作息数据异常');
+        values.push(rsClock(rows[0],'start'),rsClock(rows[0],'end'));
+      });
+      values.forEach(function (value,i) { controls[i].value = value; });
+      controls[7].checked = schedule.away === true;
+      ticket.schedule = schedule;
+      controls.forEach(function (el) { el.disabled = false; });
       rsSetState(root, data.configured ? '已保存的作息' : '尚未保存 · 该角色不会进入云端调度');
     }).catch(function (e) {
-      rsSetState(root, '读取失败：' + String((e && e.message) || e || '未知错误'));
+      if (rsCurrent(ticket)) rsSetState(root, '读取失败：' + String((e && e.message) || '未知错误'));
     });
   }
   function rsSave(root) {
@@ -4616,6 +4689,8 @@
     var roleId = sel ? String(sel.value || '') : '';
     if (!client || typeof client.setCharacterSchedule !== 'function') { rsSetState(root, '云端客户端不可用'); return; }
     if (!roleId) { rsSetState(root, '请选择角色'); return; }
+    var ticket = scheduleRead;
+    if (!rsCurrent(ticket) || !ticket.schedule || ticket.saving) return;
     var tz = String((document.getElementById('rsTimeZone') || {}).value || '').trim();
     if (!tz) { rsSetState(root, '请填写 IANA 时区'); return; }
     var schedule;
@@ -4627,16 +4702,26 @@
         away: !!(document.getElementById('rsAway') || {}).checked
       };
       if (!schedule.active.length) throw new Error('允许开始/结束为必填');
+      ['active','busy','asleep'].forEach(function (name) {
+        schedule[name] = schedule[name].concat((ticket.schedule[name] || []).slice(1));
+      });
+      if (Array.isArray(ticket.schedule.away) && !schedule.away) schedule.away = ticket.schedule.away;
     } catch (e) { rsSetState(root, String(e.message || e)); return; }
     var btn = document.getElementById('rsSave');
     if (btn) btn.disabled = true;
     rsSetState(root, '保存中…');
-    Promise.resolve(client.setCharacterSchedule(roleId, tz, schedule)).then(function () {
+    ticket.saving = true;
+    return Promise.resolve().then(function () {
+      if (rsCurrent(ticket)) return client.setCharacterSchedule(roleId, tz, schedule);
+    }).then(function (saved) {
+      if (!rsCurrent(ticket)) return;
+      if (!saved || saved.configured !== true) throw new Error('云端未确认保存');
+      ticket.schedule = saved.schedule || schedule;
       rsSetState(root, '已保存到云端 · 需同时开启该角色的主动联系授权');
       toast(root, '可联系时段已保存');
     }).catch(function (e) {
-      rsSetState(root, '保存失败：' + String((e && e.message) || e || '未知错误'));
-    }).then(function () { if (btn) btn.disabled = false; });
+      if (rsCurrent(ticket)) rsSetState(root, '保存失败：' + String((e && e.message) || e || '未知错误'));
+    }).then(function () { ticket.saving = false; if (btn && rsCurrent(ticket)) btn.disabled = false; });
   }
   function rsBuild(root, sub) {
     if (!document.getElementById(RS_STYLE_ID)) {
@@ -4686,6 +4771,7 @@
     rsFillRoleSelect(root);
     if (sub.dataset.maoRsBound === '1') return;
     sub.dataset.maoRsBound = '1';
+    if (sub.classList.contains('active')) rsLoad(root);
     var sel = document.getElementById('rsRole');
     if (sel) sel.addEventListener('change', function () { rsLoad(root); }, false);
     var btn = document.getElementById('rsSave');

@@ -17,6 +17,9 @@ This is the durable checkpoint for owner-assigned, multi-step work. Update it af
 - 720 exact 7bf3867d 不混入本批：其 28 文件在 716→722 间基底未变、与本候选无同文件，待本候选批准发布确认线上 exact 后按顺序重堆叠、复测、登记新 exact。
 - 验证与未验证项见关联 PR 与总控登记；全量 51 关与真机未验，不宣称发布成功。
 
+## MAO-750-CLOUD · #10 / 16, 31, 32
+745 baseline. Guard role reads and writes against stale selection and mask changes. Keep additional schedule windows. Read pairingToken with expiry and display it without internal spaces. Local synthetic contracts only. No live device tokens issued or scheduler changes.
+
 ## 2026-12-31 · DESKTOP-ROWS-721 · Gate 49
 
 - 接手 721（41d469fe）正式运行 52791313969 第 49 关失败：desktop-ins-widget-rows 第 20 行把首页导航与等待桌面控件写在同一行，脱敏定位无法区分。线上仍 716（a67ba4f6），未上传。该测试文件与桌面 dist 在 716/721 逐字一致（dist 仅构建戳不同），非 721 引入。

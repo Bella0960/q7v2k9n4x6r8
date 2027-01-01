@@ -1797,18 +1797,29 @@
       fillWindow(roleAsleepStart, roleAsleepEnd, value.asleep);
     }
 
+    var selectedRead;
+    function currentRead(ticket) {
+      return ticket && ticket === selectedRead && roleSelect && roleSelect.value === ticket.id &&
+        global.__MAO_ACCOUNT_SCOPE__ === ticket.owner && (!ticket.owner ||
+        (ticket.owner.ready !== false && ticket.owner.maskId === ticket.mask));
+    }
     async function loadSelectedRoleSettings() {
       var roleId = roleSelect && roleSelect.value;
       var consentLink=document.getElementById('cloudRoleConsentLink');
       if(consentLink){consentLink.hidden=!roleId;if(roleId)consentLink.href='../chat/chat/cloud-inbox.html?id='+encodeURIComponent(roleId);}
-      setRoleControlsDisabled(!roleId || !readDevice());
+      var owner = global.__MAO_ACCOUNT_SCOPE__;
+      var ticket = selectedRead = {id:roleId,owner:owner,mask:owner && owner.maskId};
+      setRoleControlsDisabled(true);
+      if (roleTimezone) roleTimezone.value = '';
+      if (roleAutonomyMode) roleAutonomyMode.value = 'inherit';
+      fillRoleSchedule({});
       if (!roleId || !readDevice()) return;
       try {
         var results = await Promise.all([
           getCharacterAutonomy(roleId),
           getCharacterSchedule(roleId)
         ]);
-        if (roleSelect.value !== roleId) return;
+        if (!currentRead(ticket)) return;
         var autonomy = results[0] || {};
         var scheduleResult = results[1] || {};
         if (roleAutonomyMode) {
@@ -1816,9 +1827,14 @@
             autonomy.enabled ? 'on' : 'off';
         }
         if (roleTimezone) roleTimezone.value = scheduleResult.timeZone || '';
-        fillRoleSchedule(scheduleResult.configured ? scheduleResult.schedule : {});
+        if (typeof scheduleResult.configured !== 'boolean' || (scheduleResult.configured && !scheduleResult.schedule)) {
+          throw new Error('未能确认角色作息');
+        }
+        ticket.schedule = scheduleResult.configured ? scheduleResult.schedule : {};
+        fillRoleSchedule(ticket.schedule);
         setRoleControlsDisabled(false);
       } catch (error) {
+        if (!currentRead(ticket)) return;
         setRoleControlsDisabled(true);
         setStatusText('读取角色云端设置失败：' + (error.message || '未知错误'));
       }
@@ -1893,19 +1909,22 @@
     if (roleAutonomySave) {
       roleAutonomySave.addEventListener('click', async function () {
         var roleId = roleSelect && roleSelect.value;
-        if (!roleId) return;
+        var ticket = selectedRead;
+        if (!roleId || !currentRead(ticket) || !ticket.schedule || roleAutonomySave.disabled) return;
         var value = roleAutonomyMode ? roleAutonomyMode.value : 'inherit';
         var enabled = value === 'inherit' ? null : value === 'on';
         roleAutonomySave.disabled = true;
         try {
           await setCharacterAutonomy(roleId, enabled);
+          if (!currentRead(ticket)) return;
           var roleSaved = document.getElementById('cloudRoleSaveStatus');
           if (roleSaved) roleSaved.textContent = '角色授权已保存（不代表推送已发出）';
         } catch (error) {
+          if (!currentRead(ticket)) return;
           var roleError = document.getElementById('cloudRoleSaveStatus');
           if (roleError) roleError.textContent = '保存角色授权失败：' + (error.message || '未知错误');
         } finally {
-          roleAutonomySave.disabled = false;
+          if (currentRead(ticket)) roleAutonomySave.disabled = false;
         }
       });
     }
@@ -1950,7 +1969,8 @@
     if (roleScheduleSave) {
       roleScheduleSave.addEventListener('click', async function () {
         var roleId = roleSelect && roleSelect.value;
-        if (!roleId) return;
+        var ticket = selectedRead;
+        if (!roleId || !currentRead(ticket) || !ticket.schedule || roleScheduleSave.disabled) return;
         var timeZone = roleTimezone && roleTimezone.value.trim();
         var activeStart = roleActiveStart && roleActiveStart.value.trim();
         var activeEnd = roleActiveEnd && roleActiveEnd.value.trim();
@@ -1976,12 +1996,19 @@
         }
         roleScheduleSave.disabled = true;
         try {
-          await setCharacterSchedule(roleId, timeZone, schedule);
+          ['active','busy','asleep'].forEach(function (name) {
+            schedule[name] = schedule[name].concat((ticket.schedule[name] || []).slice(1));
+          });
+          if (Array.isArray(ticket.schedule.away) && !schedule.away) schedule.away = ticket.schedule.away;
+          var saved = await setCharacterSchedule(roleId, timeZone, schedule);
+          if (!currentRead(ticket)) return;
+          if (!saved || saved.configured !== true) throw new Error('云端未确认保存');
+          ticket.schedule = saved.schedule || schedule;
           setStatusText('角色时区与作息已保存；生效时间由该时区决定');
         } catch (error) {
-          setStatusText('保存角色作息失败：' + (error.message || '未知错误'));
+          if (currentRead(ticket)) setStatusText('保存角色作息失败：' + (error.message || '未知错误'));
         } finally {
-          roleScheduleSave.disabled = false;
+          if (currentRead(ticket)) roleScheduleSave.disabled = false;
         }
       });
     }
