@@ -144,10 +144,10 @@ try {
   await page.waitForURL(/wallet\/close-pay\.html/, { timeout: 5000 });
   check('亲密付旧业务入口保留', page.url().includes('close-pay.html'), page.url());
 
-  const widths = [360, 375, 390, 393, 412, 430, 600, 768];
+  const widths = [360, 375, 390, 393, 411, 412, 430, 600, 768];
   for (const width of widths) {
     await page.goto(new URL('wallet/wallet-satisfied-v1.html', base).href, { waitUntil: 'domcontentloaded' });
-    await page.setViewportSize({ width, height: width >= 600 ? 1024 : 844 });
+    await page.setViewportSize({ width, height: width === 411 ? 818 : width >= 600 ? 1024 : 844 });
     await page.waitForFunction(() => document.getElementById('wallet-balance-num').textContent === '1008.00');
     const fit = await page.evaluate(() => ({
       width: window.innerWidth,
@@ -161,6 +161,36 @@ try {
   await page.waitForURL(/\/index\.html$/, { timeout: 5000 });
   check('无可靠站内来源时返回桌面', page.url().endsWith('/index.html'), page.url());
 
+  const rolePage = await context.newPage();
+  rolePage.on('pageerror', error => errors.push(error.message));
+  const account = 'MAO-WALLETTEST01';
+  const walletUrl = new URL('wallet/wallet-satisfied-v1.html', base);
+  await rolePage.route('**/wallet/wallet-satisfied-v1.html*', async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({response, body:html.replace('<head>', '<head><meta name="mao-account-id" content="'+account+'"><script>window.__MAO_ACCOUNT_SCOPE__={ready:true,accountId:"'+account+'"}</script>')});
+  });
+  await rolePage.goto(walletUrl.href + '?id=A');
+  await rolePage.waitForFunction(() => window.MaoWalletScope?.scoped && !window.MaoWalletScope.blocked);
+  check('亲属卡脚本已加载', await rolePage.evaluate(() => !!window.RoleFamilyCards));
+  await rolePage.locator('.card-btns .btn-light').click();
+  await rolePage.locator('#recharge-modal.active #recharge-amount').fill('9');
+  await rolePage.locator('#recharge-modal .recharge-confirm').click();
+  await rolePage.waitForFunction(() => window.walletSystem.state.balance === 1009);
+  await rolePage.evaluate(() => { window.walletSystem.state.cards = [{name:'A'}]; window.walletSystem.save(); });
+  await rolePage.reload();
+  check('角色 A 刷新保留充值和卡片', await rolePage.evaluate(() => window.walletSystem.state.balance === 1009 && window.walletSystem.state.cards[0]?.name === 'A'));
+  await rolePage.locator('#maoClosePay').click();
+  check('亲密付沿用角色', new URL(rolePage.url()).searchParams.get('id') === 'A');
+  await rolePage.goto(walletUrl.href + '?roleId=B');
+  check('角色 B 不读本人或 A', await rolePage.evaluate(() => window.walletSystem.state.balance === 1000 && !window.walletSystem.state.cards.length));
+  await rolePage.goto(walletUrl.href + '?id=A&roleId=B');
+  check('冲突身份禁止交易', await rolePage.evaluate(() => document.querySelector('#app-root').inert && !window.walletSystem));
+  check('本人余额及流水不变', await page.evaluate(() => {
+    const wallet = JSON.parse(localStorage.getItem('workData'));
+    return wallet.balance === 1008 && wallet.history.length === 3;
+  }));
+  await rolePage.close();
   check('无未捕获 JS 错误', errors.length === 0, JSON.stringify(errors));
   await context.close();
 } catch (error) {
