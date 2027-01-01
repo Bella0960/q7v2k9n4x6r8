@@ -21,6 +21,9 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await ctx.route('**/*', route => route.request().url().startsWith(server.origin + '/') ? route.continue() : route.abort());
+  await ctx.route('**/api/accounts/me',route=>route.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}}));
+  await ctx.route(server.origin+'/chat/**/*.html*',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/<head[^>]*>/i,h=>h+'<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"></script>')});});
+
 
   const retiredBunny = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">' +
@@ -55,7 +58,7 @@ try {
   pass('desktop-uses-updated-build-without-retired-avatar-assets');
 
   await page.goto(server.origin + '/profile/edit-profile.html');
-  await page.waitForSelector('.ep-avatar-preset');
+  await page.waitForSelector('#recordAvatarReset');
   await page.waitForFunction(() => window.PhoneStorage && typeof PhoneStorage.getMyProfile === 'function');
   const migrated = await page.evaluate(() => ({
     profile: JSON.parse(localStorage.myProfile),
@@ -72,29 +75,15 @@ try {
   assert.equal(migrated.presets, 0);
   pass('migration-clears-retired-animal-avatars-and-keeps-custom-data');
 
-  await page.waitForFunction(() => document.querySelector('#avatarBox')?.classList.contains('archive-gray-avatar'));
+  await page.waitForFunction(() => document.querySelector('#recordAvatarReset')?.getAttribute('aria-pressed')==='true');
   const editState = await page.evaluate(() => {
-    const presets = Array.from(document.querySelectorAll('.ep-avatar-preset'));
-    const swatch = document.querySelector('.ep-avatar-preset .archive-gray-swatch');
-    const box = document.querySelector('#avatarBox');
-    return {
-      count: presets.length,
-      srcs: presets.map(p => p.getAttribute('data-avatar-src')),
-      text: presets.map(p => p.textContent.trim()).join(''),
-      swatchBg: swatch ? getComputedStyle(swatch).backgroundColor : '',
-      boxBg: getComputedStyle(box).backgroundColor,
-      boxText: box.textContent.trim(),
-      boxMedia: box.querySelectorAll('img,svg').length,
-      retiredRefs: document.querySelectorAll('[data-avatar-src*="avatar-"], [src*="avatar-bunny"], [src*="avatar-cat"]').length
-    };
+    const presets=Array.from(document.querySelectorAll('[data-avatar-src="gray"]'));
+    const box=document.querySelector('#recordPortrait'),style=getComputedStyle(box);
+    return {count:presets.length,srcs:presets.map(p=>p.getAttribute('data-avatar-src')),boxBg:style.backgroundColor,
+      boxImage:style.backgroundImage,boxText:box.textContent.trim(),boxMedia:box.querySelectorAll('img,svg').length,
+      retiredRefs:document.querySelectorAll('[data-avatar-src*="avatar-"],[src*="avatar-bunny"],[src*="avatar-cat"]').length};
   });
-  assert.equal(editState.count, 1);
-  assert.deepEqual(editState.srcs, ['gray']);
-  assert.equal(editState.text, '');
-  assert.equal(editState.swatchBg, GRAY);
-  assert.equal(editState.boxBg, GRAY);
-  assert.equal(editState.boxText, '');
-  assert.equal(editState.boxMedia, 0);
+  assert.equal(editState.count,1);assert.deepEqual(editState.srcs,['gray']);assert.equal(editState.boxBg,GRAY);assert.equal(editState.boxImage,'none');assert.equal(editState.boxText,'');assert.equal(editState.boxMedia,0);
   assert.equal(editState.retiredRefs, 0);
   pass('edit-profile-default-preview-and-preset-are-plain-gray');
 

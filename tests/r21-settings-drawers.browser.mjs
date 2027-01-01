@@ -11,13 +11,14 @@ try {
   await page.route('**/*', async route=>{
     const url=new URL(route.request().url());
     if(url.origin!==server.origin) return route.abort();
-    if(url.pathname==='/api/accounts/me') return route.fulfill({json:{ok:true,account:{id:'MAO-DRAWERTEST01',role:'user',status:'active'}}});
+    if(url.pathname==='/api/accounts/me') return route.fulfill({json:{ok:true,account:{id:'MAO-DRAWERTEST01',role:'super_admin',status:'active'}}});
+    if(/^\/chat\/v21\/(?:r21|home)\.html$/.test(url.pathname)){const response=await route.fetch();return route.fulfill({response,body:(await response.text()).replace(/<head[^>]*>/i,h=>h+'<meta name="mao-account-id" content="MAO-DRAWERTEST01"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"></script>')});}
     return route.continue();
   });
   await page.addInitScript(()=>{
     if(localStorage.getItem('__drawers_seed')) return;
     localStorage.setItem('__drawers_seed','1');
-    const masks=['甲','乙'].map(name=>({id:'mask-'+name,name:'面具'+name,nickname:'面具'+name,persona:'身份'+name}));
+    const masks=['甲','乙'].map((name,i)=>({id:i?'mask-b':'mask-a',name:'面具'+name,nickname:'面具'+name,persona:'身份'+name}));
     localStorage.setItem('myProfile',JSON.stringify({...masks[0],about:masks[0].persona}));
     localStorage.setItem('user_masks',JSON.stringify(masks));
     localStorage.setItem('active_mask_id',masks[0].id);
@@ -135,15 +136,17 @@ try {
     await row(view,label).click();
     await check(view,folder,true);
     await identity('面具甲');
-    await open(view,'聊天工具');
+    await open(view,'聊天工具');await check(view,'聊天工具',true);
     await row(view,'面具').click();
-    const mask=page.locator('#r21MaskEditor [data-mask-index]').filter({hasText:'面具乙'});
-    await mask.click();
-    assert.equal(await page.evaluate(()=>window.MaskSystem.getActiveId()),'mask-乙');
-    await page.locator('#r21MaskEditor [data-mask-index]').filter({hasText:'面具甲'}).click();
-    assert.equal(await page.evaluate(()=>window.MaskSystem.getActiveId()),'mask-甲');
-    await page.locator('#r21MaskEditor button',{hasText:'[ CLOSE ]'}).click();
-    await check(view,'聊天工具',true);
+    await page.locator('#recordMaskManager').waitFor();
+    await page.locator('#recordMaskManager .record-mask-line',{hasText:'面具乙'}).locator('.record-mask-select').click();
+    await page.locator('#recordMaskSwitch button:has-text("取消")').click();
+    assert.equal(await page.evaluate(()=>window.MaskSystem.getActiveId()),'mask-a');
+    await page.locator('#recordMaskManager .record-mask-actions button').first().click();
+    // The approved management page is now a separate navigation, not an
+    // embedded editor. Cancelling leaves identity and role settings intact.
+    view=await choose('A','role');await identity('面具甲');
+    await open(view,'聊天工具');await check(view,'聊天工具',true);
   }
   await open(view,'基本设置');
   await page.evaluate(()=>window.go('chat'));

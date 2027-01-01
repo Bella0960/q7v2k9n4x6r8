@@ -56,6 +56,9 @@ try {
       await context.route('**/*', route =>
         route.request().url().startsWith(parsedBase.origin + '/')
           ? route.continue() : route.abort());
+      await context.route('**/api/accounts/me',route=>route.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}}));
+      await context.route(parsedBase.origin+'/chat/**/*.html*',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/<head[^>]*>/i,h=>h+'<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"></script>')});});
+
       await context.addInitScript(themePreset => {
         localStorage.setItem('maomao_chat_theme_preset', themePreset);
         localStorage.setItem('chat_summary_auto_light-qa', '0');
@@ -261,14 +264,14 @@ try {
           const profileFit = await page.evaluate(() => ({
             noOverflow: document.documentElement.scrollWidth <= innerWidth,
             avatarEntry: !!document.querySelector('#profileAvatar'),
-            editTarget: document.querySelector('#profileAvatar')?.getAttribute('onclick') || ''
+            editTarget: Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.trim()==='[ 个人资料 ]').length
           }));
           assert.ok(profileFit.noOverflow && profileFit.avatarEntry &&
-            /edit-profile\.html/.test(profileFit.editTarget),
+            profileFit.editTarget===1,
             'restored archive ME keeps a single column and the edit-profile entry: ' +
             JSON.stringify(profileFit));
-          await page.locator('#profileAvatar').click();
-          await page.waitForURL(url => url.pathname.endsWith('/profile/edit-profile.html'));
+          await page.getByRole('button',{name:'[ 个人资料 ]',exact:true}).click();
+          await page.waitForURL(url=>url.pathname.endsWith('/chat/v21/r21.html')&&url.searchParams.get('page')==='editRecord');
           await waitForEntry();
 
           await page.goto(new URL('forum/post-create.html',base).href);

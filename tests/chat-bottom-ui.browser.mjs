@@ -87,6 +87,9 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
             ({id:'fixture-'+n,name:'联系人 '+String(n+1).padStart(2,'0'),persona:'Synthetic'}))));
         });
         await context.route('**/*',route => route.request().url().startsWith(origin+'/') ? route.continue() : route.abort());
+        await context.route('**/api/accounts/me',route=>route.fulfill({json:{ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}}}));
+        await context.route(origin+'/chat/**/*.html*',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace(/<head[^>]*>/i,h=>h+'<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"></script>')});});
+
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         if (width < 500) {
@@ -240,17 +243,19 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         await (await visibleNav(page)).locator('.tabs button').nth(3).click();
         await page.waitForFunction(()=>document.querySelector('.page.active')?.id==='p-me');
         await checkDock(page,'ME');
-        await page.getByRole('button',{name:'[ EDIT ]',exact:true}).click();
+        await page.getByRole('button',{name:'[ 个人资料 ]',exact:true}).click();
         await page.waitForFunction(()=>document.querySelector('.page.active')?.id==='p-editRecord');
         await page.goto(origin+'/profile/profile.html');
-        await page.locator('.archive-me-section a[href="edit-profile.html"]').click();
-        await page.waitForURL('**/profile/edit-profile.html');
-        assert.equal(await page.locator('.ep-avatar-preset').count(),1);
-        await page.locator('.ep-avatar-preset[data-avatar-src="gray"]').click();
-        await page.locator('#btnSave').click();
-        await page.waitForURL('**/profile/profile.html');
-        await page.locator('#profileAvatar img').waitFor();
-        assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('myProfile')).avatar.startsWith('data:image/svg+xml')));
+        await page.getByRole('button',{name:'[ 个人资料 ]',exact:true}).click();
+        await page.waitForURL(url=>url.pathname.endsWith('/chat/v21/r21.html')&&url.searchParams.get('page')==='editRecord');
+        assert.equal(await page.locator('[data-avatar-src="gray"]').count(),1);
+        await page.locator('#recordAvatarReset').click();
+        if(!await page.locator('#record-name').inputValue())await page.locator('#record-name').fill('验收用户');
+        await page.locator('#p-editRecord header button:has-text("SAVE")').click();
+        await page.locator('#p-me.active').waitFor();
+        await page.goto(origin+'/profile/profile.html');
+        await page.locator('#profileAvatar.archive-gray-avatar').waitFor();
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('myProfile')).avatar),'');
         assert.equal(await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1')),savedCover);
         for (const standalone of ['/cafe/cafe.html','/games/games.html']) {
           await page.goto(origin+standalone);

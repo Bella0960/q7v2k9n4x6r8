@@ -718,6 +718,7 @@
           sign:sign,signature:sign,signatureText:sign,bio:sign,gender:gender,sex:gender,birthday:dob,dob:dob,
           region:own(['region']),wechatId:handle,wechat_id:handle,age:own(['age']),hobbies:own(['hobbies']),
           likes:own(['likes']),dislikes:own(['dislikes']),cover:own(['cover'])};
+        if(!avatar){delete profile.avatarUrl;delete profile.portrait;}
         // A second tab may have already populated its own profile.
         if (storage.getItem(key) === null) {
           var encoded=JSON.stringify(profile);storage.setItem(key,encoded);

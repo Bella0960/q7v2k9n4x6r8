@@ -8,7 +8,7 @@ const source=await readFile('dist/sw.js','utf8');
 // The additional message hook is test-only and is removed from dist below.
 const start=source.indexOf('function visiblePushText('),end=source.search(/self\.addEventListener\([\"']push[\"']/);
 assert.ok(start>0&&end>start);
-const helperStart=source.indexOf('const MASK_PUSH_WIRE='),helperEnd=source.indexOf('function pushTargetUrl(');assert.ok(helperStart>0&&helperEnd>helperStart);
+const helperStart=source.search(/\b(?:const|let|var)\s+MASK_PUSH_WIRE\s*=/),helperEnd=source.search(/function\s+pushTargetUrl\s*\(/);assert.ok(helperStart>0&&helperEnd>helperStart);
 await writeFile(path,source.slice(helperStart,helperEnd)+source.slice(start,end)+`\nself.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));\nself.addEventListener('message',e=>e.waitUntil(localRolePushPreview(e.data.account,e.data.character,e.data.role).then(result=>e.ports[0].postMessage(result))));`);
 const apple=process.env.ENGINE==='webkit',server=await startPwaBuiltServer(),browser=await(apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}));
 try {

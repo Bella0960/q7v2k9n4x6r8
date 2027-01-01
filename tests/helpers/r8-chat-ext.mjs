@@ -7,7 +7,7 @@ const sseFor = (text, chunkSize = 8) => String(text).match(new RegExp('[\\s\\S]{
 export async function installChatAccountFixture(context, origin, authenticated = false) {
   await context.route('**/api/accounts/me', route => route.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
   if (authenticated) {
-    await context.route(url => url.origin === origin && /^(?:\/chat\/v21\/r21|\/wallet\/family-cards)\.html$/.test(url.pathname), async route => {
+    await context.route(url => url.origin === origin && /^(?:\/chat\/v21\/(?:r21|home)|\/wallet\/family-cards)\.html$/.test(url.pathname), async route => {
       const response = await route.fetch();
       const html = (await response.text()).replace(/<head>/i, '$&<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"><' + '/script>');
       await route.fulfill({ response, body: html });
