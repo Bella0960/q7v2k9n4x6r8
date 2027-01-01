@@ -103,6 +103,25 @@ for(const [name,engine] of Object.entries({chromium,webkit})) test('R21 group me
   await p.getByText('一次最多点名 3 人，请分开发送。').waitFor();
   assert.equal(await composer.inputValue(),'@A @B @C @D 请回答');
   assert.equal(requests.length,10);
+  // A saved structured mention must survive the cross-page retry lock.
+  // The label alone is ambiguous, so retry must use the preserved member ID.
+  await p.evaluate(()=>{
+    const key='chat_history_G6', history=JSON.parse(localStorage.getItem(key)||'[]');
+    history.push({mid:'structured-retry-761',role:'user',type:'text',text:'@同 名[甲] 再试一次',
+      mentionIds:['B'],sendFailed:true,sendFailedReason:'api-error',time:Date.now()});
+    localStorage.setItem(key,JSON.stringify(history));
+    window.MaoV21Chat.refresh();
+  });
+  const retry=await p.evaluate(()=>window.MaoV21Chat.retryMessage('structured-retry-761'));
+  assert.equal(retry.ok,true,JSON.stringify(retry));
+  const retried=await p.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_G6')));
+  assert.equal(retried.at(-1).memberId,'B');
+  assert.deepEqual(retried.find(m=>m.mid==='structured-retry-761').mentionIds,['B']);
+  assert.equal(retried.find(m=>m.mid==='structured-retry-761').retryCompleted,true);
+  assert.equal(retried.find(m=>m.mid==='structured-retry-761').sendFailed,undefined);
+  const repeated=await p.evaluate(()=>window.MaoV21Chat.retryMessage('structured-retry-761'));
+  assert.equal(repeated.code,'RETRY_ALREADY_HANDLED');
+  assert.equal(requests.length,11);
   await ctx.close();
  }finally{await browser?.close();await server.close();}
 });

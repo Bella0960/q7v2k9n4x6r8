@@ -412,10 +412,18 @@ try {
       });
       const persisted = await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0]);
       assert.equal(persisted.sendFailed, undefined, 'the writer must wait for the shared Web Lock');
+      // Commit a second row while the failure marker is waiting. Its first
+      // snapshot must now conflict, requiring a reread under the same account.
+      await b.evaluate(()=>{
+        const key='chat_history_role-a',rows=JSON.parse(localStorage.getItem(key));
+        rows.push({mid:'peer-while-waiting',role:'user',text:'other tab',time:2});
+        localStorage.setItem(key,JSON.stringify(rows));
+      });
     } finally {
       await b.evaluate(() => window.releaseFixtureLock());
     }
     assert.equal(await a.evaluate(() => window.fixtureMarker), true);
+    assert.equal(await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[1].mid),'peer-while-waiting');
     assert.equal(await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0].sendFailed), true);
   });
   await scenario('account change during peer discovery never writes the new account', async () => {
