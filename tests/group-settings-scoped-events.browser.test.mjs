@@ -54,7 +54,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) {
         await p.evaluate(()=>{window.groupBefore=document.querySelector('.group-home-name')});
         for(const key of [other+'phone_groups',other+other+'phone_groups',one+other+'phone_groups',other+one+'phone_groups','phone_groups',own+'phone_groups-other',own+'chat_pin_other',wrong+'phone_groups',wrong+'chat_pin_g-scoped']){
           const n=await p.evaluate(()=>window.groupSignals?.length||0);
-          await write(key,group('不应显示 '+id+' '+key));
+          await write(key,group('不应显示 '+id+' '+String(deployed)+' '+String(masked)+' '+key));
           await p.waitForFunction(n=>(window.groupSignals?.length||0)>n,n);
           assert.equal(await p.evaluate(()=>window.groupBefore===document.querySelector('.group-home-name')),true);
         }
