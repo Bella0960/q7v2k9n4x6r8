@@ -39,7 +39,19 @@ try{for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
     const repo=new PhoneStorage.MediaRepository(),images=new PhoneStorage.ImageRepository(repo);
     const blob=new Blob([new Uint8Array([137,80,78,71,13,10,26,10])],{type:'image/png'});
     const opts={type:'image',ownerType:'role-avatar',ownerId:'role-a',binaryStorage:'bytes-v1'};
+    const originalPut=IDBObjectStore.prototype.put;
+    const writes=[];
+    IDBObjectStore.prototype.put=function(...args){
+      writes.push(this.name);
+      if(this.name==='blobs')throw new DOMException('test failure','TransactionInactiveError');
+      return originalPut.apply(this,args);
+    };
+    let failed;
+    try { failed=await repo.putBlob(blob,opts); }
+    finally { IDBObjectStore.prototype.put=originalPut; }
+    if(failed.ok||writes.join(',')!=='refs,assets,blobs')throw Error('unsafe media transaction order');
     const first=await repo.putBlob(blob,opts);if(!first.ok)throw Error(JSON.stringify(first));
+    if(first.value.reused)throw Error('failed transaction left orphan metadata');
     const again=await repo.putBlob(blob,{...opts,ownerId:'role-b'});if(!again.ok)throw Error(JSON.stringify(again));
     const saved=await images.save({id:'new-record',characterId:'role-a',assetId:first.value.assetId});
     const listed=await images.listByCharacter('role-a');if(!saved.ok||!listed.ok)throw Error(JSON.stringify({saved,listed}));
