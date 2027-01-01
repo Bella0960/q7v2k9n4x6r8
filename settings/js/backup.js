@@ -134,6 +134,11 @@
         // 番外故事存档与偏好（chat/chat/js/chat-fanwai.js）。此前未登记，
         // 整机备份静默漏掉番外数据；记录为纯 JSON（keyPath id）。
         {
+            db: 'mao-couple-personal-portrait', version: 1,
+            atomicExport: true, clearOnRestore: true,
+            stores: [{store:'personal',keyPath:null,couplePortrait:true}]
+        },
+        {
             db: 'maomao-fanwai-v1',
             version: 1,
             clearOnRestore: true,
@@ -1156,6 +1161,16 @@
     //
     // out-of-line key（keyPath=null）：推入 records 保持 { __key: rawKey, __value: inner }。
     // inline key：cursor.value 自带主键字段，直接推入 inner。
+    function validCouplePortrait(record,owner) {
+        if (!owner || !record || typeof record.__value !== 'string' ||
+            record.__value.length > 546160 || !/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(record.__value)) return false;
+        if (record.__key === owner) return true;
+        try {
+            var key=JSON.parse(record.__key);
+            return Array.isArray(key) && key.length===3 && key[0]===owner && key[1]==='partner' &&
+                typeof key[2]==='string' && !!key[2] && JSON.stringify(key)===record.__key;
+        } catch (_) { return false; }
+    }
     function dumpStore(db, storeDef) {
         var packageFontHashes = arguments[2] && arguments[2].packageFontHashes;
         var internalRestorePoint = arguments[2] && arguments[2].includeEmptyStores === true;
@@ -1218,6 +1233,9 @@
                     continue;
                 }
 
+                if(storeDef.couplePortrait && !validCouplePortrait({__key:rawKey,__value:rawValue},currentAccountId())){
+                    throw Error('情侣照片内容或账号归属异常，未导出');
+                }
                 // id 标识（用于 skipped 报告）
                 var idForReport;
                 if (rawValue != null && rawValue.id != null) idForReport = rawValue.id;       // inline keyPath 的 id 字段
@@ -1456,6 +1474,9 @@
             if (!Array.isArray(records) || (!records.length && (!clearOnRestore || mergeOnly))) {
                 resolve({ written: 0, skipped: 0 });
                 return;
+            }
+            if(storeDef.couplePortrait && !records.every(function(row){return validCouplePortrait(row,currentAccountId());})){
+                reject(Error('情侣照片内容或账号归属异常，未恢复'));return;
             }
             var storeName = storeDef.store;
             var tx = db.transaction(storeName, 'readwrite');
@@ -3163,6 +3184,12 @@
                 toast(backupValidationMessage(payloadReport)); return;
             }
             var hashAccountId = currentAccountId();
+            var portraits=obj.indexedDB && obj.indexedDB['mao-couple-personal-portrait'];
+            if(portraits && (!Array.isArray(portraits.personal) ||
+                !portraits.personal.every(function(row){return validCouplePortrait(row,hashAccountId);}) ||
+                new Set(portraits.personal.map(function(row){return row.__key;})).size!==portraits.personal.length)){
+                toast('情侣照片内容或账号归属异常，已取消恢复');return;
+            }
             var packageHashErrors = (await verifyPackageFontHashes(obj.indexedDB)).concat(await verifyLiveBackgroundContent(obj.data, obj.indexedDB, hashAccountId),await verifyMomentImages(obj.data,obj.indexedDB),await verifyChatLivePhotos(obj.data,obj.indexedDB,hashAccountId));
             packageHashErrors=packageHashErrors.concat(verifyReaderBackupOwnership(obj.data,obj.indexedDB,hashAccountId));
             if (currentAccountId() !== hashAccountId) {
