@@ -99,7 +99,7 @@ This is grouped by functional ownership, not a promise that every page is linked
 
 ### Games and interactive features
 - games/games.html, games/cooking.html, games/story.html, games/story-create.html
-- games/diagnose.html, games/reset-cases.html, games/force-unlock.html (diagnostic/maintenance pages; do not assume normal launcher pages)
+- games/diagnose.html (read-only diagnostic page; not a normal launcher page). The historical reset-cases and force-unlock tools were removed from app source and must never be emitted as public assets.
 
 ### Lifestyle, creation, and content
 - cafe/cafe.html

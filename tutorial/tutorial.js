@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 754, taskId: 'GAME-MAINTENANCE-RETIRE-0101',
+      guideIds: ['other-apps'], title: '游戏大厅 · 历史调试入口清理', status: 'qa-pending',
+      highlights: ['移除历史调试页面，避免误打开导致案件存档或缓存被修改；正常游戏大厅入口和现有存档保持不变。']
+    },
+    {
       date: '2027-01-01', pr: 752, taskId: 'GROUP-SPEAKER-ELIGIBILITY-0101',
       guideIds: ['chat-settings'], title: '群聊 · 发言资格', status: 'qa-pending',
       highlights: ['群聊不会让已删除、拉黑或禁言的角色继续发言。点名不可发言的角色时会提示核对成员，不会擅自让其他角色替答。']
