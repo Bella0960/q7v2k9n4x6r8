@@ -50,7 +50,11 @@ async function serveAccountScopeScript(request, env, url) {
   }
   const requestHeaders = new Headers(request.headers);
   for (const name of ['if-none-match','if-modified-since','if-range','range']) requestHeaders.delete(name);
-  const response = await env.ASSETS.fetch(new Request(request,{headers:requestHeaders}));
+  // The historical URL is an alias of the sole canonical runtime, not a
+  // second Storage/XHR wrapper. Older parser-blocking HTML can still load it.
+  const assetUrl = new URL(url);
+  if (assetUrl.pathname === '/account/account-scope.js') assetUrl.pathname = '/shared/js/mao-account-scope.js';
+  const response = await env.ASSETS.fetch(new Request(assetUrl,{method:request.method,headers:requestHeaders}));
   const type = response.headers.get('content-type') || '';
   const correctType = /^(?:text|application)\/(?:javascript|ecmascript)(?:;|\s|$)/i.test(type);
   if (!response.ok || response.redirected || !correctType) {
@@ -192,13 +196,14 @@ async function injectAccountScope(response, account, env, url) {
       !['user', 'super_admin'].includes(role)) return blockedPage;
 
   const source = await response.text();
-  // Inject both the #624-style canonical path and the pr-621-style release-stamped path
-  // so that regression tests from both merged branches continue to pass.
+  // Prior production documents installed two wrappers, yielding two account
+  // prefixes for normal accounts. Keep that exact physical generation in one
+  // runtime. Founder raw storage remains unchanged. No copy or deletion.
   const tags =
     '<meta name="mao-account-id" content="' + accountId + '">' +
     '<meta name="mao-account-role" content="' + (isVerifiedFounderSession(account, env) ? 'super_admin' : 'user') + '">' +
-    '<script src="/account/account-scope.js?v=2" data-mao-account-scope></script>' +
-    '<script src="/shared/js/mao-account-scope.js?v=4" data-mao-account-scope></script>';
+    '<meta name="mao-storage-generation" content="dual-v1">' +
+    '<script src="/shared/js/mao-account-scope.js?v=5" data-mao-account-scope></script>';
   // The account runtime is injected after Vite's HTML stamp. Bind it to the
   // deployed release even for pages that carry no build meta, so a fixed
   // `?v=2` URL can never be reused across releases by any cache layer.

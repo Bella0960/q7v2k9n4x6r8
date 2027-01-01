@@ -209,8 +209,8 @@ function envWithRelease({ auth = activeUser, body = PAGE, release = RELEASE } = 
 test('W14 页面没有 build meta 时，注入的 scope 脚本仍绑定当前部署 release', async () => {
   const html = await (await fetchDoc(URL_PROTECTED, envWithRelease())).text();
   assert.match(html,
-    new RegExp('mao-account-scope\\.js\\?v=4&mao_rev=' + RELEASE),
-    'scope 脚本必须带上部署 release，不能只靠固定 ?v=4');
+    new RegExp('mao-account-scope\\.js\\?v=5&mao_rev=' + RELEASE),
+    'scope 脚本必须带上部署 release，不能只靠固定版本');
 });
 
 test('W15 旧发布页面请求 scope 脚本不会被 409：始终返回当前账号保护脚本', async () => {
@@ -244,3 +244,11 @@ test('W13 登录入口是公开页：不需要账号注入也能打开', async (
   assert.ok(html.includes('login'));
   assert.ok(!html.includes('mao-account-id'), '公开登录页不应被注入账号身份');
 });
+
+ test('old account script URL serves the same canonical guard without a second wrapper or cache',async()=>{
+  const env=envWithRelease();const old=await fetchDoc('https://mao.test/account/account-scope.js?v=2',env);
+  const current=await fetchDoc('https://mao.test/shared/js/mao-account-scope.js?v=5',env);
+  assert.equal(old.status,200);assert.equal(await old.text(),await current.text());assert.equal(old.headers.get('cache-control'),'no-store');
+  const page=await (await fetchDoc(URL_PROTECTED,env)).text();
+  assert.equal((page.match(/data-mao-account-scope/g)||[]).length,1);assert.match(page,/name="mao-storage-generation" content="dual-v1"/);
+ });
