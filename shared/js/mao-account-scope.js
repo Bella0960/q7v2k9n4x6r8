@@ -568,6 +568,11 @@
       var owner = maskContext ? maskContext.legacyOwnerId : confirmedLegacyOwnerId;
       if (!exists(owner) || (maskContext && confirmedLegacyOwnerId && confirmedLegacyOwnerId !== owner)) return false;
       if (!maskContextFresh() || rawLocalStorage.getItem(prefix + 'user_masks') !== raw) return false;
+      if (targetId !== owner) {
+        var targetPrefix=prefix + MASK_PREFIX + targetId.length + '_' + targetId + '__';
+        seedMaskProfile(rawLocalStorage,targetPrefix,catalog.find(function(row){return row.id===targetId;}));
+      }
+      if (!maskContextFresh() || rawLocalStorage.getItem(prefix + 'user_masks') !== raw) return false;
       var encoded = JSON.stringify({version:1,activeId:targetId,legacyOwnerId:owner});
       rawLocalStorage.setItem(prefix + MASK_MANIFEST, encoded);
       if (rawLocalStorage.getItem(prefix + MASK_MANIFEST) !== encoded) return stopStaleMaskDocument();
@@ -588,7 +593,38 @@
     }
     maskManifestRaw = raw;
     maskContext = Object.freeze({ activeId: value.activeId, legacyOwnerId: value.legacyOwnerId });
-    if (value.activeId !== value.legacyOwnerId) businessPrefix = prefix + MASK_PREFIX + value.activeId.length + '_' + value.activeId + '__';
+    if (value.activeId !== value.legacyOwnerId) {
+      businessPrefix = prefix + MASK_PREFIX + value.activeId.length + '_' + value.activeId + '__';
+      // Profile initialization is optional on a subsequent page load (e.g.
+      // after an explicit business-data reset). Never read another profile.
+      try { seedMaskProfile(storage,businessPrefix,catalog.find(function(row){return row.id===value.activeId;})); } catch (_) {}
+    }
+  }
+  function seedMaskProfile(storage,targetPrefix,definition) {
+      // New partitions start with their own persona only, never the former
+      // profile object, history, settings, or any other identity's keys.
+      var key = targetPrefix + 'myProfile';
+      if (storage.getItem(key) === null && ['nickname','name','persona','about','avatar'].some(function (k) {
+        return typeof definition[k] === 'string' && definition[k].length;
+      })) {
+        var own = function (keys) {
+          for (var i=0;i<keys.length;i++) {
+            if (Object.prototype.hasOwnProperty.call(definition, keys[i])) return typeof definition[keys[i]] === 'string' ? definition[keys[i]] : '';
+          }
+          return '';
+        };
+        var nickname=own(['nickname','name']), avatar=own(['avatar']), persona=own(['persona','about']);
+        var sign=own(['sign','signature','signatureText','bio']), gender=own(['gender','sex']), dob=own(['birthday','dob']), handle=own(['wechatId','wechat_id']);
+        var profile={nickname:nickname,name:nickname,avatar:avatar,avatarUrl:avatar,portrait:avatar,about:persona,persona:persona,
+          sign:sign,signature:sign,signatureText:sign,bio:sign,gender:gender,sex:gender,birthday:dob,dob:dob,
+          region:own(['region']),wechatId:handle,wechat_id:handle,age:own(['age']),hobbies:own(['hobbies']),
+          likes:own(['likes']),dislikes:own(['dislikes']),cover:own(['cover'])};
+        // A second tab may have already populated its own profile.
+        if (storage.getItem(key) === null) {
+          var encoded=JSON.stringify(profile);storage.setItem(key,encoded);
+          if(storage.getItem(key)!==encoded)throw new Error('Mask profile storage unavailable');
+        }
+      }
   }
   function reservedLogical(name) {
     return name.indexOf(MASK_PREFIX) === 0 || name === MASK_MANIFEST ||

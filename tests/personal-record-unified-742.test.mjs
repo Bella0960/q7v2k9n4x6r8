@@ -39,3 +39,8 @@ test('mask definition management protects default/current and never deletes chat
  assert.equal(changed.region,'上海');assert.equal(changed.wechatId,'@b');assert.equal(s.getActiveId(),'a');assert.equal(s.getActiveIdentity().profile.about,'甲设定');
  assert.equal(s.removeInactiveMaskDefinition('b',changed.updatedAt),true);assert.equal(items.get('chat_history_role'),history);assert.equal(s.getActiveId(),'a');
 });
+test('saving profile cannot switch a different mask or overwrite original identity',()=>{
+ const {system:s,items}=fixture(),before=new Map(items);
+ assert.equal(s.savePersonalRecord({nickname:'串号'},'b','a',items.get('myProfile'),2),false);
+ assert.deepEqual(items,before);
+});

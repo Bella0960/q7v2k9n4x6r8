@@ -316,7 +316,7 @@ var MaskSystem = {
     // definition with one checked transaction. Never silently fall back to a
     // different mask or reuse a stale draft after another tab changes identity.
     savePersonalRecord: function (patch, targetId, expectedActive, expectedProfile, expectedTargetUpdatedAt) {
-        if(String(this.getActiveId())!==String(expectedActive)||localStorage.getItem('myProfile')!==expectedProfile)return false;
+        if(String(this.getActiveId())!==String(expectedActive)||String(targetId)!==String(expectedActive)||localStorage.getItem('myProfile')!==expectedProfile)return false;
         var masks=this.getMasks(),index=masks.findIndex(function(m){return String(m.id)===String(targetId);});
         if(index<0||String(masks[index].updatedAt||'')!==String(expectedTargetUpdatedAt||''))return false;
         var next=Object.assign({},this._readProfile(),patch),target=Object.assign({},masks[index]);
@@ -357,7 +357,7 @@ var MaskSystem = {
     },
     removeInactiveMaskDefinition: function(id, expectedUpdatedAt) {
         var masks=this.getMasks(), index=masks.findIndex(function(m){return String(m.id)===String(id);});
-        if(index<=0||masks.length<=1||String(this.getActiveId())===String(id)||String(masks[index].updatedAt||'')!==String(expectedUpdatedAt||''))return false;
+        if(index<=0||masks.length<=1||String((typeof window!=='undefined'&&window.__MAO_ACCOUNT_SCOPE__?.legacyMaskId)||'')===String(id)||String(this.getActiveId())===String(id)||String(masks[index].updatedAt||'')!==String(expectedUpdatedAt||''))return false;
         var next=masks.filter(function(m){return String(m.id)!==String(id);});
         return this._writeCheckedIdentity([[this.MASKS_KEY,JSON.stringify(next)]]);
     },
@@ -385,7 +385,12 @@ var MaskSystem = {
     },
 
     // 切换：把目标面具的完整身份资料写入 myProfile，并清理上一面具遗留字段
-    applyMask: function (id) {
+    applyMask: function (id, confirmedLegacyOwnerId) {
+        var scope = typeof window !== 'undefined' && window.__MAO_ACCOUNT_SCOPE__;
+        if (scope?.ready && String(this.getActiveId()) !== String(id)) {
+            return typeof scope.switchMaskPartition === 'function' &&
+                scope.switchMaskPartition(String(id), String(this.getActiveId()), confirmedLegacyOwnerId);
+        }
         var masks = this.getMasks();
         var target = null;
         for (var i = 0; i < masks.length; i++) {
@@ -424,6 +429,11 @@ var MaskSystem = {
     },
 
     removeMask: function (id) {
+        var scope = typeof window !== 'undefined' && window.__MAO_ACCOUNT_SCOPE__;
+        if (scope?.ready) {
+            var candidate=this.getMasks().find(function(m){return String(m.id)===String(id);});
+            return !!candidate && this.removeInactiveMaskDefinition(id,candidate.updatedAt||'');
+        }
         var masks = this.getMasks();
         if (masks.length <= 1) return false; // 至少保留 1 个
         var next = [];

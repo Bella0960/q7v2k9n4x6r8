@@ -1200,7 +1200,7 @@ function chooseRecordMask(){
  if(!recordIsSelf()||!editDraft||!recordScopeValid())return;collectPersonalRecord();
  if(!window.MaskSystem?.ensureDefault||!window.MaskSystem?.getMasks)return toast('面具功能不可用');
  MaskSystem.ensureDefault();recordMaskChoices=MaskSystem.getMasks().slice();const currentId=String(editDraft.maskId||MaskSystem.getActiveId()||'');
- const rows=recordMaskChoices.map((m,i)=>`<div class="record-mask-line"><span class="record-mask-no">${String(i+1).padStart(2,'0')}</span><span class="record-mask-name">${esc(String(m.name||m.nickname||'未命名'))}</span><button type="button" class="record-mask-select" onclick="saveRecordMask(${i})">${String(m.id)===currentId?'[ CURRENT ]':'[ SELECT ]'}</button><button type="button" onclick="openRecordMaskCreate(${i})">[ 编辑 ]</button>${i!==0&&String(m.id)!==String(MaskSystem.getActiveId())&&String(m.id)!==String(editDraft.maskId)?`<button type="button" class="record-mask-remove" aria-label="删除面具" onclick="confirmRecordMaskRemove(${i})">×</button>`:''}</div>`).join('');
+ const rows=recordMaskChoices.map((m,i)=>`<div class="record-mask-line"><span class="record-mask-no">${String(i+1).padStart(2,'0')}</span><span class="record-mask-name">${esc(String(m.name||m.nickname||'未命名'))}</span><button type="button" class="record-mask-select" onclick="saveRecordMask(${i})">${String(m.id)===currentId?'[ CURRENT ]':'[ SELECT ]'}</button><button type="button" onclick="openRecordMaskCreate(${i})">[ 编辑 ]</button>${i!==0&&String(m.id)!==String(window.__MAO_ACCOUNT_SCOPE__?.legacyMaskId||'')&&String(m.id)!==String(MaskSystem.getActiveId())&&String(m.id)!==String(editDraft.maskId)?`<button type="button" class="record-mask-remove" aria-label="删除面具" onclick="confirmRecordMaskRemove(${i})">×</button>`:''}</div>`).join('');
  showOverlay(`<section id="recordMaskManager"><div class="sysheader"><span>面具管理</span><span>MASK / SELECT</span></div><div class="record-mask-list">${rows}</div><div class="record-mask-actions"><button type="button" onclick="closeOverlay()">[ 关闭 ]</button><button type="button" class="record-add-mask" aria-label="新增面具" onclick="openRecordMaskCreate()">[ + 新增面具 ]</button></div></section>`);
 }
 function openRecordMaskCreate(index){
@@ -1218,7 +1218,7 @@ function createRecordMask(event){
  if(String(editDraft.maskId)===String(id)){editDraft.maskStamp=MaskSystem.getMasks().find(m=>String(m.id)===String(id))?.updatedAt||'';editDraft.name=nickname;editDraft.persona=persona;editDraft.portraitRaw=recordMaskEdit.avatar;editDraft.portrait=recordMaskEdit.avatar?photoCss(recordMaskEdit.avatar):'none';recordDraftBaseline={...editDraft};syncRecordDraftUI();}
  recordMaskEdit=null;chooseRecordMask();toast('面具已保存');
 }
-function confirmRecordMaskRemove(index){if(!recordScopeValid())return;const m=recordMaskChoices[index];if(!m||index===0||String(m.id)===String(MaskSystem.getActiveId())||String(m.id)===String(editDraft.maskId))return;showOverlay(`<div id="recordMaskDelete"><div class="sysheader"><span>删除面具</span><span>CONFIRM</span></div><p class="serif">仅移除此面具定义，不删除聊天记录或其他身份资料。</p><div class="actions"><button onclick="chooseRecordMask()">[ 取消 ]</button><button onclick="removeRecordMask(${index})">[ 删除 ]</button></div></div>`);}
+function confirmRecordMaskRemove(index){if(!recordScopeValid())return;const m=recordMaskChoices[index];if(!m||index===0||String(m.id)===String(window.__MAO_ACCOUNT_SCOPE__?.legacyMaskId||'')||String(m.id)===String(MaskSystem.getActiveId())||String(m.id)===String(editDraft.maskId))return;showOverlay(`<div id="recordMaskDelete"><div class="sysheader"><span>删除面具</span><span>CONFIRM</span></div><p class="serif">仅移除此面具定义，不删除聊天记录或其他身份资料。</p><div class="actions"><button onclick="chooseRecordMask()">[ 取消 ]</button><button onclick="removeRecordMask(${index})">[ 删除 ]</button></div></div>`);}
 function removeRecordMask(index){if(!recordScopeValid())return;const m=recordMaskChoices[index];if(!m||!MaskSystem.removeInactiveMaskDefinition(m.id,m.updatedAt||''))return toast('无法删除当前、默认或已变化的面具');chooseRecordMask();toast('已移除面具定义');}
 function openRecordPersona(){
   if(!recordIsSelf()||!editDraft)return;collectPersonalRecord();
@@ -1244,7 +1244,32 @@ function saveRecordPersona(e){
   closeOverlay();
   $('#recordPersonaEntry').focus({preventScroll:true});
 }
-function saveRecordMask(i){if(!recordIsSelf()){editDraft.mask=['默认身份','观测站档案','无面具'][i];closeOverlay();toast('已选择面具 · 样机');return;}if(!recordScopeValid())return;const picked=recordMaskChoices[i];if(!picked)return;if(editDraft&&String(editDraft.maskId)===String(picked.id)){closeOverlay();return;}collectPersonalRecord();if(recordDraftDirty())return toast('请先保存当前资料，或返回放弃未保存的修改。');const fresh=(window.MaskSystem&&MaskSystem.getMasks?MaskSystem.getMasks():[]).find(m=>String(m.id)===String(picked.id))||picked;const nickname=String(fresh.nickname||fresh.name||'').trim();const rawAvatar=String(fresh.avatar||'').trim();const rawCover=String(fresh.cover||'').trim();editDraft={...editDraft,maskId:String(fresh.id),maskStamp:fresh.updatedAt||'',name:nickname||editDraft.name,bio:recordMaskValue(fresh,['sign','signature','signatureText','bio']),sex:recordMaskValue(fresh,['gender','sex']),dob:recordMaskValue(fresh,['birthday','dob']),region:recordMaskValue(fresh,['region']),handle:recordMaskValue(fresh,['wechatId','wechat_id']),age:recordMaskValue(fresh,['age']),hobbies:recordMaskValue(fresh,['hobbies']),likes:recordMaskValue(fresh,['likes']),dislikes:recordMaskValue(fresh,['dislikes']),persona:String(fresh.persona??'').trim(),portraitRaw:rawAvatar,coverRaw:rawCover,portrait:rawAvatar?photoCss(rawAvatar):'none',cover:rawCover?photoCss(rawCover):'none'};recordDraftBaseline={...editDraft};syncRecordDraftUI();closeOverlay();toast('已选择面具 · 保存后生效');}
+let pendingMaskSwitch=null;
+function saveRecordMask(i){
+ if(!recordIsSelf()||!recordScopeValid())return;
+ const scope=window.__MAO_ACCOUNT_SCOPE__,picked=recordMaskChoices[i],current=String(MaskSystem.getActiveId()||'');
+ if(!picked||!current)return;
+ if(String(picked.id)===current){closeOverlay();return;}
+ collectPersonalRecord();
+ if(recordDraftDirty())return toast('请先保存当前资料，或返回放弃未保存的修改。');
+ const catalog=MaskSystem.getMasks(),fresh=catalog.find(m=>String(m.id)===String(picked.id));
+ if(!fresh||typeof scope.switchMaskPartition!=='function')return toast('面具状态已变化，请重新打开');
+ pendingMaskSwitch={scope,current,target:String(fresh.id),catalog:catalog.map(m=>String(m.id))};
+ const name=esc(String(fresh.name||fresh.nickname||''));
+ const ownerRows=scope.legacyMaskId?'':catalog.map((m,index)=>`<button type="button" class="record-mask-line" data-history-owner="${index}" onclick="confirmMaskPartition(${index})"><span class="record-mask-no">${String(index+1).padStart(2,'0')}</span><span class="record-mask-name">${esc(String(m.name||m.nickname||''))}</span><span>[ 保留在此 ]</span></button>`).join('');
+ showOverlay(`<section id="recordMaskSwitch"><div class="sysheader"><span>切换面具</span><span>SWITCH / MASK</span></div><p class="serif">切换至「${name}」，将重新进入聊天首页。</p>${scope.legacyMaskId?'':`<p class="serif">旧版面具共用一份聊天资料。请选择旧资料归属，原文件不会被删除或复制。</p><div class="record-mask-list">${ownerRows}</div>`}<div class="record-mask-actions"><button type="button" onclick="cancelMaskPartition()">[ 取消 ]</button>${scope.legacyMaskId?'<button type="button" onclick="confirmMaskPartition()">[ 确认切换 ]</button>':''}</div></section>`);
+}
+function cancelMaskPartition(){pendingMaskSwitch=null;chooseRecordMask();}
+function confirmMaskPartition(ownerIndex){
+ const request=pendingMaskSwitch,scope=window.__MAO_ACCOUNT_SCOPE__;
+ if(!request||request.scope!==scope||!recordScopeValid()||String(MaskSystem.getActiveId())!==request.current)return toast('身份已变化，请重新打开');
+ const catalog=MaskSystem.getMasks(),ids=catalog.map(m=>String(m.id));
+ if(JSON.stringify(ids)!==JSON.stringify(request.catalog))return toast('面具列表已变化，请重新选择');
+ const owner=scope.legacyMaskId||ids[ownerIndex];
+ if(!owner)return toast('请选择旧资料归属');
+ if(!scope.switchMaskPartition(request.target,request.current,owner))return toast('切换失败，原资料仍保留');
+ pendingMaskSwitch=null;
+}
 function saveEditRecord(){
   for(const key of (recordIsSelf()?['name','bio','sex','dob','region','handle']:['name','bio','sex','dob']))editDraft[key]=$('#record-'+key).value.trim();
   if(!editDraft.name)return toast('请输入名称');

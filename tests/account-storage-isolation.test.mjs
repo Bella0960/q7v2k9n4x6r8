@@ -602,3 +602,17 @@ test('explicit partition switch requires verified history owner and never rewrit
   const c=createScope({accountId,localStorageBacking:storage});
   assert.equal(c.window.localStorage.getItem('chat_history_role'),'history');
 });
+
+test('explicit switch seeds only new mask persona fields, never copies prior identity or role data',()=>{
+ const accountId='MAO-AAAAAAAAAAAA',p='__mao_account_v1__'+accountId+'__';
+ const rows=JSON.stringify([{id:'first_mask',nickname:'A',persona:'A person'},{id:'next_mask',nickname:'B',persona:'B person',region:'B region'}]);
+ const storage=makeStorage({[p+'user_masks']:rows,[p+'active_mask_id']:'first_mask',[p+'myProfile']:'{"nickname":"A","privateField":"A only"}',[p+'ai_custom_characters']:'[{"id":"A-role"}]'});
+ const a=createScope({accountId,localStorageBacking:storage});
+ assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.switchMaskPartition('next_mask','first_mask','first_mask'),true);
+ const b=createScope({accountId,localStorageBacking:storage});
+ const profile=JSON.parse(b.window.localStorage.getItem('myProfile'));
+ assert.equal(profile.nickname,'B');assert.equal(profile.about,'B person');assert.equal(profile.region,'B region');
+ assert.equal(profile.privateField,undefined);assert.equal(b.window.localStorage.getItem('ai_custom_characters'),null);
+ assert.equal(storage.getItem(p+'myProfile'),'{"nickname":"A","privateField":"A only"}');
+ assert.equal(storage.getItem(p+'ai_custom_characters'),'[{"id":"A-role"}]');
+});
