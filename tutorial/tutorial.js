@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 762, taskId: 'MAO-ROLE-HISTORY-0101',
+      guideIds: ['chat-settings'], title: '聊天 · 删除角色后的记录保护', status: 'qa-pending',
+      highlights: ['新建角色时如果编号仍关联旧记录，会停止创建并提示。角色删除后，正在等待保存的普通回复不会写回。']
+    },
+    {
       date: '2027-01-01', pr: 761, taskId: 'MAO-RETRY-LOCK-0101',
       guideIds: ['chat-settings'], title: '聊天 · 多页面重试', status: 'qa-pending',
       highlights: ['多个页面同时重试同一条失败消息时，只允许一个页面发送请求。回复保存成功后，其他页面不能再次重试这条消息。']
