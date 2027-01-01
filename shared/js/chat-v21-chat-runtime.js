@@ -3611,25 +3611,23 @@
       rawReason === 'MISSING_API_KEY' ? 'missing-api-key' :
       /^HTTP_\d{3}$/.test(rawReason) || rawReason === 'network' || rawReason === 'stream' ||
         rawReason === 'abort' || rawReason === 'capacity' ? 'api-error' : rawReason;
-    var expected = loadRaw(conversationId);
-    var changed = false;
-    var replacement = expected.map(function (message) {
-      if (!message || message.mid !== mid) return message;
-      changed = true;
-      return Object.assign({}, message, { sendFailed: true, sendFailedReason: storedReason });
-    });
-    if (!changed) return false;
-    try {
-      if (global.ChatHistoryAtomic && typeof global.ChatHistoryAtomic.replaceIfUnchanged === 'function') {
-        var outcome = await global.ChatHistoryAtomic.replaceIfUnchanged(
-          conversationId, expected, replacement, expected
-        );
-        if (!outcome || outcome.ok === false) return false;
-      } else {
-        writeJSON(historyKey(conversationId), replacement);
-      }
-      return true;
-    } catch (_) { return false; }
+    if (!global.ChatHistoryAtomic?.replaceIfUnchanged) return false;
+    var account = accountIdNow(), scope = global.__MAO_ACCOUNT_SCOPE__;
+    for (var attempt=0;attempt<3;attempt++) {
+      if (account !== accountIdNow() || scope !== global.__MAO_ACCOUNT_SCOPE__) return false;
+      var expected = loadRaw(conversationId);
+      var index = expected.findIndex(m=>m && m.mid===mid && m.role==='user');
+      var target = expected[index];
+      if (!target || target.deleted || target.recalled || target.retryCompleted) return false;
+      var replacement = expected.slice();
+      replacement[index] = Object.assign({},target,{sendFailed:true,sendFailedReason:storedReason});
+      try {
+        var outcome = await global.ChatHistoryAtomic.replaceIfUnchanged(conversationId,expected,replacement);
+        if (outcome?.ok) return true;
+        if (outcome?.error?.code !== 'CONFLICT') return false;
+      } catch (_) { return false; }
+    }
+    return false;
   }
 
   // 按指定会话清除某条用户消息的失败标记；用于用户已切走、重试在后台成功的场景，
@@ -5298,7 +5296,7 @@
           throw stale;
         }
       }
-      if (!group && !regenTarget && !meal && !options.pokeMid && !batch) {
+      if (!group && !regenTarget && !meal && !options.pokeMid && !batch && !options.retryMid) {
         streamCheckpoint = beginStreamCheckpoint(conversation, generationAccountId,
           history.length ? history[history.length - 1] : null, speakerName);
       }
@@ -6024,6 +6022,29 @@
         if (batch) {
           if(!streamResult.ok)throw Error('GENERATION_FAILED');
           await commitBatch(generationCid,generationAccountId,history,replies,batch,transactional);
+        } else if (options.retryMid) {
+          if (!streamResult.ok || !replies.length) throw Error('GENERATION_FAILED');
+          var retryTarget = history.find(m=>m && String(m.mid)===String(options.retryMid));
+          if (!retryTarget || retryTarget.sendFailed !== true) throw Error('RETRY_ALREADY_HANDLED');
+          var committed = false;
+          for (var attempt=0; attempt<3; attempt++) {
+            var latestRetryRows = loadRaw(generationCid);
+            var retryIndex = latestRetryRows.findIndex(m=>m && String(m.mid)===String(options.retryMid));
+            if (retryIndex < 0 || JSON.stringify(latestRetryRows[retryIndex]) !== JSON.stringify(retryTarget))
+              throw Error('RETRY_TARGET_CHANGED');
+            var nextRetryRows = latestRetryRows.concat(replies);
+            var done = Object.assign({},retryTarget,{retryCompleted:true});
+            delete done.sendFailed;
+            delete done.sendFailedReason;
+            nextRetryRows[retryIndex] = done;
+            var outcome = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid,latestRetryRows,nextRetryRows,undefined,function () {
+              return accountIdNow()===generationAccountId && global.__MAO_ACCOUNT_SCOPE__===job.scope &&
+                job.scope?.ready !== false && (group ? groupTurnLive() : !!findCharacter(generationCid) && !NS.chatSettings(generationCid).blocked);
+            });
+            if (outcome?.ok) { committed=true; break; }
+            if (outcome?.error?.code !== 'CONFLICT') break;
+          }
+          if (!committed) throw Error('HISTORY_WRITE_FAILED');
         } else if (transactional) {
           var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies), undefined, group ? groupTurnLive : undefined);
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
@@ -6572,9 +6593,29 @@
     }
   };
 
-  // 重试一条已落库但生成失败的用户消息：不新增用户气泡/历史，直接基于现有
-  // 历史重新生成；成功追加助手回复后，再原子清除原失败标记。失败则保留/更新标记。
+  // Hold a distinct Web Lock across admission, generation and persistence.
+  // The history lock is held only for the actual read/modify/write.
   NS.retryMessage = async function (mid) {
+    if (!current) return { ok:false,code:'NO_ACTIVE_CONVERSATION' };
+    if (!mid) return { ok:false,code:'RETRY_TARGET_REQUIRED' };
+    var owner = current, account = accountIdNow(), scope = global.__MAO_ACCOUNT_SCOPE__;
+    var locks = global.navigator?.locks;
+    if (!locks?.request || !global.ChatHistoryAtomic?.replaceIfUnchanged)
+      return {ok:false,code:'ATOMIC_HISTORY_UNAVAILABLE'};
+    var key = 'mao:chat-retry:v1:'+JSON.stringify([account,String(owner.id),String(mid)]);
+    try {
+      return await locks.request(key,{mode:'exclusive',ifAvailable:true},async function (held) {
+        if (!held) return {ok:false,code:'RETRY_IN_PROGRESS'};
+        if (owner !== current || account !== accountIdNow() || scope !== global.__MAO_ACCOUNT_SCOPE__ || scope?.ready === false)
+          return {ok:false,code:'ACCOUNT_CHANGED'};
+        return retryUnderLock(mid);
+      });
+    } catch (error) {
+      return {ok:false,code:error?.message || 'LOCK_FAILED'};
+    }
+  };
+
+  async function retryUnderLock(mid) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     if (isConversationBusy(current.id)) return { ok: false, code: 'BUSY' };
     if (mid == null || String(mid) === '') return { ok: false, code: 'RETRY_TARGET_REQUIRED' };
@@ -6585,6 +6626,8 @@
     });
     if (!target) return { ok: false, code: 'RETRY_TARGET_NOT_FOUND' };
     if(current.type==='role' && isBatchRow(target,conversationId,accountIdNow()))return requestRoleBatch(current,accountIdNow(),target.mid,'retry');
+    if (target.sendFailed !== true || target.retryCompleted || target.deleted || target.recalled)
+      return {ok:false,code:'RETRY_ALREADY_HANDLED'};
     var localCall = explicitRoleCall(current, target.text);
     if (localCall) {
       try {
@@ -6600,23 +6643,7 @@
 
     try {
       var reply = await runGeneration({ text: target.text || '', retryMid: String(mid), userAvatarRequestMid: target.sendFailed === true ? String(mid) : '' });
-      if (reply && reply.backgrounded) {
-        // 用户重试后切走：回复已写回原会话，按原会话 id 清除失败标记，不触碰当前会话。
-        await clearUserSendFailed(conversationId, mid);
-        return { ok: true, retryMid: String(mid), backgrounded: true, reply: reply };
-      }
-      // 助手回复已由 runGeneration 追加；这里基于最新历史清除失败标记，
-      // commitMutation 内部重新读取并做版本校验，不会覆盖刚追加的回复。
-      try {
-        await commitMutation(mid, function (message) {
-          if (message.sendFailed) {
-            delete message.sendFailed;
-            delete message.sendFailedReason;
-            return true;
-          }
-          return false;
-        });
-      } catch (_) { /* 标记清理失败不影响已确认的回复落库；消息仍可再次重试。 */ }
+      if (reply && reply.backgrounded) return {ok:true,retryMid:String(mid),backgrounded:true,reply:reply};
       if (viewingConversation(conversationId)) NS.refresh();
       return { ok: true, retryMid: String(mid), reply: reply };
     } catch (error) {

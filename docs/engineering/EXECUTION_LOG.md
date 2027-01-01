@@ -1865,3 +1865,6 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 ## 2026-12-28 · MAO-HANDOFF-C1-1228
 
 #660 代码节点 936484058，未发布。见 [接管记录](handoff-c1-1228/README.md) 和检查摘要。
+
+### 2027-01-01 · MAO-RETRY-LOCK-0101 · #25 #40.3
+756 base. Web Lock scoped to account, conversation and failed message. Verify failure after admission. Commit generated replies and success marker together. Retry only local compare-and-swap conflicts. Test with paused synthetic provider, two tabs, stale retries, abort, disconnect, page close, conversation change and a peer committing during marker write. Chromium send recovery and 33 multipage cases passed, unit/contract 157/157. Cannot infer billing after a remote provider accepts a request but the connection dies before local commit. No paid API, no deployment.

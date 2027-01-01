@@ -100,7 +100,7 @@ async function main() {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const requests = [];
   const pageErrors = [];
-  let mockStatus = 200;
+  let mockStatus = 200, holdRetry = null;
 
   let browser;
   try {
@@ -147,6 +147,7 @@ async function main() {
       hasPersona: JSON.stringify(payload.messages || []).includes('你是小测'),
       lastUser: (payload.messages || []).filter((m) => m.role === 'user').pop()?.content || ''
     });
+    if (holdRetry) await holdRetry;
     if (mockStatus !== 200) {
       return route.fulfill({
         status: mockStatus,
@@ -268,10 +269,23 @@ async function main() {
       '应暴露兼容旧失败入口的 retryFailedMessage'
     );
 
+    const peer = await context.newPage();
+    await peer.goto(page.url(),{waitUntil:'domcontentloaded'});
+    await peer.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='p0char');
+    const retryCalls = () => requests.filter(r=>r.lastUser.includes(FAIL_TEXT)).length;
+    const startCount = retryCalls();
+    let releaseRetry;
+    holdRetry = new Promise(resolve=>{releaseRetry=resolve;});
     mockStatus = 200;
     const retryButton = page.locator('#overlay .actions button:has-text("RETRY")').first();
     await retryButton.waitFor({ state: 'visible', timeout: 8000 });
+    const started = page.waitForRequest(req=>req.method()==='POST' && req.url().includes('/chat/completions'),{timeout:12000});
     await retryButton.click();
+    await started;
+    try {
+      const simultaneous = await peer.evaluate(mid=>window.MaoV21Chat.retryMessage(mid),failedMid);
+      assert.equal(simultaneous.code,'RETRY_IN_PROGRESS');
+    } finally { releaseRetry(); holdRetry=null; }
 
     await page.waitForFunction((mid) => {
       const history = JSON.parse(localStorage.getItem('chat_history_p0char') || '[]');
@@ -284,6 +298,69 @@ async function main() {
       ).length;
       return target && target.sendFailed !== true && turns.size >= 2 && duplicateUsers === 1;
     }, failedMid, { timeout: 25000 });
+
+    const second = await peer.evaluate(mid=>window.MaoV21Chat.retryMessage(mid),failedMid);
+    assert.equal(second.code,'RETRY_ALREADY_HANDLED');
+    assert.equal(retryCalls(),startCount+1,'concurrent and late retries must not issue another provider request');
+    assert.equal(await peer.evaluate(mid=>window.MaoV21Chat.markUserSendFailed('p0char',mid,'network'),failedMid),false);
+    // A provider transport failure, explicit cancellation or a closed page
+    // must release the attempt lock without creating a recovery fragment.
+    async function seedFailure(id) {
+      await page.evaluate(mid=>{
+        const key='chat_history_p0char',rows=JSON.parse(localStorage.getItem(key));
+        rows.push({role:'user',type:'text',text:'这条会失败 '+mid,mid,time:Date.now(),sendFailed:true});
+        localStorage.setItem(key,JSON.stringify(rows));
+      },id);
+    }
+    async function beginPending(tab,id) {
+      step=id; console.log('checking',step);
+      await seedFailure(id);
+      let release;
+      holdRetry = new Promise(resolve=>{release=resolve;});
+      const request = tab.waitForRequest(r=>r.method()==='POST' && r.url().includes('/chat/completions'),{timeout:12000});
+      await tab.evaluate(mid=>{window.testRetry=window.MaoV21Chat.retryMessage(mid);},id);
+      await request;
+      return ()=>{release();holdRetry=null;};
+    }
+    async function verifyRelease(id) {
+      await page.waitForFunction(async mid=>{
+        const locks = await navigator.locks.query();
+        return !locks.held.some(l=>l.name.startsWith('mao:chat-retry:') && l.name.includes(mid));
+      },id);
+      const row = await page.evaluate(mid=>JSON.parse(localStorage.getItem('chat_history_p0char')).find(m=>m.mid===mid),id);
+      assert.equal(row.sendFailed,true);
+      assert.equal(row.retryCompleted,undefined);
+    }
+    step='network-loss'; console.log('checking',step);
+    await seedFailure('network-loss');
+    await peer.route(MOCK_BASE+'/**',r=>r.abort('internetdisconnected'));
+    const lost = await peer.evaluate(()=>window.MaoV21Chat.retryMessage('network-loss'));
+    assert.equal(lost.ok,false);
+    await peer.unroute(MOCK_BASE+'/**');
+    await verifyRelease('network-loss');
+    const resume = await beginPending(peer,'cancel-retry');
+    try {
+      assert.equal(await peer.evaluate(()=>window.MaoV21Chat.stopGeneration()),true);
+    } finally { resume(); }
+    assert.equal(await peer.evaluate(async()=>!(await window.testRetry).ok),true);
+    await verifyRelease('cancel-retry');
+    const closePending = await beginPending(peer,'close-retry');
+    try { await peer.close(); } finally { closePending(); }
+    await verifyRelease('close-retry');
+    const switchBack = await beginPending(page,'switch-retry');
+    try {
+      await page.evaluate(()=>{
+        const roles=JSON.parse(localStorage.getItem('ai_custom_characters'));
+        roles.push({id:'p0other',name:'其他人'});
+        localStorage.setItem('ai_custom_characters',JSON.stringify(roles));
+        window.MaoV21Chat.open({id:'p0other',type:'role',name:'其他人'});
+      });
+    } finally { switchBack(); }
+    const switched=await page.evaluate(()=>window.testRetry);
+    assert.equal(switched.ok,true);
+    assert.equal(switched.backgrounded,true);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_p0other')||'[]').length),0);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_p0char')).find(m=>m.mid==='switch-retry').retryCompleted),true);
 
     assert.deepEqual(pageErrors, [], '聊天主链路不应产生未捕获页面错误');
 

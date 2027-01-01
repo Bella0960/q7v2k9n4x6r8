@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 761, taskId: 'MAO-RETRY-LOCK-0101',
+      guideIds: ['chat-settings'], title: '聊天 · 多页面重试', status: 'qa-pending',
+      highlights: ['多个页面同时重试同一条失败消息时，只允许一个页面发送请求。回复保存成功后，其他页面不能再次重试这条消息。']
+    },
+    {
       date: '2027-01-01', pr: 756, taskId: 'FRIEND-SCAN-ENTRY-0101',
       guideIds: ['chat-list-actions'], title: '聊天 · 扫一扫', status: 'qa-pending',
       highlights: ['聊天首页的添加菜单及侧栏快捷功能均可进入真实好友扫码页；未能确认当前账号时不会进入。']
