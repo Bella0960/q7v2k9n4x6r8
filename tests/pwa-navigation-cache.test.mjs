@@ -94,10 +94,18 @@ test('built HTML and service worker share one deterministic release identity', (
   const sw = read('dist/sw.js');
   assert.ok(sw.includes("const BUILD_RELEASE = '"+manifest.release+"';"));
   assert.match(sw,new RegExp("const CACHE_NAME = 'phone-app-pwa-v\\d+-"+manifest.release+"'"));
-  for (const file of ['index.html','account/index.html','chat/chat/chat-detail.html','settings/settings.html']) {
+  for (const file of ['index.html','account/index.html','chat/v21/r21.html','chat/v21/home.html','settings/settings.html']) {
     const html = read('dist/'+file);
     assert.ok(html.includes('name="mao-build-release" content="'+manifest.release+'"'));
     assert.ok(html.includes('mao_rev='+manifest.release),file+' has no stamped resource');
+  }
+  // Redirects must carry the release identity without downloading a runtime.
+  for (const file of ['chat/chat/chat-detail.html','chat/chat/chat.html']) {
+    const html = read('dist/'+file);
+    assert.ok(html.includes('name="mao-build-release" content="'+manifest.release+'"'));
+    assert.doesNotMatch(html, /<script[^>]+src=|<link\b|<img\b/i);
+    assert.equal(html.match(/location\.replace\(/g)?.length,1);
+    assert.ok(Buffer.byteLength(html)<1024,file+' must stay a minimal redirect');
   }
   assert.match(read('dist/index.html'),new RegExp('font-loader\\.mao-'+manifest.release+'\\.js'));
 });
