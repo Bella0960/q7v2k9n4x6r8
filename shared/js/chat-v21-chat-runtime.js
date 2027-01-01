@@ -3101,8 +3101,11 @@
         !followup && text && typeof policy.extractMentionedMemberIds === 'function'
         ? policy.extractMentionedMemberIds(text, group.members)
         : typeof policy.getPendingMentionIds === 'function' ? policy.getPendingMentionIds(history, group.members, members, text) : [];
-      // If the only explicitly addressed members are unavailable, do not
-      // let another role answer in their place.
+      // Structured explicit recipients must all be eligible at generation time.
+      // The user's message is already persisted; never substitute a different
+      // role or issue a partial provider request when an addressed role is unavailable.
+      if (!followup && options?.mentionIds?.length && pending.some(id=>!members.some(m=>String(m.id)===String(id)))) return null;
+      // Older messages without structured recipients retain the existing policy.
       if (!followup && pending.length && !pending.some(id=>members.some(m=>String(m.id)===String(id)))) return null;
       var topic = text || '';
       if (followup && !topic) {
@@ -6486,11 +6489,9 @@
       var ids = global.GroupChatPolicy.resolveMentionIds(text,group.members,options?.mentionSelections);
       if (!ids) return {ok:false,code:'GROUP_MENTION_AMBIGUOUS'};
       if (ids.length > GROUP_AUTO_TOTAL_HARD_LIMIT) return {ok:false,code:'GROUP_MENTION_LIMIT'};
-      if (ids.length) {
-        var eligible = new Set(availableGroupMembers(group,Date.now()).map(m=>String(m.id)));
-        if (ids.some(id=>!eligible.has(id))) return {ok:false,code:'NO_AVAILABLE_GROUP_SPEAKER'};
-        userMessage.mentionIds = ids;
-      }
+      // Preserve the user's message for unavailable recipients, as with the
+      // existing failed-send/retry flow. Eligibility is checked before generation.
+      if (ids.length) userMessage.mentionIds = ids;
     }
     if(deferred){
       var queueScope=global.__MAO_ACCOUNT_SCOPE__;
