@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 763, taskId: 'MAO-WALLET-CANVAS-0101',
+      guideIds: ['other-apps'], title: '钱包与商店', status: 'qa-pending',
+      highlights: ['亲属卡页面上方显示“钱包 / 权益”和“专属权益”。手机和平板上，滚动到底仍保持原页面底色。']
+    },
+    {
       date: '2027-01-01', pr: 762, taskId: 'MAO-ROLE-HISTORY-0101',
       guideIds: ['chat-settings'], title: '聊天 · 删除角色后的记录保护', status: 'qa-pending',
       highlights: ['新建角色时如果编号仍关联旧记录，会停止创建并提示。角色删除后，正在等待保存的普通回复不会写回。']
