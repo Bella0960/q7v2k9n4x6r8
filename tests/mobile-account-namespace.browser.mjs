@@ -8,12 +8,12 @@ try {
  page.setDefaultTimeout(4000);
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- const scope=readFileSync('account/account-scope.js','utf8');
+ const scope=readFileSync('shared/js/mao-account-scope.js','utf8');
  let id;
  await page.route('**/*',async route=>{
    const u=new URL(route.request().url());
    if(u.origin!==server.origin)return route.abort();
-   if(u.pathname==='/api/accounts/me')return route.fulfill({json:{account:{id,role:'user',status:'active'}}});
+   if(u.pathname==='/api/accounts/me')return route.fulfill({json:{ok:true,account:{id,role:'user',status:'active'}}});
    if(route.request().resourceType()!=='document')return route.continue();
    if(!u.pathname.endsWith('.html'))return route.continue();
    const body=readFileSync('dist'+u.pathname,'utf8').replace(/<head[^>]*>/i,m=>m+'<meta name="mao-account-id" content="'+id+'"><meta name="mao-account-role" content="user"><script>'+scope+'</script>');

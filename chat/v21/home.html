@@ -693,7 +693,7 @@ window.v21R34CreateMeRoot=function(){
  const link=(i,cn,en,page)=>`<button class="archive-link" onclick="go('${page}')"><span><span class="label">${cn}</span><span class="mono faint">${en}</span></span><span class="mono faint">${i}</span></button>`;
  const row=(i,n,v,action='')=>`<button class="setting-row" data-i="${i}" onclick="${action||'toggleValue(this)'}"><span>${n}</span><span class="value">${v}</span></button>`;
  const folder=(i,n,en,rows,open=false,showSign=true)=>`<div class="folder ${open?'open':''}"><button class="folder-head" onclick="toggleOpen(this.parentElement)"><span class="folder-title"><small>${i}</small>${n}<small>${en}</small></span>${showSign?'<span class="folder-sign">+</span>':''}</button><div class="drawer"><div>${rows}</div></div></div>`;
- return create('me',rootnav('me','<button onclick="go(\'settings\')">[ SYSTEM ]</button>')+window.MaoRootMe.template(label,link,folder,row,pic));
+ return create('me',rootnav('me','<button type="button" data-personal-record-entry onclick="editProfile()">[ 个人资料 ]</button>')+window.MaoRootMe.template(label,link,folder,row,pic));
 };
 window.imageOverlay=function(photo){showOverlay(`<div class="fullphoto" style="width:100%;aspect-ratio:3/4;background-image:${photoCss(photo)}"></div>${closeBtn}`)};
 window.previewSetting=function(title,en){showOverlay(`<div class="sysheader"><span>${esc(en)}</span><span>PREVIEW</span></div><p class="serif" style="font-size:15px;line-height:2">${esc(title)}</p><p class="sub" style="margin-top:18px">仅展示界面，未连接实际功能。</p>${closeBtn}`)};

@@ -397,6 +397,7 @@ self.addEventListener('activate', event => {
 
 // 页面发来 SKIP_WAITING 时立刻接管，让 index.html 的 controllerchange 触发自动刷新
 self.addEventListener('message', event => {
+  if(event.data?.type==='MAO_MASK_ROUTING_CAPABILITY'&&event.data.version===1){event.ports?.[0]?.postMessage({type:'MAO_MASK_ROUTING_READY',version:1});return;}
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
@@ -862,6 +863,52 @@ self.addEventListener('fetch', event => {
 // a notification: the app constructs a fixed same-origin route only on click.
 // Note: Android/iOS may independently display a browser/site attribution label.
 // 只允许点击时在 Service Worker 内生成固定的本站同源路由。
+const MASK_PUSH_WIRE=/^mp1:([a-f0-9]{32}):[a-f0-9]{48}$/;
+const MASK_PUSH_ROUTING_DB='__mao_mask_routing_v1__';
+const PUSH_MASK_ID=/^[A-Za-z0-9_-]{1,120}$/;
+function pushAccountPhysicalPrefix(accountId,role){
+ return role==='super_admin'?'':('__mao_account_v1__'+encodeURIComponent(accountId)+'__').repeat(2);
+}
+async function pushMaskDigest(parts){
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(parts))));
+ return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function pushMaskTag(maskId){return (await pushMaskDigest(['mao-mask-tag-v1',maskId])).slice(0,32);}
+async function pushMaskWire(maskId,roleId){return 'mp1:'+await pushMaskTag(maskId)+':'+(await pushMaskDigest(['mao-mask-role-v1',maskId,roleId])).slice(0,48);}
+async function readMaskPushRouting(accountId,role){
+ if(typeof indexedDB==='undefined'||!['user','super_admin'].includes(role))return {state:'unknown'};
+ return new Promise(resolve=>{
+  let request,db,settled=false,missing=false;
+  const timer=setTimeout(()=>finish({state:'unknown'}),2000);
+  function finish(result){if(settled)return;settled=true;clearTimeout(timer);try{db?.close();}catch(_){}resolve(result);}
+  try{
+   request=indexedDB.open(pushAccountPhysicalPrefix(accountId,role)+MASK_PUSH_ROUTING_DB,1);
+   request.onupgradeneeded=()=>{missing=true;try{request.transaction.abort();}catch(_){}};
+   request.onerror=()=>finish(missing?null:{state:'unknown'});
+   request.onblocked=()=>finish({state:'unknown'});
+   request.onsuccess=()=>{
+    db=request.result;if(settled){db.close();return;}
+    try{
+     const tx=db.transaction('routing','readonly'),get=tx.objectStore('routing').get(accountId);
+     tx.oncomplete=()=>{
+      const r=get.result;
+      if(!r||r.version!==1||r.accountId!==accountId)return finish({state:'unknown'});
+      if(r.state==='pending')return finish({state:'pending'});
+      if(r.state!=='active'||!PUSH_MASK_ID.test(r.activeId)||!PUSH_MASK_ID.test(r.legacyOwnerId))return finish({state:'unknown'});
+      return finish(r);
+     };tx.onabort=tx.onerror=()=>finish({state:'unknown'});
+    }catch(_){finish({state:'unknown'});}
+   };
+  }catch(_){finish({state:'unknown'});}
+ });
+}
+async function pushRoleMatchesMask(roleId,routing){
+ const wire=MASK_PUSH_WIRE.exec(roleId);
+ if(!routing)return !wire;
+ if(routing.state!=='active')return false;
+ if(!wire)return routing.activeId===routing.legacyOwnerId;
+ return routing.activeId!==routing.legacyOwnerId&&wire[1]===await pushMaskTag(routing.activeId);
+}
 function pushTargetUrl(data) {
   var scopeUrl = new URL(self.registration.scope);
   var kind = String(data && data.kind || '');
@@ -869,11 +916,17 @@ function pushTargetUrl(data) {
     var roleId = String(data && data.roleId || '');
     if (roleId && roleId.length <= 96 &&
         !/[\u0000-\u001f\u007f]/.test(roleId)) {
-      if (data.cloudInbox === true) {
+      if(MASK_PUSH_WIRE.test(roleId)){
+        var maskHome=new URL('./chat/v21/home.html',scopeUrl);
+        maskHome.searchParams.set('cloudWire',roleId);maskHome.searchParams.set('account',String(data.accountId||''));
+        return maskHome.href;
+      }
+      if (data.cloudInbox === true || data.maskRouteId) {
         var inbox = new URL('./chat/v21/r21.html', scopeUrl);
         inbox.searchParams.set('chat', roleId);
         inbox.searchParams.set('type', 'role');
         inbox.searchParams.set('account', String(data.accountId || ''));
+        if(data.maskRouteId)inbox.searchParams.set('maskRoute',data.maskRouteId);
         return inbox.href;
       }
       return new URL('./chat/chat/chat-detail.html?id=' +
@@ -949,12 +1002,13 @@ function visiblePushText(value, limit) {
 // Explicit, browser-local preference: the local account's role display names
 // never have to be uploaded just to put a name on the lock screen.
 const ROLE_PREVIEW_DB='mao-local-role-preview-v1';
-async function localRolePushPreview(accountId, roleId, accountRole) {
+async function localRolePushPreview(accountId, roleId, accountRole, routing=null) {
   try {
     if(typeof indexedDB==='undefined'||!['user','super_admin'].includes(accountRole))return '';
     // The authenticated page namespaces IndexedDB; the service worker is not
     // wrapped by mao-account-scope.js and must open that exact physical name.
-    const dbName=(accountRole==='super_admin'?'':'__mao_account_v1__'+encodeURIComponent(accountId)+'__')+ROLE_PREVIEW_DB;
+    const maskPrefix=routing?.state==='active'&&routing.activeId!==routing.legacyOwnerId?'__mao_mask_v1__'+routing.activeId.length+'_'+routing.activeId+'__':'';
+    const dbName=pushAccountPhysicalPrefix(accountId,accountRole)+maskPrefix+ROLE_PREVIEW_DB;
     const record=await new Promise((resolve,reject)=>{
       let rejected=false;
       const req=indexedDB.open(dbName,1);
@@ -971,6 +1025,13 @@ async function localRolePushPreview(accountId, roleId, accountRole) {
     });
     if(record?.version!==1||record.accountId!==accountId||record.enabled!==true||
         !Array.isArray(record.roles)||record.roles.length>512)return '';
+    if(MASK_PUSH_WIRE.test(roleId)){
+      if(!routing?.activeId)return '';
+      for(const item of record.roles){
+        if(Array.isArray(item)&&item.length===2&&typeof item[0]==='string'&&await pushMaskWire(routing.activeId,item[0])===roleId)return visiblePushText(item[1],48);
+      }
+      return '';
+    }
     const match=record.roles.find(item=>Array.isArray(item)&&item.length===2&&item[0]===roleId);
     return match?visiblePushText(match[1],48):'';
   } catch (_) { return ''; }
@@ -1008,18 +1069,22 @@ self.addEventListener('push', event => {
         /[\u0000-\u001f\u007f]/.test(roleId)) return;
     var activeAccount=await pushAccountActive(accountId);
     if (!activeAccount) return;
+    var routing=await readMaskPushRouting(accountId,activeAccount.role);
+    if(!await pushRoleMatchesMask(roleId,routing))return;
     var incomingTag = String(payload.tag || '');
     var tag = /^[A-Za-z0-9_-]{1,160}$/.test(incomingTag)
       ? incomingTag : 'maomao-message';
     var cloudInbox = payload.cloudInbox === true;
-    var localName=cloudInbox?await localRolePushPreview(accountId,roleId,activeAccount.role):'';
+    var localName=cloudInbox?await localRolePushPreview(accountId,roleId,activeAccount.role,routing):'';
     if(localName){
       // Cache lookup is async: a logout/account switch or opt-out must not
       // turn a delayed push into a private lock-screen disclosure.
       var verifiedAccount=await pushAccountActive(accountId);
       if(!verifiedAccount||verifiedAccount.role!==activeAccount.role)return;
-      localName=await localRolePushPreview(accountId,roleId,verifiedAccount.role);
+      localName=await localRolePushPreview(accountId,roleId,verifiedAccount.role,routing);
     }
+    const latestRouting=await readMaskPushRouting(accountId,activeAccount.role);
+    if(!await pushRoleMatchesMask(roleId,latestRouting)||String(latestRouting?.activeId||'')!==String(routing?.activeId||''))return;
     // Without locally verified explicit preview preference and a matching role,
     // preserve the generic cloud lock-screen message.
     await self.registration.showNotification(cloudInbox ? localName || '角色消息' : visiblePushText(payload.title, 48) || '新消息', {
@@ -1054,7 +1119,14 @@ self.addEventListener('notificationclick', event => {
   }
   event.waitUntil((async function () {
     var kind = String(notice.kind || '');
-    if (kind !== 'test' && !await pushAccountActive(String(notice.accountId || ''))) return;
+    if(kind!=='test'){
+      const id=String(notice.accountId||''),account=await pushAccountActive(id);if(!account)return;
+      if(kind==='chat_message'){
+        const route=await readMaskPushRouting(id,account.role);
+        if(!await pushRoleMatchesMask(String(notice.roleId||''),route))return;
+        notice=Object.assign({},notice,{maskRouteId:route?.activeId||'unpartitioned-v1'});
+      }
+    }
     var target = pushTargetUrl(notice);
     var clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (var i = 0; i < clients.length; i += 1) {

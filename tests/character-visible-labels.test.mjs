@@ -64,7 +64,12 @@ test('actual SW push handlers filter both body paths and recheck account before 
     registration: {scope, showNotification: async (title, options) => notices.push({title, ...options})},
     clients: {matchAll: async () => [], openWindow: async url => opened.push(url)}
   };
-  const indexedDB = {open() {
+  const indexedDB = {open(name) {
+    if (name.endsWith('__mao_mask_routing_v1__')) {
+      const request = {transaction:{abort(){queueMicrotask(()=>request.onerror());}}};
+      queueMicrotask(()=>request.onupgradeneeded());
+      return request; // authentic absent routing database, existing unpartitioned account
+    }
     const store = {get() { queueMicrotask(() => tx.oncomplete()); return {result: preference}; }};
     const tx = {objectStore: () => store};
     const request = {result: {transaction: () => tx, close() {}}};
@@ -72,7 +77,7 @@ test('actual SW push handlers filter both body paths and recheck account before 
     return request;
   }};
   const fetch = async () => ({ok:true, json:async () => ({account:{id:session, status:'active', role:'user'}})});
-  runInNewContext(sw, {self, indexedDB, fetch, URL, Response, caches:{}, console});
+  runInNewContext(sw, {self, indexedDB, fetch, URL, Response, caches:{}, console, setTimeout, clearTimeout});
   async function fire(type, event) {
     const tasks = [];
     listeners.get(type)({...event, waitUntil(task) { tasks.push(task); }});
@@ -96,7 +101,7 @@ test('actual SW push handlers filter both body paths and recheck account before 
   assert.equal((await push({})).body, '发来一条新消息');
   assert.equal((await push({body:{text:'secret'}})).body, '发来一条新消息');
   await click(ordinary.data);
-  assert.equal(opened.pop(), scope+'chat/chat/chat-detail.html?id='+encodeURIComponent(roleId));
+  assert.equal(opened.pop(), scope+'chat/v21/r21.html?chat='+encodeURIComponent(roleId)+'&type=role&account='+accountId+'&maskRoute=unpartitioned-v1');
   const enabled = {version:1, accountId, enabled:true, roles:[[roleId,'本机角色']]};
   for (preference of [undefined, {...enabled, enabled:false}, {...enabled, accountId:other}, {...enabled, roles:[['another','其他角色']]}]) {
     const hidden = await push({cloudInbox:true, title:'secret', body:'secret'});
@@ -109,7 +114,7 @@ test('actual SW push handlers filter both body paths and recheck account before 
   assert.equal(cloud.body, '🌙'.repeat(120));
   assert.equal((await push({cloudInbox:true})).body, '发来一条新消息');
   await click(cloud.data);
-  assert.equal(opened.pop(), scope+'chat/v21/r21.html?chat='+encodeURIComponent(roleId)+'&type=role&account='+accountId);
+  assert.equal(opened.pop(), scope+'chat/v21/r21.html?chat='+encodeURIComponent(roleId)+'&type=role&account='+accountId+'&maskRoute=unpartitioned-v1');
   session = other;
   await click(ordinary.data);
   await click(cloud.data);

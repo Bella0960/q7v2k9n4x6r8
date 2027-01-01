@@ -324,7 +324,7 @@ const EXTRACT_VARS = [
 
 const EXTRACT_FUNCTIONS = [
     '$', 'backupRegistry', 'backupTargets', 'currentAccountId', 'snapshot',
-    'neverBackupKey', 'includeSecretsEnabled', 'stringifyIndexedDB',
+    'neverBackupKey', 'activeBackupMaskId', 'maskControlKey', 'backupMaskMismatch', 'includeSecretsEnabled', 'stringifyIndexedDB',
     'base64PayloadValid', 'base64DecodedLength', 'uniqueStrings',
     'analyzeAssetIntegrity', 'localUrlFontPreset', 'packageFontMime', 'packageFontMetaValid',
         'packageFontRecordKeys', 'packageFontHeaderValid', 'packageFontRefsValid', 'packageFontSha', 'activeFontMime', 'activeByteFontMeta', 'activeByteFontEncoded', 'packageFontReferences', 'analyzePackageFontIntegrity',

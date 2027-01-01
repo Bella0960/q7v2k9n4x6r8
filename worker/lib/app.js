@@ -23,6 +23,7 @@ import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } fr
 import { qaMockAllowed, qaMockLocallyAuthorized, verifyQaMockAuthorization } from './qa-mock-scope.js';
 import { PUSH_FAILURE_DISABLE_THRESHOLD } from './store.js';
 import { classifyRoute, ROUTE_ACCESS } from './route-policy.js';
+import { partitionRolePath, requireActivityMask, isMaskWireRole } from './mask-role-partition.js';
 
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const DEVICE_SECRET_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -457,7 +458,7 @@ export async function dispatchPendingOutboundPushes({
         characterName: validText ? persisted.characterName : '',
         messageText: validText ? persisted.text : ''
       });
-      if (revision != null || String(candidate.server_message_id).startsWith('qa_mock_')) payload.cloudInbox = true;
+      if (revision != null || isMaskWireRole(candidate.character_id) || String(candidate.server_message_id).startsWith('qa_mock_')) payload.cloudInbox = true;
       outcome = await sendWebPush(
         {
           endpoint: candidate.endpoint,
@@ -1385,8 +1386,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const device = await authenticate(request);
     const row = await store.getCharacterAutonomy(device.user_id || OWNER_USER_ID, characterId);
     return ok({
-      enabled: row?.enabled == null ? null : row.enabled === 1,
-      inherited: !row || row.enabled == null,
+      enabled: row?.enabled == null ? (isMaskWireRole(characterId)?false:null) : row.enabled === 1,
+      inherited: !isMaskWireRole(characterId)&&(!row || row.enabled == null),
       updatedAt: row ? Number(row.updated_at) : null
     });
   }
@@ -1407,8 +1408,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     if (!row) throw new ApiError(403, 'DEVICE_REVOKED', '设备授权已撤销');
     if(body.enabled!==true)retireCloudJobs(device.user_id||OWNER_USER_ID,characterId);
     return ok({
-      enabled: row.enabled == null ? null : row.enabled === 1,
-      inherited: row.enabled == null,
+      enabled: row.enabled == null ? (isMaskWireRole(characterId)?false:null) : row.enabled === 1,
+      inherited: !isMaskWireRole(characterId)&&row.enabled == null,
       updatedAt: Number(row.updated_at)
     });
   }
@@ -1575,7 +1576,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     });
   }
 
-  async function listCharacterOutboundMessages(request, characterId, url) {
+  async function listCharacterOutboundMessages(request, characterId, url, localId=characterId) {
     const device = await authenticate(request);
     const rawLimit = url.searchParams.get('limit');
     const limit = rawLimit == null ? 50 : Number(rawLimit);
@@ -1633,7 +1634,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       }
       const envelope = {
         serverMessageId: row.server_message_id,
-        characterId: row.character_id,
+        characterId: localId,
         createdAt: Number(row.created_at),
         lifecycle: {
           pushAcceptedAt: row.push_accepted_at == null ? null : Number(row.push_accepted_at),
@@ -1674,7 +1675,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     return ok(result);
   }
 
-  async function getCharacterOutboundLifecycle(request, characterId, serverMessageId) {
+  async function getCharacterOutboundLifecycle(request, characterId, serverMessageId, localId=characterId) {
     const device = await authenticate(request);
     const row = await store.getOutboundLifecycle({
       userId: device.user_id || OWNER_USER_ID,
@@ -1687,7 +1688,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     }
     return ok({
       serverMessageId: row.server_message_id,
-      characterId: row.character_id,
+      characterId: localId,
       createdAt: Number(row.created_at),
       deliveryStatus: row.delivery_status,
       lifecycle: {
@@ -1754,7 +1755,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const globalAutonomy = await store.getUserAutonomy(userId);
     const characterAutonomy = await store.getCharacterAutonomy(userId, characterId);
     const characterEnabled = characterAutonomy?.enabled == null
-      ? globalAutonomy?.enabled === 1
+      ? !isMaskWireRole(characterId)&&globalAutonomy?.enabled === 1
       : characterAutonomy.enabled === 1;
     if (globalAutonomy?.enabled !== 1 || !characterEnabled || (cloudOnly&&characterAutonomy?.enabled!==1)) {
       throw new ApiError(403, 'AUTONOMY_NOT_AUTHORIZED', '当前账号或角色尚未授权自主活动');
@@ -1837,7 +1838,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     });
   }
 
-  async function claimAutonomyActivity(request, characterId) {
+  async function claimAutonomyActivity(request, characterId, localId=characterId) {
     const device = await authenticate(request);
     const body = await readJsonBody(request);
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 0) {
@@ -1955,7 +1956,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       return ok({
         activity: {
           id: claimed.id,
-          characterId: claimed.character_id,
+          characterId: localId,
           kind: claimed.kind,
           attemptCount: Number(claimed.attempt_count),
           leaseUntil: Number(claimed.locked_until),
@@ -1995,6 +1996,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
 
     const timestamp = now();
     const activity = await store.getActivity(activityId);
+    await requireActivityMask(request,activity?.device_id===device.id?activity:null);
     const serverMessageId = 'autonomy_' + activityId + '_' + attemptCount;
     const outboundDedupeKey = 'autonomy:' + activityId + ':' + attemptCount;
     const outboundPayload = {
@@ -2125,6 +2127,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
 
   async function skipAutonomyActivity(request, activityId) {
     const device = await authenticate(request);
+    const maskActivity=await store.getActivity(activityId);
+    await requireActivityMask(request,maskActivity?.device_id===device.id?maskActivity:null);
     const body = await readJsonBody(request);
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
         Object.keys(body).some(key => !['attemptCount', 'reasonCode'].includes(key)) ||
@@ -2166,6 +2170,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
 
   async function failAutonomyActivity(request, activityId) {
     const device = await authenticate(request);
+    const maskActivity=await store.getActivity(activityId);
+    await requireActivityMask(request,maskActivity?.device_id===device.id?maskActivity:null);
     const body = await readJsonBody(request);
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
         Object.keys(body).some(key => !['attemptCount', 'reasonCode'].includes(key)) ||
@@ -2461,7 +2467,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
 
   async function dispatchApi(request, gateSession) {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, '');
+    let path = url.pathname.replace(/\/+$/, '');
     const method = request.method.toUpperCase();
     try {
       assertSameOriginMutation(request);
@@ -2517,6 +2523,9 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       if (path === '/api/autonomy/global' && method === 'GET') return await getGlobalAutonomy(request);
       if (path === '/api/autonomy/global' && method === 'PUT') return await setGlobalAutonomy(request);
 
+      const partitionedRole=await partitionRolePath(path,request);
+      if(partitionedRole.wire&&!gateSession?.account_id)throw new ApiError(401,'LOGIN_REQUIRED','请先登录 MAO 账号');
+      path=partitionedRole.path;
       const characterAutonomyMatch = /^\/api\/autonomy\/characters\/([^/]+)$/.exec(path);
       if (characterAutonomyMatch && readCharacterId(characterAutonomyMatch[1])) {
         const characterId = readCharacterId(characterAutonomyMatch[1]);
@@ -2541,7 +2550,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       const characterOutboundMatch = /^\/api\/characters\/([^/]+)\/outbound$/.exec(path);
       if (characterOutboundMatch && readCharacterId(characterOutboundMatch[1])) {
         const characterId = readCharacterId(characterOutboundMatch[1]);
-        if (method === 'GET') return await listCharacterOutboundMessages(request, characterId, url);
+        if (method === 'GET') return await listCharacterOutboundMessages(request, characterId, url, partitionedRole.localId||characterId);
       }
 
       const characterOutboundAckMatch = /^\/api\/characters\/([^/]+)\/outbound\/([A-Za-z0-9_-]{16,128})\/ack$/.exec(path);
@@ -2557,7 +2566,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         return await getCharacterOutboundLifecycle(
           request,
           readCharacterId(outboundStatusMatch[1]),
-          outboundStatusMatch[2]
+          outboundStatusMatch[2], partitionedRole.localId||readCharacterId(outboundStatusMatch[1])
         );
       }
 
@@ -2615,7 +2624,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       const autonomyClaimMatch = /^\/api\/autonomy\/characters\/([^/]+)\/activities\/claim$/.exec(path);
       if (autonomyClaimMatch && readCharacterId(autonomyClaimMatch[1])) {
         const characterId = readCharacterId(autonomyClaimMatch[1]);
-        if (method === 'POST') return await claimAutonomyActivity(request, characterId);
+        if (method === 'POST') return await claimAutonomyActivity(request, characterId, partitionedRole.localId||characterId);
       }
 
       const autonomyCompleteMatch = /^\/api\/autonomy\/activities\/([A-Za-z0-9_-]{16,64})\/complete$/.exec(path);

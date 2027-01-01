@@ -161,20 +161,21 @@ async function newSettingsPage(ctx, seedIdb) {
   page.on('dialog', async d => { await d.accept(); });
   page.on('pageerror', e => console.log('    [pageerror]', e.message.slice(0, 160)));
   await page.goto(BASE + '/settings/settings.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => !!document.getElementById('rowExportData'), null, { timeout: 15000, polling: 100 });
+  await page.locator('.lp-item[data-idx="11"]').click();
+  await page.locator('[data-v9-page="12"] #exportFullBtn').waitFor();
   return page;
 }
 
 async function exportBackup(page) {
   const dl = page.waitForEvent('download', { timeout: 20000 });
-  await page.click('#rowExportData', { force: true });
+  await page.locator('[data-v9-page="12"] #exportFullBtn').click();
   const download = await dl;
   const path = await download.path();
   return { filename: download.suggestedFilename(), text: await readFile(path, 'utf8') };
 }
 
 async function importBackup(page, text) {
-  await page.locator('#importFileInput').setInputFiles({
+  await page.locator('[data-v9-page="12"] #fullFile').setInputFiles({
     name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text, 'utf8')
   });
   await page.waitForTimeout(1800);
@@ -188,7 +189,7 @@ async function importBackup(page, text) {
 
 async function readAssetsStore(page, storeName) {
   return page.evaluate((storeName) => new Promise((res, rej) => {
-    const req = indexedDB.open('maomao-assets', 2);
+    const req = indexedDB.open('maomao-assets', 3);
     req.onsuccess = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(storeName)) { db.close(); return res(null); }
@@ -212,7 +213,7 @@ async function readLocal(page, key) {
 
 async function readBlobText(page, id) {
   return page.evaluate((id) => new Promise((res, rej) => {
-    const req = indexedDB.open('maomao-assets', 2);
+    const req = indexedDB.open('maomao-assets', 3);
     req.onsuccess = () => {
       const db = req.result;
       const tx = db.transaction('blobs', 'readonly');

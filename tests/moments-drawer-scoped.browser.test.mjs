@@ -14,7 +14,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) {
     try{
       browser=await engine.launch(name==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
       const ctx=await browser.newContext({...devices[name==='webkit'?'iPhone 13':'Pixel 7'],serviceWorkers:'block',reducedMotion:'reduce'});
-      let account=A;
+      let account=A,dual=false;
       await ctx.route('**/*',async r=>{
         const u=new URL(r.request().url());
         if(['data:','blob:'].includes(u.protocol))return r.continue();
@@ -24,7 +24,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) {
         if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});
         if(u.pathname!=='/chat/v21/home.html')return r.continue();
         const resp=await r.fetch();const html=await resp.text();
-        const injected=html.replace(/<head\b[^>]*>/i,h=>h+'<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>');
+        const injected=html.replace(/<head\b[^>]*>/i,h=>h+'<meta name="mao-account-id" content="'+account+'"><meta name="mao-account-role" content="user">'+(dual?'<meta name="mao-storage-generation" content="dual-v1">':'')+'<script src="/shared/js/mao-account-scope.js"></script>');
         assert.notEqual(injected,html);
         return r.fulfill({response:resp,body:injected});
       });
@@ -33,8 +33,8 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) {
       const p=await ctx.newPage();p.setDefaultTimeout(12000);
       await p.addInitScript(()=>addEventListener('storage',e=>{if(e.isTrusted&&e.key?.endsWith('moments'))(window.momentSignals??=[]).push(e.key)},true));
       const text=()=>p.locator('.drawer-moments .moment-card .m-text').textContent();
-      async function open(id){
-        account=id;await write(prefix(id)+'moments',fixture('原文 '+id));
+      async function open(id,own){
+        account=id;await write(own+'moments',fixture('原文 '+id));
         await p.bringToFront();
         await p.goto(server.origin+'/chat/v21/home.html',{waitUntil:'domcontentloaded'});
         await p.waitForFunction(id=>window.__MAO_ACCOUNT_SCOPE__?.ready&&window.__MAO_ACCOUNT_SCOPE__.accountId===id,id);
@@ -47,10 +47,18 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) {
         assert.equal(await p.locator('.drawer-moments .moment-card').isVisible(),true);
         await p.evaluate(()=>{window.cardBefore=document.querySelector('.drawer-moments .moment-card')});
       }
-      for(const id of [A,B]){
-        await open(id);
-        const own=prefix(id),other=prefix(id===A?B:A);
-        for(const key of [other+'moments',other+other+'moments',own+other+'moments',other+own+'moments','moments']){
+      for(const [id,deployed,masked] of [[A,false,false],[B,true,false],[A,true,true]]){
+        dual=deployed;
+        const one=prefix(id),two=one+one,base=dual?two:one,other=prefix(id===A?B:A);
+        const own=masked?base+'__mao_mask_v1__9_next_mask__':base;
+        const wrong=masked?base:dual?one:two;
+        if(masked){
+          await write(base+'user_masks',[{id:'default_mask'},{id:'next_mask'}]);
+          await write(base+'active_mask_id','next_mask');
+          await write(base+'__mao_mask_partition_v1__',{version:1,activeId:'next_mask',legacyOwnerId:'default_mask'});
+        }
+        await open(id,own);
+        for(const key of [other+'moments',other+other+'moments',one+other+'moments',other+one+'moments','moments',wrong+'moments']){
           const count=await p.evaluate(()=>window.momentSignals?.length||0);
           await write(key,fixture('不应显示 '+id+' '+key));
           await p.waitForFunction(n=>(window.momentSignals?.length||0)>n,count);
@@ -63,14 +71,14 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) {
           ...fixture('同账号的新动态 '+id)
         ]);
         await p.waitForFunction(t=>document.querySelector('.drawer-moments .m-text')?.textContent===t,'同账号的新动态 '+id,{timeout:2500});
-        // A physical double prefix is only a wake-up signal. Source content
-        // comes from the current account repository, not event.newValue.
+        // Current-generation/mask events are only a wake-up signal; the
+        // payload must never replace the active repository's value.
         await p.evaluate(()=>{window.cardBefore=document.querySelector('.drawer-moments .moment-card')});
-        await write(own+own+'moments',fixture('事件载荷不应成为内容'));
+        await p.evaluate(([key,value])=>window.dispatchEvent(new StorageEvent('storage',{key,newValue:value})),[own+'moments',JSON.stringify(fixture('事件载荷不应成为内容'))]);
         await p.waitForFunction(()=>window.cardBefore!==document.querySelector('.drawer-moments .moment-card'));
         assert.equal(await text(),'同账号的新动态 '+id);
         assert.equal(await p.locator('.drawer-moments .moment-card').count(),1);
-        console.log(name,id,'own single/double; 5 negative keys PASS');
+        console.log(name,id,'own single/double/mask; 6 negative keys PASS');
       }
     }finally{await browser?.close();await server.close()}
   });

@@ -10,6 +10,8 @@ on:
       - 'shared/js/mao-account-scope.js'
       - 'tests/account-storage-isolation.test.mjs'
       - 'tests/account-scope-lifecycle.browser.mjs'
+      - 'tests/mask-partition-real-scope.browser.test.mjs'
+      - 'tests/legacy-physical-runtime.browser.test.mjs'
       - '.github/workflows/account-scope-isolation.yml'
   workflow_dispatch:
 
@@ -45,6 +47,12 @@ jobs:
 
       - name: Account scope lifecycle in real Chromium (9 scenarios)
         run: node tests/account-scope-lifecycle.browser.mjs
+
+      - name: Install WebKit for dual-engine mask storage checks
+        run: node scripts/qa-install-webkit.mjs
+
+      - name: Real dual-engine mask and old-storage continuity
+        run: node --test --test-concurrency=1 tests/mask-partition-real-scope.browser.test.mjs tests/legacy-physical-runtime.browser.test.mjs
 
       - name: Build
         run: npm run build

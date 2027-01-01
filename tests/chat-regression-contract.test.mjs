@@ -71,7 +71,7 @@ const rolePublicTimeline = rolePublicTimelineWindow.RolePublicTimeline;
 const serviceWorker = read('sw.js');
 const pwaCacheVersion = Number(serviceWorker.match(/^const CACHE_NAME = 'phone-app-pwa-v(\d+)'/m)?.[1] || 0);
 
-const profileEditor = read('profile/edit-profile.html');
+const profileEditor = read('chat/v21/r21.html');
 const chatListPage = read('chat/chat/chat.html');
 const contactsPage = read('chat/v21/r21.html');
 const profilePage = read('profile/profile.html');
@@ -2203,8 +2203,8 @@ test('MAo uses the cat as its installed app icon and ships no bundled rabbit/cat
     assert.ok(!profileEditor.includes('data-avatar-src="../assets/' + asset + '"'), 'retired avatar must not be selectable: ' + asset);
   }
   assert.equal((profileEditor.match(/data-avatar-src="gray"/g) || []).length, 1);
-  assert.match(profileEditor, /var AVATAR_PRESET_DATA = \{gray:"data:image\/svg\+xml/);
-  assert.match(profileEditor, /isRetiredBuiltinAvatar\(avatarUrl\)/);
+  assert.match(profileEditor, /data-avatar-src="gray" aria-label="纯灰色默认头像"/);
+  assert.match(profileEditor, /PhoneStorage\?\.isRetiredBuiltinAvatar\?\.\(avatarRaw\)/);
   assert.ok(serviceWorker.includes('./assets/mao-launcher-cat-192.png'));
   assert.ok(serviceWorker.includes('./assets/mao-launcher-cat-512.png'));
   assert.ok(serviceWorker.includes('./assets/mao-launcher-cat-maskable-512.png'));

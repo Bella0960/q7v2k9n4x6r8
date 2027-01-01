@@ -605,6 +605,7 @@
     if (typeof key !== 'string') return '';
     var scope = global.__MAO_ACCOUNT_SCOPE__;
     if (scope && !scope.ready) return '';
+    if (scope && typeof scope.decodeStorageEventKey === 'function') return scope.decodeStorageEventKey(key);
     var namespace = '__mao_account_v1__';
     if (scope && scope.role !== 'super_admin') {
       var prefix = namespace + encodeURIComponent(scope.accountId) + '__';

@@ -22,7 +22,7 @@ try{
  await p.evaluate(()=>MAOMAOBackupEngine.exportScope('themes'));
  const backup=await p.evaluate(async()=>JSON.parse(await window.__exportJSON));assert.equal(backup.__backup.complete,true);
  const item=backup.indexedDB['maomao-assets'].blobs.find(x=>x.assetId===id);assert.equal(item.blobStorage,'bytes-v1');assert.deepEqual([...Buffer.from(item.blob,'base64')],before);
- await p.evaluate(async id=>{const db=await new Promise((res,rej)=>{const r=indexedDB.open('maomao-assets',2);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});await new Promise((res,rej)=>{const t=db.transaction('blobs','readwrite'),s=t.objectStore('blobs'),r=s.get(id);r.onsuccess=()=>{const v=r.result;v.blob=new Uint8Array(v.blob.byteLength).buffer;s.put(v)};t.oncomplete=res;t.onerror=()=>rej(t.error)});db.close()},id);
+ await p.evaluate(async id=>{const db=await new Promise((res,rej)=>{const r=indexedDB.open('maomao-assets',3);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});await new Promise((res,rej)=>{const t=db.transaction('blobs','readwrite'),s=t.objectStore('blobs'),r=s.get(id);r.onsuccess=()=>{const v=r.result;v.blob=new Uint8Array(v.blob.byteLength).buffer;s.put(v)};t.oncomplete=res;t.onerror=()=>rej(t.error)});db.close()},id);
  const altered=await p.evaluate(async id=>Array.from(new Uint8Array(await (await new PhoneStorage.MediaRepository().getAsset(id)).value.blob.arrayBuffer())),id);assert.notDeepEqual(altered,before);
  await p.evaluate(obj=>MAOMAOBackupEngine.importFile(new File([JSON.stringify(obj)],'theme-test.json',{type:'application/json'}),'themes'),backup);
  await p.waitForFunction(()=>document.getElementById('toastBox')?.textContent.includes('导入成功'),null,{timeout:45000});

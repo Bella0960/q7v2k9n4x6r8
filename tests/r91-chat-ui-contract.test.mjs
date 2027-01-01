@@ -378,7 +378,7 @@ test('Archive V19 chat roots use only the top text navigation and preserve live 
   assert.match(nav,/action\('\[ SEARCH \]'/);
   assert.match(nav,/action\('\[ ADD \]'/);
   assert.match(nav,/action\('\[ NEW \]'/);
-  assert.match(nav,/action\('\[ SYSTEM \]'/);
+  assert.match(nav,/action\('\[ 个人资料 \]'/);
   assert.match(nav,/option\('新建联系人','NEW CONTACT','01'/);
   assert.match(nav,/option\('发起群聊','NEW GROUP','02'/);
   assert.match(nav,/option\('扫一扫','SCAN QR','03'/);
@@ -459,15 +459,15 @@ test('Archive V19 home swipe uses the R34 three-action order and existing storag
 });
 
 test('edit profile exposes one plain gray preset and preserves upload flow',()=>{
-  const page=read('profile/edit-profile.html');
+  const page=read('chat/v21/r21.html');
+  assert.equal((page.match(/data-avatar-src="gray"/g)||[]).length,1);
   assert.match(page,/data-avatar-src="gray" aria-label="纯灰色默认头像"/);
   assert.doesNotMatch(page,/data-avatar-src="\.\.\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg"/);
   assert.doesNotMatch(page,/aria-label="(?:兔子|猫咪|深色猫咪)头像"/);
-  assert.match(page,/var AVATAR_PRESET_DATA = \{gray:/);
-  assert.match(page,/if\(isRetiredBuiltinAvatar\(avatarUrl\)\)avatarUrl=''/);
-  assert.match(page,/box\.classList\.add\('archive-gray-avatar'\)/);
-  assert.match(page,/getElementById\('avatarInput'\)\.click\(\)/);
-  assert.match(page,/pendingAvatar = AVATAR_PRESET_DATA/);
+  assert.match(page,/PhoneStorage\?\.isRetiredBuiltinAvatar\?\.\(avatarRaw\)\)avatarRaw=''/);
+  assert.match(page,/\.record-portrait[^{}]*\{[^}]*#dedede/);
+  assert.match(page,/pickRecordImage\('portrait'\)/);
+  assert.match(page,/function resetRecordAvatar\(\)[^\n]*editDraft\.portraitRaw='';editDraft\.portrait='none'/);
 });
 
 test('Archive V19 settings use numbered original directory and real controls, not replacement business logic',()=>{

@@ -112,7 +112,12 @@
       if (!key.startsWith(prefix)) return '';
       while (key.startsWith(prefix)) key = key.slice(prefix.length);
     } else if (scope.role !== 'super_admin') return '';
-    return key.startsWith(namespace) ? '' : key;
+    if(scope.maskId&&scope.maskId!==scope.legacyMaskId){
+      var maskPrefix='__mao_mask_v1__'+scope.maskId.length+'_'+scope.maskId+'__';
+      if(!key.startsWith(maskPrefix))return '';
+      key=key.slice(maskPrefix.length);
+    }
+    return key.startsWith(namespace)||key.startsWith('__mao_mask_') ? '' : key;
   }
   function refreshRolePreviewNames(){
     var id=rolePreviewOwner();

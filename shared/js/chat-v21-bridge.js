@@ -171,7 +171,7 @@
 
   // The owner-approved R21 personal root and formal projection are shared by
   // both authorized shells. Definition alone neither mounts nor reads data.
-  function meRootTemplate(label,link,folder,row,pic) { return `<div class="scroll pad"><div class="me-hero"><div class="topline mono muted"><span>ARCHIVE / 01</span><span>EST. 2026</span></div><div class="me-portrait"><button onclick="imageOverlay('una')" style="position:relative;flex-shrink:0"><span class="index">ID:004</span>${pic('una','photo sheet-photo')}<div class="portrait-line"></div></button><div><div class="name">Una.</div><span class="mono muted">@una_04</span><p class="bio">Collecting memories, not things.<span class="sub">静かに、雪のように降り積もる。</span></p></div></div></div><div class="stats me-stats"><div class="stat"><strong>04</strong><small>FRIENDS</small></div><div class="stat"><strong>02</strong><small>MOMENTS</small></div><div class="stat"><strong>03</strong><small>ARCHIVES</small></div></div>${label('SYSTEM ARCHIVE','<button class="mono" onclick="viewProfile(\'Una\');editProfile()">[ EDIT ]</button>')}<div class="timeline">${link('01','我的收藏','FAVORITES','favorites')}${link('02','黑名单','BLOCKED','blocked')}${link('03','隐私与权限','PRIVACY','privacy')}${link('06','资料库','LIBRARY','library')}${folder('07','个人功能','PERSONAL',row('01','我的主页','[ VIEW ]',"viewProfile('Una')")+row('03','摇一摇','[ VIEW ]',"previewSetting('摇一摇','SHAKE')")+row('04','拍一拍 / 戳一戳','[ EDIT ]',"window.MaoChatPoke.openSettings()"),false,false)}</div><button class="danger" onclick="go('settings')">SYSTEM & SETTINGS</button></div>`; }
+  function meRootTemplate(label,link,folder,row,pic) { return `<div class="scroll pad"><div class="me-hero"><div class="topline mono muted"><span>ARCHIVE / 01</span><span>EST. 2026</span></div><div class="me-portrait"><button onclick="imageOverlay('una')" style="position:relative;flex-shrink:0"><span class="index">ID:004</span>${pic('una','photo sheet-photo')}<div class="portrait-line"></div></button><div><div class="name">Una.</div><span class="mono muted">@una_04</span><p class="bio">Collecting memories, not things.<span class="sub">静かに、雪のように降り積もる。</span></p></div></div></div><div class="stats me-stats"><div class="stat"><strong>04</strong><small>FRIENDS</small></div><div class="stat"><strong>02</strong><small>MOMENTS</small></div><div class="stat"><strong>03</strong><small>ARCHIVES</small></div></div>${label('SYSTEM ARCHIVE')}<div class="timeline">${link('01','我的收藏','FAVORITES','favorites')}${link('02','黑名单','BLOCKED','blocked')}${link('03','隐私与权限','PRIVACY','privacy')}${link('06','资料库','LIBRARY','library')}${folder('07','个人功能','PERSONAL',row('01','我的主页','[ VIEW ]',"viewProfile('Una')")+row('03','摇一摇','[ VIEW ]',"previewSetting('摇一摇','SHAKE')")+row('04','拍一拍 / 戳一戳','[ EDIT ]',"window.MaoChatPoke.openSettings()"),false,false)}</div><button class="danger" onclick="go('settings')">SYSTEM & SETTINGS</button></div>`; }
   function renderRootMe(runtime,safeImage) {
     var directory = runtime.listContacts();
     var profile = directory.profile;
@@ -641,6 +641,37 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
   var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
   var notificationAccount=params.get('account');
   if(isR21&&notificationAccount&&(!window.__MAO_ACCOUNT_SCOPE__?.ready||window.__MAO_ACCOUNT_SCOPE__.accountId!==notificationAccount)){location.replace('home.html');return;}
+  var notificationMask=params.get('maskRoute');
+  if(isR21&&notificationMask&&(!window.__MAO_ACCOUNT_SCOPE__?.ready||
+     (window.__MAO_ACCOUNT_SCOPE__.maskId||'unpartitioned-v1')!==notificationMask||
+     !window.__MAO_ACCOUNT_SCOPE__.isCurrentMask?.())){location.replace('home.html');return;}
+  if(isR34&&params.has('cloudWire')){
+    // A notification contains only an internal wire ID. Resolve it against
+    // the current authenticated mask's own role list, never another account
+    // or a raw role ID that happens to be equal across two masks.
+    void (async function(){
+      var scope=window.__MAO_ACCOUNT_SCOPE__,wire=params.get('cloudWire'),mask=scope?.maskId;
+      function clean(){if(window.__MAO_ACCOUNT_SCOPE__===scope&&scope?.ready)history.replaceState(null,'','home.html');}
+      if(!scope?.ready||scope.accountId!==notificationAccount||!mask||mask===scope.legacyMaskId||!/^mp1:[a-f0-9]{32}:[a-f0-9]{48}$/.test(wire||'')){clean();return;}
+      try{
+        async function digest(parts){var bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(parts))));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
+        var tag=(await digest(['mao-mask-tag-v1',mask])).slice(0,32);
+        if(!wire.startsWith('mp1:'+tag+':')){clean();return;}
+        var roles=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');
+        if(!Array.isArray(roles))throw Error('invalid role list');
+        for(var m of roles){
+          if(!scope.isCurrentMask?.())return;
+          var id=String(m?.id||'');
+          if(!/^[A-Za-z0-9_.:-]{1,96}$/.test(id))continue;
+          if('mp1:'+tag+':'+(await digest(['mao-mask-role-v1',mask,id])).slice(0,48)===wire&&scope.isCurrentMask?.()){
+            location.replace('r21.html?'+new URLSearchParams({chat:id,type:'role',account:scope.accountId,maskRoute:mask}).toString());return;
+          }
+        }
+      }catch(_){}
+      clean();
+    })();
+  }
+
 
   // Keep the signed document untouched. Load the existing clients alongside this bridge.
   if ((isR21 || isR34) && document.currentScript) {
@@ -1863,6 +1894,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
             if (typeof raw !== 'string') return '';
             var scope = window.__MAO_ACCOUNT_SCOPE__;
             if (scope && !scope.ready) return '';
+            if(scope && typeof scope.decodeStorageEventKey==='function')return scope.decodeStorageEventKey(raw);
             var namespace = '__mao_account_v1__';
             if (scope && scope.role !== 'super_admin') {
               var prefix = namespace + encodeURIComponent(scope.accountId) + '__';
@@ -3899,7 +3931,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       if (page) {
         window.setTimeout(function () {
           var meBack=params.get('fromRoot')==='me'&&meChildPages.includes(page);
-          if(meBack&&page==='editRecord'&&typeof window.editProfile==='function'){window.editProfile();}
+          if(meBack&&page==='editRecord'&&typeof window.openPersonalRecord==='function'){window.openPersonalRecord();if(params.get('manage')==='mask'&&document.querySelector('#p-editRecord.active'))window.chooseRecordMask?.();}
           else if (typeof window.go === 'function') window.go(page, true);
           if(meBack&&window.__MAO_V21_R21_STATE__)window.__MAO_V21_R21_STATE__.stack=['me'];
           // Compose remains in its original R21 document. A retained draft

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import {webkit,chromium,devices} from 'playwright';
 import worker from '../worker.js';
+import {maskRoleWireId} from '../worker/lib/mask-role-partition.js';
 const engine=process.env.ENGINE||"chromium";
 const folder=process.env.DIST||'dist';
 const fixture={id:'MAO-TESTTESTTEST0001',username:'QA Synthetic',role:'user',status:'active'};
@@ -63,10 +64,8 @@ try {
   const chatUrl=origin+'/chat/v21/r21.html?chat=gray-peer&type=role&name='+encodeURIComponent('合成对方');
   const portrait=page.locator('#p-editRecord.active #recordPortrait');
   async function editor() {
-    await page.goto(chatUrl);
-    await page.waitForFunction(()=>typeof window.MaoV21Chat?.current==='function');
-    await page.evaluate(()=>window.go('me',true));
-    await page.locator('#p-me.active button[onclick*="editProfile"]').tap();
+    await page.goto(origin+'/chat/v21/home.html?page=me');
+    await page.locator('#p-me.active [data-personal-record-entry]').tap();
     await portrait.waitFor();
   }
   async function rgb(locator) {
@@ -82,14 +81,32 @@ try {
   await setGray(true);
   await editor();
   await page.getByRole('button',{name:'[ SWITCH MASK ]',exact:true}).tap();
-  await page.locator('#overlayContent button').filter({hasText:'合成面具乙'}).tap();
+  await page.locator('#recordMaskManager .record-mask-line',{hasText:'合成面具乙'}).locator('.record-mask-select').tap();
+  await page.locator('#recordMaskSwitch [data-history-owner="0"]').tap();
+  await page.waitForURL('**/chat/v21/home.html');
+  await page.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.maskId==='mask_b'&&window.__MAO_ACCOUNT_SCOPE__.ready);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ai_custom_characters')),null);
+  await page.evaluate(image=>{
+    localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'gray-peer',name:'合成对方',avatar:image}]));
+    localStorage.setItem('chat_history_gray-peer',JSON.stringify([{mid:'1',role:'assistant',type:'text',text:'合成角色消息',time:Date.now()-4000},{mid:'2',role:'user',type:'text',text:'合成本人消息',time:Date.now()-2000}]));
+    localStorage.setItem('v21_chat_settings_gray-peer',JSON.stringify({chatAvatar:true,chatPortraits:{role:true,self:true}}));
+  },initialImage);
+  // A stale notification from another mask must not open its same-name role.
+  const wrongWire=await maskRoleWireId('mask_a','gray-peer');
+  await page.goto(origin+'/chat/v21/home.html?cloudWire='+encodeURIComponent(wrongWire)+'&account='+fixture.id);
+  await page.waitForURL('**/chat/v21/home.html');
+  const rightWire=await maskRoleWireId('mask_b','gray-peer');
+  await page.goto(origin+'/chat/v21/home.html?cloudWire='+encodeURIComponent(rightWire)+'&account='+fixture.id);
+  await page.waitForURL(u=>u.pathname.endsWith('/chat/v21/r21.html')&&u.searchParams.get('chat')==='gray-peer'&&u.searchParams.get('maskRoute')==='mask_b');
+  await page.locator('#p-chat.active').waitFor();
+  await setGray(true);await editor();
   const [choose]=await Promise.all([page.waitForEvent('filechooser'),portrait.tap()]);
   await choose.setFiles({name:'synthetic-color.png',mimeType:'image/png',buffer:Buffer.from(initialImage.split(',')[1],'base64')});
   await page.waitForFunction(()=>document.getElementById('recordPortrait').style.backgroundImage.includes('data:image/jpeg'));
   assert.ok(saturation(await rgb(portrait))<5,'gray setting actually desaturates freshly uploaded mask');
   await page.locator('#p-editRecord.active').getByRole('button',{name:'[ SAVE ]',exact:true}).tap();
   await page.waitForFunction(()=>localStorage.getItem('active_mask_id')==='mask_b');
-  const original=await page.evaluate(()=>MaskSystem.getActiveIdentity().profile.avatar);
+  const original=await page.evaluate(()=>JSON.parse(localStorage.myProfile).avatar);
   assert.ok(original.startsWith('data:image/jpeg'));
   await setGray(false);
   await editor();
@@ -119,7 +136,9 @@ try {
     await page.evaluate(()=>window.go('avatarArchive'));
     const left=page.locator('#p-avatarArchive.active #imgLeft'),right=page.locator('#p-avatarArchive.active #imgRight');
     await right.waitFor();
-    assert.match(await left.evaluate(e=>getComputedStyle(e).filter),/grayscale/,'left is a role, not the current user');
+    assert.equal(await left.evaluate(e=>getComputedStyle(e).filter),'none','role archive follows the general chat filter default OFF');
+    await page.evaluate(()=>{localStorage.setItem('mao_chat_ui_grayscale','1');window.MaoChatGrayscale.syncRoute();});
+    assert.match(await left.evaluate(e=>getComputedStyle(e).filter),/grayscale/,'left is a role and follows general chat gray ON, not the current user');
     assert.equal(await right.evaluate(e=>getComputedStyle(e).filter),'none','right belongs to current user');
     await setGray(true);
     await editor();
