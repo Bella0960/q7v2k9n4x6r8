@@ -24,6 +24,9 @@ This is the durable checkpoint for owner-assigned, multi-step work. Update it af
 - 窄修复仅该测试文件：首页访问拆为 goto（domcontentloaded）→ 等布局 → 等控件入口 → 等字体，三段共用原 10 秒总预算不延长；每步失败标注访问次序、步骤、页面状态与路由错误，内层错误以 cause 保留；拖拽页导航同理。几何、拖拽、跨页、持久化断言全保留，未加重试、未放宽超时、未改产品代码。
 - 验证与未验证项见关联 PR。未发布、未合并；回退只需撤回本次测试与记录差异。
 
+## MAO-751-ACCOUNT · #10 / 40.8, 49
+745 baseline. Account and settings password checks use the existing server length rule. Synthetic account actions in the actual management DOM passed on Chromium and WebKit at 411×818. No live sessions touched. No deployment.
+
 ## 2026-12-30 · CHAT-719-MEDIA · Gate 49
 
 - 从 719（aebe7fdd）接手，QA 回执为 716（a67ba4f6）。在 Node 22.23.5 下分别构建两个版本，三个文件按并发 3 对照。716 通过 4/4，719 通过 3/4，媒体窗口 VM 缺少 setTimeout。文件写入与图片等待的正式失败未在本地复现。
