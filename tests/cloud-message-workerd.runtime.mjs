@@ -68,6 +68,22 @@ const mf = new Miniflare(delegated ? {
     }
   ]
 } : workerOptions);
+// Keep Node control requests independent of idle sockets left by previous
+// browser steps. Never replay a fixture mutation on a transport failure.
+async function fixtureFetch(url, options = {}) {
+  const headers = new Headers(options.headers);
+  headers.set('connection', 'close');
+  try {
+    return await fetch(url, { ...options, headers });
+  } catch (error) {
+    const code = error.cause?.code;
+    const safeCode = ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE',
+      'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'].includes(code)
+      ? code : 'UNKNOWN';
+    throw new Error('WORKERD_FIXTURE_TRANSPORT_' + safeCode, { cause: error });
+  }
+}
+
 let browser;
 try {
   const base = await mf.ready;
@@ -75,7 +91,7 @@ try {
   let deviceId;
   let secret;
   async function call(path, method = 'GET', body) {
-    const response = await fetch(new URL(path, base), {
+    const response = await fixtureFetch(new URL(path, base), {
       method, headers: {
         origin: base.origin, authorization: 'Bearer ' + 'x'.repeat(48),
         'x-mao-account-context': 'MAO-CLOUDROLE0001', 'x-device-auth': deviceId + '.' + secret,
@@ -167,7 +183,7 @@ try {
     'x-device-auth': secondDevice.deviceId + '.' + secondDevice.secret,
     'content-type': 'application/json'
   };
-  const secondCall = (path, options={}) => fetch(new URL(path,base),{headers:secondHeaders,...options});
+  const secondCall = (path, options={}) => fixtureFetch(new URL(path,base),{headers:secondHeaders,...options});
   const contextState = await (await secondCall(role + '/cloud-context')).json();
   assert.ok(contextState.revision > 0);assert.equal(contextState.description,undefined,'other device may not read the reviewed summary');
   const stale = await secondCall(role + '/cloud-context', {
@@ -197,7 +213,7 @@ try {
     assert.equal(await secondPage.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_test-role')).filter(x=>x.text==='这是一条免费的云端联系测试消息。').length),1);
     // The second device is same-account inbox sync, not a second WebPush target.
   } else {
-    const disabled=await fetch(new URL('/api/autonomy/characters/test-role/mock-contact',base),{method:'POST',headers:{origin:base.origin,authorization:'Bearer '+'x'.repeat(48),'x-mao-account-context':'MAO-CLOUDROLE0001','x-device-auth':deviceId+'.'+secret,'content-type':'application/json'},body:'{}'});
+    const disabled=await fixtureFetch(new URL('/api/autonomy/characters/test-role/mock-contact',base),{method:'POST',headers:{origin:base.origin,authorization:'Bearer '+'x'.repeat(48),'x-mao-account-context':'MAO-CLOUDROLE0001','x-device-auth':deviceId+'.'+secret,'content-type':'application/json'},body:'{}'});
     assert.equal(disabled.status,403,'local worker may not run QA diagnostic');
   }
 
@@ -246,7 +262,7 @@ try {
     const initialized = await call('/fixture-state');
     assert.equal(initialized.modelCalls, 2);
     assert.deepEqual(initialized.socialTables, [], 'delegated Worker must not install authority social tables');
-    const consent = await fetch(new URL('/api/push/social-consent',base), {
+    const consent = await fixtureFetch(new URL('/api/push/social-consent',base), {
       method:'PUT',headers:{...secondHeaders,'x-device-auth':deviceId+'.'+secret},
       body:JSON.stringify({enabled:false})
     });
@@ -268,7 +284,7 @@ try {
     assert.equal(state.modelCalls,2,'central revocation must prevent another model invocation');
     assert.ok(state.tasks.some(task=>task.character_id==='test-role-revoked'&&task.status==='failed'),
       'revoked central session must be rejected even while the preview mirror remains active');
-    const denied=await fetch(new URL(role+'/outbound',base),{
+    const denied=await fixtureFetch(new URL(role+'/outbound',base),{
       headers:{authorization:'Bearer '+'x'.repeat(48),'x-mao-account-context':'MAO-CLOUDROLE0001',
         'x-device-auth':deviceId+'.'+secret}
     });
