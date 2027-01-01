@@ -2245,10 +2245,6 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       closeOverlay();
       if (typeof window.toast === 'function') window.toast('群聊创建待接入正式群管理。');
     };
-    window.scanQR = function () {
-      closeOverlay();
-      if (typeof window.toast === 'function') window.toast('扫一扫暂未接入新版。');
-    };
 
     window.openChat = function (id, mid) {
       var meta = (window.__MAO_V21_META__ || {})[id] || {};
@@ -3947,11 +3943,42 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
     }
   }
 
+  // Both existing scan controls must share the real account-only route.
+  // The signed destination still performs its normal Worker authorization.
+  function installFriendScanEntry() {
+    var inFlight = false;
+    window.scanQR = async function () {
+      if (inFlight) return;
+      var scope = window.__MAO_ACCOUNT_SCOPE__, from = location.href;
+      var mask = scope?.maskId;
+      var wantedAt = Date.now();
+      window.closeOverlay?.();
+      window.closeDrawer?.();
+      function current() {
+        return scope?.ready && window.__MAO_ACCOUNT_SCOPE__ === scope &&
+          typeof scope.retry === 'function' && scope.maskId === mask &&
+          scope.isCurrentMask?.() && navigator.onLine !== false && location.href === from;
+      }
+      if (!current()) { window.toast?.('请先确认当前账号登录状态。'); return; }
+      inFlight = true;
+      try {
+        await scope.retry();
+        if (!current() || !(scope.lastVerifiedAt >= wantedAt)) return;
+        location.assign('../contacts/scan-friend.html');
+      } catch (_) {
+        if (current()) window.toast?.('暂时无法确认账号，请重试。');
+      } finally {
+        inFlight = false;
+      }
+    };
+  }
+
   function install() {
     installKeyboardAdapter();
     if(!isR34)installDesktopReturn();
     if (isR34) { installR34(); installR34RootContacts(); }
     if (isR21) installR21();
+    if (isR21 || isR34) installFriendScanEntry();
   }
 
   if (document.readyState === 'loading') {
