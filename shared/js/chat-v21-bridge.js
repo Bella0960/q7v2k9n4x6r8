@@ -2669,7 +2669,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         MISSING_API_KEY: '还没有配置可用的 API Key。你的消息已经保存，配置后可继续生成回复。',
         CHARACTER_NOT_FOUND: '没有找到当前角色档案，已停止生成；消息保存未受影响。',
         GROUP_NOT_FOUND: '没有找到当前群资料，已停止生成；消息保存未受影响。',
-        NO_AVAILABLE_GROUP_SPEAKER: '当前没有可发言的群成员，请检查群成员或禁言设置。',
+        NO_AVAILABLE_GROUP_SPEAKER: '当前点名的角色或群内成员不可发言，请检查角色是否存在、黑名单和禁言设置。',
+        GROUP_SPEAKER_UNAVAILABLE: '本轮发言角色已不在群内、被删除或无法发言，回复已停止，没有保存迟到内容。',
         MISSING_ROLE_CONTEXT: '角色人设、世界书或全局协议未完整读取，已停止本轮请求。',
         WORLD_BOOK_POLICY: '世界书读取策略未就绪，已停止本轮请求。',
         CONTEXT_BUDGET: '上下文超过当前模型预算，请减少挂载内容或历史条数后重试。',
@@ -2684,7 +2685,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
 
       var canRetry = retryMid && runtime && typeof runtime.retryMessage === 'function' &&
         code !== 'HISTORY_WRITE_FAILED' && code !== 'CHARACTER_NOT_FOUND' &&
-        code !== 'GROUP_NOT_FOUND' && code !== 'NO_AVAILABLE_GROUP_SPEAKER';
+        code !== 'GROUP_NOT_FOUND' && code !== 'NO_AVAILABLE_GROUP_SPEAKER' && code !== 'GROUP_SPEAKER_UNAVAILABLE';
       pendingRetryMid = canRetry ? String(retryMid) : null;
       var actionsHTML;
       if (canRetry) {
