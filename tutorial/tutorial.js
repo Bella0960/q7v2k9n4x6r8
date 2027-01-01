@@ -32,8 +32,8 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
-      date: '2027-01-01', taskId: 'MAO-WALLET-ROLE-0101',
-      guideIds: ['app-wallet'], title: '钱包 · 角色账本', status: 'qa-pending',
+      date: '2027-01-01', pr: 758, taskId: 'MAO-WALLET-ROLE-0101',
+      guideIds: ['other-apps'], title: '钱包 · 角色账本', status: 'qa-pending',
       highlights: ['从查手机打开钱包时，余额、账单和银行卡按角色分开。无法确认角色时，请返回后重试。']
     },
     {
@@ -940,7 +940,7 @@
     {id:'app-worldbook',category:'应用',title:'世界书',summary:'用于管理故事世界设定和可供角色引用的资料条目。',location:'桌面 → 世界书。',steps:['打开「世界书」，查看现有世界设定列表。','新增或编辑条目时，先写清条目标题、背景内容和触发线索，再保存。','返回角色聊天，用条目中明确的关键词验证上下文是否能引用该设定。'],test:'新增一条无敏感内容的测试设定，保存后重新进入世界书确认仍存在。',href:'../worldbook/worldbook/worldbook.html',action:'打开世界书'},
     {id:'app-memory',category:'应用',title:'记忆空间',summary:'查看和维护长期记忆；它与当前聊天窗口的最近消息条数不是同一设置。',location:'桌面 → 记忆。',steps:['打开「记忆空间」，确认当前所选角色。','查看当前角色已保存的记忆内容，再按页面提供的编辑入口维护记录。','切换到另一个角色，确认两者记忆不混用。'],test:'分别查看两个角色的记忆列表，确认当前角色切换后内容随角色变化。',href:'../memory-space/memory-original-plus-v5.html',action:'打开记忆空间'},
     {id:'app-forum',category:'社交',title:'论坛',summary:'浏览帖子、话题和互动内容。',location:'桌面 → 论坛。',steps:['打开论坛首页，先认识顶部话题区和内容列表。','选择一条帖子进入详情，阅读正文和评论。','使用页面可见的发布或互动入口前，先确认当前账号/角色身份。'],test:'打开一条帖子详情再返回列表，确认详情正常显示且没有空白页。',href:'../forum/forum.html',action:'打开论坛'},
-    {id:'app-wallet',category:'应用',title:'钱包',summary:'查看 MAOMAO 内的虚拟钱包和应用内模拟交易。',location:'桌面 → 钱包。',steps:['打开钱包，查看当前钱包页面显示的余额和交易信息。','在任何模拟交易前先阅读金额、用途和确认信息。','钱包是应用内模拟数据，不是真实银行账户，不会产生真实付款。'],test:'查看钱包首页及一条交易记录，不进行真实支付或输入银行卡信息。',href:'../wallet/wallet-satisfied-v1.html',action:'打开钱包'},
+    {id:'app-wallet',category:'应用',title:'钱包',summary:'查看 MAOMAO 内的虚拟钱包和应用内模拟交易。',location:'桌面 → 钱包。',steps:['从桌面打开钱包查看本人的余额和交易信息。从查手机进入时只查看该角色的账本，身份无法确认时请返回重试。','在任何模拟交易前先阅读金额、用途和确认信息。','钱包是应用内模拟数据，不是真实银行账户，不会产生真实付款。'],test:'查看钱包首页及一条交易记录，不进行真实支付或输入银行卡信息。',href:'../wallet/wallet-satisfied-v1.html',action:'打开钱包'},
     {id:'app-music',category:'应用',title:'音乐',summary:'浏览音乐页面、推荐内容和最近播放。',location:'桌面 → 音乐。',steps:['打开音乐，查看推荐区域和「Recently played」等模块。','从页面可用的音乐条目进入播放或详情。','返回音乐页确认最近播放区域按页面实际数据更新。'],test:'打开音乐页并启动一个可用的示例条目，检查播放控件是否响应。',href:'../music/music.html',action:'打开音乐'},
     {id:'chat-interface-skin',category:'外观',title:'完整聊天换肤',summary:'选择不同原创聊天风格，返回、菜单、状态、加号、生成、发送可逐个更换显示文字或本地图标。',location:'美化工作台 → 聊天详情或聊天气泡 → 完整聊天换肤。',steps:['选择应用范围（全部、角色或群聊），展开快捷皮肤，点击选项即时预览。','点预览中的按钮或展开顶部/底部控件，选择跟随皮肤、原版文字、自定义文字或上传本地图标。','调整输入提示、括号分隔符、文字及图标尺寸。代码可复制、粘贴自动预览与文件交换，图片只保存本机。','明确应用后回到实际聊天，原按钮位置与功能、原聊天内容不变；停用恢复原配置。'],test:'保存一个角色的箭头返回、独立发送图标及输入提示，核对实际聊天和其他角色隔离。',href:'../theme-studio/chat-interface.html',action:'打开完整聊天换肤'},
     {id:'message-card-code',category:'外观',title:'消息组件 · 样式代码',summary:'红包、转账、语音等组件及动态装饰均支持纯参数代码交换。',location:'美化工作台 → 聊天 → 气泡与消息 → 消息组件。',steps:['基础、细节和样式代码默认折叠，点预览打开对应样式。','展开「AI 样式代码」，复制给 AI；直接粘贴返回代码便自动预览，也可导入或导出 JSON/TXT 文件。','代码不包含图片、素材引用、账号和角色资料；粘贴只更新当前组件和范围草稿，原本机图片保留。','头像框可上传大尺寸静态PNG/JPG/WebP，本地自动缩图与检测透明；原样、圆形、方形、圆角及本体/框图独立缩放，可主动选择可调圆孔/方孔，关闭恢复原图。智能适配与快捷预设不需要付费或上传网络。确认预览后明确应用，消息内容、金额及交易状态不变。'],test:'导入后未应用前聊天保持原状；应用后仅选定的组件和范围改变。',href:'../theme-studio/message-cards.html?workbench=1&from=workspace',action:'打开消息组件'},
