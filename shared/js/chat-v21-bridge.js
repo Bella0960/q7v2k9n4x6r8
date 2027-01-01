@@ -2665,6 +2665,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         MISSING_API_KEY: '还没有配置可用的 API Key。你的消息已经保存，配置后可继续生成回复。',
         CHARACTER_NOT_FOUND: '没有找到当前角色档案，已停止生成；消息保存未受影响。',
         GROUP_NOT_FOUND: '没有找到当前群资料，已停止生成；消息保存未受影响。',
+        GROUP_MENTION_LIMIT: '一次最多点名 3 人，请分开发送。',
+        GROUP_MENTION_AMBIGUOUS: '请重新输入 @，从成员列表选择要点名的人。',
         NO_AVAILABLE_GROUP_SPEAKER: '当前点名的角色或群内成员不可发言，请检查角色是否存在、黑名单和禁言设置。',
         GROUP_SPEAKER_UNAVAILABLE: '本轮发言角色已不在群内、被删除或无法发言，回复已停止，没有保存迟到内容。',
         MISSING_ROLE_CONTEXT: '角色人设、世界书或全局协议未完整读取，已停止本轮请求。',
@@ -2823,6 +2825,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         clearedAfterPersist = true;
         if(draftInCommit[convId]===draft)delete draftInCommit[convId];
         input.value = '';
+        input.__maoMentions?.();
         input.style.height = 'auto';
         try {
           var saved = JSON.parse(sessionStorage.getItem('v21_chat_return_state') || 'null');
@@ -2835,7 +2838,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       if (convId) {sendingByConversation[convId]=(Number(sendingByConversation[convId])||0)+1;draftInCommit[convId]=draft;}
       input.addEventListener('input', markChanged);
       try {
-        var result = await runtime.sendText(text, { quote: quote, onUserPersisted: clearDraftAfterPersist });
+        var result = await runtime.sendText(text, { quote: quote, mentionSelections: input.__maoMentions?.(), onUserPersisted: clearDraftAfterPersist });
         var stillOnSame = activeConversationId() === convId;
         // 兼容未调用 onUserPersisted 的旧运行时：成功落库后仍清空已发送草稿。
         if (stillOnSame && result && result.persisted && !result.backgrounded) clearDraftAfterPersist();

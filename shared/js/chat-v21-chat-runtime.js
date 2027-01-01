@@ -3097,11 +3097,15 @@
     }
     if (global.GroupChatPolicy && typeof global.GroupChatPolicy.selectSpeaker === 'function') {
       var policy = global.GroupChatPolicy;
-      var pending = !followup && text && typeof policy.extractMentionedMemberIds === 'function'
+      var pending = !followup && options?.mentionIds?.length ? options.mentionIds :
+        !followup && text && typeof policy.extractMentionedMemberIds === 'function'
         ? policy.extractMentionedMemberIds(text, group.members)
         : typeof policy.getPendingMentionIds === 'function' ? policy.getPendingMentionIds(history, group.members, members, text) : [];
-      // If the only explicitly addressed members are unavailable, do not
-      // let another role answer in their place.
+      // Structured explicit recipients must all be eligible at generation time.
+      // The user's message is already persisted; never substitute a different
+      // role or issue a partial provider request when an addressed role is unavailable.
+      if (!followup && options?.mentionIds?.length && pending.some(id=>!members.some(m=>String(m.id)===String(id)))) return null;
+      // Older messages without structured recipients retain the existing policy.
       if (!followup && pending.length && !pending.some(id=>members.some(m=>String(m.id)===String(id)))) return null;
       var topic = text || '';
       if (followup && !topic) {
@@ -4907,6 +4911,7 @@
         group = findGroup(current.id);
         if (group) current.entity = group;
         var member = selectGroupSpeaker(group, options.text || '', promptHistory, {
+          mentionIds: options.mentionIds,
           followup: options.groupFollowup === true
         });
         if (!member) throw new Error('NO_AVAILABLE_GROUP_SPEAKER');
@@ -6478,6 +6483,16 @@
       userMaskId: senderIdentity.maskId || '',
       time: Date.now()
     };
+    if (conversation.type === 'group' && text.includes('@') && global.GroupChatPolicy?.resolveMentionIds) {
+      var group = findGroup(conversationId);
+      if (!group || !Array.isArray(group.members)) return {ok:false,code:'GROUP_NOT_FOUND'};
+      var ids = global.GroupChatPolicy.resolveMentionIds(text,group.members,options?.mentionSelections);
+      if (!ids) return {ok:false,code:'GROUP_MENTION_AMBIGUOUS'};
+      if (ids.length > GROUP_AUTO_TOTAL_HARD_LIMIT) return {ok:false,code:'GROUP_MENTION_LIMIT'};
+      // Preserve the user's message for unavailable recipients, as with the
+      // existing failed-send/retry flow. Eligibility is checked before generation.
+      if (ids.length) userMessage.mentionIds = ids;
+    }
     if(deferred){
       var queueScope=global.__MAO_ACCOUNT_SCOPE__;
       if(!account || !queueScope?.ready || queueScope.accountId!==account)return {ok:false,code:'ACCOUNT_CHANGED'};
@@ -6536,7 +6551,7 @@
 
     try {
       if (current !== conversation || accountIdNow() !== account) return { ok: true, persisted: true, backgrounded: true };
-      var reply = await runGeneration({ text: text, prioritizePaint: true, userAvatarRequestMid: String(userMessage.mid) });
+      var reply = await runGeneration({ text: text, prioritizePaint: true, userAvatarRequestMid: String(userMessage.mid), mentionIds:userMessage.mentionIds });
       // 用户已切到别的会话：回复已在 runGeneration 内写回原会话，不再驱动群自动连锁或当前 UI。
       if (reply && reply.backgrounded) {
         return { ok: true, persisted: true, backgrounded: true, conversationId: conversationId, reply: reply };
@@ -6599,7 +6614,7 @@
     if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY', retryMid: String(mid) };
 
     try {
-      var reply = await runGeneration({ text: target.text || '', retryMid: String(mid), userAvatarRequestMid: target.sendFailed === true ? String(mid) : '' });
+      var reply = await runGeneration({ text: target.text || '', retryMid: String(mid), mentionIds:target.mentionIds, userAvatarRequestMid: target.sendFailed === true ? String(mid) : '' });
       if (reply && reply.backgrounded) {
         // 用户重试后切走：回复已写回原会话，按原会话 id 清除失败标记，不触碰当前会话。
         await clearUserSendFailed(conversationId, mid);

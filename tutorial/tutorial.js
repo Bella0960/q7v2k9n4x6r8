@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 759, taskId: 'MAO-GROUP-MENTIONS-0101',
+      guideIds: ['chat-settings'], title: '群聊 · 点名', status: 'qa-pending',
+      highlights: ['在群聊输入 @ 后从列表选人，同名成员也能分开。一次最多点名三人，超过时会保留草稿并提醒你分开发送。']
+    },
+    {
       date: '2027-01-01', pr: 758, taskId: 'MAO-WALLET-ROLE-0101',
       guideIds: ['other-apps'], title: '钱包 · 角色账本', status: 'qa-pending',
       highlights: ['从查手机打开钱包时，余额、账单和银行卡按角色分开。无法确认角色时，请返回后重试。']

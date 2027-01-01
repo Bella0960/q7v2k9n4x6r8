@@ -21,6 +21,15 @@ for(const engine of ['chromium','webkit']){
     assert.equal(requests.length,0,'explicitly addressing an unavailable role cannot dispatch another character');await dismiss(page);
     await send('@已删除角色 出来聊聊');await page.waitForFunction(()=>JSON.parse(localStorage.chat_history_G||'[]').some(m=>m.role==='user'&&m.text.includes('出来聊聊')));await idle(page);
     assert.equal(requests.length,0,'missing role must not trigger a provider call');await dismiss(page);
+    const rejected=(await rows(page)).filter(m=>m.role==='user');
+    assert.deepEqual(rejected[0].mentionIds,['A']);
+    assert.deepEqual(rejected[1].mentionIds,['missing']);
+    await send('@林深 @苏白 都来聊聊');
+    await page.waitForFunction(()=>JSON.parse(localStorage.chat_history_G||'[]').some(m=>m.role==='user'&&m.text.includes('都来聊聊')));
+    await idle(page);
+    assert.equal(requests.length,0,'a mixed eligible/unavailable explicit mention must not partially dispatch');
+    assert.deepEqual((await rows(page)).filter(m=>m.role==='user').at(-1).mentionIds,['A','B']);
+    await dismiss(page);
     await send('大家早上好');await page.waitForFunction(()=>JSON.parse(localStorage.chat_history_G||'[]').some(m=>m.text==='只有苏白可以发言。'));await idle(page);
     assert.equal(requests.length,1,'only available actor may speak, no speculative auto-turn');
     assert.deepEqual((await rows(page)).filter(m=>m.role==='assistant').map(m=>m.memberId),['B']);

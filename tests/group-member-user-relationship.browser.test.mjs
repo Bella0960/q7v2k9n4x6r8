@@ -80,6 +80,29 @@ for(const [name,engine] of Object.entries({chromium,webkit})) test('R21 group me
   account='MAO-AAAAAAAAAAAA';await enter('G1');await fields();assert.equal(await p.locator('#r4MemberFamiliarity').inputValue(),'73');
   await save('','');await enter('G1');await fields();assert.equal(await p.locator('#r4MemberFamiliarity').inputValue(),'');
   text=await ask('G1');assert.doesNotMatch(text,/\[本群发言者与用户的关系\]|熟悉度：0\/100|排练室的老搭档|初次见面的邻居/);
-  assert.equal(requests.length,9);await ctx.close();
+  assert.equal(requests.length,9);
+  await p.evaluate(() => {
+    const roles = ['A','B','C','D'].map((id,i) => ({id,name:i<2?'同 名[甲]':id,persona:'成员'+id}));
+    localStorage.setItem('ai_custom_characters',JSON.stringify(roles));
+    localStorage.setItem('phone_groups',JSON.stringify([{id:'G6',name:'点名',type:'group',ownerId:'__user',
+      userMembership:'joined',settings:{autoTalkEnabled:false,autoTalkTotalRounds:1},members:roles.map(r=>({...r,type:'character'}))}]));
+  });
+  await enter('G6');
+  const composer = p.locator('#messageInput');
+  await composer.fill('@');
+  await p.locator('#r8Members button').filter({hasText:'同 名[甲] · B'}).tap();
+  await composer.press('End');
+  await p.keyboard.insertText('说说看');
+  await p.locator('#p-chat.active .composer-row button[type=submit]').tap();
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('chat_history_G6')||'[]').some(m=>m.role==='assistant'));
+  const rows = await p.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_G6')));
+  assert.deepEqual(rows.find(m=>m.role==='user').mentionIds,['B']);
+  assert.equal(rows.find(m=>m.role==='assistant').memberId,'B');
+  await composer.fill('@A @B @C @D 请回答');
+  await p.locator('#p-chat.active .composer-row button[type=submit]').tap();
+  await p.getByText('一次最多点名 3 人，请分开发送。').waitFor();
+  assert.equal(await composer.inputValue(),'@A @B @C @D 请回答');
+  assert.equal(requests.length,10);
+  await ctx.close();
  }finally{await browser?.close();await server.close();}
 });

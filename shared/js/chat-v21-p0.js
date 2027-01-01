@@ -470,7 +470,81 @@
   };
 
   /* ---------------- R21 正式路由与页面 ---------------- */
+  function installGroupMentions() {
+    var input = document.getElementById('messageInput');
+    if (!input || input.__maoMentions) return;
+    var draft = '', owner = '', selected = [];
+    function identity() {
+      var c = activeConversation();
+      return c?.type === 'group' ? JSON.stringify([window.__MAO_ACCOUNT_SCOPE__?.accountId, c.id]) : '';
+    }
+    function reconcile() {
+      var value = input.value, key = identity();
+      if (key !== owner || !value) selected = [];
+      if (selected.length && value !== draft) {
+        var left = 0, right = 0;
+        while (left < Math.min(value.length, draft.length) && value[left] === draft[left]) left++;
+        while (right < Math.min(value.length, draft.length) - left &&
+               value[value.length-1-right] === draft[draft.length-1-right]) right++;
+        selected = selected.filter(function (item) {
+          if (item.start + item.token.length <= left) return true;
+          if (item.start < draft.length - right) return false;
+          item.start += value.length - draft.length;
+          return true;
+        });
+      }
+      draft = value;
+      owner = key;
+    }
+    input.__maoMentions = function () {
+      reconcile();
+      return selected.slice().sort((a,b) => a.start-b.start).map(item =>
+        ({id:item.id, token:item.token, start:item.start - draft.length + draft.trimStart().length}));
+    };
+    input.addEventListener('input', function (event) {
+      reconcile();
+      var end = input.selectionStart;
+      if (!owner || event.isComposing || draft[end-1] !== '@' || !document.querySelector('#p-chat.active')) return;
+      var group = activeGroup();
+      if (!group) return;
+      var original = draft, key = owner;
+      var choices = groupDisplayMembers(group).filter(m => !m.isSelf && !m.missing && !m.muted);
+      showOverlay('<div class="sysheader b2-head"><span>MENTION</span><span>MEMBERS</span></div>' +
+        '<input id="r8MentionSearch" placeholder="搜索成员" aria-label="搜索成员"><div id="r8Members"></div>' +
+        '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
+      var search = document.getElementById('r8MentionSearch'), list = document.getElementById('r8Members');
+      if (!search || !list) return;
+      function draw() {
+        list.replaceChildren();
+        choices.forEach(function (m, index) {
+          var label = m.displayName;
+          if (!m.secret && choices.some(other => other.id !== m.id && other.displayName === label))
+            label += ' · ' + (m.handle || m.id);
+          if (!label.toLowerCase().includes(search.value.trim().toLowerCase())) return;
+          var button = document.createElement('button');
+          button.className = 'setting-row';
+          button.dataset.i = String(index+1).padStart(2,'0');
+          button.innerHTML = '<span>'+esc(label)+'</span><span class="value">[ SELECT ]</span>';
+          button.onclick = function () {
+            window.closeOverlay();
+            if (identity() !== key || input.value !== original) return;
+            var token = '@'+m.displayName;
+            input.setRangeText(token+' ',end-1,end,'end');
+            reconcile();
+            selected.push({start:end-1,token:token,id:m.id});
+            input.focus();
+          };
+          list.appendChild(button);
+        });
+        if (!list.children.length) list.textContent = '暂无匹配成员。';
+      }
+      search.addEventListener('input',draw);
+      draw();
+    });
+  }
+
   function installR21() {
+    installGroupMentions();
     var runtime = window.MaoV21Chat;
     if (!runtime) return;
     // 第四轮：红包/转账领取状态写回正式聊天历史（r21 原稿 openPacket 仅改内存视图）
