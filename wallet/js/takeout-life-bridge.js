@@ -54,11 +54,6 @@ import { createWalletLifeTimeline } from './life-timeline-runtime.js';
     return shopById(shopId)?.dishes.find(d => d.id === dishId) || null;
   }
 
-  function feeAmount(shop) {
-    const matched = String(shop?.fee || '').match(/(\d+(?:\.\d+)?)/);
-    return matched ? Number(matched[1]) : 0;
-  }
-
   function statusLabel(status) {
     return ({
       payment_pending: '待支付',
@@ -77,7 +72,7 @@ import { createWalletLifeTimeline } from './life-timeline-runtime.js';
       id: shop.id,
       name: shop.name,
       category: shop.cat,
-      deliveryFee: feeAmount(shop),
+      deliveryFee: shop.deliveryFee ?? 0,
       minOrder: 0,
       dishes: shop.dishes.map(dish => ({
         id: dish.id,
