@@ -31,6 +31,7 @@
   // Task/PR change history is separate from official product release notes.
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
+    {date:'2027-01-01',pr:753,taskId:'TRAVEL-SEARCH-INPUT-0101',guideIds:['app-travel'],title:'触梦旅行 · 搜索',status:'qa-pending',highlights:['搜索目的地可以连续输入，也可以在搜索后直接清除或切换分类，不会卡在第一字。']},
     {
       date: '2027-01-01', pr: 745, taskId: 'PERSONAL-MASK-PARTITION-0101',
       guideIds: ['personal-mask-0101','chat-tools-settings','backup-integrity'], title: '个人资料与独立面具', status: 'qa-pending',

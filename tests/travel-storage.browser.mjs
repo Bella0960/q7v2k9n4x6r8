@@ -29,6 +29,30 @@ try {
     assert.ok(await page.locator('.feature-card .art-scene').isVisible(), 'original feature art remains');
     assert.equal(await page.locator('.art-grain').count(),0,'grain overlay is removed');
     assert.ok(await page.locator('.feature-card .art-frame').count(),'original framing remains');
+    const search=page.locator('#placeSearch');
+    await search.evaluate(el=>{window.__travelOriginalInput=el;el.focus()});
+    await search.pressSequentially('time',{delay:20});
+    assert.equal(await search.inputValue(),'time','all typed characters retained');
+    assert.equal(await search.evaluate(el=>el===window.__travelOriginalInput&&document.activeElement===el),true,'search input and focus preserved');
+    // Real IME event sequence: do not replace the composing input or filter
+    // until the committed Chinese input arrives.
+    await search.evaluate(el=>{
+      el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+      el.value='月';el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,data:'月'}));
+      el.value='月光海';el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'月光海'}));
+    });
+    assert.equal(await page.locator('#placeSearchResults .destination-card').count(),1);
+    assert.equal(await page.locator('#placeSearchResults .place-name').innerText(),'月光海');
+    await page.locator('.filter-chip[data-cat="漂浮交通"]').tap();
+    assert.equal(await page.locator('#clearPlaceSearchEmpty').count(),1,'category remains actionable after typing');
+    await page.locator('#clearPlaceSearchEmpty').tap();
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await page.locator('#placeSearchResults .destination-card').count(),6);
+    await search.fill('不存在的地方');
+    await page.locator('#clearPlaceSearch').tap();
+    assert.equal(await page.locator('#placeSearchResults .destination-card').count(),6);
+    assert.equal(await search.inputValue(),'');
+
     await page.locator('button[data-detail]:visible').first().tap();
     assert.ok(await page.locator('.detail-overlay.show .art-scene').isVisible(),'details retain scene art');
     assert.equal(await page.locator('.art-grain').count(),0);

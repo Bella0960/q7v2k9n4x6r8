@@ -398,17 +398,20 @@ function renderPlaceCard(p){
 return '<article class="destination-card"><button class="open-destination" data-detail="'+p.id+'"><div class="card-art">'+artHTML(p,false)+'<span class="place-label">'+p.code+' / '+esc(p.category.toUpperCase())+'</span></div><div class="place-category">'+esc(p.category)+'</div><div class="place-name">'+esc(p.name)+'</div><div class="place-desc">'+esc(p.desc)+'</div><div class="place-foot"><span>'+esc(p.duration)+' · '+esc(p.mood)+'</span><strong>探索 '+iconSvg('arrow')+'</strong></div></button></article>'
 }
 function progressPercent(){return Math.round((data.visited.length/destinations.length)*100)}
-function renderExplore(){
+function renderExploreResults(){
 var filtered=destinations.filter(function(p){if(categoryFilter&&p.category!==categoryFilter)return false;return [p.name,p.category,p.tagline,p.desc,p.distance,p.story].join(' ').toLowerCase().indexOf(searchQuery.toLowerCase())!==-1});
+return '<div class="section-head"><h2>'+esc(categoryFilter||(searchQuery?'搜索结果':'目的地档案'))+'</h2><span class="section-meta">'+filtered.length+' WORLDS FOUND</span></div>'+
+(filtered.length?'<div class="destination-grid">'+filtered.map(renderPlaceCard).join('')+'</div>':'<div class="empty-state"><div class="empty-mark">404 / DREAM</div><h3>还没有找到这个地方</h3><p>换个关键词，或许下一次转弯就会遇见。</p><button class="light-button" id="clearPlaceSearchEmpty">清除搜索</button></div>');
+}
+function renderExplore(){
 var featured=destinations[0];
 return '<section class="hero editorial-travel-hero"><div class="eyebrow">TOUCH DREAM / TRAVEL <span class="hero-issue">FIELD NOTES — 001</span></div><h1><span class="travel-english">Somewhere,<br>Else<span class="hero-period">.</span></span><span class="travel-cn">触梦旅行 / 未知之地的档案</span></h1><p>远方不一定在地图尽头。<br>有些地方，只在你准备好时出现。</p><div class="hero-aside"><strong>'+String(data.visited.length).padStart(2,'0')+' <i>/</i> '+destinations.length+'</strong><span>WORLDS ARRIVED · DREAM PASSPORT</span></div><div class="hero-rule"><span>PLACES THAT EXIST IN DREAMS</span><i></i></div></section>'+
-'<div class="search-line">'+iconSvg('search')+'<input id="placeSearch" type="search" value="'+esc(searchQuery)+'" placeholder="寻找海岛、时间缝隙或一座城市" aria-label="搜索目的地">'+(searchQuery?'<button class="plain-close" id="clearPlaceSearch">清除</button>':'')+'</div>'+
+'<div class="search-line">'+iconSvg('search')+'<input id="placeSearch" type="search" value="'+esc(searchQuery)+'" placeholder="寻找海岛、时间缝隙或一座城市" aria-label="搜索目的地">'+'<button class="plain-close" id="clearPlaceSearch"'+(searchQuery?'':' hidden')+'>清除</button>'+'</div>'+
 '<div class="filter-row">'+['全部'].concat(destinations.map(function(p){return p.category}).filter(function(v,i,a){return a.indexOf(v)===i})).map(function(c){var val=c==='全部'?'':c;return '<button class="filter-chip '+(categoryFilter===val?'active':'')+'" data-cat="'+esc(val)+'">'+esc(c)+'</button>'}).join('')+'</div>'+
 '<button class="feature-card" data-detail="'+featured.id+'" style="display:block;width:100%;padding:0;text-align:left;border:0;cursor:pointer"><div>'+artHTML(featured,true)+'</div><div class="feature-top"><span>FEATURED DESTINATION / '+featured.code+'</span><span class="outline-chip">本日推荐</span></div><div class="feature-overlay"><div class="feature-kicker">A PLACE OUTSIDE OF TIME</div><div class="feature-title">'+esc(featured.name)+'</div><div class="feature-desc">'+esc(featured.tagline)+'</div></div><span class="feature-action">'+iconSvg('arrow')+'</span></button>'+
 '<div class="progress-strip"><div class="progress-copy"><div class="label">YOUR DREAM PASSPORT</div><strong>每次出发，都会留下印记</strong><div class="progress-bar"><div class="progress-fill" style="width:'+progressPercent()+'%"></div></div></div><div class="progress-number">'+progressPercent()+'%</div></div>'+
 '<div class="prompt-strip"><div class="prompt-mark">“</div><div class="prompt-body"><div class="prompt-label">A NOTE FROM THE OTHER SIDE</div><p>'+esc(['你不一定要去很远的地方，才能遇见新的自己。','未知不是空白，它只是还没有被写下名字。','有些目的地，只有在你准备好时才会出现。','把现实暂时放在口袋里，去别处呼吸一下。'][new Date().getDate()%4])+'</p></div></div>'+
-'<div class="section-head"><h2>'+esc(categoryFilter||(searchQuery?'搜索结果':'目的地档案'))+'</h2><span class="section-meta">'+filtered.length+' WORLDS FOUND</span></div>'+
-(filtered.length?'<div class="destination-grid">'+filtered.map(renderPlaceCard).join('')+'</div>':'<div class="empty-state"><div class="empty-mark">404 / DREAM</div><h3>还没有找到这个地方</h3><p>换个关键词，或许下一次转弯就会遇见。</p><button class="light-button" id="clearPlaceSearchEmpty">清除搜索</button></div>');
+'<div id="placeSearchResults" style="display:contents">'+renderExploreResults()+'</div>';
 }
 function renderTrips(){
 buildTicketsData();
@@ -486,12 +489,20 @@ function render(){
 document.querySelectorAll('.tab').forEach(function(b){b.classList.toggle('active',b.dataset.view===view)});
 main.innerHTML=view==='trips'?renderTrips():view==='collection'?renderCollection():view==='notes'?renderNotes():renderExplore();
 if(view==='explore'){
-var input=$('placeSearch');
-if(input)input.addEventListener('input',function(){var pos=input.selectionStart;searchQuery=input.value;var y=scroller.scrollTop;main.innerHTML=renderExplore();scroller.scrollTop=y;var next=$('placeSearch');if(next){next.focus();try{next.setSelectionRange(pos,pos)}catch(e){}}});
-var clear=$('clearPlaceSearch');if(clear)clear.addEventListener('click',function(){searchQuery='';render()});
-var clearEmpty=$('clearPlaceSearchEmpty');if(clearEmpty)clearEmpty.addEventListener('click',function(){searchQuery='';categoryFilter='';render()});
-document.querySelectorAll('.filter-chip').forEach(function(b){b.addEventListener('click',function(){applyCategory(b.dataset.cat||'')})});
+var input=$('placeSearch'),composing=false;
+function updateSearch(){
+ if(!input||view!=='explore'||composing)return;
+ searchQuery=input.value;
+ refreshExploreResults();
 }
+if(input){
+ input.addEventListener('compositionstart',function(){composing=true});
+ input.addEventListener('compositionend',function(){composing=false;updateSearch()});
+ input.addEventListener('input',function(e){if(!e.isComposing)updateSearch()});
+ input.addEventListener('search',updateSearch);
+}
+}
+
 var newNote=$('emptyNewNote');if(newNote)newNote.addEventListener('click',function(){openNote()});
 scroller.scrollTop=0;
 }
@@ -624,7 +635,14 @@ if(!vtDrag)return;var d=vtDrag;vtDrag=null;
 d.el.style.transition='';d.el.style.transform='';
 if(d.dx<-55&&currentTicketId)tearModal(currentTicketId);
 }
-function applyCategory(cat){if(categoryFilter===cat)return;categoryFilter=cat;var y=scroller.scrollTop;render();scroller.scrollTop=y}
+function refreshExploreResults(){
+ var results=$('placeSearchResults'),clear=$('clearPlaceSearch');
+ if(results)results.innerHTML=renderExploreResults();
+ if(clear)clear.hidden=!searchQuery;
+ document.querySelectorAll('.filter-chip').forEach(function(b){b.classList.toggle('active',(b.dataset.cat||'')===categoryFilter)});
+}
+function applyCategory(cat){if(categoryFilter===cat)return;categoryFilter=cat;refreshExploreResults()}
+
 function tripCountdown(key){if(!key)return '';var p=String(key).split('-'),d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));if(isNaN(d.getTime()))return '';var t=new Date();t.setHours(0,0,0,0);var diff=Math.round((d-t)/86400000);return diff>0?'距出发 '+diff+' 天':diff===0?'今天出发':'已过 '+Math.abs(diff)+' 天'}
 function markVisited(id){
 var p=findPlace(id);
@@ -699,6 +717,12 @@ setView('explore');$('menuOverlay').classList.remove('show');toast('旅行资料
 ;r.onerror=function(){toast('读取备份失败')};r.readAsText(file);
 }
 main.addEventListener('click',function(e){
+if(view==='explore'){
+ var clear=e.target.closest('#clearPlaceSearch,#clearPlaceSearchEmpty');
+ if(clear){searchQuery='';if(clear.id==='clearPlaceSearchEmpty')categoryFilter='';var input=$('placeSearch');if(input)input.value='';refreshExploreResults();return}
+ var filter=e.target.closest('.filter-chip');if(filter){applyCategory(filter.dataset.cat||'');return}
+}
+
 var detail=e.target.closest('[data-detail]');if(detail){openDetail(detail.dataset.detail);return}
 var nav=e.target.closest('[data-goto]');if(nav){setView(nav.dataset.goto);return}
 var cancel=e.target.closest('[data-cancel-ticket]');if(cancel){cancelTicket(cancel.dataset.cancelTicket);return}
