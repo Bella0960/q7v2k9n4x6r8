@@ -575,3 +575,30 @@ test('invalid manifest fails closed, never silently selects shared data; founder
   assert.throws(()=>founder.window.localStorage.setItem('__mao_account_v1__MAO-BBBBBBBBBBBB__myProfile','corrupt'),/Reserved MAO/);
   assert.equal(storage.getItem('__mao_account_v1__MAO-BBBBBBBBBBBB__myProfile'),'foreign-data');
 });
+
+test('explicit partition switch requires verified history owner and never rewrites old identity or messages', () => {
+  const accountId='MAO-AAAAAAAAAAAA', p='__mao_account_v1__'+accountId+'__';
+  const rows=JSON.stringify([{id:'first_mask'},{id:'next_mask'}]);
+  const storage=makeStorage({[p+'user_masks']:rows,[p+'active_mask_id']:'first_mask',[p+'myProfile']:'original',[p+'chat_history_role']:'history'});
+  const a=createScope({accountId,localStorageBacking:storage});
+  const scope=a.window.__MAO_ACCOUNT_SCOPE__;
+  assert.equal(scope.switchMaskPartition('next_mask','first_mask',null),false);
+  assert.equal(scope.switchMaskPartition('next_mask','bad_mask','first_mask'),false);
+  assert.equal(storage.getItem(p+'__mao_mask_partition_v1__'),null);
+  assert.equal(scope.switchMaskPartition('next_mask','first_mask','first_mask'),true);
+  assert.equal(scope.ready,false);
+  assert.equal(storage.getItem(p+'myProfile'),'original');
+  assert.equal(storage.getItem(p+'chat_history_role'),'history');
+  const b=createScope({accountId,localStorageBacking:storage});
+  const bs=b.window.__MAO_ACCOUNT_SCOPE__;
+  assert.equal(bs.maskId,'next_mask');
+  assert.equal(bs.legacyMaskId,'first_mask');
+  assert.equal(b.window.localStorage.getItem('myProfile'),null);
+  b.window.localStorage.setItem('active_mask_id','next_mask'); // legacy save alias is an idempotent no-op
+  assert.throws(()=>b.window.localStorage.setItem('user_masks',JSON.stringify([{id:'next_mask'}])),/history owner/);
+  assert.throws(()=>b.window.localStorage.removeItem('user_masks'),/cannot be cleared/);
+  assert.equal(bs.switchMaskPartition('first_mask','next_mask','next_mask'),false);
+  assert.equal(bs.switchMaskPartition('first_mask','next_mask'),true);
+  const c=createScope({accountId,localStorageBacking:storage});
+  assert.equal(c.window.localStorage.getItem('chat_history_role'),'history');
+});

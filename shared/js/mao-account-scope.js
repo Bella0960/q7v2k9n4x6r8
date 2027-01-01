@@ -441,6 +441,8 @@
       Object.defineProperties(publishedScope, {
         state: { enumerable: false, get: function () { return gateState; } },
         maskId: { enumerable: false, get: function () { return maskContext ? maskContext.activeId : null; } },
+        legacyMaskId: { enumerable: false, get: function () { return maskContext ? maskContext.legacyOwnerId : null; } },
+        switchMaskPartition: { enumerable: false, value: switchMaskPartition },
         lastVerifiedAt: { enumerable: false, get: function () { return lastVerifiedAt; } },
         retry: { enumerable: false, value: function () { return verifyAccountSession(true); } }
       });
@@ -544,11 +546,40 @@
   function validMaskId(id) {
     return typeof id === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(id);
   }
+  function parseMaskDirectory(raw) {
+    var rows = JSON.parse(raw || '[]');
+    if (!Array.isArray(rows) || !rows.length || rows.some(function (x) { return !x || !validMaskId(x.id); }) ||
+        new Set(rows.map(function (x) { return x.id; })).size !== rows.length) {
+      throw new Error('Invalid mask directory');
+    }
+    return rows;
+  }
+  function switchMaskPartition(targetId, expectedId, confirmedLegacyOwnerId) {
+    // Explicit activation only, with the caller's confirmed history owner.
+    // Do not rewrite myProfile in the OLD partition and do not copy histories.
+    if (!scopeReady || !maskContextFresh() || !validMaskId(targetId)) return false;
+    try {
+      var raw = rawLocalStorage.getItem(prefix + 'user_masks');
+      var catalog = parseMaskDirectory(raw);
+      var exists = function (id) { return catalog.some(function (row) { return row.id === id; }); };
+      var previous = maskContext ? maskContext.activeId : rawLocalStorage.getItem(prefix + 'active_mask_id');
+      if (!previous || !exists(previous) || previous !== expectedId || !exists(targetId)) return false;
+      if (targetId === previous) return true;
+      var owner = maskContext ? maskContext.legacyOwnerId : confirmedLegacyOwnerId;
+      if (!exists(owner) || (maskContext && confirmedLegacyOwnerId && confirmedLegacyOwnerId !== owner)) return false;
+      if (!maskContextFresh() || rawLocalStorage.getItem(prefix + 'user_masks') !== raw) return false;
+      var encoded = JSON.stringify({version:1,activeId:targetId,legacyOwnerId:owner});
+      rawLocalStorage.setItem(prefix + MASK_MANIFEST, encoded);
+      if (rawLocalStorage.getItem(prefix + MASK_MANIFEST) !== encoded) return stopStaleMaskDocument();
+      stopStaleMaskDocument();
+      return true;
+    } catch (_) { return false; }
+  }
   function readMaskManifest(storage) {
     var raw = storage.getItem(prefix + MASK_MANIFEST);
     if (raw === null) return;
     var value = JSON.parse(raw);
-    var catalog = JSON.parse(storage.getItem(prefix + 'user_masks') || '[]');
+    var catalog = parseMaskDirectory(storage.getItem(prefix + 'user_masks'));
     if (!value || value.version !== 1 || !validMaskId(value.activeId) ||
         !validMaskId(value.legacyOwnerId) || !Array.isArray(catalog) ||
         !catalog.some(function (x) { return x && x.id === value.activeId; }) ||
@@ -650,6 +681,23 @@
           String(key) === 'active_mask_id') throw new Error('Switch mask through the identity controller');
       return storagePhysical(key, nativeStorage);
     }
+    function validateWrite(key, value, remove) {
+      key = String(key);
+      if (!maskContext || nativeStorage !== rawLocalStorage) return true;
+      if (key === 'active_mask_id') {
+        if (!remove && String(value) === maskContext.activeId) return false;
+        throw new Error('Switch mask through the identity controller');
+      }
+      if (key === 'user_masks') {
+        if (remove) throw new Error('Mask directory cannot be cleared from a business partition');
+        var rows = parseMaskDirectory(String(value));
+        if (!rows.some(function(x){ return x.id === maskContext.activeId; }) ||
+            !rows.some(function(x){ return x.id === maskContext.legacyOwnerId; })) {
+          throw new Error('Current or legacy history owner cannot be removed');
+        }
+      }
+      return true;
+    }
     function readValue(key) {
       if (maskContext && nativeStorage === rawLocalStorage && String(key) === 'active_mask_id') return maskContext.activeId;
       if (reservedLogical(String(key))) return null;
@@ -666,6 +714,7 @@
         };
         if (property === 'setItem') return function (key, value) {
           assertScopeActive();
+          if (!validateWrite(key, value, false)) return;
           var physicalKey = physical(key, true);
           nativeStorage.setItem(physicalKey, String(value));
           noteKeyAdded(physicalKey);
@@ -673,6 +722,7 @@
         };
         if (property === 'removeItem') return function (key) {
           assertScopeActive();
+          validateWrite(key, null, true);
           var physicalKey = physical(key, true);
           nativeStorage.removeItem(physicalKey);
           noteKeyRemoved(physicalKey);
@@ -704,6 +754,7 @@
       set: function (target, property, value) {
         if (typeof property !== 'string') return false;
         assertScopeActive();
+        if (!validateWrite(property, value, false)) return true;
         var physicalKey = physical(property, true);
         nativeStorage.setItem(physicalKey, String(value));
         noteKeyAdded(physicalKey);
@@ -713,6 +764,7 @@
       deleteProperty: function (target, property) {
         if (typeof property === 'string') {
           assertScopeActive();
+          validateWrite(property, null, true);
           var physicalKey = physical(property, true);
           nativeStorage.removeItem(physicalKey);
           noteKeyRemoved(physicalKey);
@@ -739,6 +791,7 @@
           return false;
         }
         assertScopeActive();
+        if (!validateWrite(property, descriptor.value, false)) return true;
         var physicalKey = physical(property, true);
         nativeStorage.setItem(physicalKey, String(descriptor.value));
         noteKeyAdded(physicalKey);
