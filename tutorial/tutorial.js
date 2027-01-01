@@ -32,14 +32,29 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
-      date: '2027-01-01', pr: 745, taskId: 'PERSONAL-MASK-PARTITION-0101',
-      guideIds: ['personal-mask-0101','chat-tools-settings','backup-integrity'], title: '个人资料与独立面具', status: 'qa-pending',
-      highlights: ['聊天的我的右上角统一编辑个人资料和本人设定；首次切换时确认原聊天资料归属，新面具独立保存角色、聊天、记忆和媒体，切换后重新进入聊天首页。备份只操作当前面具。']
-    },
-    {
       date: '2027-01-01', pr: 748, taskId: 'MAO-748-RESTORE',
       guideIds: ['backup-integrity'], title: '恢复前核对本机记录', status: 'qa-pending',
       highlights: ['恢复前请暂停在其他页面编辑，遇到旧聊天、旧记忆冲突请核对备份。']
+    },
+    {
+      date: '2027-01-01', pr: 756, taskId: 'FRIEND-SCAN-ENTRY-0101',
+      guideIds: ['chat-list-actions'], title: '聊天 · 扫一扫', status: 'qa-pending',
+      highlights: ['聊天首页的添加菜单及侧栏快捷功能均可进入真实好友扫码页；未能确认当前账号时不会进入。']
+    },
+    {
+      date: '2027-01-01', pr: 757, taskId: 'ACCOUNT-SESSION-RECOVERY-0101',
+      guideIds: ['account-qa'], title: '账号 · 连接恢复', status: 'qa-pending',
+      highlights: ['连接暂时异常时先保护账号资料，在线前台短间隔自动重试两次；确认同一账号仍有效才恢复，账号停用仍会阻止进入。']
+    },
+    {
+      date: '2027-01-01', pr: 752, taskId: 'GROUP-SPEAKER-ELIGIBILITY-0101',
+      guideIds: ['chat-settings'], title: '群聊 · 发言资格', status: 'qa-pending',
+      highlights: ['群聊不会让已删除、拉黑或禁言的角色继续发言。点名不可发言的角色时会提示核对成员，不会擅自让其他角色替答。']
+    },
+    {
+      date: '2027-01-01', pr: 745, taskId: 'PERSONAL-MASK-PARTITION-0101',
+      guideIds: ['personal-mask-0101','chat-tools-settings','backup-integrity'], title: '个人资料与独立面具', status: 'qa-pending',
+      highlights: ['聊天的我的右上角统一编辑个人资料和本人设定；首次切换时确认原聊天资料归属，新面具独立保存角色、聊天、记忆和媒体，切换后重新进入聊天首页。备份只操作当前面具。']
     },
     {
       date: '2027-01-01', pr: 742, taskId: 'R34-LOCAL-MOMENTS-741',
@@ -470,7 +485,8 @@
         "有账号就选「已有账号 · 登录」，不必重新注册。不要覆盖原有管理员资料。",
         "登录后打开「设置」，点击顶部账号信息进入「账号管理」，检查永久 ID、登录设备、登录会话及退出入口。",
         "管理员中心只有受服务器授权的管理员会话能访问；不能仅根据页面是否显示按钮判断权限安全。",
-        "本机备份不等于云端账号的可恢复备份。切换设备或账号前，请先确认正确的登录信息。"
+        "本机备份不等于云端账号的可恢复备份。切换设备或账号前，请先确认正确的登录信息。",
+        "出现连接暂时中断时，在线前台会自动重试确认登录；仍未恢复可以点击「重新连接」。停用账号不会因为重试恢复权限。"
       ],
       "test": "先确认登录的是自己的账号，再查看资料或退出；不要为了试用而停用、重置或清空账号。",
       "href": "../account/index.html",
@@ -952,7 +968,7 @@
     {id:'app-diary',category:'应用',title:'日记',summary:'按日期写入和回顾日记记录。',location:'桌面 → 日记。',steps:['打开日记，首页日期按本机当天显示，查看日历和已有记录。历史记录仍保留原日期。','选择日期后查看当日条目；使用页面内编辑入口新建或修改记录。','若页面提供「让角色读读这一页」，先检查选定角色，再决定是否发送给角色阅读。'],test:'新增一条无隐私的测试日记，切换日期后再返回确认记录保留。',href:'../diary/diary-v19-hidden-functions-v4.html',action:'打开日记'},
     {id:'app-novel',category:'应用',title:'小说工坊',summary:'从作品书架进入作品设定、故事资料库、章节策划和读者来信。',location:'桌面 → 小说工坊。',steps:['打开小说工坊，查看「书架」和「所有作品」。','进入一部作品后，先补充「作品设定」和「故事资料库」。','按创作需要打开「章节策划台」或「读者来信」，不同工具负责不同环节。'],test:'创建一部测试作品并返回书架，确认作品卡片出现。',href:'../novel/workshop.html',action:'打开小说工坊'},
     {id:'app-travel',category:'应用',title:'触梦旅行',summary:'浏览目的地档案、即将出发和已经抵达的旅程。',location:'桌面 → 触梦旅行。',steps:['打开触梦旅行，查看「旅程档案」首页。','在目的地档案中浏览地点和介绍，再选择想查看的目的地。','在「即将出发」与「已经抵达」区域查看旅程状态。'],test:'打开一个目的地详情再返回，确认卡片和介绍都能显示。',href:'../travel/dream-travel.html',action:'打开触梦旅行'},
-    {id:'real-friends',category:'聊天',title:'真人好友与加密会话',summary:'通过好友码申请，双方同意并由管理员批准后可聊天。',location:'真人好友页。',steps:['在真人好友页生成好友码，只交给希望添加的人。','接受对方的好友申请并等待管理员批准。','打开好友的会话发送消息；需要时可移除、拉黑或举报。'],test:'在已开通真人好友的环境中确认好友关系后打开双方会话。',href:'../chat/contacts/real-friends.html',action:'打开真人好友'},
+    {id:'real-friends',category:'聊天',title:'真人好友与加密会话',summary:'通过好友码申请，双方同意并由管理员批准后可聊天。',location:'真人好友页。',steps:['在真人好友页生成好友码，只交给希望添加的人。也可在已登录的聊天首页添加菜单或侧栏快捷功能点「扫一扫」打开好友扫码页。','接受对方的好友申请并等待管理员批准。','打开好友的会话发送消息；需要时可移除、拉黑或举报。'],test:'在已开通真人好友的环境中确认好友关系后打开双方会话。',href:'../chat/contacts/real-friends.html',action:'打开真人好友'},
     {id:'app-date',category:'聊天',title:'线下模式',summary:'与选定角色进入线下剧情/赴约流程；它和线上聊天是不同场景。',location:'桌面 → 线下模式。',steps:['打开线下模式，先按页面提示选择一位角色。如果页面提示还没有可以约见的人，点「角色库」创建一位角色。','阅读当前场景内容，再使用页面里的剧情输入区域继续。','退出时使用页面内返回，回到桌面或角色入口。'],test:'只进入一个测试角色的场景并返回，确认角色选择和当前场景没有串号。',href:'../chat/date/date.html',action:'打开线下模式'},
     {id:'app-chat',category:'聊天',title:'聊天列表与角色会话',summary:'从聊天列表进入角色会话；底部「＋」工具与顶部「⋯」对话设置是两个不同入口。',location:'桌面 Dock → 聊天。',steps:['打开聊天列表，点一位角色进入单聊；群聊则从群聊入口进入。','底部输入栏左侧「＋」打开发送和互动工具菜单。','右上角「⋯」打开当前会话的对话设置。','切换角色时确认顶部名称和头像同步变化，再发送测试消息。','已开通的账号可从单聊「云端消息」填写允许上传的简介、设置时段，再开启角色问候。'],test:'在两个角色之间切换并分别发一条测试消息，确认消息和设置不串角色。',href:'../chat/v21/home.html',action:'打开聊天'},
     {id:'app-shop',category:'应用',title:'店铺',summary:'浏览 MAOMAO 应用内商店商品和分类。',location:'桌面 Dock → 店铺。',steps:['打开店铺，查看「热销榜 · TOP 4」和「全部商品」。','选择商品查看名称、价格和详情。','如要模拟购买，先确认余额和订单信息；不要填写真实支付资料。'],test:'查看一个商品详情并返回列表，不进行真实支付。',href:'../wallet/shop.html',action:'打开店铺'}

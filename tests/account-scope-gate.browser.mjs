@@ -183,6 +183,62 @@ async function runKernel(name, launcher) {
       await context.close();
     }
 
+    // A transient online failure recovers by itself, without allowing
+    // protected access or requiring the user to touch the page.
+    {
+      const { context, state } = await newContext(browser);
+      const page = await context.newPage();
+      await page.goto(origin + '/app.html?account=' + ACCOUNT_A);
+      await waitState(page, 'ready');
+      await page.evaluate(() => localStorage.setItem('keep', 'untouched'));
+      await page.waitForTimeout(1100);
+      const countBefore = state.meCount;
+      state.handler = route => fulfillFail(route, 503, 'IDENTITY_AUTHORITY_UNAVAILABLE');
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await waitState(page, 'paused');
+      assert.equal(await page.evaluate(() => localStorage.getItem('keep')), null);
+      assert.equal(await page.evaluate(async () => {try{await fetch('/api/synthetic-write',{method:'POST',body:'{}'});return 'allowed';}catch(e){return e.code;}}), 'ACCOUNT_SCOPE_PAUSED');
+      state.handler = route => fulfillOk(route);
+      await waitState(page, 'ready', 8000);
+      assert.equal(state.meCount, countBefore + 2, 'one automatic retry after the failed foreground check');
+      assert.equal(state.writeCount, 0);
+      assert.equal(await page.evaluate(() => localStorage.getItem('keep')), 'untouched');
+      assert.equal((await scopeState(page)).overlay, false);
+      results.push('transient online failure auto-recovers without a click or relaxed gate');
+      await context.close();
+    }
+    // Persistent failure cannot cause a tight retry loop; a disabled
+    // response on a retry keeps the strict existing redirect.
+    {
+      const { context, state } = await newContext(browser);
+      const page = await context.newPage();
+      await page.goto(origin + '/app.html?account=' + ACCOUNT_A);
+      await waitState(page, 'ready');
+      await page.waitForTimeout(1100);
+      const countBefore = state.meCount;
+      state.handler = route => fulfillFail(route, 503, 'IDENTITY_AUTHORITY_UNAVAILABLE');
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await waitState(page, 'paused');
+      await page.waitForTimeout(5400);
+      assert.equal(state.meCount, countBefore + 3, 'initial failure plus only two recovery probes');
+      assert.equal((await scopeState(page)).ready, false);
+      await context.close();
+    }
+    {
+      const { context, state } = await newContext(browser);
+      const page = await context.newPage();
+      await page.goto(origin + '/app.html?account=' + ACCOUNT_A);
+      await waitState(page, 'ready');
+      await page.waitForTimeout(1100);
+      state.handler = route => fulfillFail(route, 503, 'IDENTITY_AUTHORITY_UNAVAILABLE');
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await waitState(page, 'paused');
+      state.handler = route => fulfillFail(route, 403, 'ACCOUNT_DISABLED');
+      await page.waitForURL('**/account/index.html?disabled=1');
+      results.push('bounded recovery cannot bypass disabled-account redirect');
+      await context.close();
+    }
+
     // 3) BFCache return (persisted pageshow) pauses first, then unlocks.
     {
       const { context, state } = await newContext(browser);

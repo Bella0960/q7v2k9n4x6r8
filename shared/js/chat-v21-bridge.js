@@ -2245,10 +2245,6 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
       closeOverlay();
       if (typeof window.toast === 'function') window.toast('群聊创建待接入正式群管理。');
     };
-    window.scanQR = function () {
-      closeOverlay();
-      if (typeof window.toast === 'function') window.toast('扫一扫暂未接入新版。');
-    };
 
     window.openChat = function (id, mid) {
       var meta = (window.__MAO_V21_META__ || {})[id] || {};
@@ -2669,7 +2665,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         MISSING_API_KEY: '还没有配置可用的 API Key。你的消息已经保存，配置后可继续生成回复。',
         CHARACTER_NOT_FOUND: '没有找到当前角色档案，已停止生成；消息保存未受影响。',
         GROUP_NOT_FOUND: '没有找到当前群资料，已停止生成；消息保存未受影响。',
-        NO_AVAILABLE_GROUP_SPEAKER: '当前没有可发言的群成员，请检查群成员或禁言设置。',
+        NO_AVAILABLE_GROUP_SPEAKER: '当前点名的角色或群内成员不可发言，请检查角色是否存在、黑名单和禁言设置。',
+        GROUP_SPEAKER_UNAVAILABLE: '本轮发言角色已不在群内、被删除或无法发言，回复已停止，没有保存迟到内容。',
         MISSING_ROLE_CONTEXT: '角色人设、世界书或全局协议未完整读取，已停止本轮请求。',
         WORLD_BOOK_POLICY: '世界书读取策略未就绪，已停止本轮请求。',
         CONTEXT_BUDGET: '上下文超过当前模型预算，请减少挂载内容或历史条数后重试。',
@@ -2684,7 +2681,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
 
       var canRetry = retryMid && runtime && typeof runtime.retryMessage === 'function' &&
         code !== 'HISTORY_WRITE_FAILED' && code !== 'CHARACTER_NOT_FOUND' &&
-        code !== 'GROUP_NOT_FOUND' && code !== 'NO_AVAILABLE_GROUP_SPEAKER';
+        code !== 'GROUP_NOT_FOUND' && code !== 'NO_AVAILABLE_GROUP_SPEAKER' && code !== 'GROUP_SPEAKER_UNAVAILABLE';
       pendingRetryMid = canRetry ? String(retryMid) : null;
       var actionsHTML;
       if (canRetry) {
@@ -3946,11 +3943,42 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
     }
   }
 
+  // Both existing scan controls must share the real account-only route.
+  // The signed destination still performs its normal Worker authorization.
+  function installFriendScanEntry() {
+    var inFlight = false;
+    window.scanQR = async function () {
+      if (inFlight) return;
+      var scope = window.__MAO_ACCOUNT_SCOPE__, from = location.href;
+      var mask = scope?.maskId;
+      var wantedAt = Date.now();
+      window.closeOverlay?.();
+      window.closeDrawer?.();
+      function current() {
+        return scope?.ready && window.__MAO_ACCOUNT_SCOPE__ === scope &&
+          typeof scope.retry === 'function' && scope.maskId === mask &&
+          scope.isCurrentMask?.() && navigator.onLine !== false && location.href === from;
+      }
+      if (!current()) { window.toast?.('请先确认当前账号登录状态。'); return; }
+      inFlight = true;
+      try {
+        await scope.retry();
+        if (!current() || !(scope.lastVerifiedAt >= wantedAt)) return;
+        location.assign('../contacts/scan-friend.html');
+      } catch (_) {
+        if (current()) window.toast?.('暂时无法确认账号，请重试。');
+      } finally {
+        inFlight = false;
+      }
+    };
+  }
+
   function install() {
     installKeyboardAdapter();
     if(!isR34)installDesktopReturn();
     if (isR34) { installR34(); installR34RootContacts(); }
     if (isR21) installR21();
+    if (isR21 || isR34) installFriendScanEntry();
   }
 
   if (document.readyState === 'loading') {

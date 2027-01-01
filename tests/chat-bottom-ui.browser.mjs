@@ -206,15 +206,18 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
           assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(),0);
           assert.equal(await page.locator('.wechat-home-header:visible, #wechatMenu:visible').count(),0);
           if(theme==='wechat'){
-            // Guest safety: account-only routes must not be reached from ADD.
+            // This fixture is a signed super_admin, not a guest. Both real
+            // entry routes must now open the existing scanner; guest/expired
+            // access is still covered by the separate authorization scenario.
             await openAdd(page);
             await addOption(page,'SCAN QR').click();
-            await page.waitForTimeout(600);
-            assert.ok(!page.url().includes('scan-friend'),'guest cannot reach the scan route');
+            await page.waitForURL('**/chat/contacts/scan-friend.html');
+            await page.locator('#back').click();
+            await page.waitForURL('**/chat/v21/home.html');
             await openAdd(page);
             await addOption(page,'NEW CONTACT').click();
             await page.waitForURL('**/chat/v21/home.html?page=contacts');
-            assert.ok(!page.url().includes('real-friends'),'guest cannot reach account-only friends');
+            assert.ok(!page.url().includes('real-friends'),'new contact remains the role directory');
             await (await visibleNav(page)).locator('.tabs button').first().click();
             await page.waitForURL('**/chat/v21/home.html');
             await openGroup(page);
@@ -270,14 +273,12 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
       }
     });
   }
-  // KNOWN GAP（待雨羽/Codex 确认，见 gates/REPORT.md 未修清单）：V21 尚无
-  // 真好友/扫码入口（NEW CONTACT 只进 contacts 页，SCAN QR 只有样机
-  // toast），旧断言「登录态可达 real-friends/scan-friend」目前无法成立。
+  // 无签名页面（即使 mock /me 返回 active）仍不得进入账号路由。V21 尚无
+  // 真好友入口（NEW CONTACT 只进 contacts 页）；扫码已接通，但无签名页面
+  // 不能依赖单个 /me mock 推定有效账号。
   // 本场景登记现状并守住可保留的安全断言：访客/过期会话不得到达账号
-  // 路由；登录态的 social 请求必须带 x-mao-account-context=owner，过期后
-  // 不得再带 owner 上下文。不宣称「登录也不能到达」是正确产品行为；
-  // 入口接入后须恢复旧的登录态可达断言。
-  await t.test('KNOWN GAP: signed-in V21 lacks real-friends/scan entry; guest and expiry stay safe', async () => {
+  // 路由；过期后不得再带 owner 上下文。签名账号可达断言在上方及扫码专项。
+  await t.test('unsigned V21 cannot enter account-only routes; guest and expiry stay safe', async () => {
     const context = await browser.newContext({
       viewport:{width:390,height:844}, hasTouch:true, isMobile:true,
       serviceWorkers:'block', reducedMotion:'reduce'
@@ -318,9 +319,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
       for (const req of socialRequests.filter(r => r.signedIn)) {
         assert.equal(req.header, owner, 'signed-in social request must carry x-mao-account-context=owner');
       }
-      // KNOWN GAP: even signed in, V21 has no real-friends/scan-friend
-      // entry yet (see scenario comment). This pins the gap, not correct
-      // product behavior.
+      // This context has no signed HTML account meta and must stay blocked.
       await openAdd(page);
       if (shots) await page.screenshot({path:shots+'/v21-auth-menu-390.png'});
       await addOption(page,'NEW CONTACT').click();
