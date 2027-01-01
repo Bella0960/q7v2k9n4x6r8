@@ -4945,6 +4945,11 @@
           global.__MAO_ACCOUNT_SCOPE__===pokeSuffixScope && pokeSuffixScope?.ready!==false &&
           groupSpeakerAvailable(findGroup(generationCid),speaker.id));
       }
+      function replyOwnerLive(){
+        if (group) return groupTurnLive();
+        return accountIdNow() === generationAccountId && global.__MAO_ACCOUNT_SCOPE__ === pokeSuffixScope &&
+          pokeSuffixScope?.ready !== false && !!findCharacter(generationCid) && !NS.chatSettings(generationCid).blocked;
+      }
       function requireGroupTurn(){
         if(!groupTurnLive()) {clearPaint(conversation,false);throw Error('GROUP_SPEAKER_UNAVAILABLE');}
       }
@@ -5399,7 +5404,7 @@
         if(group)fragment.memberId=String(speaker.id);
         if (streamCheckpoint) fragment.turnId = streamCheckpoint.turnId;
         if (global.ChatHistoryAtomic?.appendManyIf) {
-          var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[],group ? groupTurnLive : undefined);
+          var saved = await global.ChatHistoryAtomic.appendManyIf(generationCid,[fragment],acceptsPartial,[],replyOwnerLive);
           if (!saved?.ok) throw Error('HISTORY_WRITE_FAILED');
         } else if (acceptsPartial(loadRaw(generationCid))) {
           await appendMessages(generationCid,[fragment]);
@@ -6033,7 +6038,7 @@
           else delete reply.time;
         });
         var nextHistory = expectedHistory.slice(0,replayStart).concat(replies,expectedHistory.slice(replayEnd));
-        var replaced = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, expectedHistory, nextHistory, undefined, group ? groupTurnLive : undefined);
+        var replaced = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, expectedHistory, nextHistory, undefined, replyOwnerLive);
         if (!replaced || replaced.ok === false) {
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
@@ -6065,9 +6070,9 @@
           }
           if (!committed) throw Error('HISTORY_WRITE_FAILED');
         } else if (transactional) {
-          var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies), undefined, group ? groupTurnLive : undefined);
+          var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies), undefined, replyOwnerLive);
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
-        } else await appendMessages(generationCid, replies, true, group ? groupTurnLive : undefined);
+        } else await appendMessages(generationCid, replies, true, replyOwnerLive);
       }
       commitStreamCheckpoint(streamCheckpoint);
       if(coupleIntent){try{if(await couplePolicy.finish(couplePlan,coupleIntent))renderedChatTail=null}catch(_){}}
@@ -6205,6 +6210,9 @@
       if(couplePlan&&lastReply)lastReply.coupleInvitationTurn=true;
       return lastReply;
     } catch (error) {
+      if (error?.message === 'STALE_CONTEXT' && conversation.type === 'role' && !findCharacter(generationCid)) {
+        error.ownershipStale = true;
+      }
       generationError = error;
       throw error;
     } finally {

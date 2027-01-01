@@ -292,17 +292,32 @@ test('同一张邂逅候选始终映射相同角色 ID，原有 ID 冲突时绝�
   assert.ok(start>=0 && end>start, '新建候选必须使用确定性正式角色 ID');
   const snippet=managerSource.slice(start,end);
   const errors=[];
+  const store=new Map();
   const chooseId=vm.runInNewContext(
     '(function (candidateId,roles){let savedRoleId="";'+
       'const activeEncounterDraftId=candidateId;'+snippet+
       'return savedRoleId;})',
-    {Date,Math,String,setSaveStatus(message){errors.push(message);}}
+    {Date,Math,String,localStorage:{getItem:key=>store.get(key)??null},setSaveStatus(message){errors.push(message);}}
   );
   const id=chooseId('enc_test001',[]);
   assert.equal(id,'role_enc_test001');
   assert.equal(chooseId('enc_test001',[]),id);
   assert.equal(chooseId('enc_test001',[{id}]),undefined);
   assert.match(errors[0],/角色 ID 已存在/);
+  for(const [key,value] of [
+    ['chat_history_'+id,'[{"text":"original"}]'],['chat_memories_'+id,'[]'],
+    ['phone_data_v2',JSON.stringify({[id]:{chat:{history:[]}}})],
+    ['phone_groups',JSON.stringify([{members:[{id}]}])],
+    ['phone_groups',JSON.stringify([{memberIds:[id]}])],
+    ['phone_data_v2','{bad']
+  ]){
+    store.set(key,value);
+    assert.equal(chooseId('enc_test001',[]),undefined,key);
+    assert.equal(store.get(key),value);
+    store.clear();
+  }
+  store.set('chat_history_someone_else','[]');
+  assert.equal(chooseId('enc_test001',[]),id);
   assert.ok(chooseId('',[]).startsWith('role_'),'普通新增角色仍能使用原有 ID 规则');
 });
 
