@@ -350,7 +350,7 @@
     var baseOpenRecharge = w.openRecharge;
     var baseOpenWithdraw = w.openWithdraw;
     w.init = function () {
-      var result = originalInit ? originalInit.apply(this, arguments) : undefined;
+      var result = !window.MaoWalletScope?.scoped && originalInit ? originalInit.apply(this, arguments) : undefined;
       hydrate();
       return result;
     };

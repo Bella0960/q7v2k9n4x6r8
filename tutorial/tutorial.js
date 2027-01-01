@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', taskId: 'MAO-WALLET-ROLE-0101',
+      guideIds: ['app-wallet'], title: '钱包 · 角色账本', status: 'qa-pending',
+      highlights: ['从查手机打开钱包时，余额、账单和银行卡按角色分开。无法确认角色时，请返回后重试。']
+    },
+    {
       date: '2027-01-01', pr: 756, taskId: 'FRIEND-SCAN-ENTRY-0101',
       guideIds: ['chat-list-actions'], title: '聊天 · 扫一扫', status: 'qa-pending',
       highlights: ['聊天首页的添加菜单及侧栏快捷功能均可进入真实好友扫码页；未能确认当前账号时不会进入。']
