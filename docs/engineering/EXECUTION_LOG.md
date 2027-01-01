@@ -1865,3 +1865,6 @@ eng:conflicts 已扫描 241 个开放 PR，累计分支相对 main 涉及 2204 �
 ## 2026-12-28 · MAO-HANDOFF-C1-1228
 
 #660 代码节点 936484058，未发布。见 [接管记录](handoff-c1-1228/README.md) 和检查摘要。
+
+### 2027-01-01 · MAO-CHAT-REPLAY-0101 · #24
+QA 756 base. Restrict history to the prefix before the old turn, skip unversioned memory and life summaries for earlier turns, keep original group speaker and time slots, use guarded atomic replacement. Reject missing IDs and mixed transactional turns. The system has no historical snapshots of edited persona settings. Chromium rich-message scenario passed including provider failure, middle-turn replay and concurrent edit. Unit and contract 174/174. Not published.

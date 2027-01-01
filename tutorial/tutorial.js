@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 760, taskId: 'MAO-CHAT-REPLAY-0101',
+      guideIds: ['chat-settings'], title: '聊天 · 重玩原回复', status: 'qa-pending',
+      highlights: ['重玩时只带入原回复之前的聊天，群聊仍由原成员回答。新回复保留原位置，重玩期间记录变化会停止替换。']
+    },
+    {
       date: '2027-01-01', pr: 756, taskId: 'FRIEND-SCAN-ENTRY-0101',
       guideIds: ['chat-list-actions'], title: '聊天 · 扫一扫', status: 'qa-pending',
       highlights: ['聊天首页的添加菜单及侧栏快捷功能均可进入真实好友扫码页；未能确认当前账号时不会进入。']
