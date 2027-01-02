@@ -175,6 +175,7 @@ async function main() {
       depth: depthMatch ? Number(depthMatch[1]) : 0,
       hasAlpha: blob.includes('ALPHA_PERSONA_MARK'),
       hasBeta: blob.includes('BETA_PERSONA_MARK'),
+      seesGroupSticker: blob.includes('[表情包]'),
       hasPrivateA: blob.includes('ALPHA_STICKER_LABEL'),
       lastUser: (payload.messages || []).filter((m) => m.role === 'user').pop()?.content || ''
     });
@@ -356,6 +357,11 @@ async function main() {
     const voices=await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.role==='assistant'&&m.type==='voice'), GROUP_ID);
     assert.equal(voices.length, turns.filter(turn=>turn.memberId==='cA').length);
     assert.ok(voices.every(st=>st.memberId==='cA'&&st.name==='阿甲'&&st.duration===8&&st.transcript==='我先说一句。'));
+    for (const [i,req] of completionRequests.entries()) {
+      if (req.speaker==='阿乙' && completionRequests.slice(0,i).some(r=>r.speaker==='阿甲')) {
+        assert.ok(req.seesGroupSticker,'乙仍可见甲发送过表情的事件');
+      }
+    }
     assert.ok(completionRequests.every(req=>req.hasPrivateA === (req.speaker==='阿甲')));
     assert.ok(turns.every(turn=>!turn.text.includes('MAOMAO_STICKER')));
 

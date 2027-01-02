@@ -3445,7 +3445,11 @@
         // The archive description is the only textual trace of a sticker;
         // pixels for the current turn are attached separately below.
         var stickerDesc = String(m.desc || '').replace(/[\r\n\[\]<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 72);
-        if (stickerDesc) text = '[表情包：' + stickerDesc + ']';
+        // The sent sticker is public in the group, its library label is not.
+        if (current.type === 'group' && m.role === 'assistant' &&
+            (!speaker || !speaker.id || String(m.memberId) !== String(speaker.id))) {
+          text = '[表情包]';
+        } else if (stickerDesc) text = '[表情包：' + stickerDesc + ']';
       }
       if (m.paymentId && (m.type === 'packet' || m.type === 'transfer')) {
         text = '[' + (m.type === 'packet' ? '虚拟红包' : '虚拟转账') + ' ¥' + m.amount +
