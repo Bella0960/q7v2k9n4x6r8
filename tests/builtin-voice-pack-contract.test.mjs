@@ -16,7 +16,7 @@ test('Voice pack installation is opt-in, source pinned, no cloud inference',()=>
  const pkg=JSON.parse(src('scripts/voice-runtime/package.json'));assert.deepEqual(pkg.dependencies,{'onnxruntime-web':'1.31.1','pinyin-pro':'3.28.1'});
 });
 test('Build pack stays out of startup cache; every model byte and embedding checked',()=>{
- const base=new URL('../dist/shared/voice-pack/',import.meta.url);if(!fs.existsSync(new URL('pack/manifest.json',base)))return;
+ const base=new URL('../dist/shared/voice-pack/',import.meta.url);assert.ok(fs.existsSync(new URL('pack/manifest.json',base)),'BLOCKED: run npm run build before verifying the voice pack');
  const m=JSON.parse(fs.readFileSync(new URL('pack/manifest.json',base),'utf8')),h=createHash('sha256');let count=0;
  for(const c of m.chunks){const b=fs.readFileSync(new URL('pack/'+c.name,base));assert.ok(b.length<=25*1024*1024);assert.equal(b.length,c.bytes);assert.equal(createHash('sha256').update(b).digest('hex'),c.sha256);h.update(b);count+=b.length;}
  assert.equal(count,114261456);assert.equal(h.digest('hex'),'6fecfd4acbca77f759df4236dfd67b029942147cc04c033999e794d950cad467');

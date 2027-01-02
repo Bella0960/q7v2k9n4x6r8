@@ -57,7 +57,6 @@ function makeSandbox({ store, fields = {} }) {
     document: {
       getElementById: (id) => fields[id] || null,
       querySelector: () => null,
-      body: { appendChild: (el) => appended.push(el) },
       createElement: (tag) => {
         const el = {
           tag,

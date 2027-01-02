@@ -419,7 +419,6 @@ function loadHistoryFunctions(storageSlots, contactId = 'roleA', sharedStorage) 
   const sandbox = {
     isGroupChat: false,
     singleChatTurnSnapshots: new WeakMap(),
-    _chatHistoryUnreadable: false,
     console: { ...console, warn(message, ...args) { warnings.push([message, ...args]); } },
     warnings,
     localStorage,

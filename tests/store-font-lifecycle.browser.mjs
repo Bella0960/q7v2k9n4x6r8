@@ -8,7 +8,7 @@ try{
  const context=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],serviceWorkers:'block',reducedMotion:'no-preference'});
  const p=await context.newPage();p.setDefaultTimeout(15000);
  await context.route('**/*',route=>new URL(route.request().url()).origin===server.origin?route.continue():route.abort());
- const font=readFileSync(process.env.MAO_TEST_TTF||'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf').toString('base64');
+ const font=readFileSync(process.env.MAO_TEST_TTF||new URL('./fixtures/square.ttf',import.meta.url)).toString('base64');
  await p.goto(server.origin+'/theme-store/theme-store.html');
  await p.evaluate(async font=>{
   const raw=Uint8Array.from(atob(font),v=>v.charCodeAt(0));

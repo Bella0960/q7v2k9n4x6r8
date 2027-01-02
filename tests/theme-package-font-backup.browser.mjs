@@ -8,7 +8,7 @@ import {chromium,webkit,devices} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 
 const apple=process.env.ENGINE==='webkit';
-const bytes=readFileSync(process.env.MAO_TEST_TTF||'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+const bytes=readFileSync(process.env.MAO_TEST_TTF||new URL('./fixtures/square.ttf',import.meta.url));
 const sha256=createHash('sha256').update(bytes).digest('hex');
 const fileMeta={format:'truetype',sha256,byteLength:bytes.length};
 const refs=['tp_'+'a'.repeat(32),'tp_'+'b'.repeat(32)];
@@ -27,7 +27,7 @@ try {
   if(u.pathname==='/api/accounts/me')return r.fulfill({json:{ok:true,account:{id:accountId,role:'user',status:'active'}}});
   if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:false}});
   if(!u.pathname.endsWith('.html'))return r.continue();
-  const resp=await r.fetch(),html=await resp.text(),tags='<meta name="mao-account-id" content="'+accountId+'"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>';
+  const resp=await r.fetch(),html=await resp.text(),tags='<meta name="mao-account-id" content="'+accountId+'"><meta name="mao-account-role" content="user"><meta name="mao-storage-generation" content="dual-v1"><script data-mao-account-scope src="/shared/js/mao-account-scope.js?v=5"></script>';
   return r.fulfill({response:resp,body:html.replace(/<head\b[^>]*>/i,h=>h+tags)});
  });
  await p.goto(server.origin+'/settings/backup-center.html');
