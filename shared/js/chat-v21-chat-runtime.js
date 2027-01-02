@@ -2487,7 +2487,11 @@
     var post = list.find(function (item) { return item && String(item.id) === String(id); });
     if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
     var text = String(comment && (comment.text || comment.content) || '').trim();
-    if (!text) return { ok: false, code: 'EMPTY_COMMENT' };
+    var image = comment && comment.image;
+    if (image && (typeof image !== 'string' || image.length > 160000 ||
+        !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)))
+      return { ok: false, code: 'INVALID_COMMENT_IMAGE' };
+    if (!text && !image) return { ok: false, code: 'EMPTY_COMMENT' };
     if (!Array.isArray(post.commentList)) {
       post.commentList = Array.isArray(post.comments) ? post.comments.slice() : [];
     }
@@ -2511,9 +2515,7 @@
       record.replyToName = String(target.authorName || target.name || (comment && comment.replyToName) || '');
       record.replyToAuthorId = String(target.authorId || '');
     }
-    if (comment && comment.image && typeof comment.image === 'string' && comment.image.indexOf('data:image/') === 0) {
-      record.image = comment.image;
-    }
+    if (image) record.image = image;
     post.commentList.push(record);
     if (Array.isArray(post.comments)) post.comments.push(record);
     else post.comments = post.commentList.length;

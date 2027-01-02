@@ -993,7 +993,12 @@ window.__r5SyncContactGroups=function(groups,oldName,newName,removedName){
 function saveVisibility(){if(visibilityEdit.mode>=2&&!visibilityEdit.groups.length&&!visibilityEdit.people.length)return toast('请选择分组或联系人');visibilityDraft=structuredClone(visibilityEdit);if(visibilityDraft.mode<2){visibilityDraft.groups=[];visibilityDraft.people=[]}syncVisibility();backPage()}
 function commentHTML(c,j){if(typeof c==='string')return `<p class="b3-comment" data-comment-index="${j}">${esc(c)}</p>`;const who=esc(c.name||'');const reply=c.replyToName?` 回复 ${esc(c.replyToName)}`:'';return `<div class="image-comment b3-comment" data-comment-index="${j}"><span>${who}${reply}: ${esc(c.text)}</span>${c.image?`<button class="paperpic comment-paper" onclick="imageOverlay('${c.image}')" aria-label="查看评论图片"><div class="photo" style="background-image:url('${c.image}')"></div></button>`:''}</div>`}
 function commentDraftHTML(p){return p.commentImage?`<button class="paperpic comment-paper" aria-label="移除待发送图片" onclick="removeCommentImage(this)"><div class="photo" style="background-image:url('${p.commentImage}')"></div></button><span class="mono muted">[ REMOVE ]</span>`:''}
-function pickCommentImage(i){const p=state.posts[i];localImage(u=>{p.commentImage=u;const d=$('#commentDraft'+state.posts.indexOf(p));if(d)d.innerHTML=commentDraftHTML(p)})}
+function pickCommentImage(i){
+ const post=state.posts[i],owner=window.__MAO_ACCOUNT_SCOPE__,input=$('#filePicker');
+ input.removeAttribute('capture');input.accept='image/*';input.value='';
+ input.onchange=()=>window.MaoRootMoments.prepareCommentPhoto(state,post,input.files[0],owner,commentDraftHTML);
+ input.click();
+}
 function removeCommentImage(b){const d=b.closest('.comment-draft'),p=state.posts[+d.id.replace('commentDraft','')];delete p.commentImage;d.innerHTML=''}
 const chatSettingsDemo={};const conversationFlags={};
 function chatPrefs(){return chatSettingsDemo[state.contact]??={}}

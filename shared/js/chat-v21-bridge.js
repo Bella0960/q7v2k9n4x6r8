@@ -387,6 +387,44 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
     window.addEventListener('mao:account-scope-paused',()=>{resetMomentThumbnails();releaseMomentPreview();if($('#momentFullPhoto'))closeOverlay()});
     return Object.freeze({resetMomentThumbnails,releaseMomentPreview,momentSources,momentPhotoMarkup,bindMomentPhotos,openMomentPhoto,playMomentLive});
   }
+  function prepareCommentPhoto(state,post,file,owner,markup,pending){
+    if(!file||!state.posts.includes(post)||window.__MAO_ACCOUNT_SCOPE__!==owner||(owner&&!owner.ready))return;
+    if(!/^image\/(png|jpeg|webp|gif|avif|heic|heif)$/i.test(file.type)||file.size>16*1024*1024)
+      return window.toast('请选择不超过16MB的照片');
+    var url=URL.createObjectURL(file),image=new Image();
+    if(pending)pending.add(url);
+    post.commentImage=url;
+    function finish(data){
+      if(!pending||pending.delete(url))URL.revokeObjectURL(url);
+      if(window.__MAO_ACCOUNT_SCOPE__!==owner||(owner&&!owner.ready))return;
+      // A feed refresh can replace the post object while decoding.
+      var live=state.posts.find(function(row){return row.commentImage===url;});
+      if(!live)return;
+      if(data)live.commentImage=data;
+      else {delete live.commentImage;window.toast('图片处理失败，请重新选择');}
+      var draft=document.getElementById('commentDraft'+state.posts.indexOf(live));
+      if(draft)draft.innerHTML=markup(live);
+    }
+    image.onerror=function(){finish('');};
+    image.onload=function(){
+      var data='';
+      try {
+        var canvas=document.createElement('canvas');
+        for(var side of [800,560,384]){
+          var scale=Math.min(1,side/Math.max(image.naturalWidth,image.naturalHeight));
+          canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+          canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+          var ctx=canvas.getContext('2d');
+          ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(image,0,0,canvas.width,canvas.height);
+          var jpeg=canvas.toDataURL('image/jpeg',0.78);
+          if(jpeg.startsWith('data:image/jpeg;base64,')&&jpeg.length<=160000){data=jpeg;break;}
+        }
+      } catch (_) { data=''; }
+      finish(data);
+    };
+    image.src=url;
+  }
   function installRootMomentInteractions(runtime,getState,paintMomentAvatars,isActive){
     var active=typeof isActive==='function'?isActive:function(){return true;};
     function liveMomentCommentBlock(state, index) {
@@ -541,9 +579,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         if (post.formalId) {
           event.preventDefault();
           var text = event.target.querySelector('input').value.trim();
-          if (post.commentImage) return window.toast('图片评论尚未接入，内容已保留。');
-          if (!text) return;
-          var payload = { text: text };
+          if (!text && !post.commentImage) return;
+          if (post.commentImage && !post.commentImage.startsWith('data:image/jpeg;base64,'))
+            return window.toast('图片处理中，请稍后发送。');
+          var payload = { text: text, image: post.commentImage };
           if (post.replyToId) payload.replyToId = post.replyToId;
           var saved;
           try {
@@ -633,7 +672,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
     if (friends) friends.textContent = String(roleCount).padStart(2, '0');
   }
   }
-  window.MaoRootMoments=Object.freeze({template:momentRootTemplate,syncHeader:syncRootMomentsHeader,createProjection:createMomentProjection,createMediaController:createRootMomentMedia,installInteractions:installRootMomentInteractions,renderBaseFeed:renderRootMomentPosts,decorateComments:decorateMomentComments,decorateVisibility:decorateMomentVisibility,bindCommentActions:bindRootMomentCommentActions});
+  window.MaoRootMoments=Object.freeze({prepareCommentPhoto:prepareCommentPhoto,template:momentRootTemplate,syncHeader:syncRootMomentsHeader,createProjection:createMomentProjection,createMediaController:createRootMomentMedia,installInteractions:installRootMomentInteractions,renderBaseFeed:renderRootMomentPosts,decorateComments:decorateMomentComments,decorateVisibility:decorateMomentVisibility,bindCommentActions:bindRootMomentCommentActions});
 
   var meChildPages=['favorites','blocked','privacy','library','settings','editRecord'];
   var params = new URLSearchParams(location.search);
@@ -2046,8 +2085,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
         var input=document.createElement('input');input.type='file';input.accept='image/*';input.hidden=true;document.body.appendChild(input);
         input.addEventListener('cancel',function(){input.remove();},{once:true});
         input.onchange=function(){var file=input.files&&input.files[0];input.remove();if(!file||!active()||window.__MAO_ACCOUNT_SCOPE__!==owner||!state.posts.includes(post))return;
-          releaseCommentUrl(post.commentImage);var url=URL.createObjectURL(file);temporaryCommentUrls.add(url);post.commentImage=url;
-          var draft=d.$('#commentDraft'+state.posts.indexOf(post));if(draft)draft.innerHTML=commentDraftHTML(post);
+          prepareCommentPhoto(state,post,file,owner,commentDraftHTML,temporaryCommentUrls);
         };input.click();
       };
       window.removeCommentImage=function(button){if(!active())return;var draft=button.closest('.comment-draft'),post=state.posts[Number(draft.id.replace('commentDraft',''))];if(!post)return;releaseCommentUrl(post.commentImage);delete post.commentImage;draft.innerHTML='';};
