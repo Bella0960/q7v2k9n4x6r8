@@ -124,11 +124,8 @@ apps/settings/          # 历史样式候选目录；引用与打包范围仍待
 | phone_api.js | `PhoneAPI` | OpenAI 兼容 `POST <baseUrl>/chat/completions`（非流式/JSON 任务）、超时、调用写日志 |
 | phone_stream.js | `PhoneStream` | **流式对话公共引擎**（chat-detail / 赴约 date.html 共用）：三段式超时、SSE 半包解析、残留收尾、rAF 节流、中断保文；结果对象永不 reject |
 | phone_context.js | `PhoneContext` | 组装 system prompt：人设 + 世界书 + 长期记忆 + 近期聊天 + 其他 App 数据 |
-| phone_apps.js | `PHONE_APPS` | App 注册表：`{id, name, icon, page, prompt, jsonSchema, getCount, getData}`；每个 App 的 prompt/jsonSchema 定义 AI 生成规则 |
-| phone_engine.js | `PhoneEngine` | 角色切换、**整机刷新**（为选定角色一次性重新生成全部 App 数据；入口在 chat/moments/moments.html） |
-| phone_ui.js | `PhoneUI` | 通用 toast / loading / confirm / 返回 |
 
-AI 接口配置存 `api_settings`（默认 `https://api.openai.com/v1`，内置 DeepSeek / Moonshot / 智谱 / 硅基流动预设，见 settings/js/settings.js）。新增 App 接入 AI 时：在 `PHONE_APPS` 注册（写 prompt + jsonSchema），数据落 `phoneData[contactId][appId]`。
+AI 接口配置存 `api_settings`（默认 `https://api.openai.com/v1`，内置 DeepSeek / Moonshot / 智谱 / 硅基流动预设，见 settings/js/settings.js）。（旧 phone_apps/phone_engine/phone_ui 已于 2027-01-02 清理批删除，无页面加载。）
 
 ### 聊天主链路健壮性（chat-detail.html sendMsg）
 

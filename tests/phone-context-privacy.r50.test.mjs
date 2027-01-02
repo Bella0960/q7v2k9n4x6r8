@@ -18,23 +18,14 @@ function fixture(overrides = {}) {
       getFinanceRecords: () => [{title: 'PRIVATE_FINANCE', amount: 99}],
       ...overrides
     },
-    PhoneApps: {get: () => ({name: 'fixture', jsonSchema: '{}'})},
     PhoneAPI: {completeJSON: async (request) => { requests.push(request); return {ok: true}; }}
   };
   const localStorage = {getItem: () => null};
-  for (const name of ['phone_context', 'phone_engine']) {
+  for (const name of ['phone_context']) {
     runInNewContext(readFileSync('shared/js/phone/' + name + '.js', 'utf8'), {window, localStorage});
   }
   return {window, requests};
 }
-
-test('actual PhoneEngine prompt excludes unowned memories, private group content and unauthorized snapshots', async () => {
-  const {window, requests} = fixture();
-  await window.PhoneEngine.refreshApp({contactId: 'a', appId: 'cafe'});
-  assert.equal(requests.length, 1);
-  assert.match(requests[0].user, /VISIBLE_CHAT/);
-  assert.doesNotMatch(requests[0].user, /OTHER_MEMORY|UNOWNED_MEMORY|PRIVATE_GROUP|PRIVATE_MOMENT|PRIVATE_FINANCE/);
-});
 
 test('scoped old memory remains usable and explicit ownership conflicts are excluded', () => {
   const {window} = fixture({result: {
@@ -46,23 +37,6 @@ test('scoped old memory remains usable and explicit ownership conflicts are excl
   assert.match(prompt, /SCOPED_LEGACY/);
   assert.match(prompt, /EXPLICIT_OWNER/);
   assert.doesNotMatch(prompt, /CONFLICT/);
-});
-
-test('shared engine refuses corrupted required sources, wrong account and missing schema before calling models', async () => {
-  const options = {contactId: 'a', appId: 'cafe'};
-  for (const source of ['getWorldbooks', 'getChatHistory', 'getMemories']) {
-    const {window, requests} = fixture({result: {[source]: () => ({ok: false, error: {code: 'CORRUPT_DATA'}})}});
-    await assert.rejects(window.PhoneEngine.refreshApp(options));
-    assert.equal(requests.length, 0);
-  }
-  const {window, requests} = fixture();
-  window.document = {querySelector: () => ({content: 'account-a'})};
-  window.__MAO_ACCOUNT_SCOPE__ = {ready: true, accountId: 'account-b'};
-  await assert.rejects(window.PhoneEngine.refreshApp(options), /作用域/);
-  window.__MAO_ACCOUNT_SCOPE__.accountId = 'account-a';
-  window.PhoneApps.get = () => ({name: 'missing schema'});
-  await assert.rejects(window.PhoneEngine.refreshApp(options), /schema/);
-  assert.equal(requests.length, 0);
 });
 
 test('speaker binding failures cannot reuse a stale dossier mount', () => {
@@ -119,60 +93,6 @@ test('saved source API validates group membership before resolving lore', () => 
   assert.equal(result.code, 'group-speaker');
 });
 
-test('every registered app and refreshAll fit the actual request budget', async () => {
-  const {window, requests} = fixture({getChatHistory: () => [{text: '😀'.repeat(28000)}]});
-  runInNewContext(readFileSync('shared/js/phone/phone_apps.js', 'utf8'), {window, console});
-  const apps = window.PhoneApps;
-  // The engine captures the registry when it loads.
-  runInNewContext(readFileSync('shared/js/phone/phone_engine.js', 'utf8'), {window});
-  for (const app of apps.list()) {
-    await window.PhoneEngine.refreshApp({contactId: 'a', appId: app.id});
-    assert.ok(requests.at(-1).user.includes(app.jsonSchema));
-  }
-  await window.PhoneEngine.refreshAll({contactId: 'a'});
-  for (const app of apps.list()) {
-    assert.ok(requests.at(-1).user.includes(app.jsonSchema));
-    assert.ok(requests.at(-1).user.includes(app.prompt));
-  }
-  assert.equal(requests.length, apps.list().length + 1);
-  for (const {user} of requests) {
-    assert.ok(Array.from(user).length <= 24000);
-    assert.ok(user.isWellFormed());
-    assert.match(user, /姓名：同名/);
-  }
-  const {window: invalid, requests: blocked} = fixture();
-  invalid.PhoneApps.get = () => ({name: 'oversize', jsonSchema: '巨'.repeat(25000)});
-  await assert.rejects(invalid.PhoneEngine.refreshApp({contactId: 'a', appId: 'cafe'}), /REQUIRED_PROMPT_TOO_LONG/);
-  assert.equal(blocked.length, 0);
-});
-
-test('wallet grants are scoped, projected and checked again before model dispatch', async () => {
-  const {window, requests} = fixture();
-  const store = new Map();
-  window.document = {querySelector: () => ({content: 'account-a'})};
-  window.__MAO_ACCOUNT_SCOPE__ = {ready: true, accountId: 'account-a'};
-  window.localStorage = {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value)};
-  const opts = {contactId: 'a', appId: 'cafe', includeWallet: true};
-  await assert.rejects(window.PhoneEngine.refreshApp(opts), /WALLET_PERMISSION_REQUIRED/);
-  assert.equal(window.PhoneContext.setWalletContextPermission('a', true), true);
-  store.set('workData', JSON.stringify({balance: 888, history: []}));
-  await assert.rejects(window.PhoneEngine.refreshApp(opts), /WALLET_SCOPE_UNVERIFIED/);
-  store.set('workData', JSON.stringify({accountId: 'account-a', balance: 888, history: [
-    {roleId: 'a', type: 'expense', note: 'SENSITIVE', card: 'CARD', recipient: 'RECIPIENT'},
-    {roleId: 'b', type: 'income'}
-  ]}));
-  await window.PhoneEngine.refreshApp(opts);
-  assert.match(requests[0].user, /钱包活动类型】\n支出/);
-  assert.doesNotMatch(requests[0].user, /SENSITIVE|CARD|RECIPIENT|888|收入/);
-  const get = window.localStorage.getItem;
-  window.localStorage.getItem = key => {
-    if (key === 'workData') window.PhoneContext.setWalletContextPermission('a', false);
-    return get(key);
-  };
-  await assert.rejects(window.PhoneEngine.refreshApp(opts), /WALLET_PERMISSION_CHANGED/);
-  assert.equal(requests.length, 1);
-});
-
 test('dynamic audiences require explicit visibility and every group viewer, and reflect revocation', () => {
   const window = {};
   runInNewContext(readFileSync('shared/js/phone/role-public-timeline.js', 'utf8'), {window});
@@ -196,21 +116,6 @@ test('dynamic audiences require explicit visibility and every group viewer, and 
   }
 });
 
-test('PhoneEngine blocks a post revoked between assembly and dispatch', async () => {
-  const post = {authorId: 'a', visibility: 'public', time: Date.now(), content: 'VISIBLE_POST'};
-  let reads = 0;
-  const {window, requests} = fixture({result: {getMoments() {
-    reads++;
-    return {ok: true, value: [{...post, revoked: reads > 1}]};
-  }}});
-  window.document = {querySelector: () => ({content: 'account-a'})};
-  window.__MAO_ACCOUNT_SCOPE__ = {ready: true, accountId: 'account-a'};
-  runInNewContext(readFileSync('shared/js/phone/role-public-timeline.js', 'utf8'), {window});
-  await assert.rejects(window.PhoneEngine.refreshApp({contactId: 'a', appId: 'cafe', includeMoments: true}), /MOMENT_AUDIENCE_CHANGED/);
-  assert.equal(reads, 2);
-  assert.equal(requests.length, 0);
-});
-
 test('account and binding prerequisites are mandatory and stored roles are rechecked', () => {
   const {window} = fixture();
   const build = window.PhoneContext.buildPhoneRoleContext;
@@ -226,20 +131,6 @@ test('account and binding prerequisites are mandatory and stored roles are reche
   assert.ok(pending.ok);
   window.PhoneStorage.getCharacters = () => [{id:'a',name:'changed'}];
   assert.throws(() => pending.verify(), /CONTEXT_SOURCES_CHANGED/);
-});
-
-test('PhoneEngine discards a delayed generation after selected role switches', async () => {
-  let selected = 'a';
-  const writes = [];
-  const {window} = fixture({getCurrentContactId: () => selected, setData: (...args) => writes.push(args)});
-  let resolve;
-  window.PhoneAPI.completeJSON = () => new Promise(done => { resolve = done; });
-  const result = window.PhoneEngine.refreshApp({appId:'cafe'});
-  selected = 'b';
-  resolve({ok:true,data:{items:['old result']}});
-  await assert.rejects(result, /CONTEXT_TARGET_CHANGED/);
-  assert.equal(window.PhoneEngine.saveAppResult('cafe',{items:['unattributed']}), false);
-  assert.deepEqual(writes, []);
 });
 
 test('worldbook budget skips oversized entries and retains the stable order of complete entries', () => {

@@ -27,7 +27,7 @@ test('old moments compatibility route preserves exact publication ID and never f
  assert.deepEqual([...redirect(moments,'?publishedPostId=').searchParams],[['page','moments']]);
 });
 test('actual product navigation targets the approved R21 page, not old source documents',()=>{
- const callers=['chat/chat/chat-settings.html','chat/contacts/real-friends.html','worldbook/characters/js/characters-manager.js','forum/post-create.html','shared/js/chat-home-r34-drawer.js','shared/js/phone/phone_apps.js'];
+ const callers=['chat/chat/chat-settings.html','chat/contacts/real-friends.html','worldbook/characters/js/characters-manager.js','forum/post-create.html','shared/js/chat-home-r34-drawer.js'];
  for(const file of callers){assert.doesNotMatch(read(file),/(?:contacts\/contacts\.html|moments\/moments\.html|href="\.\/contacts\.html")/,'active old navigation: '+file);assert.match(read(file),/v21\/r21\.html\?page=(?:contacts|moments)/);}
  const live=read('chat/v21/r21.html');assert.match(live,/create\('contacts',rootnav\('contacts'\)/);assert.match(live,/create\('moments',rootnav\('moments'/);
  assert.match(read('shared/js/chat-v21-bridge.js'),/requestOwnerMomentReplies\(publishedPostId\)/);

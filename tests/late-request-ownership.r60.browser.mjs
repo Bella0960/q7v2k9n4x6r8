@@ -55,35 +55,7 @@ function startServer(extraRoutes = {}) {
   })));
 }
 
-const ENGINE_FIXTURE = `<!doctype html>
-<html lang="zh-CN"><head>
-<meta charset="utf-8">
-<meta name="mao-account-id" content="${ACCOUNT}">
-<meta name="mao-account-role" content="user">
-<script src="/shared/js/mao-account-scope.js?v=4"></script>
-<script src="/shared/js/phone/phone_storage.js"></script>
-<script src="/shared/js/phone/role-worldbook-bindings.js"></script>
-<script src="/shared/js/phone/chat-context-policy.js"></script>
-<script src="/shared/js/phone/phone_api.js"></script>
-<script src="/shared/js/phone/phone_context.js"></script>
-<script src="/shared/js/phone/phone_apps.js"></script>
-<script src="/shared/js/phone/phone_engine.js"></script>
-</head><body></body></html>`;
-
 const scopePrefix = account => '__mao_account_v1__' + encodeURIComponent(account) + '__';
-const ENGINE_SEED = `(() => {
-  const prefix = ${JSON.stringify(scopePrefix(ACCOUNT))};
-  const seed = (key, value) => { localStorage.setItem(prefix + key, value); };
-  seed('ai_custom_characters', JSON.stringify([
-    {id:'a', name:'合成角色A', persona:'合成人设A'},
-    {id:'b', name:'合成角色B', persona:'合成人设B'}
-  ]));
-  seed('phone_current_contact', 'a');
-  seed('phone_worldbooks', '[]');
-  seed('chat_memories_a', '[]');
-  seed('chat_memories_b', '[]');
-  seed('api_settings', JSON.stringify({model:'fixture', apiKey:'fixture', baseUrl:'https://model.invalid/v1'}));
-})();`;
 
 function documentRoutes(pagePath, origin, account = ACCOUNT) {
   return async route => {
@@ -105,106 +77,6 @@ function documentRoutes(pagePath, origin, account = ACCOUNT) {
     return route.continue();
   };
 }
-
-test('PhoneEngine：请求发出后切换当前角色，迟到回包被拒绝且不写入任何角色数据', async t => {
-  const {server, origin} = await startServer();
-  t.after(() => server.close());
-  const browser = await chromium.launch({headless: true});
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  t.after(() => page.close());
-
-  const request = Promise.withResolvers();
-  const release = Promise.withResolvers();
-  await page.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin === MODEL_ORIGIN) {
-      request.resolve(route.request().postDataJSON());
-      await release.promise;
-      return route.fulfill({json: {choices: [{message: {content: '{"items":["迟到结果"]}'}}]}});
-    }
-    return documentRoutes(null, origin)(route);
-  });
-  await page.route(origin + '/engine-fixture.html', route => route.fulfill({
-    contentType: 'text/html; charset=utf-8', body: ENGINE_FIXTURE
-  }));
-  await page.addInitScript(ENGINE_SEED);
-  await page.goto(origin + '/engine-fixture.html');
-  await page.waitForFunction(() => window.__MAO_ACCOUNT_SCOPE__?.ready === true);
-
-  const storageBefore = await page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()));
-  const run = page.evaluate(async () => {
-    const appId = window.PhoneApps.list()[0].id;
-    try {
-      await window.PhoneEngine.refreshApp({contactId: 'a', appId});
-      return {ok: true};
-    } catch (error) {
-      return {ok: false, message: String(error && error.message || error)};
-    }
-  });
-  await request.promise;
-  await page.evaluate(role => localStorage.setItem('phone_current_contact', role), OTHER_ROLE);
-  release.resolve();
-  const outcome = await run;
-  assert.equal(outcome.ok, false, '切换角色后迟到回包必须被拒绝');
-  assert.match(outcome.message, /CONTEXT_TARGET_CHANGED|CONTEXT_ACCOUNT_CHANGED/,
-    '拒绝原因必须明确是上下文归属变化：' + outcome.message);
-  const storageAfter = await page.evaluate(() => JSON.stringify(Object.keys(localStorage)
-    .filter(key => key !== 'api_call_logs').sort()));
-  assert.equal(storageAfter, storageBefore, '迟到回包不得写入任何应用数据键');
-  const leaked = await page.evaluate(() => {
-    const hits = [];
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      if (String(localStorage.getItem(key) || '').includes('迟到结果')) hits.push(key);
-    }
-    return hits;
-  });
-  assert.deepEqual(leaked, [], '迟到回包内容不得进入任何存储：' + leaked.join(','));
-});
-
-test('PhoneEngine：请求发出后账号作用域失效，迟到回包被拒绝', async t => {
-  const {server, origin} = await startServer();
-  t.after(() => server.close());
-  const browser = await chromium.launch({headless: true});
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  t.after(() => page.close());
-
-  const request = Promise.withResolvers();
-  const release = Promise.withResolvers();
-  await page.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin === MODEL_ORIGIN) {
-      request.resolve(route.request().postDataJSON());
-      await release.promise;
-      return route.fulfill({json: {choices: [{message: {content: '{"items":[]}'}}]}});
-    }
-    return documentRoutes(null, origin)(route);
-  });
-  await page.route(origin + '/engine-fixture.html', route => route.fulfill({
-    contentType: 'text/html; charset=utf-8', body: ENGINE_FIXTURE
-  }));
-  await page.addInitScript(ENGINE_SEED);
-  await page.goto(origin + '/engine-fixture.html');
-  await page.waitForFunction(() => window.__MAO_ACCOUNT_SCOPE__?.ready === true);
-
-  const run = page.evaluate(async () => {
-    const appId = window.PhoneApps.list()[0].id;
-    try {
-      await window.PhoneEngine.refreshApp({contactId: 'a', appId});
-      return {ok: true};
-    } catch (error) {
-      return {ok: false, message: String(error && error.message || error)};
-    }
-  });
-  await request.promise;
-  await page.evaluate(() => { window.__MAO_ACCOUNT_SCOPE__ = undefined; });
-  release.resolve();
-  const outcome = await run;
-  assert.equal(outcome.ok, false, '账号作用域失效后迟到回包必须被拒绝');
-  assert.match(outcome.message, /CONTEXT_TARGET_CHANGED|CONTEXT_ACCOUNT_CHANGED/);
-});
 
 test('真实聊天页：流式请求中途账号作用域变化，迟到回复不得落库', async t => {
   const {server, origin} = await startServer();
