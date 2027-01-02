@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 773, taskId: 'MAO-COUPLE-BACKUP-0101',
+      guideIds: ['other-apps'], title: '情侣空间照片与日期', status: 'qa-pending',
+      highlights: ['整机备份包含情侣空间的两张照片。绑定后，设置在一起的日期和纪念日即可查看相处天数和倒计时。']
+    },
+    {
       date: '2027-01-01', pr: 772, taskId: 'MAO-LIBRARY-READ-0101',
       guideIds: ['other-apps'], title: '书库与段评', status: 'qa-pending',
       highlights: ['提示未能完整读取时，请先关闭其他阅读页面再重新打开。仍可查看已读取的资料。']
