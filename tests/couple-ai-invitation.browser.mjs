@@ -33,6 +33,16 @@ try{
  // Open first conversation from existing pending card; successful normal reply persists and accepts.
  await p.goto(chat(ra));await stub();assert.ok(failed.retryMid);await p.evaluate(text=>window.result={text,ok:true},marker(r));const ok=await p.evaluate(mid=>MaoV21Chat.retryMessage(mid),failed.retryMid);assert.equal(ok.ok,true,ok.code);assert.equal((await get(ra)).status,'accepted');assert.match(await p.evaluate(()=>calls[0]),/当前角色真实情侣空间邀请/);assert.match(await p.evaluate(()=>calls[0]),/重视承诺/);assert.equal(await p.evaluate(()=>calls.length),1);assert.doesNotMatch(JSON.stringify(await history(ra)),/couple_decision/);await p.waitForFunction(()=>document.querySelector('.mao-couple-ai-card.accepted'));if(process.env.PROOF_DIR)await p.screenshot({path:process.env.PROOF_DIR+'/accepted-chat.png',scale:'css'});
  await p.locator('.mao-couple-ai-card.accepted').tap();await p.waitForURL('**/couple/couple.html?id='+ra,{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>document.querySelector('.name-una').textContent==='合成角色');assert.notEqual(await p.locator('.p-una .portrait').evaluate(e=>e.style.backgroundImage),'none');assert.match(await p.locator('.days-left strong').textContent(),/1 DAY/);assert.equal(await p.locator('.days-left strong span').evaluate(e=>getComputedStyle(e).fontSize),'10px');assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('maoer_couple_profile_'+new URLSearchParams(location.search).get('id'))).unknown),'keep');if(process.env.PROOF_DIR)await p.screenshot({path:process.env.PROOF_DIR+'/accepted-couple.png',scale:'css'});
+ await p.locator('.nav button:last-child').tap();
+ const yesterday=await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()-1);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
+ await p.locator('#profileStartDate').fill(yesterday);
+ const today=await p.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
+ await p.locator('#profileAnniversary').fill(today);
+ await p.locator('#profileSave').tap();
+ assert.match(await p.locator('.days-left strong').textContent(),/^2 DAYS/);
+ await p.reload();
+ await p.waitForFunction(()=>document.querySelector('.days-left strong').textContent.trim()==='2 DAYS');
+ assert.match(await p.locator('.info-text').textContent(),/ANNIVERSARY\s*TODAY/);
  // Two independent, actually decoded and compressed private images; neither overwrites Role/Chat.
  await p.locator('.nav button:last-child').tap();await p.locator('#couplePartnerPortraitUpload').waitFor();let picker=p.waitForEvent('filechooser');await p.locator('#couplePartnerPortraitUpload').tap();await(await picker).setFiles('chat/chat/assets/r21-ridge.jpg');
  await p.waitForFunction(()=>document.querySelector('.p-una .portrait').style.backgroundImage.includes('data:image/jpeg')&&!document.querySelector('#couplePartnerPortraitUpload').disabled);

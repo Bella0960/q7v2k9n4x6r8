@@ -235,7 +235,7 @@
     var a = parseISODate(start);
     var b = parseISODate(end);
     if (!a || !b) return NaN;
-    return Math.floor((b - a) / 86400000);
+    return (Date.UTC(b.getFullYear(),b.getMonth(),b.getDate()) - Date.UTC(a.getFullYear(),a.getMonth(),a.getDate())) / 86400000;
   }
   function daysTogether() {
     if (!profileRaw.startDate) return 0;
@@ -248,7 +248,7 @@
     var parts = profileRaw.anniversary.split('-').map(Number);
     var target = new Date(now.getFullYear(), parts[1] - 1, parts[2]);
     if (target < now) target = new Date(now.getFullYear() + 1, parts[1] - 1, parts[2]);
-    return Math.ceil((target - now) / 86400000);
+    return Math.round((target - now) / 86400000);
   }
   function formatDate(value) {
     var s = String(value || '');
@@ -382,18 +382,23 @@
     if (nameBEl) nameBEl.textContent = bound?names.b:'未绑定';
     if (metaAEl) metaAEl.textContent = String(profileRaw.nickA || names.a).toUpperCase() + ' / MY PROFILE';
     if (metaBEl) metaBEl.textContent = bound?String(profileRaw.nickB||names.roleName).toUpperCase()+' / '+new Date(record.decidedAt).getFullYear():'NOT CONNECTED';
-    if (editionLabel) editionLabel.textContent = bound?'LOVE LOG / '+formatDate(new Date(record.decidedAt).toISOString()):'LOVE LOG / UNBOUND';
-    var elapsed=bound?Math.max(1,Math.floor((Date.now()-record.decidedAt)/86400000)+1):0;
+    var dateOwner=profileRaw.startDateRoleId || profileRaw.partnerId;
+    var chosen=bound && (!dateOwner || String(dateOwner)===roleId) ? daysTogether() : 0;
+    if (editionLabel) editionLabel.textContent = bound?'LOVE LOG / '+formatDate(chosen?profileRaw.startDate:new Date(record.decidedAt).toISOString()):'LOVE LOG / UNBOUND';
+    var elapsed=bound?(chosen || Math.max(1,Math.floor((Date.now()-record.decidedAt)/86400000)+1)):0;
     if(togetherStrong){
       togetherStrong.textContent=bound?String(elapsed)+' ':'—';
       if(bound){var dayLabel=document.createElement('span');dayLabel.style.cssText='font-size:10px;font-weight:400;color:var(--muted);';dayLabel.textContent=elapsed===1?'DAY':'DAYS';togetherStrong.appendChild(dayLabel);}
     }
-    if (progressEl) progressEl.style.width = bound?Math.min(100,elapsed/520*100)+'%':'0%';
+    var untilAnniversary=bound?daysToAnniversary():null;
+    var milestone=untilAnniversary===null?(Math.floor(elapsed/520)+1)*520:elapsed+untilAnniversary;
+    if (progressEl) progressEl.style.width = bound?Math.min(100,elapsed/milestone*100)+'%':'0%';
     if (nextTargetEl) {
       var spans = nextTargetEl.querySelectorAll('span');
       if (spans.length > 1) {
-        spans[0].textContent = bound?'NEXT TARGET':'STATUS';
-        spans[1].textContent = bound?'520 DAYS':(record?invitationService.label(record):'未绑定');
+        spans[0].textContent = bound?(untilAnniversary===null?'NEXT TARGET':'ANNIVERSARY'):'STATUS';
+        spans[1].textContent = bound?(untilAnniversary===null?milestone+' DAYS':
+          untilAnniversary===0?'TODAY':untilAnniversary+(untilAnniversary===1?' DAY':' DAYS')):(record?invitationService.label(record):'未绑定');
       }
     }
     var quote = $('typingQuote');
@@ -517,6 +522,7 @@
         alert('在一起的日期不能晚于今天。');
         return;
       }
+      if (next.startDate !== profileRaw.startDate) next.startDateRoleId=roleId;
       if (!write(K.profile, next)) return;
       profileRaw = next;
       renderDisplay();
