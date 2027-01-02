@@ -171,7 +171,7 @@
 
   // The owner-approved R21 personal root and formal projection are shared by
   // both authorized shells. Definition alone neither mounts nor reads data.
-  function meRootTemplate(label,link,folder,row,pic) { return `<div class="scroll pad"><div class="me-hero"><div class="topline mono muted"><span>ARCHIVE / 01</span><span>EST. 2026</span></div><div class="me-portrait"><button onclick="imageOverlay('una')" style="position:relative;flex-shrink:0"><span class="index">ID:004</span>${pic('una','photo sheet-photo')}<div class="portrait-line"></div></button><div><div class="name">Una.</div><span class="mono muted">@una_04</span><p class="bio">Collecting memories, not things.<span class="sub">静かに、雪のように降り積もる。</span></p></div></div></div><div class="stats me-stats"><div class="stat"><strong>04</strong><small>FRIENDS</small></div><div class="stat"><strong>02</strong><small>MOMENTS</small></div><div class="stat"><strong>03</strong><small>ARCHIVES</small></div></div>${label('SYSTEM ARCHIVE')}<div class="timeline">${link('01','我的收藏','FAVORITES','favorites')}${link('02','黑名单','BLOCKED','blocked')}${link('03','隐私与权限','PRIVACY','privacy')}${link('06','资料库','LIBRARY','library')}${folder('07','个人功能','PERSONAL',row('01','我的主页','[ VIEW ]',"viewProfile('Una')")+row('03','摇一摇','[ VIEW ]',"previewSetting('摇一摇','SHAKE')")+row('04','拍一拍 / 戳一戳','[ EDIT ]',"window.MaoChatPoke.openSettings()"),false,false)}</div><button class="danger" onclick="go('settings')">SYSTEM & SETTINGS</button></div>`; }
+  function meRootTemplate(label,link,folder,row,pic) { return `<div class="scroll pad"><div class="me-hero"><div class="topline mono muted"><span>ARCHIVE / 01</span><span>EST. 2026</span></div><div class="me-portrait"><button onclick="imageOverlay('una')" style="position:relative;flex-shrink:0"><span class="index">ID:004</span>${pic('una','photo sheet-photo')}<div class="portrait-line"></div></button><div><div class="name">Una.</div><span class="mono muted">@una_04</span><p class="bio">Collecting memories, not things.<span class="sub">静かに、雪のように降り積もる。</span></p></div></div></div><div class="stats me-stats"><div class="stat"><strong>04</strong><small>FRIENDS</small></div><div class="stat"><strong>02</strong><small>MOMENTS</small></div><div class="stat"><strong>00</strong><small>ARCHIVES</small></div></div>${label('SYSTEM ARCHIVE')}<div class="timeline">${link('01','我的收藏','FAVORITES','favorites')}${link('02','黑名单','BLOCKED','blocked')}${link('03','隐私与权限','PRIVACY','privacy')}${link('06','资料库','LIBRARY','library')}${folder('07','个人功能','PERSONAL',row('01','我的主页','[ VIEW ]',"viewProfile('Una')")+row('03','摇一摇','[ VIEW ]',"window.MaoRootMe.openShake()")+row('04','拍一拍 / 戳一戳','[ EDIT ]',"window.MaoChatPoke.openSettings()"),false,false)}</div><button class="danger" onclick="go('settings')">SYSTEM & SETTINGS</button></div>`; }
   function renderRootMe(runtime,safeImage) {
     var directory = runtime.listContacts();
     var profile = directory.profile;
@@ -194,6 +194,7 @@
     var stats = page.querySelectorAll('.me-stats .stat strong');
     if (stats[0]) stats[0].textContent = String(directory.roles.length).padStart(2, '0');
     if (stats[1]) stats[1].textContent = String(runtime.listMoments().length).padStart(2, '0');
+    if (stats[2]) stats[2].textContent = String(page.querySelectorAll('.timeline > .archive-link').length).padStart(2, '0');
   }
   function syncRootMeHeader(p,profileNameValue,safeAvatar,profileReader) {
   var me = document.querySelector('#p-me .me-hero .name'); if (me) me.textContent = profileNameValue;
@@ -240,7 +241,15 @@
         var picture=ownSheet&&ownSheet.querySelector('.photo');var src=safeAvatar(p.avatarAvatar||p.avatar||p.avatarUrl);if(picture&&src)picture.style.backgroundImage='url('+JSON.stringify(src)+')';
         if (ownSheet) ownSheet.setAttribute('data-identity', 'self');
   }
-  window.MaoRootMe=Object.freeze({template:meRootTemplate,render:renderRootMe,syncHeader:syncRootMeHeader,showSelfProfile:showRootMeSelfProfile,safeAvatar:safeRootMeAvatar});
+  function openShake() {
+    var scope = window.__MAO_ACCOUNT_SCOPE__;
+    if (!scope?.ready || !scope.isCurrentMask?.()) {
+      window.toast?.('请先确认当前账号登录状态。');
+      return;
+    }
+    window.location.assign('../shake/shake.html');
+  }
+  window.MaoRootMe=Object.freeze({openShake:openShake,template:meRootTemplate,render:renderRootMe,syncHeader:syncRootMeHeader,showSelfProfile:showRootMeSelfProfile,safeAvatar:safeRootMeAvatar});
 
   // The exact R21 timeline root, formal projection, and visible-only media
   // controller. No private reads or DOM work occur until an owner mounts it.
