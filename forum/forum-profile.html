@@ -8,6 +8,7 @@
 <script src="../shared/js/native-feel.js"></script>
 <script defer src="forum-route-back.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+    <script src="../shared/js/mask.js"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
   :root{
@@ -214,6 +215,7 @@
   document.getElementById('avatarInput').addEventListener('change', function (e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    const mediaOwner = window.MaskSystem?.captureMediaOwner();
     const reader = new FileReader();
     reader.onload = function (ev) {
       const img = new Image();
@@ -227,13 +229,7 @@
           cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
           const dataUrl = cv.toDataURL('image/jpeg', 0.8);
           try {
-            const mp = JSON.parse(localStorage.getItem('myProfile') || '{}');
-            if (!mp || typeof mp !== 'object' || Array.isArray(mp)) throw new Error('myProfile corrupt');
-            mp.avatar = dataUrl;
-            const saved = (window.PhoneStorage && PhoneStorage.saveMyProfile)
-              ? PhoneStorage.saveMyProfile(mp)
-              : (localStorage.setItem('myProfile', JSON.stringify(mp)),
-                 localStorage.getItem('myProfile') === JSON.stringify(mp));
+            const saved = window.MaskSystem?.saveActiveMedia(mediaOwner, 'avatar', dataUrl);
             if (!saved) { alert('头像保存失败：存储空间不足或原资料异常，未保存'); return; }
           } catch (err) { alert('头像保存失败：存储空间不足或原资料异常，未保存'); return; }
           avatarBox.innerHTML = '<img src="' + dataUrl + '" alt="" style="width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.03);display:block">';

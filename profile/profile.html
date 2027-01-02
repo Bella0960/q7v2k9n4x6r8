@@ -9,6 +9,7 @@
     <script src="../shared/js/native-feel.js"></script>
     <script src="../shared/js/chat-beauty.js?v=20261124qa158"></script>
     <script src="../shared/js/phone/phone_storage.js"></script>
+    <script src="../shared/js/mask.js"></script>
     <style>
         /* 全局重置 */
         * {
@@ -570,17 +571,11 @@ body.r91-v11-profile .profile-content{position:relative!important;inset:auto!imp
         document.getElementById('coverInput').addEventListener('change', function (e) {
             var file = e.target.files[0];
             if (!file) return;
+            var mediaOwner = window.MaskSystem?.captureMediaOwner();
             compressCover(file, function (dataUrl) {
                 if (!dataUrl) return;
-                // 读-改-写 myProfile，保留其他字段
-                var profile = _storage ? (_storage.getMyProfile() || {}) : {};
-                if (!_storage) {
-                  try { var raw = localStorage.getItem('myProfile'); if (raw) profile = JSON.parse(raw) || {}; } catch (err) {}
-                }
-                profile.cover = dataUrl;
                 try {
-                    var coverSaved = _storage ? _storage.saveMyProfile(profile)
-                        : (localStorage.setItem('myProfile', JSON.stringify(profile)), true);
+                    var coverSaved = window.MaskSystem?.saveActiveMedia(mediaOwner, 'cover', dataUrl);
                     if (!coverSaved) {
                         alert('封面保存失败：存储空间不足或原资料异常，未保存');
                         return;

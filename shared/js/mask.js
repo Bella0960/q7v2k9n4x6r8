@@ -362,6 +362,44 @@ var MaskSystem = {
         return this._writeCheckedIdentity([[this.MASKS_KEY,JSON.stringify(next)]]);
     },
 
+    // Capture the owner before the file reader starts. Never replay a late
+    // result against a different profile, mask partition or changed library.
+    captureMediaOwner: function () {
+        try {
+            var scope = window.__MAO_ACCOUNT_SCOPE__;
+            if (scope && (!scope.ready || !scope.isCurrentMask?.())) return null;
+            return {scope:scope, id:localStorage.getItem(this.ACTIVE_KEY),
+                masks:localStorage.getItem(this.MASKS_KEY), profile:localStorage.getItem('myProfile')};
+        } catch (_) { return null; }
+    },
+
+    saveActiveMedia: function (owner, field, value) {
+        if (!owner || !['avatar','cover'].includes(field) || !/^data:image\/jpeg;base64,/.test(value)) return false;
+        try {
+            var current = this.captureMediaOwner();
+            if (!current || current.scope !== owner.scope || current.id !== owner.id ||
+                current.masks !== owner.masks || current.profile !== owner.profile) return false;
+            var masks = owner.masks === null ? [] : JSON.parse(owner.masks);
+            var profile = owner.profile === null ? {} : JSON.parse(owner.profile);
+            if (!Array.isArray(masks) || !profile || typeof profile !== 'object' || Array.isArray(profile)) return false;
+            var entries = [];
+            if (masks.length || owner.id || owner.scope?.maskId) {
+                var id = owner.id || (masks.length === 1 && masks[0]?.id);
+                if (!id || (owner.scope?.maskId && String(id) !== String(owner.scope.maskId))) return false;
+                var matches = masks.filter(m=>m && String(m.id)===String(id));
+                if (matches.length !== 1) return false;
+                matches[0][field] = value;
+                matches[0].updatedAt = Date.now();
+                entries.push([this.MASKS_KEY, JSON.stringify(masks)]);
+            }
+            profile[field] = value;
+            if (field === 'avatar') profile.avatarUrl = profile.portrait = value;
+            profile.updatedAt = new Date().toISOString();
+            entries.push(['myProfile',JSON.stringify(profile)]);
+            return this._writeCheckedIdentity(entries);
+        } catch (_) { return false; }
+    },
+
     // Edit only persona aliases for the identity that opened the editor.
     // This keeps other masks, photos and profile fields intact, including empty persona.
     saveActivePersona: function (text, expectedId, expectedPersona) {
