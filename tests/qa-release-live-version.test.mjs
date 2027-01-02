@@ -496,7 +496,7 @@ test('QA release builds the Vite dist before navigation and full Node tests', ()
   const tasks = source.slice(taskListStart, taskListEnd);
   const build = tasks.indexOf("['npm', ['run', 'build']]");
   const navigation = tasks.indexOf("['npm', ['run', 'test:pwa:navigation']]");
-  const browserInstall = tasks.indexOf("['npx', ['playwright', 'install', '--with-deps', 'chromium']]");
+  const browserInstall = tasks.indexOf("['node', ['scripts/qa-install-chromium.mjs']]");
   const fullNode = tasks.indexOf("['node', ['--test', '--test-concurrency=3']]");
   assert.ok(build >= 0 && navigation >= 0 && browserInstall >= 0 && fullNode >= 0,
     'Vite build, PWA navigation, Chromium install and full Node regression are required');
@@ -506,8 +506,11 @@ test('QA release builds the Vite dist before navigation and full Node tests', ()
     'full Node tests may also consume Vite output, so build must run first');
   assert.ok(browserInstall < fullNode,
     'full Node suite runs Playwright browser tests; Chromium and Linux dependencies must be installed first');
-  assert.match(tasks, /playwright', 'install', '--with-deps', 'chromium'/,
+  const installScript = readFileSync(new URL('../scripts/qa-install-chromium.mjs', import.meta.url), 'utf8');
+  assert.match(installScript, /'install-deps',\s*'chromium'/,
     'browser install must include OS libraries such as libnspr4.so');
+  assert.match(installScript, /'install',\s*'--with-deps',\s*'chromium'/,
+    'combined install path must also include OS libraries');
   const pwaTest = readFileSync(new URL('./pwa-navigation-cache.test.mjs', import.meta.url), 'utf8');
   assert.match(pwaTest, /read\('dist\/index\.html'\)/);
   assert.match(pwaTest, /read\('dist\/pwa-pages\.json'\)/);
