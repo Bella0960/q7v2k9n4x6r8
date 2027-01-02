@@ -759,6 +759,51 @@
   NS.isGroupMemberSecret = isGroupMemberSecret;
   NS.groupMemberAlias = groupMemberAlias;
 
+  // Only upgrade an opened private thread. Never write a filtered render snapshot.
+  var repairingThread = null;
+  function scheduleIdRepair(owner) {
+    if (repairingThread === owner) return;
+    repairingThread = owner;
+    var account = accountIdNow(), scope = global.__MAO_ACCOUNT_SCOPE__;
+    global.setTimeout(async function () {
+      try { await repairProactiveIds(owner, account, scope); }
+      catch (_) { /* Preserve unreadable history for a later retry. */ }
+      finally { if (repairingThread === owner) repairingThread = null; }
+    }, 0);
+  }
+
+  async function repairProactiveIds(owner, account, scope) {
+    function owns() {
+      return current === owner && account && accountIdNow() === account &&
+        global.__MAO_ACCOUNT_SCOPE__ === scope && (!scope || scope.ready === true);
+    }
+    var atomic = global.ChatHistoryAtomic;
+    if (!atomic || !atomic.replaceIfUnchanged) return;
+    for (var attempt = 0; attempt < 2 && owns(); attempt++) {
+      var source = global.localStorage.getItem(historyKey(owner.id));
+      if (!source || source.indexOf('"proactiveContact"') < 0) return;
+      var rows = JSON.parse(source);
+      if (!Array.isArray(rows)) return;
+      var changed = false;
+      var next = rows.map(function (row) {
+        if (!row || row.role !== 'assistant' || row.proactiveContact !== true ||
+            (row.mid != null && row.mid !== '')) return row;
+        changed = true;
+        return Object.assign({}, row, {mid:uid('proactive_')});
+      });
+      if (!changed) {
+        if (attempt && owns()) NS.refresh({preserveScroll:true});
+        return;
+      }
+      var result = await atomic.replaceIfUnchanged(owner.id, rows, next, undefined, owns);
+      if (result.ok) {
+        if (owns()) NS.refresh({preserveScroll:true});
+        return;
+      }
+      if (!result.error || result.error.code !== 'CONFLICT') return;
+    }
+  }
+
   NS.open = function (selection) {
     if (!selection || !selection.id) return null;
     cancelPendingRoleAutoChat();
@@ -1943,6 +1988,11 @@
       renderViews(options.raw, null, options);
     } else {
       var snapshot = readRenderRaw(current.id);
+      if (current.type === 'role' && snapshot.sourceText &&
+          snapshot.sourceText.indexOf('"proactiveContact"') >= 0 &&
+          snapshot.list.some(function (row) {
+            return row.proactiveContact === true && row.role === 'assistant' && (row.mid == null || row.mid === '');
+          })) scheduleIdRepair(current);
       renderViews(snapshot.list, null, options, snapshot.sourceText);
     }
   };

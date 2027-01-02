@@ -1,0 +1,61 @@
+import {chromium,webkit,devices} from 'playwright';
+import assert from 'node:assert/strict';
+import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
+const server=await startPwaBuiltServer({navigationAccountFixture:true});
+const apple=process.env.ENGINE==='webkit';
+const browser=await (apple?webkit:chromium).launch();
+try{
+ const c=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],serviceWorkers:'block'});
+ await c.route('**/*',r=>new URL(r.request().url()).origin===server.origin?r.continue():r.abort());
+ const p=await c.newPage();
+ p.setDefaultTimeout(6500);
+ const old={role:'assistant',text:'主动分享',proactiveContact:true,time:Date.now(),extra:{keep:true}};
+ const rows=[{...old,mid:'keep'},old,old];
+ await p.addInitScript(rows=>{
+  if(sessionStorage.seed)return;
+  sessionStorage.seed='1';
+  localStorage['__mao_account_v1__MAO-ROOTCONTACT0001__ai_custom_characters']=JSON.stringify(['A','B'].map(id=>({id,name:'角色'+id,persona:'合成角色'})));
+  localStorage['__mao_account_v1__MAO-ROOTCONTACT0001__chat_history_A']=localStorage['__mao_account_v1__MAO-ROOTCONTACT0001__chat_history_B']=JSON.stringify(rows);
+ },rows);
+ const read=id=>p.evaluate(id=>JSON.parse(localStorage['chat_history_'+id]),id);
+ const open=id=>p.goto(server.origin+'/chat/v21/r21.html?chat='+id+'&type=role');
+ await open('A');
+ await p.waitForFunction(()=>JSON.parse(localStorage.chat_history_A)[2].mid);
+ const fixed=await read('A');
+ assert.deepEqual(await read('B'),rows);
+ assert.equal(new Set(fixed.map(m=>m.mid)).size,3);
+ assert.deepEqual(fixed,rows.map((m,i)=>({...m,mid:i?fixed[i].mid:'keep'})));
+ const row=p.locator('#chatStream [data-archive-message]').filter({hasText:'主动分享'}).last();
+ async function act(name){
+  await row.waitFor();
+  await row.scrollIntoViewIfNeeded();
+  const r=await row.boundingBox();
+  await p.mouse.move(r.x+r.width/2,r.y+r.height/2);
+  await p.mouse.down();
+  const menu=p.locator('#r12Menu');
+  await menu.waitFor();
+  await p.mouse.up();
+  await menu.locator('.add-option').filter({hasText:name}).tap();
+ }
+ await act('收藏');
+ await p.waitForFunction(()=>JSON.parse(localStorage.chat_history_A)[2].favorite);
+ await p.reload();
+ await act('引用');
+ assert.match(await p.locator('#quoteDraft').innerText(),/主动分享/);
+ await p.reload();
+ await act('删除');
+ await p.locator('#confirmAction').tap();
+ await p.waitForFunction(()=>JSON.parse(localStorage.chat_history_A)[2].hiddenInV21);
+ await open('B');
+ await p.waitForFunction(()=>JSON.parse(localStorage.chat_history_B)[2].mid);
+ const other=await read('B');
+ assert.notEqual(other[2].mid,fixed[2].mid);
+ assert.deepEqual(other.map(({mid,...rest})=>rest),[old,old,old]);
+ await open('A');
+ await row.waitFor();
+ const saved=await read('A');
+ assert.deepEqual(saved.slice(0,2),fixed.slice(0,2));
+ assert.deepEqual(saved.map(m=>m.mid),fixed.map(m=>m.mid));
+ assert.ok(saved[2].favorite && saved[2].hiddenInV21);
+ assert.deepEqual(await read('B'),other);
+}finally{await browser.close();await server.close()}
