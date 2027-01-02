@@ -1784,7 +1784,7 @@ function capture(book,area){
   book.words=area.innerText.replace(/\s/g,'').length;
   return true;
 }
-window.MaoWorkshop={read:()=>state,store,capture};
+window.MaoWorkshop={read:()=>state,store,capture,readImage};
 const modal=document.createElement('div');modal.className='novel-modal-shade';modal.innerHTML='<section class="novel-modal" role="dialog" aria-modal="true" aria-labelledby="novelModalTitle"><div class="novel-modal-kicker">MAO. / WORKSHOP</div><h2 class="novel-modal-title" id="novelModalTitle"></h2><div class="novel-modal-body"></div><div class="novel-modal-status" aria-live="polite"></div><div class="novel-modal-actions"><button type="button" data-modal-cancel>[ CANCEL ]</button><button type="button" class="primary" data-modal-ok>[ CONFIRM ]</button></div></section>';
 app.append(modal);
 let modalResolve=null;
@@ -1798,7 +1798,7 @@ $('[data-modal-cancel]',modal).addEventListener('click',()=>closeModal(null));$(
 function page(name){window.novelWorkshopShowPage(name)}
 function initBooks(){const list=$('.page-library #bookList');if(!list)return;if(!Array.isArray(state.books))state.books=[];if(!state.books.length){list.innerHTML='';return}state.books.forEach(book=>{if(!$('#'+CSS.escape(book.id),list))addBookNode(book,false)});}
 function addBookNode(book,prepend=true){const list=$('.page-library #bookList');const item=document.createElement('div');item.className='book-item';item.dataset.bookId=book.id;item.dataset.status=book.status;item.dataset.words=book.words;item.innerHTML='<div class="book-cover"><img class="book-img" alt="作品封面占位" src="'+''+'"/><label class="cover-upload" data-cover-trigger>[ + ]<input class="cover-file" type="file" accept="image/*" hidden></label><span class="cover-tag">'+esc(book.id.toUpperCase())+'</span></div><div class="book-info"><div class="book-title-row"><div class="book-title"></div><span class="status-text"></span></div><div class="book-meta"><span class="words"></span><span class="updated"></span></div><div class="book-desc"></div></div>';
-const img=$('.book-img',item);img.src=book.cover||'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3Cpath%20d%3D%22M0%20160L160%2080V220H0Z%22%20fill%3D%22%23d5d5d5%22%2F%3E%3C%2Fsvg%3E';$('.book-title',item).textContent=book.title;$('.status-text',item).textContent=book.status==='done'?'done':'active';$('.status-text',item).classList.add(book.status==='done'?'status-done':'status-writing');$('.words',item).textContent='WORDS: '+Number(book.words||0).toLocaleString();$('.updated',item).textContent='UPDATED: '+new Date(book.updated||Date.now()).toLocaleDateString();$('.book-desc',item).textContent=book.description||'尚无简介。';item.addEventListener('click',()=>openBook(book.id));const trigger=$('[data-cover-trigger]',item),file=$('.cover-file',item);trigger?.addEventListener('click',e=>{e.stopPropagation();file.click()});file?.addEventListener('click',e=>e.stopPropagation());file?.addEventListener('change',e=>readImage(e.target.files[0],url=>{book.cover=url;img.src=url;persist()}));prepend?list.prepend(item):list.append(item);return item}
+const img=$('.book-img',item);img.src=book.cover||'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20220%22%3E%3Crect%20width%3D%22160%22%20height%3D%22220%22%20fill%3D%22%23dedede%22%2F%3E%3Cpath%20d%3D%22M0%20160L160%2080V220H0Z%22%20fill%3D%22%23d5d5d5%22%2F%3E%3C%2Fsvg%3E';$('.book-title',item).textContent=book.title;$('.status-text',item).textContent=book.status==='done'?'done':'active';$('.status-text',item).classList.add(book.status==='done'?'status-done':'status-writing');$('.words',item).textContent='WORDS: '+Number(book.words||0).toLocaleString();$('.updated',item).textContent='UPDATED: '+new Date(book.updated||Date.now()).toLocaleDateString();$('.book-desc',item).textContent=book.description||'尚无简介。';item.addEventListener('click',()=>openBook(book.id));const trigger=$('[data-cover-trigger]',item),file=$('.cover-file',item);trigger?.addEventListener('click',e=>{e.stopPropagation();file.click()});file?.addEventListener('click',e=>e.stopPropagation());file?.addEventListener('change',e=>readImage(e.target,960,url=>{if(state.books.includes(book)){book.cover=url;if(persist())img.src=url}}));prepend?list.prepend(item):list.append(item);return item}
 function renderBooks(){const list=$('.page-library #bookList');list.innerHTML='';state.books.forEach(b=>addBookNode(b,false));applyBookFilters()}
 let currentFilter='all',currentQuery='',currentSort='update';
 function applyBookFilters(){const list=$('.page-library #bookList');$$('.book-item',list).forEach(item=>{const b=state.books.find(x=>x.id===item.dataset.bookId);const okStatus=currentFilter==='all'||b?.status===currentFilter;const okQuery=(b?.title+' '+b?.description).toLowerCase().includes(currentQuery);item.classList.toggle('hide',!(okStatus&&okQuery))})}
@@ -1866,12 +1866,38 @@ const author=$('.page-author');const edit=$('#edit-btn',author);if(edit){edit.ad
 $$('.badge-item',author).forEach(el=>el.addEventListener('click',()=>notify(el.querySelector('.badge-name')?.textContent.trim()+'\n'+el.querySelector('.badge-date')?.textContent.trim()+'\n\n成就详情为本地演示资料，真实成就统计尚未接入。','成就档案')));
 // Default grey portraits; allow deliberate local replacement from concealed file inputs.
 const avatarInput=$('#avatar-uploader',author),bgInput=$('#bg-uploader',author);$('.profile-avatar',author)?.addEventListener('click',()=>avatarInput?.click());$('.bg-text-trigger',author)?.addEventListener('click',()=>bgInput?.click());
-avatarInput?.addEventListener('change',e=>readImage(e.target.files[0],url=>{$('#avatar-img',author).src=url;state.author.avatar=url;persist()}));
-bgInput?.addEventListener('change',e=>readImage(e.target.files[0],url=>{$('#bg-layer',author).style.backgroundImage='url("'+url+'")';state.author.bg=url;persist()}));
+avatarInput?.addEventListener('change',e=>readImage(e.target,512,url=>{state.author.avatar=state.author.avatarImage=url;if(persist())$('#avatar-img',author).src=url}));
+bgInput?.addEventListener('change',e=>readImage(e.target,1280,url=>{state.author.bg=url;if(persist())$('#bg-layer',author).style.backgroundImage='url("'+url+'")'}));
 // Hidden original navigation nodes are noninteractive; shared nav is the only page switcher.
 $$('.page-view .bottom-nav').forEach(n=>n.setAttribute('aria-hidden','true'));
 }
-function readImage(file,cb){if(!file)return;if(!file.type.startsWith('image/'))return notify('请选择图片文件。');if(file.size>2*1024*1024)return notify('图片不能超过 2 MB。');const r=new FileReader();r.onload=()=>cb(r.result);r.readAsDataURL(file)}
+const imageReads=new WeakMap();
+async function readImage(input,limit,cb){
+ const file=input.files?.[0];if(!file)return;
+ const token={};imageReads.set(input,token);input.value='';
+ if(!file.type.startsWith('image/'))return notify('请选择图片文件。');
+ if(file.size>2*1024*1024)return notify('图片不能超过 2 MB。');
+ const src=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=src;await image.decode();
+  const scale=Math.min(1,limit/Math.max(image.naturalWidth,image.naturalHeight));
+  let url;
+  if(scale===1 && file.size<=256*1024){
+   url=await new Promise((resolve,reject)=>{
+    const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=r.onabort=reject;r.readAsDataURL(file);
+   });
+  }else{
+   const canvas=document.createElement('canvas');
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+   canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+   url=canvas.toDataURL(file.type==='image/jpeg'?'image/jpeg':'image/webp',0.85);
+   if(!url.startsWith('data:image/'))throw Error('encode');
+  }
+  if(imageReads.get(input)===token && !locked && input.isConnected)cb(url);
+ }catch(_){if(imageReads.get(input)===token)notify('图片读取失败，请重新选择。')}
+ finally{URL.revokeObjectURL(src)}
+}
 function restoreAuthorImages(){const p=$('.page-author');if(state.author.avatar)$('#avatar-img',p).src=state.author.avatar;if(state.author.bg)$('#bg-layer',p).style.backgroundImage='url("'+state.author.bg+'")'}
 // Reader inbox is scoped to a selected work. Every novel gets its own feedback stream.
 let readerBookId='';
@@ -1985,7 +2011,7 @@ $$('.global-nav button').forEach(btn=>btn.addEventListener('click',()=>{
  $('[data-modal-cancel]',modal)?.addEventListener('click',()=>{if(modal.dataset.extensionResolve==='1')close(null)});
  function currentEditor(){const s=read(),area=$('.page-studio #scrollArea'),b=(s.books||[]).find(x=>x.id===s.selected);if(!MaoWorkshop.capture(b,area))return {s,b:null,area};return {s,b,area}}
  function refreshBooks(s){const list=$('.page-library #bookList');if(!list)return;list.innerHTML='';(s.books||[]).forEach(b=>{const item=document.createElement('div');item.className='book-item';item.dataset.bookId=b.id;item.dataset.status=b.status||'writing';item.dataset.words=b.words||0;item.innerHTML='<div class="book-cover"><img class="book-img" alt="作品封面占位"><label class="cover-upload" data-cover-trigger>[ + ]<input class="cover-file" type="file" accept="image/*" hidden></label><span class="cover-tag">'+esc(String(b.id).slice(-4).toUpperCase())+'</span></div><div class="book-info"><div class="book-title-row"><div class="book-title"></div><span class="status-text"></span></div><div class="book-meta"><span class="words"></span><span class="updated"></span></div><div class="book-desc"></div></div>';
-   $('.book-title',item).textContent=b.title||'未命名作品';$('.status-text',item).textContent=b.status==='done'?'done':b.status==='archived'?'archived':'active';$('.status-text',item).classList.add(b.status==='done'?'status-done':'status-writing');$('.words',item).textContent='WORDS: '+Number(b.words||0).toLocaleString();$('.updated',item).textContent='UPDATED: '+(b.updated?new Date(b.updated).toLocaleDateString():'—');$('.book-desc',item).textContent=b.description||'尚无简介。';const img=$('.book-img',item);img.src=b.cover||grey;img.onerror=()=>img.src=grey;const coverInput=$('.cover-file',item);$('[data-cover-trigger]',item)?.addEventListener('click',e=>{e.stopPropagation();coverInput.click()});coverInput?.addEventListener('click',e=>e.stopPropagation());coverInput?.addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(!f.type.startsWith('image/')||f.size>2*1024*1024)return;const reader=new FileReader();reader.onload=()=>{const st=read(),book=st.books.find(x=>x.id===b.id);if(book){book.cover=reader.result;write(st);img.src=reader.result}};reader.readAsDataURL(f)});item.addEventListener('click',()=>{const st=read();const book=(st.books||[]).find(x=>x.id===b.id);if(!book)return;st.selected=b.id;if(!write(st))return;const title=$('.page-studio .doc-title');if(title)title.textContent=book.title;const area=$('.page-studio #scrollArea');if(area){area.dataset.bookId=book.id;area.dataset.chapterId=book.activeChapterId||'';area.innerHTML=book.content||'<div class="text-content" contenteditable="true"></div><div id="insert-point"></div>';$$('.text-content,.dialogue-text',area).forEach(x=>x.contentEditable='true')}window.novelWorkshopShowPage?.('studio')});list.append(item)});
+   $('.book-title',item).textContent=b.title||'未命名作品';$('.status-text',item).textContent=b.status==='done'?'done':b.status==='archived'?'archived':'active';$('.status-text',item).classList.add(b.status==='done'?'status-done':'status-writing');$('.words',item).textContent='WORDS: '+Number(b.words||0).toLocaleString();$('.updated',item).textContent='UPDATED: '+(b.updated?new Date(b.updated).toLocaleDateString():'—');$('.book-desc',item).textContent=b.description||'尚无简介。';const img=$('.book-img',item);img.src=b.cover||grey;img.onerror=()=>img.src=grey;const coverInput=$('.cover-file',item);$('[data-cover-trigger]',item)?.addEventListener('click',e=>{e.stopPropagation();coverInput.click()});coverInput?.addEventListener('click',e=>e.stopPropagation());coverInput?.addEventListener('change',e=>MaoWorkshop.readImage(e.target,960,url=>{const st=read(),book=st.books.find(x=>x.id===b.id);if(book){book.cover=url;if(write(st))img.src=url}}));item.addEventListener('click',()=>{const st=read();const book=(st.books||[]).find(x=>x.id===b.id);if(!book)return;st.selected=b.id;if(!write(st))return;const title=$('.page-studio .doc-title');if(title)title.textContent=book.title;const area=$('.page-studio #scrollArea');if(area){area.dataset.bookId=book.id;area.dataset.chapterId=book.activeChapterId||'';area.innerHTML=book.content||'<div class="text-content" contenteditable="true"></div><div id="insert-point"></div>';$$('.text-content,.dialogue-text',area).forEach(x=>x.contentEditable='true')}window.novelWorkshopShowPage?.('studio')});list.append(item)});
  }
  function workFields(fields,item){return fields.map(([key,label])=>'<div class="novel-form-row"><label for="workField-'+key+'">'+esc(label)+'</label><textarea id="workField-'+key+'" data-work-field="'+key+'" rows="3" maxlength="12000">'+esc(item?.[key]??'')+'</textarea></div>').join('')}
  function collectWorkFields(fields){return Object.fromEntries(fields.map(([key])=>[key,$('#workField-'+key,modal).value.trim()]));}
