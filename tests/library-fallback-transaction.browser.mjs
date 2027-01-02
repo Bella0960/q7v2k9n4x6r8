@@ -7,6 +7,11 @@ try{
  await context.route('**/*',r=>new URL(r.request().url()).origin===server.origin?r.continue():r.abort());
  await context.addInitScript(()=>{
    if(!localStorage.getItem('reader-fixture')){localStorage.setItem('reader-fixture','1');localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'r1',name:'测试角色'}]));localStorage.setItem('maomao_reader_settings_v1',JSON.stringify({comments:true,commentRoleId:'r1',mode:'scroll'}));}
+   const getAll=IDBObjectStore.prototype.getAll;
+   IDBObjectStore.prototype.getAll=function(...args){
+     if(location.search==='?readFailure' && ['books','comments'].includes(this.name))throw new DOMException('fixture blocked','InvalidStateError');
+     return getAll.apply(this,args);
+   };
    const put=IDBObjectStore.prototype.put;
    IDBObjectStore.prototype.put=function(...args){if(window.failReaderPut&&['books','comments'].includes(this.name))throw new DOMException('fixture quota','QuotaExceededError');return put.apply(this,args);};
    const del=IDBCursor.prototype.delete;
@@ -26,6 +31,14 @@ try{
  await first().press('Enter');await p.locator('#coReadReplyInput').fill('真实本机段评');await p.locator('#coReadReplySend').click();
  await p.locator('#paragraphCommentThread').getByText('真实本机段评',{exact:false}).waitFor();
  const savedComment=await p.evaluate(()=>JSON.parse(localStorage.getItem('maomao_reader_comments_v1'))[0]);assert.equal(savedComment.bookId,saved.id);
+ await p.goto(server.origin+'/library/library.html?readFailure#shelf');
+ await book().waitFor();
+ await p.locator('#shelfView [data-reader-warning="books"]').waitFor();
+ await book().click();
+ await p.locator('#readerView[aria-hidden=false]').waitFor();
+ await first().press('Enter');
+ await p.locator('[data-reader-warning="comments"]').waitFor();
+ await p.locator('#paragraphCommentThread').getByText('真实本机段评',{exact:false}).waitFor();
  // Reload with working IndexedDB, not an IDB-read failure: both fallback records remain visible.
  await p.goto(server.origin+'/library/library.html?reopen=1#shelf');await book().waitFor();await book().click();await p.locator('#readerView[aria-hidden=false]').waitFor();await first().waitFor();await first().press('Enter');await p.locator('#paragraphSheet').waitFor({state:'visible'});
  await p.locator('#paragraphCommentThread').getByText('真实本机段评',{exact:false}).waitFor({timeout:7000}).catch(async e=>{console.error('reopen diagnostic',await p.evaluate(()=>({thread:document.querySelector('#paragraphCommentThread').textContent,heading:document.querySelector('#paragraphCommentHeading').textContent,context:document.querySelector('#paragraphContext').textContent,toast:document.querySelector('#toast').textContent,fallback:localStorage.getItem('maomao_reader_comments_v1'),scope:window.__MAO_ACCOUNT_SCOPE__,href:location.href,settings:localStorage.getItem('maomao_reader_settings_v1')})));throw e;});assert.match(await first().textContent(),/真实原文/);
@@ -33,7 +46,7 @@ try{
  // The clear operation migrates fallback rows safely; a subsequent failed
  // books cursor delete rolls the real books/comments transaction back.
  await p.evaluate(()=>window.failReaderDelete=true);await p.locator('#clearRow').click();await p.waitForFunction(()=>/失败|未清空|原资料/.test(document.querySelector('#toast').textContent),null,{timeout:7000}).catch(async e=>{console.error('clear diagnostic',await p.evaluate(()=>({toast:document.querySelector('#toast').textContent,bookFallback:localStorage.getItem('maomao_reader_local_books_v1'),commentFallback:localStorage.getItem('maomao_reader_comments_v1'),hash:location.hash,fail:window.failReaderDelete})));throw e;});
- const dbRows=()=>p.evaluate(async()=>new Promise((resolve,reject)=>{const req=indexedDB.open('maomao-reading-library',1);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['books','comments'],'readonly'),a=tx.objectStore('books').getAll(),b=tx.objectStore('comments').getAll();tx.oncomplete=()=>{db.close();resolve({books:a.result,comments:b.result});};tx.onerror=()=>reject(tx.error);};}));
+ const dbRows=()=>p.evaluate(async()=>new Promise((resolve,reject)=>{const req=indexedDB.open('maomao-reading-library',2);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['books','comments'],'readonly'),a=tx.objectStore('books').getAll(),b=tx.objectStore('comments').getAll();tx.oncomplete=()=>{db.close();resolve({books:a.result,comments:b.result});};tx.onerror=()=>reject(tx.error);};}));
  let rows=await dbRows();assert.ok(rows.books.some(r=>r.id===saved.id));assert.ok(rows.comments.some(r=>r.id===savedComment.id));
  // Source rows are byte-identical; no partial successful toast.
  assert.deepEqual(rows.books.find(r=>r.id===saved.id).chapters,saved.chapters);

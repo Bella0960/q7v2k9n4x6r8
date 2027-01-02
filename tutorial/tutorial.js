@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 772, taskId: 'MAO-LIBRARY-READ-0101',
+      guideIds: ['other-apps'], title: '书库与段评', status: 'qa-pending',
+      highlights: ['提示未能完整读取时，请先关闭其他阅读页面再重新打开。仍可查看已读取的资料。']
+    },
+    {
       date: '2027-01-01', pr: 771, taskId: 'MAO-CHECKS-FANWAI-0101',
       guideIds: ['other-apps'], title: '番外记录', status: 'qa-pending',
       highlights: ['中断后从目录重新打开番外，核对内容后再继续。保存失败时请先保留原文。']

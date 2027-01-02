@@ -162,3 +162,21 @@ test('源码守卫：设置写入不再被空 catch 吞掉', () => {
   assert.equal(/catch\(e\)\{\s*\}/.test(line), false, 'settings write must not be silently swallowed');
   assert.ok(page.includes('if (!saved || (!backgroundSaved && !img)) warnSettingsSaveFailed();'), 'failure must surface to the user');
 });
+
+test('书架与段评读取失败时保留备用数据，成功重读后清除提示',async()=>{
+  const store=makeStore({
+    maomao_reader_local_books_v1:JSON.stringify([{id:'b2',isLocal:true,chapters:[]}]),
+    maomao_reader_comments_v1:JSON.stringify([{id:'c1',bookId:'b2'}])
+  });
+  const {sb}=makeSandbox({store});
+  sb.idbGetAll=async()=>{throw Error('blocked');};
+  await Promise.all([sb.restoreLocalBooks(),sb.loadReaderComments()]);
+  assert.equal(sb.readerIncomplete.books,true);
+  assert.equal(sb.readerIncomplete.comments,true);
+  assert.ok(sb.books.some(b=>b.id==='b2'));
+  assert.equal(sb.commentCache.c1.bookId,'b2');
+  sb.idbGetAll=async()=>[];
+  await Promise.all([sb.restoreLocalBooks(),sb.loadReaderComments()]);
+  assert.equal(sb.readerIncomplete.books,false);
+  assert.equal(sb.readerIncomplete.comments,false);
+});
