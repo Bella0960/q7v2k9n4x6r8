@@ -886,6 +886,9 @@
             // 只在同一会话独占锁内复核历史锚点与开关，绝不覆盖其他标签页刚写入的消息。
             var newMessage = {
                 role: 'assistant',
+                mid: global.crypto && typeof global.crypto.randomUUID === 'function'
+                    ? 'proactive_' + global.crypto.randomUUID()
+                    : 'proactive_' + String(candidate.contact.id) + '_' + requestAt,
                 text: content,
                 time: Date.now(),
                 voiceMode: 'online',
