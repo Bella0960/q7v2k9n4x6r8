@@ -91,7 +91,7 @@ html[data-edition=bubble] .preview-surface{height:199px;border-width:1px 0}
 .image-slot .image-actions button,.image-slot .image-actions button:first-child{color:#555;background:none;border:0;border-bottom:1px solid #bdbdbd;border-radius:0;padding:4px 0;font:11px var(--serif)}
 .preset-entry{border:0;border-bottom:1px solid #ddd;border-radius:0}
 .preset-entry button{background:none}
-.actions{border-top:1px solid #ddd;background:var(--paper);padding:6px 25px calc(8px + env(safe-area-inset-bottom,0px));gap:14px}
+.actions{border-top:1px solid #ddd;background:var(--paper);padding:6px 25px calc(8px + max(env(safe-area-inset-bottom,0px),var(--mao-safe-bottom,0px)));gap:14px}
 .actions button{font:12px var(--serif);letter-spacing:.4px;border-radius:0}
 .actions .secondary{border:0;color:#777;background:transparent}
 .actions .primary{border:0;border-bottom:1px solid #333;background:transparent;color:#111}
