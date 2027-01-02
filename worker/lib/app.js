@@ -3,6 +3,7 @@ import { FOREIGN_VOICE_LICENSE_VERSION, FOREIGN_VOICE_LICENSE_STATUS } from './f
 import { trialScope, trialDispatchIdentity, trialAuthorized, trialPreparationAllowed, TRIAL_PREFIX, TRIAL_PERSONA } from './qa-ai-trial.js';
 import { createAccountAuth } from './account-auth.js';
 import { createCreatorMarket } from './creator-market.js';
+import { isSocialAuthorityRoute, proxySocialAuthority } from './social-authority-proxy.js';
 import { createMaoSocial } from './mao-social.js';
 import { createMaoSocialPush } from './mao-social-push.js';
 import {
@@ -2476,6 +2477,12 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       // accountAuth's delegated-preview blanket /api/admin/* handler.
       const adminCloudResponse = await adminCloud.handle(request, path, method);
       if (adminCloudResponse) return adminCloudResponse;
+      // Delegate only allowlisted routes to the verified isolated QA core.
+      // Run after origin and page-context checks, before the admin catch-all.
+      if (env.MAO_IDENTITY_MODE === 'delegated_preview' && env.MAO_SOCIAL_ENABLED === 'true' &&
+          env.MAO_DELEGATED_SOCIAL_ENABLED === 'true' && isSocialAuthorityRoute(path, method)) {
+        return await proxySocialAuthority({request, path, method, env, accountAuth});
+      }
       const accountResponse = await accountAuth.handle(request, path, method, gateSession);
       if (accountResponse) return accountResponse;
       const creatorMarketResponse = await creatorMarket.handle(request, path, method);
