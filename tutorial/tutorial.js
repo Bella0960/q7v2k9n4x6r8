@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 771, taskId: 'MAO-CHECKS-FANWAI-0101',
+      guideIds: ['other-apps'], title: '番外记录', status: 'qa-pending',
+      highlights: ['中断后从目录重新打开番外，核对内容后再继续。保存失败时请先保留原文。']
+    },
+    {
       date: '2027-01-01', pr: 769, taskId: 'MAO-ACCOUNT-PAIR-0101',
       guideIds: ['other-apps'], title: '账号与云端设置', status: 'qa-pending',
       highlights: ['修改密码需要核对当前密码。配对时请在有效期内使用完整配对码，切换角色后等作息读取完成再保存。']
@@ -140,6 +145,11 @@
       date: '2027-01-01', pr: 741, taskId: 'R34-LOCAL-ME-740',
       guideIds: ['chat-list-actions'], title: '聊天 · 我的同页切换', status: 'qa-pending',
       highlights: ['从聊天底部点击我的即可在当前页面切换；个人资料、拍一拍设置、灰度开关和原个人功能保持原操作，编辑后返回会刷新资料。']
+    },
+    {
+      date: '2027-01-01', pr: 749, taskId: 'MAO-749-TOOLS',
+      guideIds: ['fanwai-story-qa'], title: '番外保存与中断', status: 'qa-pending',
+      highlights: ['中途离开番外后，重新打开时请核对已保存的内容。']
     },
     {
       date: '2026-12-31', pr: 740, taskId: 'R34-LOCAL-CONTACTS-736',
@@ -552,7 +562,7 @@
         "选择番外主题并预览，或者填写自定义故事；点故事页的「···」展开隐藏的「故事设置」。",
         "在「记忆方式」中选「不带记忆」或「参考角色记忆」，并可将「对话篇幅」设为短篇 40 条、中篇 80 条、长篇 100 条。",
         "角色人设始终保留；可选记忆只用于这篇番外，不允许写入原聊天、长期记忆或钱包。保存失败或设置未安全读取时，应阻止按错误偏好开始生成。",
-        "新建一篇短篇后可从目录继续阅读。删除前看清故事名；页面提示保存失败时不能当作成功，请先保留原文。"
+        "中途离开后可从目录重新打开故事，先核对已保存的内容再继续。删除前看清故事名；页面提示保存失败时不能当作成功，请先保留原文。"
       ],
       "test": "创建短篇后关闭再打开，检查能否继续阅读；切换记忆方式不应改变原有聊天。",
       "href": "../chat/chat/chat.html",
