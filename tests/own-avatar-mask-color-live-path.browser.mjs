@@ -129,6 +129,23 @@ try {
     await page.getByRole('button',{name:'[ SWITCH MASK ]',exact:true}).tap();
     await page.locator('#recordMaskManager .record-mask-line',{hasText:'合成面具乙'}).getByText('[ 编辑 ]',{exact:true}).tap();
     assert.ok(saturation(await rgb(maskAvatar))>90,'reopened mask retains color with own gray off');
+    await page.goto(origin+'/worldbook/mask/mask.html');
+    await page.locator('#recordMaskManager').waitFor();
+    await page.reload();
+    await page.locator('#recordMaskManager .record-mask-line',{hasText:'合成面具乙'}).getByText('[ 编辑 ]',{exact:true}).tap();
+    assert.ok(saturation(await rgb(maskAvatar))>90,'mask avatar stays colored across refresh');
+    assert.equal(await page.evaluate(()=>MaskSystem.getActiveIdentity().profile.avatar),original);
+    const [again]=await Promise.all([page.waitForEvent('filechooser'),maskAvatar.tap()]);
+    await again.setFiles({name:'green.png',mimeType:'image/png',buffer:Buffer.from((await page.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=c.height=32;
+      const x=c.getContext('2d');x.fillStyle='#14ce25';x.fillRect(0,0,32,32);
+      return c.toDataURL().split(',')[1];
+    })),'base64')});
+    await page.waitForFunction(src=>!document.getElementById('recordMaskAvatar').style.backgroundImage.includes(src),original);
+    const green=await rgb(maskAvatar);
+    assert.ok(green[1]-Math.max(green[0],green[2])>90,'replacement upload stays green with filter off');
+    await page.locator('#recordMaskForm button',{hasText:'CANCEL'}).tap();
+    assert.equal(await page.evaluate(()=>MaskSystem.getActiveIdentity().profile.avatar),original,'cancel keeps original bytes');
     await page.goto(chatUrl);
     await page.waitForFunction(()=>typeof window.MaoV21Chat?.current==='function');
     await page.evaluate(()=>window.go('me',true));
