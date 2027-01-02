@@ -331,14 +331,6 @@
                             var existing = checkReq.result;
                             finalAssetId = existing ? existing.assetId : assetId;
                             reused = !!existing;
-                            if (!existing) {
-                                assets.put({
-                                    assetId: assetId, type: type, mimeType: mimeType,
-                                    size: size, ownerType: opts.ownerType, ownerId: opts.ownerId,
-                                    createdAt: Date.now(), hash: hash
-                                });
-                                blobs.put(liveVideo ? {assetId:assetId,blob:payload,blobStorage:'live-video-bytes-v1',mimeType:mimeType} : compatible ? {assetId:assetId,blob:payload,blobStorage:'bytes-v1',mimeType:mimeType} : { assetId: assetId, blob: blob });
-                            }
                             var refReq = refs.get(finalAssetId);
                             refReq.onsuccess = function () {
                                 var record = refReq.result || null;
@@ -355,12 +347,27 @@
                                     refAdded = true;
                                 }
                                 var primary = refList[0] || { ownerType: opts.ownerType, ownerId: opts.ownerId };
-                                refs.put({
-                                    assetId: finalAssetId,
-                                    refs: refList,
-                                    ownerType: primary.ownerType,
-                                    ownerId: primary.ownerId
-                                });
+                                // Finish both reads before enqueueing writes. WebKit can
+                                // serialize a Blob asynchronously; no request follows it.
+                                try {
+                                    refs.put({
+                                        assetId: finalAssetId,
+                                        refs: refList,
+                                        ownerType: primary.ownerType,
+                                        ownerId: primary.ownerId
+                                    });
+                                    if (!existing) {
+                                        assets.put({
+                                            assetId: assetId, type: type, mimeType: mimeType,
+                                            size: size, ownerType: opts.ownerType, ownerId: opts.ownerId,
+                                            createdAt: Date.now(), hash: hash
+                                        });
+                                        blobs.put(liveVideo ? {assetId:assetId,blob:payload,blobStorage:'live-video-bytes-v1',mimeType:mimeType} : compatible ? {assetId:assetId,blob:payload,blobStorage:'bytes-v1',mimeType:mimeType} : { assetId: assetId, blob: blob });
+                                    }
+                                } catch (error) {
+                                    try { tx.abort(); } catch (_) { /* already inactive */ }
+                                    finishError(error);
+                                }
                             };
                             refReq.onerror = function () { finishError(refReq.error); };
                         };
