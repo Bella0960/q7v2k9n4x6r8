@@ -33,6 +33,7 @@
   var outsideSelf = [
     '#profileAvatar.archive-me-photo',
     '#p-me .me-portrait .photo',
+    '#p-moments .profile-head .sheet-photo',
     '#p-editRecord #recordPortrait[data-mao-own-avatar]',
     '#p-avatarArchive #imgRight',
     '#p-chatSettings .profile-sheet[data-identity="self"] .photo',

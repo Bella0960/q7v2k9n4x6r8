@@ -78,6 +78,22 @@ try {
     },png);
   }
   const saturation=px=>Math.max(...px)-Math.min(...px);
+  // The Moments header belongs to the current mask, unlike feed media.
+  await page.goto(chatUrl);
+  await page.waitForFunction(()=>typeof window.MaoV21Chat?.current==='function');
+  await page.evaluate(()=>window.go('moments',true));
+  const header=page.locator('#p-moments.active .profile-head .sheet-photo');
+  await header.waitFor();
+  for(const own of [false,true]) for(const general of [true,false]){
+    await page.evaluate(([a,b])=>{
+      window.MaoAvatarAppearance.setEnabled(a);
+      localStorage.setItem('mao_chat_ui_grayscale',String(+b));
+      window.MaoChatGrayscale.syncRoute();
+    },[own,general]);
+    const px=await rgb(header);
+    assert.ok(own?saturation(px)<5:saturation(px)>90,
+      'Moments self portrait own='+own+' chat='+general+' pixels='+px);
+  }
   await setGray(true);
   await editor();
   await page.getByRole('button',{name:'[ SWITCH MASK ]',exact:true}).tap();
