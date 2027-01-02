@@ -307,3 +307,17 @@ test('P2 post-create/profile/forum/drawer surface save failures honestly', () =>
   assert.match(drawer, /signature save not persisted/);
   assert.match(drawer, /if \(saveSignature\(input\.value\)\) closeOverlay\(\)/);
 });
+
+test('B2-2 clearConversationHistory purges legacy copy too, other roles untouched', () => {
+  const { PS, localStorage } = environment();
+  localStorage.setItem('chat_history_a', JSON.stringify([{ mid: 'm1', role: 'user', text: 'hi' }]));
+  localStorage.setItem('phone_data_v2', JSON.stringify({
+    a: { chat: { history: [{ mid: 'm1', role: 'user', text: 'hi' }] }, diary: { x: 1 } },
+    b: { chat: { history: [{ mid: 'm9', role: 'user', text: 'other' }] } },
+  }));
+  assert.equal(PS.clearConversationHistory('a'), true);
+  assert.equal(PS.getChatHistory('a').length, 0, 'deleted history must not resurrect');
+  const rootObj = JSON.parse(localStorage.getItem('phone_data_v2'));
+  assert.deepEqual(rootObj.a, { diary: { x: 1 } }, 'unrelated bucket data preserved');
+  assert.equal(rootObj.b.chat.history.length, 1, 'other conversation untouched');
+});

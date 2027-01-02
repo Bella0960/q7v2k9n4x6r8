@@ -164,3 +164,33 @@ test('friend audience accepts a scoped grant and rejects revoked, changed and mi
   assert.equal(audience.isFriend('a', 'b'), false);
   assert.equal(window.PhoneContext.prepareFriendAudience().isFriend('a', 'b'), false);
 });
+
+test('live role context excludes unowned memories, private group content and unauthorized snapshots', () => {
+  const {window} = fixture();
+  const prompt = window.PhoneContext.buildPhoneRoleContext('a', 'cafe');
+  assert.match(prompt, /VISIBLE_CHAT/);
+  assert.doesNotMatch(prompt, /OTHER_MEMORY|UNOWNED_MEMORY|PRIVATE_GROUP|PRIVATE_MOMENT|PRIVATE_FINANCE/);
+});
+
+test('live context refuses corrupted required sources and wrong account scope', () => {
+  for (const source of ['getWorldbooks', 'getChatHistory', 'getMemories']) {
+    const {window} = fixture({result: {[source]: () => ({ok: false, error: {code: 'CORRUPT_DATA'}})}});
+    assert.throws(() => window.PhoneContext.prepareAppPrompt('a', 'cafe', 'task'), /无法读取/);
+  }
+  const {window} = fixture();
+  window.__MAO_ACCOUNT_SCOPE__ = {ready: true, accountId: 'account-b'};
+  assert.throws(() => window.PhoneContext.buildPhoneRoleContext('a', 'cafe'), /作用域/);
+});
+
+test('prepared app prompt fits the request budget and oversized required text is refused', () => {
+  const {window} = fixture({getChatHistory: () => [{text: '😀'.repeat(28000)}]});
+  const prepared = window.PhoneContext.prepareAppPrompt('a', 'cafe', 'fixture task');
+  assert.equal(prepared.ok, true);
+  assert.ok(prepared.text.includes('fixture task'));
+  assert.match(prepared.text, /姓名：同名/);
+  assert.ok(Array.from(prepared.text).length <= 24000);
+  assert.equal(prepared.text.isWellFormed(), true);
+  const oversized = window.PhoneContext.prepareAppPrompt('a', 'cafe', '巨'.repeat(25000));
+  assert.equal(oversized.ok, false);
+  assert.equal(oversized.code, 'REQUIRED_PROMPT_TOO_LONG');
+});
