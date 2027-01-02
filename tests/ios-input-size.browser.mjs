@@ -36,6 +36,30 @@ try {
       assert.equal(result.normal,'manipulation');
       assert.equal(result.paging,'pan-x pan-y');
       assert.equal(result.launch,'pan-y');
+      // Theme sizes must survive: an unfocused 17px field stays 17px, and a
+      // field raised to 16px follows the theme when it later grows to 17px.
+      const theme=await page.evaluate(()=>{
+        const style=document.createElement('style');
+        style.textContent='.mao-theme-size{font-size:var(--mao-test-size)}';
+        document.head.append(style);
+        const field=document.createElement('input');
+        field.className='mao-theme-size';
+        field.style.setProperty('--mao-test-size','17px');
+        document.body.append(field);
+        const unfocused=getComputedStyle(field).fontSize;
+        field.style.setProperty('--mao-test-size','12px');
+        field.focus();
+        const raised=getComputedStyle(field).fontSize;
+        field.blur();
+        field.style.setProperty('--mao-test-size','17px');
+        field.focus();
+        const grown=getComputedStyle(field).fontSize;
+        field.remove();style.remove();
+        return {unfocused,raised,grown};
+      });
+      assert.deepEqual(theme,engine===webkit
+        ? {unfocused:'17px',raised:'16px',grown:'17px'}
+        : {unfocused:'17px',raised:'12px',grown:'17px'});
       const scale=await page.evaluate(()=>{
         const panel=document.createElement('div');
         panel.style.cssText='position:fixed;inset:0;z-index:2147483647;overflow:auto';
