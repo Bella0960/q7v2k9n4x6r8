@@ -18,9 +18,9 @@
     });
     let payload = {};
     try { payload = await response.json(); } catch {}
-    if (!response.ok || payload.ok === false) {
-      const error = new Error(payload.error?.message || '请求失败，请稍后再试');
-      error.code = payload.error?.code || 'REQUEST_FAILED';
+    if (!response.ok || !payload || payload.ok !== true) {
+      const error = new Error(payload?.error?.message || '请求失败，请稍后再试');
+      error.code = payload?.error?.code || 'REQUEST_FAILED';
       error.status = response.status;
       throw error;
     }
@@ -289,11 +289,24 @@
     $('passwordMessage').textContent = '';
     $('passwordMessage').className = 'inline-message';
     const formElement = event.currentTarget;
+    const validation = !body.currentPassword ? '请输入当前密码。' :
+      body.newPassword.length < 10 || body.newPassword.length > 128 ? '新密码长度需要为 10–128 位。' :
+      body.newPassword !== body.confirmPassword ? '两次输入的新密码不一致。' : '';
+    if (validation) {
+      $('passwordMessage').textContent = validation;
+      $('passwordMessage').className = 'inline-message error';
+      return;
+    }
     runAction(async () => {
       const result = await api('/api/accounts/password/change', 'POST', body);
+      if (result.changed !== true) throw new Error('未能确认密码修改结果。');
       formElement.reset();
-      $('passwordMessage').textContent = result.changed ? '密码已更新，其他登录会话已退出。' : '密码没有修改。';
-      await refreshSecurity();
+      $('passwordMessage').textContent = '密码已更新，其他登录会话已退出。';
+      try { await refreshSecurity(); }
+      catch (error) {
+        if (error.code === 'ACCOUNT_DISABLED') return showDisabled();
+        showError('密码已更新，登录设备列表暂时无法刷新。');
+      }
     }, error => {
       $('passwordMessage').textContent = error.message || '密码修改失败。';
       $('passwordMessage').className = 'inline-message error';

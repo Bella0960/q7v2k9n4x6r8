@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 769, taskId: 'MAO-ACCOUNT-PAIR-0101',
+      guideIds: ['other-apps'], title: '账号与云端设置', status: 'qa-pending',
+      highlights: ['修改密码需要核对当前密码。配对时请在有效期内使用完整配对码，切换角色后等作息读取完成再保存。']
+    },
+    {
       date: '2027-01-01', pr: 768, taskId: 'MAO-MEMORY-ROUTES-0101',
       guideIds: ['other-apps'], title: '记忆与聊天入口', status: 'qa-pending',
       highlights: ['管理同日回忆时可以逐条编辑。旧聊天链接会带着原会话编号跳转到现行页面。']
@@ -142,9 +147,19 @@
       highlights: ['从聊天底部点击通讯录可直接在当前页面切换，返回聊天会同步角色名称、置顶和未读状态；原资料、群聊、添加角色入口保留。']
     },
     {
+      date: '2027-01-01', pr: 750, taskId: 'MAO-750-CLOUD',
+      guideIds: ['role-contact'], title: '云端作息与配对', status: 'qa-pending',
+      highlights: ['切换角色后等作息读取完成再保存。新设备配对码只在倒计时内有效，请勿转发给他人。']
+    },
+    {
       date: '2026-12-31', pr: 736, taskId: 'CHAT-TAB-LATENCY-1231',
       guideIds: ['chat-list-actions', 'forum-moments'], title: '聊天 · 标签切换流畅度', status: 'qa-pending',
       highlights: ['减少朋友圈和我的页面切换时重复读取及布局工作，操作方式不变。']
+    },
+    {
+      date: '2027-01-01', pr: 751, taskId: 'MAO-751-ACCOUNT',
+      guideIds: ['account-qa'], title: '修改密码', status: 'qa-pending',
+      highlights: ['新密码需要 10–128 位，修改前请核对当前密码。']
     },
     {
       date: '2026-12-31', pr: 686, taskId: 'GAME-CODE-STORY-1231',
@@ -554,6 +569,7 @@
       "steps": [
         "有账号就选「已有账号 · 登录」，不必重新注册。不要覆盖原有管理员资料。",
         "登录后打开「设置」，点击顶部账号信息进入「账号管理」，检查永久 ID、登录设备、登录会话及退出入口。",
+        "修改密码时输入当前密码，新密码需要 10–128 位，两次输入必须一致。",
         "管理员中心只有受服务器授权的管理员会话能访问；不能仅根据页面是否显示按钮判断权限安全。",
         "本机备份不等于云端账号的可恢复备份。切换设备或账号前，请先确认正确的登录信息。",
         "出现连接暂时中断时，在线前台会自动重试确认登录；仍未恢复可以点击「重新连接」。停用账号不会因为重试恢复权限。"
@@ -674,6 +690,7 @@
       summary: '两个开关用途不同：主动联系是角色在合适时机主动发消息；自然追问是在你暂未回复时续接话题。',
       location: '聊天 → 角色详情 →「⋯」→ 对话设置 → SOCIAL 区域。',
       steps: [
+        '设置云端作息时，切换角色后请等读取完成。设备配对时请完整复制配对码，不要分享给他人。',
         '打开「主动联系」，可选最短联系间隔：24 / 48 / 72 小时。',
         '页面说明：主动联系只在 MAOMAO 前台打开时检查，需要 API；至少安静 8 小时，每天全局最多一次判断。',
         '「自然追问」是另一个独立开关，最多三次；你一回复就终止，默认关闭。',
