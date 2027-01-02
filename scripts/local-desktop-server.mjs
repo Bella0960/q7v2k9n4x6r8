@@ -100,10 +100,10 @@ const server = http.createServer((req, res) => {
       const reply = wantsJSON
         ? JSON.stringify({choice: 0, reason: '桌面合成建议：保持当前稳健的选择。', line: '先照顾好今天来店里的每一个人。',
           menu: ['latte', 'americano'], budget: 20, pricing: 'standard', service: 'warm',
-          title: '桌面合成标题', content: '桌面合成正文内容。', reply: '桌面合成评论回复。', comment: '桌面合成评论。',
+          content: '桌面合成正文内容。', reply: '桌面合成评论回复。', comment: '桌面合成评论。',
           text: '桌面合成文本。', summary: '桌面合成摘要要点。', tone: 'warm', keywords: ['桌面合成'],
           messages: [{role: 'assistant', content: '桌面合成消息。'}], name: '桌面合成新朋友',
-          persona: '桌面合成人设', memory: '桌面合成记忆', word: '桌面合成词语', answer: '桌面合成回答',
+          persona: '桌面合成人设', memory: '桌面合成记忆', word: '桌面合成词语',
           entries: [
             {time: '08:20', action: '在窗边晒了一会儿太阳，把今天的咖啡豆磨好。', status: '安静、有点犯困', thought: '今天的豆子气味比昨天更亮一些。'},
             {time: '11:40', action: '去巷口取了刚到的明信片，顺手喂了店门口的猫。', status: '轻松', thought: '猫今天没有躲我，算一个小进步。'},

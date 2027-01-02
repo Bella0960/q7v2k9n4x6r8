@@ -7,7 +7,7 @@
     "test:npc:social": "node --test tests/npc-social.test.mjs tests/npc-qa-integration.test.mjs",
     "test:chat:atomic:browser": "node tests/chat-atomic-multipage.browser.mjs",
     "test:chat:core:browser": "node tests/chat-core-send-recovery.browser.mjs",
-    "test:chat:group:browser": "node tests/chat-group-generation.browser.mjs",
+    "test:chat:group:browser": "node tests/chat-group-context.browser.mjs",
     "test:date:p0:browser": "node tests/date-generation-persistence.browser.mjs",
     "test:chat:context:browser": "node tests/chat-context-injection.browser.mjs",
     "test:chat:ownership:browser": "node tests/chat-conversation-ownership.browser.mjs",
@@ -23,7 +23,7 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "preview:contract": "node scripts/preview-contract.mjs",
-    "lint": "node -e 'console.log(\"Lint passed\")'",
+    "lint": "oxlint -A all -D no-unsafe-finally -D no-dupe-keys -D no-unreachable --ignore-pattern 'docs/**' .",
     "test:chat:contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs",
     "posttest:chat:reply": "node --test tests/chat-social-context-delegation.test.mjs tests/context-assembler.test.mjs tests/chat-service.test.mjs tests/diary-adapter.test.mjs",
     "test:chat:extended-contract": "node --test tests/chat-regression-contract.test.mjs tests/chat-unsent-draft-context.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/chat-fanwai.test.mjs tests/chat-fanwai-ui.test.mjs tests/chat-fanwai-extension.test.mjs tests/phone-api-abort.test.mjs tests/chat-history-corruption-guard.test.mjs tests/chat-phone-storage-primary-guard.test.mjs tests/chat-forward-media-rollback.test.mjs tests/role-worldbook-bindings.test.mjs tests/chat-history-atomic.test.mjs tests/chat-primary-send-lock.test.mjs tests/chat-selection-delete-atomic.test.mjs tests/chat-direct-online-identity-guard.test.mjs tests/offline-worldbook-binding-parity.test.mjs tests/chat-scheduled-persona-source.test.mjs tests/ai-response-parser.test.mjs tests/date-reply-options-parser.test.mjs tests/chat-required-source-retry.test.mjs tests/chat-prompt-payload-diagnostic.test.mjs tests/chat-strict-role-isolation.test.mjs tests/role-avatar-choice.test.mjs tests/chat-avatar-manager.test.mjs tests/chat-legacy-memory-prompt.test.mjs tests/worldbook-binding-scope.test.mjs tests/cross-module-contract.test.mjs",
@@ -123,7 +123,6 @@
     "test:chat:history-read": "node --test tests/b02-02-history-read.test.mjs",
     "test:chat:v19-contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-social-context-delegation.test.mjs tests/context-assembler.test.mjs tests/chat-service.test.mjs tests/diary-adapter.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs",
     "test:chat:social:browser": "node tests/chat-social-context-failclosed.browser.mjs",
-    "test:chat:group:browser": "node tests/chat-group-context.browser.mjs",
     "test:app:adapters": "node --test tests/app-adapters.test.mjs tests/context-assembler.test.mjs",
     "test:chat:account:browser": "node tests/chat-account-switch.browser.mjs",
     "test:date:context:browser": "node tests/date-context.browser.mjs",
@@ -131,11 +130,18 @@
     "test:mobile:entries:browser": "node tests/mobile-entry-integration.browser.mjs",
     "test:desktop:all:browser": "node tests/desktop-all-apps.browser.mjs",
     "test:inspect:navigation:browser": "node tests/inspect-phone-navigation.browser.mjs",
-    "test:novel:workshop:browser": "node tests/novel-workshop-core.browser.mjs"
+    "test:novel:workshop:browser": "node tests/novel-workshop-core.browser.mjs",
+    "test:chat:group:generation": "node tests/chat-group-generation.browser.mjs",
+    "test:browser:inventory": "node scripts/browser-inventory.mjs",
+    "test:browser:run": "node scripts/browser-inventory.mjs --run"
   },
   "devDependencies": {
     "miniflare": "4.20260730.0",
+    "oxlint": "1.100.0",
     "playwright": "^1.64.1",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "esbuild": "0.25.12",
+    "postcss": "8.5.32",
+    "sharp": "0.35.2"
   }
 }
