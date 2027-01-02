@@ -15,8 +15,14 @@ let resolvedBase = './';
 const accountEntry = resolve(__dirname, 'account/index.html');
 const isAccountEntry = filename => resolve(filename) === accountEntry;
 // These verified redirect-only URLs have no UI, font, touch or model work.
+// Source-based regression fixtures still read the two historical documents.
+// Replace them before Vite discovers assets in either dev or production.
+const chatRedirects = new Map([
+  [resolve(__dirname, 'chat/chat/chat.html'), '../v21/home.html'],
+  [resolve(__dirname, 'chat/chat/chat-detail.html'), '../v21/r21.html']
+]);
 const retiredRedirectEntries = new Set(['chat/contacts/contacts.html', 'chat/moments/moments.html', 'chat/moments/my-moments.html'].map(file => resolve(__dirname, file)));
-const isRetiredRedirectEntry = filename => retiredRedirectEntries.has(resolve(filename));
+const isRetiredRedirectEntry = filename => retiredRedirectEntries.has(resolve(filename)) || chatRedirects.has(resolve(filename));
 // Retain historical sample artwork in source, but do not distribute unused images.
 const retiredMusicSampleArtwork = new Set([
   'music/covers/charcoal.jpg', 'music/covers/deep-blue.jpg',
@@ -92,6 +98,19 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 export default defineConfig({
   base: './',
   plugins: [previewReleaseContract(), {
+    name: 'mao-chat-redirects',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(_, {filename}) {
+        const target = chatRedirects.get(resolve(filename));
+        if (!target) return;
+        return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+          '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+          '<title>聊天</title><script>location.replace("' + target + '" + location.search + location.hash)</script>' +
+          '</head><body><noscript><a href="' + target + '">聊天</a></noscript></body></html>';
+      }
+    }
+  }, {
     name: 'mao-chat-beauty-static-reference',
     configureServer(server) {
       server.middlewares.use((req,res,next)=>{
