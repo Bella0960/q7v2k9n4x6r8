@@ -7,6 +7,7 @@
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="forum-inbox.js"></script>
 <script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/storage/repository.js"></script>
 <script src="../shared/js/phone/storage/media-repository.js"></script>
@@ -1332,6 +1333,7 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
         return;
       }
       renderComments();renderPost();
+      if(window.ForumInbox&&!window.ForumInbox.record(post,addedReplies,true))toast('回复已保存，通知未能保存');
       if(status){status.textContent='有网友回应了你的留言';setTimeout(()=>{if(status.textContent==='有网友回应了你的留言')status.textContent=''},4200)}
     }catch(error){
       console.warn('[Forum] 网友回应失败',error);

@@ -8,6 +8,7 @@
 <script src="../shared/js/native-feel.js"></script>
 <script defer src="forum-route-back.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="forum-inbox.js"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
   :root{
@@ -140,13 +141,7 @@
   }
 
   function clearAllNotifs() {
-    if (_storage) {
-      _storage.saveForumNotifications([]);
-      _storage.saveMomentsNotifications([]);
-      return;
-    }
-    localStorage.removeItem('forum_notifications');
-    localStorage.removeItem('moments_notifications');
+    if (!ForumInbox.acknowledge(true)) alert('部分通知未能清空，请检查存储后重试');
     render();
   }
 
@@ -177,6 +172,7 @@
 
   function render() {
     var arr = loadAllNotifs();
+    if (!document.hidden) ForumInbox.acknowledge(false);
     var list = document.getElementById('notifList');
     if (!arr.length) {
       list.innerHTML = '<div class="empty">还没有通知<br><small>有人赞你、评论你、@你会在这里显示</small></div>';
@@ -203,6 +199,9 @@
     }).join('');
   }
 
+  window.addEventListener('pageshow',render);
+  window.addEventListener('storage',e=>{if(!e.key||/(forum|moments)_notifications$/.test(e.key))render();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
   document.getElementById('btnClearNotifs').addEventListener('click', function () {
     if (confirm('确定清空全部通知？')) clearAllNotifs();
   });
