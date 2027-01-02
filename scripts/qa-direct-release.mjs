@@ -122,6 +122,8 @@ const TESTS = [
   ['npm', ['run', 'test:fanwai:browser:build']]
 ];
 
+export { gateTimeoutMs, gateFailureRecord };
+
 // Child processes never inherit formal gate49 proof material. Gate49's own
 // helper runs in this process and reads process.env directly; its test
 // shards already use an explicit allowlist. Deploy credentials are stripped
@@ -149,38 +151,6 @@ export function sanitizedChildEnv(env = process.env, { keepDeployCredentials = f
 function gateTelemetry(number, total, status, elapsedMs) {
   if (process.env.SEALED_QA_GATE_FD !== '3') return;
   try { writeSync(3, 'QA_GATE_PROGRESS:'+number+':'+total+':'+status+':'+elapsedMs+'\n'); } catch (_) {}
-}
-// Every gate command gets a finite budget so a stall fails fast naming its
-// segment instead of hanging until an outer job timeout kills the whole
-// release with no located cause. Budgets sit well above observed healthy
-// durations (prep total ~84s; build ~13s); they bound stalls, they do not
-// weaken any assertion. Gate 49 keeps its own internal 30-minute shard cap.
-export function gateTimeoutMs(command, args) {
-  const joined = args.join(' ');
-  if (command === 'npm' && args[0] === 'ci') return 300_000;
-  if (command === 'npm' && joined === 'run build') return 300_000;
-  if (joined.includes('qa-install-chromium') || joined.includes('qa-install-webkit')) return 420_000;
-  if (joined.includes('qa-full-regression')) return 35 * 60_000;
-  if (command === 'git') return 120_000;
-  return 600_000;
-}
-// Desensitized structured failure record: category, exit/signal, elapsed and
-// budget only. Never command output, paths beyond the script name, or data.
-export function gateFailureRecord(command, args, result, elapsedMs) {
-  const script = args.find(a => /^scripts\/[\w.-]+\.mjs$/.test(a)) || null;
-  const category = command === 'npm' && args[0] === 'ci' ? 'install-deps'
-    : args.join(' ') === 'run build' ? 'build'
-    : script ? script.slice('scripts/'.length, -'.mjs'.length)
-    : command === 'npm' ? 'npm-' + (args[1] || 'run')
-    : command;
-  return {
-    category,
-    exit: result?.status ?? null,
-    signal: result?.signal ?? null,
-    timedOut: result?.error?.code === 'ETIMEDOUT',
-    elapsedMs: Math.round(elapsedMs),
-    budgetMs: gateTimeoutMs(command, args)
-  };
 }
 function run(command, args, quiet = false, options = {}) {
   const env = sanitizedChildEnv(process.env, options);
@@ -210,6 +180,39 @@ function run(command, args, quiet = false, options = {}) {
       '): ' + (result.error?.message || (quiet ? result.stderr?.slice(0, 240) : '')));
   }
   return quiet ? String(result.stdout || '').trim() : '';
+}
+
+// Every gate command gets a finite budget so a stall fails fast naming its
+// segment instead of hanging until an outer job timeout kills the whole
+// release with no located cause. Budgets sit well above observed healthy
+// durations (prep total ~84s; build ~13s); they bound stalls, they do not
+// weaken any assertion. Gate 49 keeps its own internal 30-minute shard cap.
+function gateTimeoutMs(command, args) {
+  const joined = args.join(' ');
+  if (command === 'npm' && args[0] === 'ci') return 300_000;
+  if (command === 'npm' && joined === 'run build') return 300_000;
+  if (joined.includes('qa-install-chromium') || joined.includes('qa-install-webkit')) return 420_000;
+  if (joined.includes('qa-full-regression')) return 35 * 60_000;
+  if (command === 'git') return 120_000;
+  return 600_000;
+}
+// Desensitized structured failure record: category, exit/signal, elapsed and
+// budget only. Never command output, paths beyond the script name, or data.
+function gateFailureRecord(command, args, result, elapsedMs) {
+  const script = args.find(a => /^scripts\/[\w.-]+\.mjs$/.test(a)) || null;
+  const category = command === 'npm' && args[0] === 'ci' ? 'install-deps'
+    : args.join(' ') === 'run build' ? 'build'
+    : script ? script.slice('scripts/'.length, -'.mjs'.length)
+    : command === 'npm' ? 'npm-' + (args[1] || 'run')
+    : command;
+  return {
+    category,
+    exit: result?.status ?? null,
+    signal: result?.signal ?? null,
+    timedOut: result?.error?.code === 'ETIMEDOUT',
+    elapsedMs: Math.round(elapsedMs),
+    budgetMs: gateTimeoutMs(command, args)
+  };
 }
 
 function assertQaCandidate({ allowPinned = false } = {}) {
