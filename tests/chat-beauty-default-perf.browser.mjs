@@ -16,6 +16,15 @@ try{
  const p=await c.newPage();p.setDefaultTimeout(15000);
  if(!apple)await(await c.newCDPSession(p)).send('Emulation.setCPUThrottlingRate',{rate:4});
  await p.goto(s.origin+'/chat/v21/r21.html?chat=R&name='+encodeURIComponent('样本')+'&type=role');
+ // Page through the real history before measuring the full 800-row workload.
+ await p.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='R'&&document.querySelector('#chatStream .msg'));
+ const stream=p.locator('#chatStream');
+ let count=await stream.locator('.msg').count();
+ while(count<800){
+  await stream.evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new WheelEvent('wheel',{deltaY:-120}));});
+  await p.waitForFunction(n=>document.querySelectorAll('#chatStream .msg').length>n,count);
+  count=await stream.locator('.msg').count();
+ }
  await p.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='R'&&document.querySelectorAll('#chatStream .msg').length===800);
  const result=await p.evaluate(async()=>{
   const stream=document.querySelector('#chatStream'),bubble=stream.querySelector('.msg-body');
@@ -43,17 +52,23 @@ try{
   ChatBeauty.save('R',{myBubbleBg:'#123456',myBubbleOpacity:100,bubblePadding:19,bubbleGap:12});
   beauty.apply(runtime);
   const custom=getComputedStyle(stream.querySelector('.msg.me .msg-body')).backgroundColor;
-  const customCount=stream.querySelectorAll('[data-r3-beauty-props]').length;
+  // Panel CSS styles existing and future rows without per-row attributes.
+  const colored=()=>Array.from(stream.querySelectorAll('.msg-body')).filter(el=>
+    getComputedStyle(el).backgroundColor==='rgb(18, 52, 86)');
+  const styled=colored();
+  if(styled.some(el=>!el.closest('.msg.me'))) throw Error('Own bubble color leaked to peer');
+  const customCount=styled.length;
   ChatBeauty.reset('R');
   beauty.apply(runtime);
+  if(colored().length) throw Error('Bubble color persisted after reset');
   const final=restore(),finalCount=stream.querySelectorAll('[data-r3-beauty-props]').length;
   return {initial,final,custom,customCount,finalCount,syncScans,steadyScans,times,rows:stream.querySelectorAll('.msg').length};
  });
  assert.deepEqual(result.initial,result.final);
  assert.equal(result.custom,'rgb(18, 52, 86)');
- assert.equal(result.finalCount,0);assert.ok(result.customCount>=400);
- assert.ok(result.syncScans>=36&&result.syncScans<=40,JSON.stringify(result));
- assert.ok(result.steadyScans<=14,JSON.stringify(result));
+ assert.equal(result.finalCount,0);assert.ok(result.customCount===400);
+ assert.ok(result.syncScans===0,JSON.stringify(result));
+ assert.ok(result.steadyScans===0,JSON.stringify(result));
  assert.equal(result.rows,800);
  console.log(JSON.stringify({engine:apple?'webkit':'chromium',...result}));
 }finally{await b.close();await s.close();}
