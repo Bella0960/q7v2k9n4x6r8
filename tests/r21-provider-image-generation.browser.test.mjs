@@ -116,7 +116,8 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       await page.locator('#p-chat .composer button.send').click();
       await page.waitForFunction(({id,before,text})=>{
         const rows=JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').slice(before);
-        return rows.some(m=>m.role==='user'&&m.text===text)&&rows.some(m=>m.role!=='user')&&!window.MaoV21Chat.isBusy(id);
+        const terminal=rows.some(m=>m.type==='image'&&m.photoAssetId)||rows.some(m=>m.type==='sys'&&/图片未执行/.test(m.text||''));
+        return rows.some(m=>m.role==='user'&&m.text===text)&&terminal&&!window.MaoV21Chat.isBusy(id);
       },{id:roleId,before,text});
       const turn=(await rows()).slice(before);
       assert.equal(turn.filter(m=>m.role==='user'&&m.text===text).length,1,'one user message per send');

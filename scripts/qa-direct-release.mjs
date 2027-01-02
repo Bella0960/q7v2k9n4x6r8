@@ -72,7 +72,10 @@ const TESTS = [
   // Provision Chromium AND its Linux shared libraries BEFORE browser tests.
   // A fresh Codespace may already have chrome-headless-shell but lack
   // libnspr4.so; plain "playwright install chromium" does not install OS deps.
-  ['npx', ['playwright', 'install', '--with-deps', 'chromium']],
+  // Bounded segmented provisioning via the pinned CLI, like WebKit below.
+  // An unbounded npx install can stall the whole release with no segment
+  // evidence; this fails fast naming the phase that stalled.
+  ['node', ['scripts/qa-install-chromium.mjs']],
   ['node', ['--test', 'tests/cafe-app-contract.test.mjs', 'tests/cafe-archive-entry.test.mjs', 'tests/cafe-growth-claim.test.mjs', 'tests/envelope-write-safety.test.mjs']],
   ['node', ['tests/cafe-partner-decision.browser.mjs']],
   ['node', ['tests/envelope-draft.browser.mjs']],
@@ -147,6 +150,38 @@ function gateTelemetry(number, total, status, elapsedMs) {
   if (process.env.SEALED_QA_GATE_FD !== '3') return;
   try { writeSync(3, 'QA_GATE_PROGRESS:'+number+':'+total+':'+status+':'+elapsedMs+'\n'); } catch (_) {}
 }
+// Every gate command gets a finite budget so a stall fails fast naming its
+// segment instead of hanging until an outer job timeout kills the whole
+// release with no located cause. Budgets sit well above observed healthy
+// durations (prep total ~84s; build ~13s); they bound stalls, they do not
+// weaken any assertion. Gate 49 keeps its own internal 30-minute shard cap.
+export function gateTimeoutMs(command, args) {
+  const joined = args.join(' ');
+  if (command === 'npm' && args[0] === 'ci') return 300_000;
+  if (command === 'npm' && joined === 'run build') return 300_000;
+  if (joined.includes('qa-install-chromium') || joined.includes('qa-install-webkit')) return 420_000;
+  if (joined.includes('qa-full-regression')) return 35 * 60_000;
+  if (command === 'git') return 120_000;
+  return 600_000;
+}
+// Desensitized structured failure record: category, exit/signal, elapsed and
+// budget only. Never command output, paths beyond the script name, or data.
+export function gateFailureRecord(command, args, result, elapsedMs) {
+  const script = args.find(a => /^scripts\/[\w.-]+\.mjs$/.test(a)) || null;
+  const category = command === 'npm' && args[0] === 'ci' ? 'install-deps'
+    : args.join(' ') === 'run build' ? 'build'
+    : script ? script.slice('scripts/'.length, -'.mjs'.length)
+    : command === 'npm' ? 'npm-' + (args[1] || 'run')
+    : command;
+  return {
+    category,
+    exit: result?.status ?? null,
+    signal: result?.signal ?? null,
+    timedOut: result?.error?.code === 'ETIMEDOUT',
+    elapsedMs: Math.round(elapsedMs),
+    budgetMs: gateTimeoutMs(command, args)
+  };
+}
 function run(command, args, quiet = false, options = {}) {
   const env = sanitizedChildEnv(process.env, options);
   if (command === 'node' && args.length===2 && args[0]==='--test' && args[1]==='--test-concurrency=3') {
@@ -155,18 +190,24 @@ function run(command, args, quiet = false, options = {}) {
     // after every file verdict and aggregate count has been verified.
     args=['scripts/qa-full-regression.mjs'];
   }
+  const started = performance.now();
   const result = spawnSync(command, args, {
     cwd: process.cwd(),
     env,
     encoding: 'utf8',
+    timeout: gateTimeoutMs(command, args),
+    killSignal: 'SIGTERM',
     // Subprocess stdout and stderr still go only to the sealed log; do not
     // inherit the parent's separate progress channel or its flag.
     stdio: quiet ? ['pipe','pipe','pipe','ignore'] : ['inherit','inherit','inherit','ignore'],
     shell: false
   });
   if (result.status !== 0 || result.error) {
-    throw new Error(command + ' ' + args.join(' ') + ' failed (exit ' +
-      result.status + '): ' + (result.error?.message || (quiet ? result.stderr?.slice(0, 240) : '')));
+    const record = gateFailureRecord(command, args, result, performance.now() - started);
+    console.error('QA_GATE_FAILED:' + JSON.stringify(record));
+    throw new Error(record.category + ' failed (exit ' + record.exit +
+      (record.timedOut ? ', timed out after ' + record.elapsedMs + 'ms of ' + record.budgetMs + 'ms budget' : '') +
+      '): ' + (result.error?.message || (quiet ? result.stderr?.slice(0, 240) : '')));
   }
   return quiet ? String(result.stdout || '').trim() : '';
 }
@@ -739,7 +780,7 @@ async function runGateSequence(selected, { plan = null, collectGates = false, st
       } else {
         run(command, args);
       }
-      if (standard && command === 'npx' && args.join(' ') === 'playwright install --with-deps chromium' && existsSync('tests/moments-publication.browser.mjs')) {
+      if (standard && command === 'node' && args.join(' ') === 'scripts/qa-install-chromium.mjs' && existsSync('tests/moments-publication.browser.mjs')) {
         run('node', ['tests/moments-publication.browser.mjs']);
       }
       gateTelemetry(gateNumber, selected.length, 'pass', Math.round(performance.now()-gateStart));
@@ -1034,7 +1075,7 @@ async function main() {
           ...(releasePlan.tests.includes('music-storage.browser.mjs') ? ['tests/music-duration-display.test.mjs','tests/music-data-integrity.test.mjs'] : [])]],
         ['npm',['run','build']],
         ['npm',['run','test:pwa:navigation']],
-        ['npx',['playwright','install','--with-deps','chromium']],
+        ['node',['scripts/qa-install-chromium.mjs']],
         ...(releasePlan.tests.includes('chat-file-legacy-label.browser.test.mjs') ? [['node',['scripts/qa-install-webkit.mjs']]] : []),
         ...releasePlan.tests.map(file => ['node',['tests/'+file]]),
         ...['desktop-app-navigation.browser.mjs','desktop-icon-geometry.browser.mjs']

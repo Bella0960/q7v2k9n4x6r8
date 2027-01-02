@@ -25,9 +25,9 @@ try{
  const px=async sel=>p.locator(sel).first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
  const waitWidth=expected=>p.waitForFunction(expected=>{const c=document.createElement('canvas').getContext('2d');c.font='100px MAOMAOUserFont';return Array.from(document.fonts).some(f=>f.family.includes('MAOMAOUserFont')&&f.status==='loaded')&&Math.abs(c.measureText('A').width-expected)<1;},expected);
  const open=async()=>{await go(path);await panel.waitFor();};
- const upload=async(f,width)=>{await file.setInputFiles(f);await row(f.name).locator('[data-font-select][aria-pressed=true]').waitFor();await waitWidth(width);return active();};
+ const upload=async(f,width)=>{await file.setInputFiles(f);await row(f.name).locator('[data-font-select][aria-pressed=true]').waitFor();await waitWidth(width);await p.waitForFunction(()=>!!localStorage.getItem('active_font_preset_id'));return active();};
  const choose=async(f,width)=>{await row(f.name).locator('[data-font-select]').tap();await row(f.name).locator('[aria-pressed=true]').waitFor();await waitWidth(width);};
- const saveSize=async n=>{await open();await panel.locator('#fontSize').fill(String(n));await panel.locator('#fontSize').dispatchEvent('input');assert.equal(await px('#fontsPage.active #fontPreviewEn'),n);await panel.locator('[data-save-close]').tap();assert.equal(await p.evaluate(()=>localStorage.getItem('font_size_global')),String(n));};
+ const saveSize=async n=>{await open();await panel.locator('#fontSize').fill(String(n));await panel.locator('#fontSize').dispatchEvent('input');for(let i=0;;i++){if(Math.abs(await px('#fontsPage.active #fontPreviewEn')-n)<0.01)break;if(i>=240)throw Error('font preview did not reach '+n+'px');await p.waitForTimeout(50);}assert.equal(await px('#fontsPage.active #fontPreviewEn'),n);await panel.locator('[data-save-close]').tap();await p.waitForFunction(n=>localStorage.getItem('font_size_global')===String(n),n);assert.equal(await p.evaluate(()=>localStorage.getItem('font_size_global')),String(n));};
  await open();const idA=await upload(fontA,70),idB=await upload(fontB,100);assert.notEqual(idA,idB);
  assert.equal(await panel.locator('[data-uploaded-font]').count(),2);
  if(process.env.FONT_PROOF_DIR){await row(fontB.name).scrollIntoViewIfNeeded();await p.screenshot({path:join(process.env.FONT_PROOF_DIR,engine+'-font-library.png')});}

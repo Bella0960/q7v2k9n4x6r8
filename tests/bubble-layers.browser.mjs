@@ -26,12 +26,12 @@ try{
  await p.locator('.card-layer-choice summary').tap();await p.locator('#cardScope').selectOption('role:'+id);
  await p.locator('#cardBasicSection summary').tap();
  async function set(kind,format,values){
-  await p.locator('#cardLayerKind').selectOption(kind);
+  await p.locator('#cardLayerKind').selectOption(kind);await p.evaluate(()=>{document.getElementById('cardStatus').textContent='';document.getElementById('cardCodeStatus').textContent='';});
   const picker=p.waitForEvent('filechooser');await p.locator('#card-upload-image').tap();
   await(await picker).setFiles({name:'local.'+format,mimeType:'image/'+format,buffer:Buffer.from(samples[kind.endsWith('Slice')?'slicePng':'sticker'+format[0].toUpperCase()+format.slice(1)],'base64')});
   await p.waitForFunction(()=>document.getElementById('cardStatus').textContent.includes('图片已进入草稿'));
   if(!await p.locator('#cardExchange').evaluate(e=>e.open))await p.locator('#cardExchange summary').tap();
-  await p.locator('#cardCodeRead').tap();const code=JSON.parse(await p.locator('#cardCode').inputValue());assert.ok(!code.values.image);Object.assign(code.values,values);
+  await p.locator('#cardCodeRead').tap();await p.waitForFunction(()=>{try{return !!JSON.parse(document.getElementById('cardCode').value).values;}catch{return false;}});const code=JSON.parse(await p.locator('#cardCode').inputValue());assert.ok(!code.values.image);Object.assign(code.values,values);
   if(kind==='myBubbleSticker1'){await p.locator('#cardCodeReadCSS').tap();const css='[data-mao-layer-kind="myBubbleSticker1"] { --mao-sticker-size:30px; --mao-sticker-anchor:top-left; --mao-sticker-x:-4px; --mao-sticker-y:2px; }';await p.locator('#cardCode').fill(css);}else await p.locator('#cardCode').fill(JSON.stringify(code));await p.waitForFunction(()=>document.getElementById('cardCodeStatus').textContent.includes('已载入'));
   await p.locator('#mao-card-preview').scrollIntoViewIfNeeded();
   await p.waitForFunction(k=>document.querySelectorAll('#cardSample [data-mao-layer-kind="'+k+'"]').length===2,kind);
@@ -87,7 +87,7 @@ try{
  if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'-chat.png'});
  const bound=()=>p.locator('#chatStream .mao-chat-decoration').count();
  assert.ok(await bound()<=48);
- for(let i=0;i<12;i++){await p.evaluate(i=>{const s=document.getElementById('chatStream');s.scrollTop=i%2?0:s.scrollHeight;},i);await p.waitForTimeout(70);assert.ok(await bound()<=48);}
+ for(let i=0;i<12;i++){await p.evaluate(i=>{const s=document.getElementById('chatStream');s.scrollTop=i%2?0:s.scrollHeight;},i);await p.waitForFunction(()=>document.querySelectorAll('#chatStream .mao-chat-decoration').length<=48);}
  await p.evaluate(()=>{const s=document.getElementById('chatStream');s.scrollTop=s.scrollHeight;});
  await p.waitForFunction(()=>document.querySelector('#chatStream [data-mao-layer-kind]'));
  await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});

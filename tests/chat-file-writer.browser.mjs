@@ -55,6 +55,7 @@ try {
     await tickets.filter({hasText:name}).waitFor();
   }
   async function verify(name, text, expected, id) {
+    await p.waitForFunction(({name,id,size})=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').find(m=>m.file?.name===name+'.txt')?.file?.size===size,{name,id,size:Buffer.byteLength(text,'utf8')});
     const stored = await p.evaluate(({name,id})=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').find(m=>m.file?.name===name+'.txt')?.file,{name,id});
     assert.equal(stored?.size, Buffer.byteLength(text,'utf8'), 'authoritative stored size must match actual downloaded UTF-8 bytes');
     if(stored.assetId){
@@ -67,6 +68,7 @@ try {
     const ticket = tickets.filter({hasText:name});
     const label = await ticket.locator('.ticket-foot span').first().innerText();
     await ticket.tap();
+    await p.waitForFunction(text=>document.querySelector('.chat-file-content')?.textContent===text,text);
     const detail = await overlay.locator('p.sub').innerText();
     assert.equal(await overlay.locator('.chat-file-content').textContent(), text);
     const [download] = await Promise.all([p.waitForEvent('download'), overlay.locator('.chat-file-download').tap()]);
