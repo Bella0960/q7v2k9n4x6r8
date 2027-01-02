@@ -81,6 +81,14 @@ try {
   await setGray(true);
   await editor();
   await page.getByRole('button',{name:'[ SWITCH MASK ]',exact:true}).tap();
+  const maskAvatar=page.locator('#recordMaskForm #recordMaskAvatar');
+  await page.locator('#recordMaskManager .record-mask-line',{hasText:'合成面具甲'}).getByText('[ 编辑 ]',{exact:true}).tap();
+  assert.ok(saturation(await rgb(maskAvatar))<5,'existing mask editor respects own gray');
+  const [maskPicker]=await Promise.all([page.waitForEvent('filechooser'),maskAvatar.tap()]);
+  await maskPicker.setFiles({name:'red.png',mimeType:'image/png',buffer:Buffer.from(initialImage.split(',')[1],'base64')});
+  await page.waitForFunction(()=>document.getElementById('recordMaskAvatar').style.backgroundImage.includes('jpeg'));
+  assert.ok(saturation(await rgb(maskAvatar))<5,'new upload respects own gray');
+  await page.locator('#recordMaskForm button',{hasText:'CANCEL'}).tap();
   await page.locator('#recordMaskManager .record-mask-line',{hasText:'合成面具乙'}).locator('.record-mask-select').tap();
   await page.locator('#recordMaskSwitch [data-history-owner="0"]').tap();
   await page.waitForURL('**/chat/v21/home.html');
@@ -105,6 +113,7 @@ try {
   await page.waitForFunction(()=>document.getElementById('recordPortrait').style.backgroundImage.includes('data:image/jpeg'));
   assert.ok(saturation(await rgb(portrait))<5,'gray setting actually desaturates freshly uploaded mask');
   await page.locator('#p-editRecord.active').getByRole('button',{name:'[ SAVE ]',exact:true}).tap();
+  await page.locator('#p-me.active [data-personal-record-entry]').waitFor();
   await page.waitForFunction(()=>localStorage.getItem('active_mask_id')==='mask_b');
   const original=await page.evaluate(()=>JSON.parse(localStorage.myProfile).avatar);
   assert.ok(original.startsWith('data:image/jpeg'));
@@ -117,6 +126,9 @@ try {
   } else {
     assert.ok(off[0]-Math.max(off[1],off[2])>90,'off restores actual red pixels in same saved mask portrait: '+off);
     assert.equal(await page.evaluate(()=>MaskSystem.getActiveIdentity().profile.avatar),original,'changing filter did not rewrite the stored mask photo');
+    await page.getByRole('button',{name:'[ SWITCH MASK ]',exact:true}).tap();
+    await page.locator('#recordMaskManager .record-mask-line',{hasText:'合成面具乙'}).getByText('[ 编辑 ]',{exact:true}).tap();
+    assert.ok(saturation(await rgb(maskAvatar))>90,'reopened mask retains color with own gray off');
     await page.goto(chatUrl);
     await page.waitForFunction(()=>typeof window.MaoV21Chat?.current==='function');
     await page.evaluate(()=>window.go('me',true));

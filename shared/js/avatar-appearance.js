@@ -38,7 +38,8 @@
     '#p-chatSettings .profile-sheet[data-identity="self"] .photo',
     '#overlayContent .profile-sheet[data-identity="self"] .photo',
     '#overlayContent .fullphoto[data-mao-own-avatar]',
-    '#p-settings .profile-sheet .photo'
+    '#p-settings .profile-sheet .photo',
+    '#recordMaskForm #recordMaskAvatar'
   ];
   style.textContent += outsideSelf.map(function(s){return 'html:not([data-mao-own-avatar-color]) '+s;}).join(',')+'{filter:grayscale(1)!important}';
   style.textContent += outsideSelf.map(function(s){return 'html[data-mao-own-avatar-color] '+s;}).join(',')+'{filter:none!important}';
