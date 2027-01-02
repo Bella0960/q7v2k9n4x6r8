@@ -2063,10 +2063,25 @@ $$('.global-nav button').forEach(btn=>btn.addEventListener('click',()=>{
    if(!h||typeof h!=='object'||Array.isArray(h)||Object.values(h).some(rows=>!Array.isArray(rows)))throw Error('历史记录格式异常，未覆盖');
    return h;
  }
- function snapshot(force=false){const {s,b,area}=currentEditor();if(!b||!area)return;const h=historyRead(),arr=Object.hasOwn(h,b.id)?h[b.id]:[],html=area.innerHTML,stamp=Date.now();if(arr.length&&arr[arr.length-1].content===html&&arr[arr.length-1].chapterId===b.activeChapterId)return;arr.push({at:stamp,chapterId:b.activeChapterId,content:html,words:b.words||0});h[b.id]=arr;try{localStorage.setItem(HISTORY,JSON.stringify(h))}catch(_){showStatus('版本记录空间不足；请导出完整备份。')}}
- let saveTimer=null;function autoSave(){clearTimeout(saveTimer);const tag=$('.page-studio .header-status .clickable-text');if(tag)tag.textContent='[ SAVING... ]';saveTimer=setTimeout(()=>{const before=read(),active=(before.books||[]).find(x=>x.id===before.selected);if(!active)return;const {s,b,area}=currentEditor();if(!b||!area)return;if(write(s)){snapshot(true);if(tag)tag.textContent='[ AUTO-SAVED ]'}else if(tag)tag.textContent='[ SAVE FAILED ]'},650)}
+ function snapshot(){
+   try{
+     const {b,area}=currentEditor();if(!b||!area)return false;
+     const h=historyRead(),arr=Object.hasOwn(h,b.id)?h[b.id]:[];
+     const html=area.innerHTML,last=arr[arr.length-1];
+     if(last && last.content===html && last.chapterId===b.activeChapterId)return true;
+     arr.push({at:Date.now(),chapterId:b.activeChapterId,content:html,words:b.words||0});
+     const text=JSON.stringify({...h,[b.id]:arr});
+     localStorage.setItem(HISTORY,text);
+     return localStorage.getItem(HISTORY)===text;
+   }catch(_){return false}
+ }
+ function saveWithHistory(s,tag){
+   const saved=write(s),copied=saved && snapshot();
+   if(tag)tag.textContent=!saved?'[ SAVE FAILED ]':copied?'[ AUTO-SAVED ]':'[ 正文已存，历史未保存 ]';
+ }
+ let saveTimer=null;function autoSave(){clearTimeout(saveTimer);const tag=$('.page-studio .header-status .clickable-text');if(tag)tag.textContent='[ SAVING... ]';saveTimer=setTimeout(()=>{const before=read(),active=(before.books||[]).find(x=>x.id===before.selected);if(!active)return;const {s,b,area}=currentEditor();if(!b||!area)return;saveWithHistory(s,tag)},650)}
  function showStatus(t){const status=$('.novel-modal-status',modal);if(status)status.textContent=t}
- const studio=$('.page-studio #scrollArea');studio?.addEventListener('input',()=>{const {s,b,area}=currentEditor();if(b&&area){const chapters=ensureChapters(b),chapter=chapters.find(c=>c.id===b.activeChapterId)||chapters[0];area.dataset.chapterId=chapter.id;chapter.content=NovelWorkshopBridge.cleanMarkup(area.innerHTML);chapter.updated=Date.now();write(s)}autoSave()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('.page-studio.active')){clearTimeout(saveTimer);const {s,b,area}=currentEditor();if(b&&area){if(Array.isArray(b.chapters)){const chapter=b.chapters.find(c=>c.id===b.activeChapterId)||b.chapters[0];if(chapter)chapter.content=NovelWorkshopBridge.cleanMarkup(area.innerHTML)}write(s);snapshot(true)}}});
+ const studio=$('.page-studio #scrollArea');studio?.addEventListener('input',()=>{const {s,b,area}=currentEditor();if(b&&area){const chapters=ensureChapters(b),chapter=chapters.find(c=>c.id===b.activeChapterId)||chapters[0];area.dataset.chapterId=chapter.id;chapter.content=NovelWorkshopBridge.cleanMarkup(area.innerHTML);chapter.updated=Date.now();write(s)}autoSave()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('.page-studio.active')){clearTimeout(saveTimer);const {s,b,area}=currentEditor();if(b&&area){if(Array.isArray(b.chapters)){const chapter=b.chapters.find(c=>c.id===b.activeChapterId)||b.chapters[0];if(chapter)chapter.content=NovelWorkshopBridge.cleanMarkup(area.innerHTML)}saveWithHistory(s,$('.page-studio .header-status .clickable-text'))}}});
  const exportBtn=$('[data-export-manuscript]');
  function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200)}
  function backupMenu(){open('创作安全','<div class="reader-modal-tools"><span>LOCAL ARCHIVE</span><span>本机数据管理</span></div><div class="reader-work-choice" role="button" tabindex="0" data-safe-txt>导出当前作品正文 <small>[ TXT ]</small></div><div class="reader-work-choice" role="button" tabindex="0" data-safe-export>导出完整工作区 <small>[ JSON ]</small></div><div class="reader-work-choice" role="button" tabindex="0" data-safe-import>导入备份 <small>[ RESTORE ]</small></div><div class="reader-work-choice" role="button" tabindex="0" data-safe-history>查看版本记录 <small>[ HISTORY ]</small></div>');
