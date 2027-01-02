@@ -82,6 +82,19 @@ textarea{min-height:82px;resize:vertical}
 .actions .secondary{background:transparent;color:#171717}
 @keyframes fade{from{opacity:0}to{opacity:1}}@keyframes rise{from{transform:translateY(24px);opacity:.6}to{transform:translateY(0);opacity:1}}
 @media(max-width:560px){main{padding:22px 14px 48px}.top{padding:16px}.item:nth-child(n){grid-column:span 6;min-height:220px}.item:nth-child(3n+1){grid-column:span 12;min-height:285px}.item-title{font-size:25px}.hero h1{font-size:clamp(52px,14vw,80px)}.hero-foot p{max-width:210px}.sheet{padding:16px}}
+/* Preserve the original margins inside the usable viewport. */
+:root{
+  --poster-top:var(--mao-safe-top,env(safe-area-inset-top,0px));
+  --poster-bottom:var(--mao-safe-bottom,env(safe-area-inset-bottom,0px));
+}
+body{padding-top:var(--poster-top);padding-bottom:var(--poster-bottom);min-height:100dvh}
+.modal{
+  padding-top:calc(12px + var(--poster-top));
+  padding-bottom:calc(12px + var(--poster-bottom));
+  padding-left:calc(12px + env(safe-area-inset-left,0px));
+  padding-right:calc(12px + env(safe-area-inset-right,0px));
+}
+.sheet{max-height:min(92vh,100%);max-height:min(92dvh,100%)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
