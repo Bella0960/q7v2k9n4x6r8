@@ -58,22 +58,24 @@ try {
     console.log(engine.name(),n,s.reads,s.locks.length,s.history);
     assert.equal(s.reads>0,enabled);
     assert.deepEqual(s.locks,enabled?Array(2).fill('mao-followup-scheduler:'+A):[]);
-    assert.equal(s.history,!expired&&(prefix===own||prefix===own+own));
+    assert.equal(s.history,!expired&&(prefix===own));
     assert.deepEqual(unexpected,[]);
    }
-   await probe(own+own,{},true);
+   await probe(own+own,{},false);
    await probe(own,{},true);
    for(const key of [other,other+other,other+own,own+other,''])await probe(key,{},false);
    await probe(own,{contact:false},false);
-   await probe(own+own,{permissions:[true,true,false,true,false]},false);
+   await probe(own,{permissions:[true,true,false,true,false]},false);
    await r.clock.setFixedTime(new Date('2026-01-15T12:00:00'));
    await probe(own,{start:'13:00',end:'14:00'},false);
    await r.evaluate(()=>dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+   await probe(own,{},false);
    await probe(own+own,{},false);
    await r.evaluate(()=>dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+   await r.waitForFunction(()=>window.__MAO_ACCOUNT_SCOPE__?.ready);
    await probe(own,{},true);
    await r.evaluate(()=>{localStorage.setItem('cloud_devices','{}');window[Symbol.for('mao.account.scope.runtime.v1')].invalidate()});
-   await probe(own+own,{},false,true);
+   await probe(own,{},false,true);
   } finally {await browser.close();}
  }
 } finally {await server.close();}
