@@ -10,7 +10,7 @@
  *     【近期聊天】
  *     【当前设备时间】
  *
- * 依赖 phone_storage.js。被 phone_engine / 各 App 调用。
+ * 依赖 phone_storage.js。被各 App 调用。
  * ============================================================ */
 
 (function (global) {

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
  * PhoneStorage 的 memories 通道（含 result 命名空间的探测 API）。
  * raw 键 `chat_memories_<roleId>` 只允许存在于：
  *  1. 共享记忆域模块（memory_recall.js / memory_space_v2.js / phone_context.js /
- *     phone_storage.js / storage/memory-repository.js）；
+ *     phone_storage.js）；
  *  2. 记忆空间既有落点（worldbook/memory/memory-legacy.html，域内 UI）；
  *     记忆空间 V5（memory.html + memory-v5-runtime.js）只经 PhoneStorage/MemoryRecall 域通道访问；
  *  3. 备份基础设施（settings/js/backup-modules.js，导出/导入需要原键）；
@@ -27,7 +27,6 @@ const RAW_KEY_DOMAIN_OWNERS = [
   'shared/js/phone/memory_space_v2.js',
   'shared/js/phone/phone_context.js',
   'shared/js/phone/phone_storage.js',
-  'shared/js/phone/storage/memory-repository.js',
   'worldbook/memory/memory-legacy.html',
   'settings/js/backup-modules.js'
 ];

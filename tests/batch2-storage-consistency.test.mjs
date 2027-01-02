@@ -1,5 +1,5 @@
 // Batch 2 (storage & data consistency) regression tests.
-// Pure node: production phone_storage.js + conversation-repository.js run in a vm
+// Pure node: production phone_storage.js runs in a vm
 // against an in-memory localStorage shim. No real user data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,8 +31,7 @@ function environment() {
   win.window = win;
   const ctx = vm.createContext(win);
   for (const p of ['shared/js/phone/phone_storage.js',
-                   'shared/js/phone/storage/repository.js',
-                   'shared/js/phone/storage/conversation-repository.js']) {
+                   'shared/js/phone/storage/repository.js']) {
     vm.runInContext(source(p), ctx, { filename: p });
   }
   return { win, data, events, localStorage, PS: win.PhoneStorage };
@@ -164,24 +163,6 @@ test('B2-1 appendChatHistory merges a concurrent append instead of overwriting/l
 });
 
 // ---- 2. deletion must not resurrect from phone_data_v2 ----
-test('B2-2 ConversationRepository.remove/clearScope purge legacy copy too', () => {
-  const { PS, localStorage } = environment();
-  localStorage.setItem('chat_history_a', JSON.stringify([{ mid: 'm1', role: 'user', text: 'hi' }]));
-  localStorage.setItem('phone_data_v2', JSON.stringify({
-    a: { chat: { history: [{ mid: 'm1', role: 'user', text: 'hi' }] }, diary: { x: 1 } },
-    b: { chat: { history: [{ mid: 'm9', role: 'user', text: 'other' }] } },
-  }));
-  const repo = PS.repository.conversations();
-  const r = repo.remove('a');
-  assert.equal(r.ok, true);
-  assert.equal(localStorage.getItem('chat_history_a'), null);
-  assert.equal(PS.getChatHistory('a').length, 0, 'deleted history must not resurrect');
-  assert.equal(PS.result.getChatHistory('a').error.code, 'NOT_FOUND');
-  const rootObj = JSON.parse(localStorage.getItem('phone_data_v2'));
-  assert.deepEqual(rootObj.a, { diary: { x: 1 } }, 'unrelated bucket data preserved');
-  assert.equal(rootObj.b.chat.history.length, 1, 'other conversation untouched');
-});
-
 test('B2-2 clearConversationMemory refuses malformed legacy bucket instead of false success', () => {
   const { PS, localStorage } = environment();
   localStorage.setItem('chat_history_a', JSON.stringify([{ mid: 'm1', role: 'user', text: 'hi' }]));
@@ -269,8 +250,8 @@ test('P1-1 result.setData/deleteData survive concurrent bucket landing mid-read'
   assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem('phone_data_v2'))).sort(), ['a', 'b', 'c']);
 });
 
-// ---- P1-2 (review): delete/dismiss/repository-remove clear history only ----
-test('P1-2 remove/clearScope/clearConversationHistory preserve memories, summary cursors, archive', () => {
+// ---- P1-2 (review): delete/dismiss clear history only ----
+test('P1-2 clearConversationHistory preserves memories, summary cursors, archive', () => {
   const seed = localStorage => {
     localStorage.setItem('chat_history_a', JSON.stringify([{ mid: 'm1', role: 'user', text: 'hi' }]));
     localStorage.setItem('chat_memories_a', JSON.stringify([{ content: 'keep me' }]));
@@ -293,10 +274,6 @@ test('P1-2 remove/clearScope/clearConversationHistory preserve memories, summary
     assert.deepEqual(rootObj.a, { memories: { items: [{ content: 'keep me' }] }, diary: { x: 1 } },
       'bucket.chat removed, bucket.memories/diary preserved');
   };
-  { const { PS, localStorage } = environment(); seed(localStorage);
-    assert.equal(PS.repository.conversations().remove('a').ok, true); assertPreserved(localStorage); }
-  { const { PS, localStorage } = environment(); seed(localStorage);
-    assert.equal(PS.repository.conversations().clearScope('a').ok, true); assertPreserved(localStorage); }
   { const { PS, localStorage } = environment(); seed(localStorage);
     assert.equal(PS.clearConversationHistory('a'), true); assertPreserved(localStorage); }
   // Malformed bucket: fail closed, nothing (incl. memories) touched.

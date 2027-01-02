@@ -9,7 +9,7 @@
  *      但并非所有写入方法都双写——多数全局数据（角色/群组/世界书/财务等）
  *      目前只写各自的旧键，phone_data_v2 主要承载 per-contact 的 appId 分桶。
  *
- * 被 phone_context / phone_api / phone_engine 等上层引用，
+ * 被 phone_context / phone_api 等上层引用，
  * 不依赖任何业务页面。
  *
  * ─── 返回值契约 ─────────────────────────────────────────────

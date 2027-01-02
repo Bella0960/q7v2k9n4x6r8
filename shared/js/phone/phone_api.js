@@ -247,7 +247,7 @@
  *   4. logApiCall 记录（存入 api_call_logs）
  *
  * 依赖 phone_storage.js 的 getApiConfig / pushApiLog。
- * 被 phone_context / phone_engine / 各 App 调用。
+ * 被 phone_context / 各 App 调用。
  * ============================================================ */
 
 (function (global) {
