@@ -32,6 +32,11 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2027-01-01', pr: 765, taskId: 'MAO-IOS-FOCUS-0101',
+      guideIds: ['other-apps'], title: '桌面与输入', status: 'qa-pending',
+      highlights: ['在苹果设备上，小字号输入框会使用较大的输入字号。桌面拖动、翻页和启动应用结束后，仍可用双指缩放。']
+    },
+    {
       date: '2027-01-01', pr: 764, taskId: 'MAO-TAKEOUT-FEE-0101',
       guideIds: ['other-apps'], title: '外卖 · 核对配送费', status: 'qa-pending',
       highlights: ['结算时查看菜品小计和配送费。深夜烧烤摊每单配送费为3元，代付卡片显示含配送费的总金额。']

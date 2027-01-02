@@ -120,7 +120,11 @@ export default defineConfig({
           attrs: { 'data-mao-touch-defaults': '' },
           injectTo: 'head-prepend',
           children: '*{touch-action:manipulation}'
-        }];
+        }, ...(isAccountEntry(filename) ? [] : [{
+          tag: 'script',
+          attrs: { src: pathFromRoot(filename) + 'shared/js/ios-input-size.js', defer: '' },
+          injectTo: 'head'
+        }])];
       }
     }
   }, {
