@@ -1419,6 +1419,29 @@ class CloudStore {
          AND (substr(o.server_message_id,1,12) <> 'qa_ai_trial_' OR (
            target_device.user_id=? AND source_device.id=? AND target_device.id=? AND o.character_id=?
            AND o.server_message_id=?))
+         -- Keep the dispatch-time recheck. Exclude stale consent before LIMIT
+         -- so an old cloud backlog cannot starve unrelated subscriptions.
+         AND CASE
+           WHEN substr(o.server_message_id,1,8) = 'qa_mock_'
+             OR substr(o.server_message_id,1,12) = 'qa_ai_trial_' THEN 1
+           WHEN NOT json_valid(o.payload_json) THEN 0
+           WHEN json_extract(o.payload_json,'$.cloudContextRevision') IS NULL THEN 1
+           ELSE source_device.id = target_device.id AND EXISTS (
+             SELECT 1 FROM cloud_role_context ctx
+             JOIN user_autonomy u ON u.user_id=ctx.account_id AND u.enabled=1
+             JOIN character_autonomy c ON c.user_id=ctx.account_id
+               AND c.character_id=ctx.character_id AND c.enabled=1
+             WHERE ctx.account_id=target_device.user_id AND ctx.character_id=o.character_id
+               AND ctx.device_id=target_device.id AND ctx.role_description!=''
+               AND ctx.revision=json_extract(o.payload_json,'$.cloudContextRevision')
+               AND (ctx.account_id='owner' OR EXISTS (
+                 SELECT 1 FROM mao_account_sessions sess
+                 JOIN mao_accounts a ON a.id=sess.account_id AND a.status='active'
+                 WHERE sess.id=ctx.session_id AND sess.account_id=ctx.account_id
+                   AND sess.revoked_at IS NULL AND sess.expires_at>? AND sess.last_used_at>?
+               ))
+           )
+         END
          AND NOT EXISTS (
            SELECT 1 FROM activity_queue staged
            WHERE staged.status = 'completed'
@@ -1446,6 +1469,7 @@ class CloudStore {
       timestamp, timestamp - SESSION_IDLE_TIMEOUT_MS,
       qaAiScope?.userId || '',qaAiScope?.deviceId || '',qaAiScope?.deviceId || '',qaAiScope?.characterId || '',
       qaAiScope ? 'qa_ai_trial_'+qaAiScope.runId : '',
+      timestamp, timestamp - SESSION_IDLE_TIMEOUT_MS,
       timestamp,
       timestamp,
       safeLimit

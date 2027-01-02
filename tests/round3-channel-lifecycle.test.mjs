@@ -117,3 +117,28 @@ test('R3-C4 cross-account subscription never receives another account message', 
   assert.equal(store.listOutboundPushCandidates({ now }).length, 0,
     'no candidate pairing across accounts (anti-串号)');
 });
+
+test('revoked cloud messages cannot fill the push limit ahead of authorized messages', t => {
+  const { exec, now, mkAccountDevice, store } = channelHarness(t);
+  mkAccountDevice('acct','dev-a');
+  exec(`INSERT INTO push_subscriptions(id,device_id,endpoint,p256dh,auth_key,created_at,updated_at)
+        VALUES('sub','dev-a','https://example.invalid/push','test','test',?,?)`,now,now);
+  store.setUserAutonomy('acct',true,now,'dev-a');
+  for (const role of ['old','live']) {
+    store.setCharacterAutonomy('acct',role,role==='live',now,'dev-a');
+    exec(`INSERT INTO cloud_role_context VALUES('acct',?,2,2,'dev-a','dev-a-session','role')`,role);
+  }
+  function add(id,role,revision,age) {
+    exec(`INSERT INTO outbound_messages(id,device_id,character_id,payload_json,server_message_id,dedupe_key,created_at,delivery_status)
+      VALUES(?,'dev-a',?,?,?,?,?,'pending')`,id,role,JSON.stringify({cloudContextRevision:revision}),id,id,now-age);
+  }
+  add('disabled','old',2,300);
+  add('obsolete','live',1,200);
+  add('current','live',2,100);
+  add('ordinary','live',undefined,0);
+  const first=()=>store.listOutboundPushCandidates({now,limit:1})[0]?.server_message_id;
+  assert.equal(first(),'current');
+  exec("UPDATE mao_account_sessions SET revoked_at=? WHERE id='dev-a-session'",now);
+  assert.equal(first(),'ordinary');
+  assert.equal(exec('SELECT COUNT(*) AS n FROM outbound_messages')[0].n,4);
+});
