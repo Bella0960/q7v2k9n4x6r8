@@ -100,6 +100,32 @@ test('actual core and delegated app: pending registration, target-bound one-use 
     const account=await gateway.call('/api/accounts/me',{cookie,accountId:a.json.account.id});
     assert.equal(account.status,200);
     assert.equal(account.json.account.id,a.json.account.id);
+    const context={cookie,accountId:a.json.account.id};
+    const inbox=await gateway.call('/api/social/e2ee/conversations',context);
+    assert.equal(inbox.status,200);
+    assert.deepEqual(inbox.json.conversations,[]);
+    const friends=await gateway.call('/api/social/friends',context);
+    assert.equal(friends.status,200,JSON.stringify(friends.json));
+    assert.ok(calls.some(x=>x.path==='/api/social/friends'&&!x.hasCookie));
+    assert.equal((await gateway.call('/api/social/friend-codes',post({},context))).status,200);
+    assert.equal((await gateway.call('/api/social/friends',{cookie,accountId:b.json.account.id})).status,409);
+    assert.equal((await gateway.call('/api/admin/social/friend-approvals',context)).status,403);
+    assert.equal((await gateway.call('/api/social/friends?untrusted=1',context)).status,400);
+    const peer=b.json.account.id;
+    for (const [route,options] of [
+      ['/api/social/e2ee/notifications/msg_0123456789abcdef',context],
+      ['/api/social/e2ee/chats/'+peer+'/messages?after=0&generation=synthetic',context],
+      ['/api/social/e2ee/chats/'+peer+'/receipts',post({},context)],
+      ['/api/social/friends/'+peer+'/report',post({},context)]
+    ]) {
+      const start=calls.length;
+      const result=await gateway.call(route,options);
+      assert.ok(calls.slice(start).some(x=>x.path===route.split('?')[0]&&!x.hasCookie),route);
+      assert.ok([400,403,404,409].includes(result.status),route+' '+result.status);
+    }
+    gateway.env.MAO_DELEGATED_SOCIAL_ENABLED='false';
+    assert.equal((await gateway.call('/api/social/friends',context)).status,503);
+    gateway.env.MAO_DELEGATED_SOCIAL_ENABLED='true';
     assert.equal((await gateway.call('/api/accounts/me',{cookie,accountId:b.json.account.id})).status,409);
     assert.equal((await gateway.call(paths.register,post(registerBody('must_not_create'),{cookie}))).status,409);
     assert.ok(calls.every(x=>!x.hasCookie));

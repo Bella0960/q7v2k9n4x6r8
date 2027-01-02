@@ -317,6 +317,24 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
       if(env.MAO_SOCIAL_E2EE_ENABLED!=='true'){
         throw new ApiError(503,'E2EE_CHAT_NOT_ENABLED','加密真人聊天仍处于测试关闭状态');
       }
+      if(path==='/api/social/e2ee/conversations'&&method==='GET')return transaction(()=>{
+        assertSession(actor,now());
+        const list=rows(
+          "SELECT a.id,a.username,MAX(m.created_at) AS lastMessageAt FROM mao_social_friends f "+
+          "JOIN mao_accounts a ON a.id=CASE WHEN f.pair_low=? THEN f.pair_high ELSE f.pair_low END "+
+          "LEFT JOIN mao_social_messages m ON m.pair_low=f.pair_low AND m.pair_high=f.pair_high "+
+          "AND m.source_request_id=f.source_request_id "+
+          "WHERE (f.pair_low=? OR f.pair_high=?) AND f.status='accepted' "+
+          "AND a.status='active' AND (a.role='super_admin' OR a.authorized_at IS NOT NULL) "+
+          "AND NOT EXISTS (SELECT 1 FROM mao_social_blocks b WHERE "+
+          "(b.blocker_id=f.pair_low AND b.blocked_id=f.pair_high) OR "+
+          "(b.blocker_id=f.pair_high AND b.blocked_id=f.pair_low)) "+
+          "GROUP BY a.id,a.username ORDER BY lastMessageAt DESC,a.id LIMIT 100",
+          actor.account_id,actor.account_id,actor.account_id);
+        return ok({ownerAccountId:actor.account_id,conversations:list.map(row=>({
+          id:row.id,displayName:row.username,lastMessageAt:row.lastMessageAt
+        }))});
+      });
       const target=/^\/api\/social\/e2ee\/notifications\/(msg_[A-Za-z0-9_-]{16,64})$/.exec(path);
       if(target&&method==='GET')return transaction(()=>{
         assertSession(actor,now());
