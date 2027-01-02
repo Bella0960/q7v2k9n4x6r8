@@ -12,6 +12,8 @@ function harness(){
  const input={value:''};
  const c=vm.createContext({
   activeParagraph:target('a',0),paragraphRequest:null,readerPublishing:false,paragraphRoleSelect:{value:'r1'},settings:{commentRoleId:'r1',comments:true},
+  // Declared outside the extracted source range in library.html.
+  readerIncomplete:{books:false,comments:false},
   state:{book:{id:'a',chapters:[{paras:['Original 0']}]},ch:0},document:{hidden:false,getElementById:()=>input},
   readerView:{getAttribute:()=> 'false'},paragraphSheet:{classList:{contains:()=>true}},sheetBackdrop:{classList:{contains:()=>false}},
   navigator:{locks:{request:async(name,options,fn)=>fn({})}},
@@ -84,4 +86,15 @@ test('worldbook context selects only current role bindings',()=>{
  assert.equal(c.readingWorldbook({id:'r1',worldBookIds:['allowed']},target('a',0),''),'allowed');
  h.stored.set('chat_worldbooks_r1',JSON.stringify([]));
  assert.equal(c.readingWorldbook({id:'r1',worldBookIds:['allowed']},target('a',0),''),'');
+});
+test('incomplete comment read hides the count and empty placeholder',()=>{
+ const h=harness(),c=h.c,els={};
+ c.document={hidden:false,getElementById:id=>els[id]??(els[id]={})};
+ c.renderParagraphCommentThread();
+ assert.equal(els.paragraphCommentHeading.textContent,'段评 · 0');
+ assert.match(c.paragraphCommentThread.innerHTML,/还没有评论/);
+ c.readerIncomplete.comments=true;
+ c.renderParagraphCommentThread();
+ assert.equal(els.paragraphCommentHeading.textContent,'段评');
+ assert.equal(c.paragraphCommentThread.innerHTML,'');
 });
