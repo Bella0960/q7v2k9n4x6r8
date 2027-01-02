@@ -82,6 +82,19 @@ try {
   await after.locator('.upload-cell').click();
   await after.locator('#chooseStickerRoles').click();
   await after.locator('#stickerRolesList input[value="bulk-role"]').check();
+  await page.evaluate(()=>{
+    const set=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key.endsWith('chat_sticker_pack_roles_v1_pack-target')){
+        Storage.prototype.setItem=set;
+        return;
+      }
+      return set.call(this,key,value);
+    };
+  });
+  await after.locator('#stickerRolesSave').click();
+  assert.match(await after.locator('#stickerRolesStatus').textContent(),/保存未成功/);
+  assert.equal(await page.evaluate(()=>RoleStickerLibrary.assignedRoles('pack-target')),null);
   await after.locator('#stickerRolesSave').click();
   assert.equal(await after.locator('#stickerRolesStatus').textContent(),'已保存给 1 位角色。');
   await after.locator('#stickerRolesClose').click();

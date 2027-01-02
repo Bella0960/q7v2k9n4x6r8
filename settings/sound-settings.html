@@ -204,8 +204,10 @@
                 btn.textContent = SoundSystem.SOUNDS[key];
                 btn.setAttribute('data-key', key);
                 btn.addEventListener('click', function () {
-                    cfg[event] = key;
-                    SoundSystem.saveConfig(cfg);
+                    if (!SoundSystem.saveConfig({[event]: key})) {
+                        alert('音效未保存，请检查存储空间或权限后重试。');
+                        return;
+                    }
                     Array.prototype.forEach.call(row.querySelectorAll('.chip'), function (c) {
                         c.classList.toggle('active', c.getAttribute('data-key') === key);
                     });

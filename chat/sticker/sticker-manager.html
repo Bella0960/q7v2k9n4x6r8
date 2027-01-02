@@ -409,9 +409,15 @@
     document.getElementById('libSaveBtn').addEventListener('click', function () {
         var name = document.getElementById('libNameInput').value.trim();
         if (!name) return;
-        var libs = getLibs();
+        var state;
+        try { state = readMutationState(); }
+        catch (_) { alert('无法读取原表情库，已保留原数据。'); return; }
+        var libs = state.libraries;
         libs.push({ id: 'lib_' + Date.now(), name: name, stickers: [] });
-        saveLibs(libs);
+        if (!saveLibs(libs, state.raw)) {
+            alert('表情库未保存，请检查存储空间后重试。');
+            return;
+        }
         document.getElementById('libOverlay').classList.remove('is-show');
         currentLibId = libs[libs.length-1].id;
         render();

@@ -79,8 +79,10 @@
   function assignPack(libraryId, roleIds) {
     if (!libraryId || !Array.isArray(roleIds)) return false;
     try {
-      global.localStorage.setItem('chat_sticker_pack_roles_v1_' + encodeURIComponent(String(libraryId)), JSON.stringify(normalizeIds(roleIds)));
-      return true;
+      var key = 'chat_sticker_pack_roles_v1_' + encodeURIComponent(String(libraryId));
+      var next = JSON.stringify(normalizeIds(roleIds));
+      global.localStorage.setItem(key, next);
+      return global.localStorage.getItem(key) === next;
     } catch (_) { return false; }
   }
   function roleHasSticker(roleId, libraryId, key) {

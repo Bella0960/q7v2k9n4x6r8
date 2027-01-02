@@ -49,7 +49,14 @@ var SoundSystem = {
     },
 
     saveConfig: function (cfg) {
-        try { localStorage.setItem('sound_settings', JSON.stringify(cfg)); } catch (e) {}
+        try {
+            var raw = localStorage.getItem('sound_settings');
+            var previous = raw === null ? {} : JSON.parse(raw);
+            if (!previous || typeof previous !== 'object' || Array.isArray(previous)) return false;
+            var next = JSON.stringify(Object.assign({}, previous, cfg));
+            localStorage.setItem('sound_settings', next);
+            return localStorage.getItem('sound_settings') === next;
+        } catch (e) { return false; }
     },
 
     // 角色单独收消息音效（覆盖全局 receive）
