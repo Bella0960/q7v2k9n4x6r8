@@ -3301,15 +3301,17 @@
       text = String(text || '');
       if (!text) { copiedToast('此消息没有可复制文字'); return; }
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () { copiedToast('已复制'); }).catch(function () { fallbackCopy(text); });
+        try { navigator.clipboard.writeText(text).then(function () { copiedToast('已复制'); }).catch(function () { fallbackCopy(text); }); }
+        catch (_) { fallbackCopy(text); }
       } else fallbackCopy(text);
     }
     function fallbackCopy(text) {
       try {
         var area = document.createElement('textarea'); area.value = text;
         area.style.position = 'fixed'; area.style.opacity = '0'; document.body.appendChild(area);
-        area.select(); document.execCommand('copy'); area.remove(); copiedToast('已复制');
+        area.select(); copiedToast(document.execCommand('copy') === true ? '已复制' : '复制失败');
       } catch (_) { copiedToast('复制失败'); }
+      finally { if (area) area.remove(); }
     }
     function setTranslationHiddenFormal(index, hidden) {
       var message = currentViewMessage(index);
