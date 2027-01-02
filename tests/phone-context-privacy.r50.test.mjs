@@ -194,3 +194,62 @@ test('prepared app prompt fits the request budget and oversized required text is
   assert.equal(oversized.ok, false);
   assert.equal(oversized.code, 'REQUIRED_PROMPT_TOO_LONG');
 });
+
+test('budgetPrompt never truncates required text and skips oversized optional parts', () => {
+  const {window} = fixture();
+  const required = 'REQUIRED_TASK';
+  const out = window.PhoneContext.budgetPrompt(required, ['OPTIONAL_A', 'x'.repeat(30000), 'OPTIONAL_B'], 0);
+  assert.equal(out.ok, true);
+  assert.ok(out.text.endsWith(required));
+  assert.ok(out.text.includes('OPTIONAL_A'));
+  assert.ok(out.text.includes('OPTIONAL_B'));
+  assert.ok(!out.text.includes('x'.repeat(100)));
+  assert.equal(out.budget.truncated, 30000);
+  const reserved = window.PhoneContext.budgetPrompt('y'.repeat(100), [], 23950);
+  assert.equal(reserved.ok, false);
+  assert.equal(reserved.code, 'REQUIRED_PROMPT_TOO_LONG');
+});
+
+test('wallet context permission is scoped to account and role and rechecked on read', () => {
+  const {window} = fixture();
+  const store = new Map();
+  window.localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+  assert.equal(window.PhoneContext.getWalletContextPermission('a'), false);
+  assert.equal(window.PhoneContext.setWalletContextPermission('a', true), true);
+  assert.equal(window.PhoneContext.getWalletContextPermission('a'), true);
+  assert.equal(window.PhoneContext.getWalletContextPermission('b'), false);
+  assert.equal(window.PhoneContext.setWalletContextPermission('missing-role', true), false);
+  assert.equal(window.PhoneContext.setWalletContextPermission('a', 'yes'), false);
+  window.__MAO_ACCOUNT_SCOPE__ = {ready: true, accountId: 'account-b'};
+  assert.equal(window.PhoneContext.getWalletContextPermission('a'), null);
+  assert.equal(window.PhoneContext.setWalletContextPermission('a', false), false);
+});
+
+test('fitChatMessages drops only unique optional sections and keeps the latest turn', () => {
+  const {window} = fixture();
+  window.PhoneAPI.validateMessages = messages =>
+    JSON.stringify(messages).length <= 400 ? {ok: true} : {ok: false, code: 'FINAL_PAYLOAD_BUDGET'};
+  const section = 'OPTIONAL_SECTION_' + 's'.repeat(300);
+  const withSection = [
+    {role: 'system', content: 'CONTRACT ' + section + ' END'},
+    {role: 'user', content: 'latest question'},
+  ];
+  assert.equal(window.PhoneContext.fitChatMessages(withSection, {}, [section]).ok, true);
+  assert.equal(withSection[0].content, 'CONTRACT  END');
+  assert.equal(withSection[1].content, 'latest question');
+  const history = [
+    {role: 'system', content: 'CONTRACT'},
+    {role: 'user', content: 'old ' + 'o'.repeat(300)},
+    {role: 'assistant', content: 'old reply'},
+    {role: 'user', content: 'newest question'},
+  ];
+  assert.equal(window.PhoneContext.fitChatMessages(history, {}, []).ok, true);
+  assert.deepEqual(history.map(m => m.content), ['CONTRACT', 'newest question']);
+  window.PhoneAPI.validateMessages = undefined;
+  const unavailable = window.PhoneContext.checkFinalMessages([], {});
+  assert.equal(unavailable.ok, false);
+  assert.equal(unavailable.code, 'REQUEST_GATE_UNAVAILABLE');
+});
