@@ -489,7 +489,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
           <span class="section-title" id="homeShelfHeading">最近阅读</span>
           <span class="section-count" id="homeCount">02 Volumes</span>
         </div>
-        <div class="shelf-grid" id="homeGrid"><!-- 推荐书籍由 JS 渲染 --></div>
+        <div class="paragraph-comment-empty" data-reader-warning="books" role="status" hidden></div>
+      <div class="shelf-grid" id="homeGrid"><!-- 推荐书籍由 JS 渲染 --></div>
       </section>
 
       <div class="poster-foot">
@@ -524,6 +525,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       <div class="page-sub">My Library</div>
     </header>
     <div class="scroll">
+      <div class="paragraph-comment-empty" data-reader-warning="books" role="status" hidden></div>
       <div class="shelf-grid" id="shelfGrid"><!-- 书籍由 JS 渲染 --></div>
       <div style="height:26px"></div>
     </div>
@@ -800,6 +802,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       <button type="button" id="closeParagraphSheet">关闭</button>
     </div>
     <details class="paragraph-excerpt" id="paragraphExcerpt"><summary>查看原文</summary><div class="paragraph-context" id="paragraphContext"></div></details>
+    <div class="paragraph-comment-empty" data-reader-warning="comments" role="status" hidden></div>
     <div class="paragraph-comment-thread" id="paragraphCommentThread">
       <div class="paragraph-comment-empty">还没有评论，写下你的想法吧。</div>
     </div>
@@ -1077,11 +1080,21 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
       return out;
     },[]);
   }
+  var readerIncomplete={books:false,comments:false};
+  function setReaderIncomplete(kind,failed){
+    readerIncomplete[kind]=failed;
+    if(typeof document==='undefined')return;
+    document.querySelectorAll('[data-reader-warning="'+kind+'"]').forEach(function(node){
+      node.hidden=!failed;
+      node.textContent=failed?(kind==='books'?'书架':'段评')+'未能完整读取，请关闭其他阅读页后重新打开。':'';
+    });
+  }
   async function restoreLocalBooks() {
-    var token=readerAccountToken(),stored=[],fallback=[];
-    try{stored=await idbGetAll('books');}catch(e){}
+    var token=readerAccountToken(),stored=[],fallback=[],failed=false;
+    try{stored=await idbGetAll('books');}catch(e){failed=true;}
     if(!readerCurrent(token))return;
-    try{fallback=readerFallbackSnapshot('maomao_reader_local_books_v1').items;}catch(e){showToast('旧书架资料暂不可读，原资料已保留');}
+    try{fallback=readerFallbackSnapshot('maomao_reader_local_books_v1').items;}catch(e){failed=true;}
+    setReaderIncomplete('books',failed);
     var usable=function(b){return b&&(!b.accountToken||b.accountToken===token);};
     var rows=readerUnionRows((stored||[]).filter(usable),(fallback||[]).filter(usable));
     books=applySeedShelfOverrides(rows,token).concat(rows.filter(function(b){return b&&b.isLocal&&b.id&&Array.isArray(b.chapters);}).sort(function(a,b){return Number(a.createdAt||0)-Number(b.createdAt||0);}));
@@ -1187,10 +1200,11 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     }finally{clearReaderBusy=false;}
   }
   async function loadReaderComments() {
-    var token=readerAccountToken(),items=[],fallback=[];
-    try{items=await idbGetAll('comments');}catch(e){}
+    var token=readerAccountToken(),items=[],fallback=[],failed=false;
+    try{items=await idbGetAll('comments');}catch(e){failed=true;}
     if(!readerCurrent(token))return;
-    try{fallback=readerFallbackSnapshot('maomao_reader_comments_v1').items;}catch(e){showToast('旧段评暂不可读，原资料已保留');}
+    try{fallback=readerFallbackSnapshot('maomao_reader_comments_v1').items;}catch(e){failed=true;}
+    setReaderIncomplete('comments',failed);
     commentCache=Object.create(null);
     var usable=function(item){return item&&(!item.accountToken||item.accountToken===token);};
     readerUnionRows((items||[]).filter(usable),(fallback||[]).filter(usable)).forEach(function(item){if(item&&item.id)commentCache[item.id]=item;});
@@ -2043,14 +2057,14 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     var roleId=String(paragraphRoleSelect.value||settings.commentRoleId||'');
     var role=selectedReadingRoleIds().indexOf(roleId)>=0?readerRoleById(roleId):null;
     var thread=mergedReadingThread(activeParagraph,roleId);
-    document.getElementById('paragraphCommentHeading').textContent='段评 · '+thread.length;
+    document.getElementById('paragraphCommentHeading').textContent=readerIncomplete.comments?'段评':'段评 · '+thread.length;
     document.getElementById('coReadReply').hidden=false;
     document.getElementById('coReadReplySend').disabled=readerPublishing||!!paragraphRequest;
     generateParagraphCommentBtn.disabled=readerPublishing||!!paragraphRequest||!role;
     generateParagraphCommentBtn.textContent=paragraphRequest?'正在回复…':!role?'暂无可用角色':thread.length?'请 TA 回复':'请 TA 评论这段';
     paragraphCommentThread.innerHTML=thread.length?thread.map(function(m){
       return '<div class="paragraph-comment-content'+(m.role==='user'?' is-mine':'')+'"><strong>'+esc(m.author||'角色')+'</strong>'+esc(m.text)+'</div>';
-    }).join(''):'<div class="paragraph-comment-empty">还没有评论，写下你的想法吧。</div>';
+    }).join(''):readerIncomplete.comments?'':'<div class="paragraph-comment-empty">还没有评论，写下你的想法吧。</div>';
   }
 
   async function publishOwnParagraphComment() {
@@ -3511,6 +3525,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     applySettings();
     applyRoute(location.hash.replace(/^#/, '') || 'home');
   }).catch(function () {
+    setReaderIncomplete('books',true);
+    setReaderIncomplete('comments',true);
     renderRoleOptions();
     renderShelf();
     renderHome();
