@@ -1539,27 +1539,42 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMomen
   function seedR34MemoStorage() {
     if (!isR34) return;
     var diaryState = readDiaryEntriesSafe();
-    var migrated = localStorage.getItem(R34_MEMO_MIGRATION_KEY) === '1';
-    var entries = diaryState.list;
-
-    if (!migrated) {
-      var legacy = readJSON(R34_MEMO_KEY, null);
-      if (Array.isArray(legacy)) {
-        if (!diaryState.ok) return; // 日记数据无法解析时不覆盖原存储，也不迁移。
-        legacy.forEach(function (item) {
-          if (!item || typeof item.text !== 'string') return;
-          entries.push(createDiaryMemo(item.text, item.done === true));
-        });
-        try {
-          writeDiaryEntries(entries);
-        } catch (_) {
-          return;
-        }
-      }
-      try { localStorage.setItem(R34_MEMO_MIGRATION_KEY, '1'); } catch (_) {}
-    }
-
     if (!diaryState.ok) return;
+    var entries = diaryState.list;
+    try {
+      if (localStorage.getItem(R34_MEMO_MIGRATION_KEY) !== '1') {
+        var raw = localStorage.getItem(R34_MEMO_KEY);
+        var legacy = raw === null ? [] : JSON.parse(raw);
+        if (!Array.isArray(legacy) || legacy.some(function (item) {
+          return !item || typeof item.text !== 'string';
+        })) return;
+
+        // A prior attempt may have committed the diary but not the flag or
+        // the drawer cache. Keep equal-text notes distinct by original slot.
+        var known = new Set(entries.filter(Boolean).map(function (entry) { return String(entry.id); }));
+        entries.forEach(function (entry) {
+          if (entry && entry.meta && entry.meta.chatDrawerLegacyId) known.add(entry.meta.chatDrawerLegacyId);
+        });
+        var imported = new Set(entries.filter(Boolean).map(function (entry) {
+          return entry.meta && entry.meta.chatDrawerLegacySlot;
+        }));
+        var before = entries.length;
+        legacy.forEach(function (item, index) {
+          if (item.id && known.has(String(item.id))) return;
+          if (!item.id && imported.has(index)) return;
+          var entry = createDiaryMemo(item.text, item.done === true);
+          entry.meta.chatDrawerLegacySlot = index;
+          if (item.id) entry.meta.chatDrawerLegacyId = String(item.id);
+          if (item.text.length > 80) entry.body = item.text;
+          entries.push(entry);
+        });
+        if (entries.length !== before) {
+          writeDiaryEntries(entries);
+          if (localStorage.getItem(R34_DIARY_KEY) !== JSON.stringify(entries)) return;
+        }
+        try { localStorage.setItem(R34_MEMO_MIGRATION_KEY, '1'); } catch (_) {}
+      }
+    } catch (_) { return; }
     var memos = entries.filter(isDiaryMemo).sort(function (a, b) {
       return String(b.updatedAt || b.date || '').localeCompare(String(a.updatedAt || a.date || ''));
     }).slice(0, 30).map(diaryMemoToView);
