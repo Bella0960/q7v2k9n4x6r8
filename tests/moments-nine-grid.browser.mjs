@@ -145,7 +145,10 @@ try {
  const perf=await legacy.evaluate(async()=>{const state=window.__MAO_V21_R21_STATE__,original=window.MaoV21Chat.momentImageBlob;let reads=0;
    window.MaoV21Chat.momentImageBlob=function(...args){reads++;return original.apply(this,args)};
    const sample=state.posts.find(x=>x.imageAssetIds?.length===9);for(let i=0;i<30;i++)state.posts.push({...sample,formalId:'fixture-long-'+i});
-   renderPosts();await new Promise(r=>setTimeout(r,300));return {reads,slots:document.querySelectorAll('#postList .moment-photo-slot').length};});
+   renderPosts();await new Promise(r=>setTimeout(r,300));
+   const list=document.querySelector('#p-moments .scroll');
+   list.scrollTop=list.scrollHeight;
+   await new Promise(r=>setTimeout(r,300));return {reads,slots:document.querySelectorAll('#postList .moment-photo-slot').length};});
  assert.ok(perf.slots>=270&&perf.reads<35,'offscreen slots not materialized '+JSON.stringify(perf));await legacy.close();
  // Actual formal bridge must not bypass lazy loading for historical image/imageData/images.
  const oldFeed=await ctx.newPage(), legacyRequests=new Set();
@@ -158,10 +161,15 @@ try {
    localStorage.setItem('moments',JSON.stringify(posts));
  },{inline:fixture[0],origin:server.origin});
  await oldFeed.reload();await oldFeed.locator('#p-moments.active').waitFor();
- await oldFeed.waitForFunction(()=>document.querySelectorAll('#postList .timeline-item').length===100);
+ await oldFeed.waitForFunction(()=>document.querySelectorAll('#postList .timeline-item').length===24);
  await oldFeed.waitForTimeout(500); // paintMomentAvatars previously ran on the route's delayed task.
  const oldStats=()=>oldFeed.evaluate(()=>{const root=document.querySelector('#p-moments .scroll').getBoundingClientRect();const slots=[...document.querySelectorAll('#postList .moment-photo-slot')];const painted=slots.filter(b=>b.querySelector('.photo').style.backgroundImage&&!['none',''].includes(b.querySelector('.photo').style.backgroundImage));return {slots:slots.length,painted:painted.length,far:painted.filter(b=>{const r=b.getBoundingClientRect();return r.top>=root.bottom||r.bottom<=root.top}).length};});
- const oldInitial=await oldStats();assert.equal(oldInitial.slots,133);assert.equal(oldInitial.far,0);assert.ok(oldInitial.painted>0&&oldInitial.painted<12,JSON.stringify(oldInitial));assert.ok(legacyRequests.size<12,'offscreen URL fetches: '+legacyRequests.size);
+ const oldInitial=await oldStats();assert.equal(oldInitial.slots,32);assert.equal(oldInitial.far,0);assert.ok(oldInitial.painted>0&&oldInitial.painted<12,JSON.stringify(oldInitial));assert.ok(legacyRequests.size<12,'offscreen URL fetches: '+legacyRequests.size);
+ for(const count of [48,72,96,100]){
+   await oldFeed.locator('#p-moments .scroll').evaluate(el=>el.scrollTop=el.scrollHeight);
+   await oldFeed.waitForFunction(n=>document.querySelectorAll('#postList .timeline-item').length===n,count);
+ }
+ assert.equal((await oldStats()).slots,133);
  const oldLast=oldFeed.locator('#postList .timeline-item').filter({hasText:'旧图长列表 99'});
  await oldLast.locator('.moment-photo-slot').scrollIntoViewIfNeeded();
  await oldFeed.waitForFunction(()=>document.querySelector('#postList .timeline-item:last-child .moment-photo-slot .photo').style.backgroundImage.includes('moment-fixture-old-99.png'));
