@@ -117,7 +117,7 @@
         const old = priorChapterMap.get(String(chapter.id)) || {};
         const html = String(chapter.content || '');
         const body = typeof old.body==='string' && html===(old.content || textToHtml(old.body))
-          ? old.body : html ? htmlToText(html) : String(chapter.body || '');
+          ? old.body : typeof chapter.content === 'string' ? htmlToText(html) : String(chapter.body || '');
         return { ...old, ...chapter, id: String(chapter.id), title: chapter.title || old.title || '未命名章节', body, content: html, published: !!chapter.published || chapter.status === 'PUBLISHED', updated: chapter.updated || Date.now() };
       });
       const active = chapters.find(c => c.id === book.activeChapterId);
@@ -229,7 +229,11 @@
       // Keep one recoverable pre-write snapshot. If quota prevents the snapshot,
       // do not overwrite the user's only copy of the original work database.
       if (existingRaw && !localStorage.getItem(BACKUP_KEY)) {
-        try { localStorage.setItem(BACKUP_KEY, existingRaw); }
+        try {
+          localStorage.setItem(BACKUP_KEY, existingRaw);
+          if (localStorage.getItem(BACKUP_KEY) !== existingRaw || scope() !== owner ||
+              snapshot().some((value,i)=>value!==raw[i])) return false;
+        }
         catch (_) { return false; }
       }
       const legacy = toLegacy(state, existing);
