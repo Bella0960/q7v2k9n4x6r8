@@ -108,17 +108,38 @@ function addNpc(){
   document.getElementById('npcList').appendChild(div);
 }
 var avatarData = {};
-function uploadAvatar(input, i){
-  var f = input.files[0];
-  if(!f) return;
-  if(f.size > 800*1024){ alert('图片太大，请用800KB以内的'); input.value=''; return; }
-  var r = new FileReader();
-  r.onload = function(e){
-    avatarData[i] = e.target.result;
-    var prev = document.getElementById('av'+i);
-    prev.innerHTML = '<img src="'+e.target.result+'">';
-  };
-  r.readAsDataURL(f);
+var pendingPortraits = new Map();
+async function uploadAvatar(input, i){
+  var file=input.files[0];
+  if(!file)return;
+  input.value='';
+  var url=URL.createObjectURL(file);
+  pendingPortraits.set(i,url);
+  try{
+    var img=new Image();
+    img.src=url;
+    await img.decode();
+    if(pendingPortraits.get(i)!==url)return;
+    var canvas=document.createElement('canvas'),data;
+    for(var side of [640,400,256]){
+      var scale=Math.min(1,side/Math.max(img.naturalWidth,img.naturalHeight));
+      canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      data=canvas.toDataURL('image/webp',0.83);
+      if(data.startsWith('data:image/')&&data.length<=400000)break;
+    }
+    if(!data.startsWith('data:image/')||data.length>400000)throw Error('portrait');
+    var preview=new Image();
+    preview.src=data;
+    document.getElementById('av'+i).replaceChildren(preview);
+    avatarData[i]=data;
+  }catch(e){
+    if(pendingPortraits.get(i)===url)alert('立绘处理失败，请重新选择图片');
+  }finally{
+    URL.revokeObjectURL(url);
+    if(pendingPortraits.get(i)===url)pendingPortraits.delete(i);
+  }
 }
 
 function addScene(){
@@ -190,6 +211,7 @@ function addChoice(si){
 }
 
 function saveBook(){
+  if(pendingPortraits.size)return alert('立绘处理中，请稍后再保存');
   var title = document.getElementById('f_title').value.trim();
   if(!title) return alert('先填剧本名字');
   var desc = document.getElementById('f_desc').value.trim() || '自制剧本';
@@ -197,7 +219,7 @@ function saveBook(){
   var npcs = [];
   for(var i=1;i<=npcCount;i++){
     var n = document.getElementById('npcName'+i).value.trim();
-    if(n) npcs.push({name:n, img: avatarData[i] || null});
+    if(n) npcs.push({slot:i, name:n, img: avatarData[i] || null});
   }
 
   var scenes = {};
@@ -239,9 +261,9 @@ function saveBook(){
 
   var charsName = {player:'主角'};
   var charsImg = {};
-  npcs.forEach(function(n, idx){
-    charsName['npc'+(idx+1)] = n.name;
-    if(n.img) charsImg['npc'+(idx+1)] = n.img;
+  npcs.forEach(function(n){
+    charsName['npc'+n.slot] = n.name;
+    if(n.img) charsImg['npc'+n.slot] = n.img;
   });
 
   var book = {
@@ -252,7 +274,7 @@ function saveBook(){
       chars: npcs.map(function(n){return n.name}),
       charsName: charsName,
       charsImg: charsImg,
-      statNames: {npc1: npcs[0]?npcs[0].name+'好感':'好感', npc2: npcs[1]?npcs[1].name+'好感':'好感', npc3: npcs[2]?npcs[2].name+'好感':'好感', courage:'勇气', wisdom:'智慧'},
+      statNames: {npc1: charsName.npc1?charsName.npc1+'好感':'好感', npc2: charsName.npc2?charsName.npc2+'好感':'好感', npc3: charsName.npc3?charsName.npc3+'好感':'好感', courage:'勇气', wisdom:'智慧'},
       bgImg: {
         'bg-classroom': 'assets/bg-classroom.png',
         'bg-rooftop': 'assets/bg-rooftop.png',
@@ -265,11 +287,22 @@ function saveBook(){
     scenes: scenes
   };
 
-  var all = {};
-  try{ all = JSON.parse(localStorage.getItem('maomao_story_custom') || '{}'); }catch(e){}
-  var bid = 'custom_' + Date.now();
-  all[bid] = book;
-  localStorage.setItem('maomao_story_custom', JSON.stringify(all));
+  var key='maomao_story_custom',all;
+  try{
+    var raw=localStorage.getItem(key);
+    all=raw===null?{}:JSON.parse(raw);
+    if(!all||typeof all!=='object'||Array.isArray(all))throw Error('invalid library');
+  }catch(e){
+    return alert('无法读取原剧本库，未覆盖原数据。请先备份并检查存储。');
+  }
+  var id=Date.now();
+  while(Object.prototype.hasOwnProperty.call(all,'custom_'+id))id++;
+  all['custom_'+id]=book;
+  try{
+    localStorage.setItem(key,JSON.stringify(all));
+  }catch(e){
+    return alert('剧本未保存，当前内容已保留。请检查可用空间后重试。');
+  }
   alert('保存成功！回到封面就能玩了。');
   location.href = 'story.html';
 }
