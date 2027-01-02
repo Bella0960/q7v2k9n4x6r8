@@ -97,7 +97,7 @@ test('storage failure does not change a successful chat result', async () => {
 
 test('the global build hook injects both assets at root and nested routes', () => {
     const hook = config.plugins.find(plugin => plugin.name === 'phone-api-monitor-shell').transformIndexHtml.handler;
-    for (const [route, prefix] of [['index.html', './'], ['chat/chat/chat-detail.html', '../../'], ['settings/settings.html', '../']]) {
+    for (const [route, prefix] of [['index.html', './'], ['chat/v21/r21.html', '../../'], ['settings/settings.html', '../']]) {
         const filename = fileURLToPath(new URL('../' + route, import.meta.url));
         const [css, script] = hook('', { filename });
         assert.equal(css.attrs.href, prefix + 'shared/css/phone-api-monitor.css');
@@ -106,6 +106,11 @@ test('the global build hook injects both assets at root and nested routes', () =
         const windows = hook('', { filename: filename.replaceAll('/', '\\') });
         assert.equal(windows[0].attrs.href, css.attrs.href);
         assert.equal(windows[1].attrs.src, script.attrs.src);
+    }
+    // Legacy chat routes are redirect-only and must not load a second runtime.
+    for (const route of ['chat/chat/chat.html', 'chat/chat/chat-detail.html']) {
+        const filename = fileURLToPath(new URL('../' + route, import.meta.url));
+        assert.equal(hook('', { filename }), undefined, route);
     }
 });
 

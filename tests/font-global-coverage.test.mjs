@@ -6,7 +6,7 @@ import test from 'node:test';
 const dist = process.env.DIST || 'dist';
 const release = JSON.parse(readFileSync(join(dist, 'pwa-release.json'), 'utf8')).release;
 const skip = /^(?:(?:admin|design|shared)\/|account\/(?:index|bootstrap)\.html$)/;
-const retiredRedirects = new Set(['chat/contacts/contacts.html','chat/moments/moments.html','chat/moments/my-moments.html']);
+const retiredRedirects = new Set(['chat/contacts/contacts.html','chat/moments/moments.html','chat/moments/my-moments.html','chat/chat/chat.html','chat/chat/chat-detail.html']);
 const extract = html => (html.match(/<script\b[^>]*\bsrc\s*=\s*["'][^"']*font-loader(?:\.mao-[a-f0-9]+)?\.js(?:[?#][^"']*)?["'][^>]*>/gi) || []);
 function walk(folder) {
   return readdirSync(folder, { withFileTypes: true }).flatMap(entry => {
