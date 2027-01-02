@@ -82,7 +82,10 @@ test('charset stays within first 1024 bytes and sound-system never defers',()=>{
   // 34 build-injected (10 leaf features + 24 send-path policy/context
   // namespaces from the core-split audit) + 5 already deferred in source
   // r21.html (chat-ui-grayscale, chat-interface-skin,
-  // theme-studio-runtime, theme-studio-live, phone_api_monitor).
+  // theme-studio-runtime, theme-studio-live, phone_api_monitor)
+  // + ios-input-size.js, vite-injected with defer by PR 765: it only
+  // registers pointerdown/focusin listeners and raises an already-focused
+  // field on run, so defer cannot miss a tap that matters.
   // Parse-time/first-frame scripts must stay synchronous: phone_storage
   // (top-level capture), role-avatar-library, mask,
   // archive-v19-text-snow, couple-ai-card, role_family_cards,
@@ -95,6 +98,7 @@ test('charset stays within first 1024 bytes and sound-system never defers',()=>{
     'chat-role-context.js','chat-service.js','chat-time-settings.js',
     'chat-tts.js','chat-ui-grayscale.js','couple-ai-invitation.js',
     'group-chat-policy.js','group-governance.js','image-generation.js',
+    'ios-input-size.js',
     'local-role-speech.js','media-repository.js','memory_recall.js',
     'moments-chat-action.js','phone_api.js','phone_api_monitor.js',
     'phone_context.js','phone_stream.js','r21-photo-turn.js',
